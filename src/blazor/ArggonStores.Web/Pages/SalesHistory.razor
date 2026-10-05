@@ -148,13 +148,13 @@
             <table class="w-full">
                 <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Método de pago</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Método de pago</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -190,7 +190,7 @@
                                keydown alike (Enter on a focused button must not also
                                open the modal). *@
                             <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
-                                <div class="grid gap-1 justify-end">
+                                <div class="grid gap-1 justify-start">
                                     @if (sale.Status != "Voided")
                                     {
                                         <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
@@ -353,28 +353,28 @@
                 <table class="w-full">
                     <thead>
                         <tr>
-                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Cant</th>
-                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Producto</th>
-                            <th class="text-right text-xs font-semibold text-on-surface-variant pb-2">Total</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Cant</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Producto</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Total</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (detailLoading)
                         {
                             <tr data-testid="sale-detail-loading">
-                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-center">Cargando productos...</td>
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-start">Cargando productos...</td>
                             </tr>
                         }
                         else if (detailError != null)
                         {
                             <tr data-testid="sale-detail-error">
-                                <td colspan="3" class="text-sm text-error py-2 text-center">@detailError</td>
+                                <td colspan="3" class="text-sm text-error py-2 text-start">@detailError</td>
                             </tr>
                         }
                         else if (selectedSale.Items is null || selectedSale.Items.Count == 0)
                         {
                             <tr data-testid="sale-detail-empty">
-                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-center">Esta venta no tiene productos registrados.</td>
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-start">Esta venta no tiene productos registrados.</td>
                             </tr>
                         }
                         else
@@ -387,7 +387,7 @@
                                         <div>@item.ProductName</div>
                                         <div class="text-xs text-on-surface-variant">@FormatMoney(item.UnitPrice) c/u</div>
                                     </td>
-                                    <td class="text-sm text-right text-on-surface py-1 align-top" data-testid="sale-detail-item-total">@FormatMoney(item.LineTotal)</td>
+                                    <td class="text-sm text-start text-on-surface py-1 align-top" data-testid="sale-detail-item-total">@FormatMoney(item.LineTotal)</td>
                                 </tr>
                             }
                         }

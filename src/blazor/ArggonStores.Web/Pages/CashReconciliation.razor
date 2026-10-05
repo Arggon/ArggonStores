@@ -39,14 +39,14 @@
                 <table class="w-full">
                     <thead>
                         <tr class="border-b border-outline-variant/20">
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Abierto</th>
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cerrado</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Saldo Esperado</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Declarado</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
-                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
-                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Abierto</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cerrado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Saldo Esperado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Declarado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -65,11 +65,11 @@
                                 <td class="px-6 py-4 text-sm text-on-surface">
                                     @(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.ListDateTime) : "-")
                                 </td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">
                                     @(shift.ClosingBalance?.ToString("N2") ?? "-")
                                 </td>
-                                <td class="px-6 py-4 text-right">
+                                <td class="px-6 py-4 text-start">
                                     @if (shift.Difference.HasValue)
                                     {
                                         <span class="text-sm font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
@@ -81,13 +81,13 @@
                                         <span class="text-sm text-on-surface/40">-</span>
                                     }
                                 </td>
-                                <td class="px-6 py-4 text-center">
+                                <td class="px-6 py-4 text-start">
                                     <Badge Variant="primary" Size="sm">Pendiente</Badge>
                                 </td>
                                 <td class="px-6 py-4">
                                     @if (confirmingApproveId == shift.Id)
                                     {
-                                        <div class="flex items-center justify-center gap-2">
+                                        <div class="flex items-center justify-start gap-2">
                                             <span class="text-sm text-on-surface-variant">¿Aprobar este cierre?</span>
                                             <Button Variant="ghost" Size="sm" OnClick="CancelApprove">No</Button>
                                             <Button Variant="primary" Size="sm" Loading="@approving" OnClick="ConfirmApprove">Sí</Button>
@@ -95,7 +95,7 @@
                                     }
                                     else
                                     {
-                                        <div class="flex items-center justify-center gap-2">
+                                        <div class="flex items-center justify-start gap-2">
                                             <Button Variant="secondary" Size="sm" OnClick="() => StartApprove(shift.Id)">
                                                 <span class="material-symbols-outlined text-[18px] mr-1">check_circle</span>Aprobar
                                             </Button>
