@@ -146,12 +146,12 @@ else if (stats != null)
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
-                                    <table class="w-full text-left border-collapse">
+                                    <table class="w-full text-start border-collapse">
                                         <thead>
-                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
-                                                <th class="p-4 font-medium">Producto</th>
-                                                <th class="p-4 font-medium">Categoría</th>
-                                                <th class="p-4 font-medium">Stock</th>
+                                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium text-start">Producto</th>
+                                                <th class="p-4 font-medium text-start">Categoría</th>
+                                                <th class="p-4 font-medium text-start">Stock</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-outline-variant/10">
@@ -163,8 +163,8 @@ else if (stats != null)
                                                         <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
                                                     </td>
                                                     <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                                    <td class="p-4 text-right">
-                                                        <div class="grid items-center justify-end gap-2">
+                                                    <td class="p-4 text-start">
+                                                        <div class="grid items-center justify-start gap-2">
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
@@ -203,12 +203,12 @@ else if (stats != null)
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
-                                    <table class="w-full text-left border-collapse">
+                                    <table class="w-full text-start border-collapse">
                                         <thead>
-                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
-                                                <th class="p-4 font-medium">Producto</th>
-                                                <th class="p-4 font-medium">Categoría</th>
-                                                <th class="p-4 font-medium">Stock</th>
+                                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium text-start">Producto</th>
+                                                <th class="p-4 font-medium text-start">Categoría</th>
+                                                <th class="p-4 font-medium text-start">Stock</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-outline-variant/10">
@@ -220,8 +220,8 @@ else if (stats != null)
                                                         <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
                                                     </td>
                                                     <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                                    <td class="p-4 text-right">
-                                                        <div class="grid items-center justify-end gap-2">
+                                                    <td class="p-4 text-start">
+                                                        <div class="grid items-center justify-start gap-2">
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
@@ -284,14 +284,14 @@ else if (stats != null)
                     </h2>
                 </div>
                 <div class="hidden lg:block p-0 overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-start border-collapse">
                         <thead>
-                            <tr class="bg-surface-container/50 text-on-surface-variant text-center text-xs uppercase tracking-wider">
-                                <th class="p-2 lg:p-4 font-medium">Producto</th>
-                                <th class="p-2 lg:p-4 font-medium">Tipo</th>
-                                <th class="p-2 lg:p-4 font-medium text-right">Cantidad</th>
-                                <th class="p-2 lg:p-4 font-medium">Usuario</th>
-                                <th class="p-2 lg:p-4 font-medium">Fecha</th>
+                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                <th class="p-2 lg:p-4 font-medium text-start">Producto</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Tipo</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Cantidad</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Usuario</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Fecha</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-outline-variant/10">
@@ -320,7 +320,7 @@ else if (stats != null)
                             @if (!stats.RecentMovements.Any())
                             {
                                 <tr>
-                                    <td colspan="5" class="p-8 text-center text-on-surface-variant text-xs lg:text-sm">
+                                    <td colspan="5" class="p-8 text-start text-on-surface-variant text-xs lg:text-sm">
                                         No hay movimientos recientes
                                     </td>
                                 </tr>
