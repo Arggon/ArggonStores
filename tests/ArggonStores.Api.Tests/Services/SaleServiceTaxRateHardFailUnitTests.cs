@@ -221,7 +221,8 @@ public class SaleServiceTaxRateHardFailUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IStoreSettingsRepository>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
 
         return (service, saleRepository, unitOfWork, product);
     }

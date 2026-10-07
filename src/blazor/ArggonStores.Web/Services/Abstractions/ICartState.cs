@@ -67,6 +67,12 @@ public interface ICartState
     Task ClearCart();
     /// <summary>Calculates the subtotal (sum of all item totals before tax).</summary>
     decimal GetSubTotal();
+    /// <summary>
+    /// Whether taxes are enabled (task-flag-disable-taxes): with
+    /// <c>Features:Taxes:Enabled</c> off, <see cref="GetTaxTotal"/> returns 0 and the
+    /// POS tax UI (the checkout panel's "Impuesto" row) hides.
+    /// </summary>
+    bool AreTaxesEnabled { get; }
     /// <summary>Calculates the total tax amount for all items in the cart.</summary>
     decimal GetTaxTotal();
     /// <summary>Calculates the grand total (subtotal + tax).</summary>

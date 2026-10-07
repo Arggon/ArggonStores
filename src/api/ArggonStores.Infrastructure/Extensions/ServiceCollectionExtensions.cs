@@ -68,6 +68,11 @@ public static class ServiceCollectionExtensions
         services.AddRepositories();
         services.AddSecurityServices(configuration);
 
+        // Tax kill-switch (task-flag-disable-taxes): configuration-bound policy read
+        // by SaleService/CartService/ReceiptService. Singleton: the underlying
+        // IConfiguration lookup is thread-safe and the policy is stateless.
+        services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
+
         return services;
     }
 

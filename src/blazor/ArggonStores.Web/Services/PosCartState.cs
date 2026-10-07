@@ -12,12 +12,14 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     private const string StorageKey = "pos_cart";
 
     private readonly ILogger<PosCartState> _logger;
+    private readonly IFeatureFlags _featureFlags;
 
     public int SelectedIndex { get; set; } = -1;
 
-    public PosCartState(LocalStorage storage, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(storage, logger, timeProvider)
+    public PosCartState(LocalStorage storage, ILogger<PosCartState> logger, IFeatureFlags featureFlags, TimeProvider? timeProvider = null) : base(storage, logger, timeProvider)
     {
         _logger = logger;
+        _featureFlags = featureFlags;
     }
 
     public override async Task InitializeAsync()
@@ -360,9 +362,16 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     // the totals and negative lines floor at 0. Server remains authoritative for money.
     public decimal GetSubTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => i.LineTotal)));
 
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
+    // server charges no IVA on new sales, so the POS totals must not show one either.
+    public bool AreTaxesEnabled => _featureFlags.AreTaxesEnabled;
+
     // Per-line rounding preserved via CalculateLineTotal (now saturating), so
     // legitimate totals are unchanged; only the overflow behavior differs.
-    public decimal GetTaxTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => CalculateLineTotal(i.LineTotal, i.TaxRate))));
+    public decimal GetTaxTotal() =>
+        AreTaxesEnabled
+            ? RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => CalculateLineTotal(i.LineTotal, i.TaxRate))))
+            : 0m;
 
     public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 

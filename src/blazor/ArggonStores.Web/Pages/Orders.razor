@@ -3,6 +3,7 @@
 @inject IOrderService OrderService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@inject IFeatureFlags FeatureFlags
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Logging
 @using ArggonStores.Web.Helpers
@@ -391,7 +392,12 @@
                 </div>
                 <div class="text-right">
                     <div class="text-sm text-on-surface-variant mb-1">Subtotal: @FormatMoney(selectedOrder.SubTotal)</div>
-                    <div class="text-sm text-on-surface-variant mb-1">Impuestos: @FormatMoney(selectedOrder.TaxTotal)</div>
+                    @if (FeatureFlags.AreTaxesEnabled)
+                    {
+                        @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                           off the label hides; historic orders keep reading stored values. *@
+                        <div class="text-sm text-on-surface-variant mb-1">Impuestos: @FormatMoney(selectedOrder.TaxTotal)</div>
+                    }
                     <div class="text-xl font-bold text-on-surface mt-2">Total: @FormatMoney(selectedOrder.Total)</div>
                 </div>
             </div>

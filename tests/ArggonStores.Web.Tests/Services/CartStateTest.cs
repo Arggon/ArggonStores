@@ -34,7 +34,7 @@ public class CartStateTest
         // disposed mock from a previous test can no longer leak in (no reflection reset).
         _storage = new LocalStorage(_jsRuntime.Object);
 
-        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
+        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), new TestFeatureFlags(), _fakeTime);
     }
 
     // Adapter: the shared fixture covers construction; this suite's family
@@ -1440,7 +1440,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, new TestFeatureFlags(), _fakeTime);
 
         await cart.AddItem(product);
         await cart.AddItem(product);
@@ -1460,7 +1460,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, new TestFeatureFlags(), _fakeTime);
 
         var failuresLeft = 1;
         _localStorage.Mock

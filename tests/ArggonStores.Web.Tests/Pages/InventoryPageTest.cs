@@ -28,6 +28,7 @@ public class InventoryPageTest : BunitContext
 
         // Inventory (task-replace-remaining-systemtimerstimer-debounces) resolves
         // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
         _inventoryService = new Mock<IStoreInventoryClientService>();

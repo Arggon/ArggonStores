@@ -23,6 +23,7 @@ public class StorefrontCartAsideStickyColumnTest : BunitContext
         var cartState = new Mock<IStorefrontCartState>();
         cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
         cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
+        cartState.Setup(c => c.AreTaxesEnabled).Returns(true); cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         Services.AddSingleton(cartState.Object);
         Services.AddSingleton(Mock.Of<ICustomerSessionState>());
 

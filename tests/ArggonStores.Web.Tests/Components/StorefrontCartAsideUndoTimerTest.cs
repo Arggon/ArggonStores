@@ -28,6 +28,7 @@ public class StorefrontCartAsideUndoTimerTest : BunitContext
         _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(true); _cartState.Setup(c => c.GetTotal()).Returns(0m);
         _cartState.Setup(c => c.PendingUndo).Returns(() => _pendingUndo);
         _cartState.Setup(c => c.UndoRemoveAsync()).Returns(Task.CompletedTask);
 

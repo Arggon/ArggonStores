@@ -48,6 +48,7 @@ public class ProductFormModalTest : BunitContext
                 It.IsAny<Func<bool>?>()))
             .ReturnsAsync(Mock.Of<IAsyncDisposable>());
 
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_storeProductService.Object);
@@ -290,6 +291,99 @@ public class ProductFormModalTest : BunitContext
 
         Assert.NotNull(captured);
         Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
+    // tax-rate field hides, a create sends rate 0, and an edit keeps the loaded
+    // rate untouched.
+    [Fact]
+    public void TaxesDisabled_AddMode_HidesTaxRateField()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Assert.Empty(Cut.FindAll("#pfm-tax-rate"));
+    }
+
+    [Fact]
+    public void TaxesDisabled_AddMode_SubmitsZeroTaxRate()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(0m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void TaxesDisabled_EditMode_KeepsLoadedTaxRateUntouched()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        var product = MakeProduct(taxRate: 0.21m);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+        Assert.Empty(Cut.FindAll("#pfm-tax-rate"));
+
+        Cut.Find("#pfm-name").Input("Manzanas editing");
+        Submit();
+
+        _productService.Verify(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.NotNull(captured);
+        Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void TaxesDisabled_EditMode_LegacyOutOfRangeRate_SavesUnchanged()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        // A legacy out-of-range rate blocked every save while the field was
+        // visible (bug-product-form-tax-rate-percent-trap); with the field hidden
+        // the save must go through and the stored rate stays byte-identical.
+        var product = MakeProduct(taxRate: 1.5m);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+        Cut.Find("#pfm-name").Input("Manzanas legacy");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(1.5m, captured!.TaxRate);
     }
 
     [Theory]

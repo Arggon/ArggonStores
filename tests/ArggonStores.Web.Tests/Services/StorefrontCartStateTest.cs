@@ -78,7 +78,7 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, _fakeTime);
+        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, new TestFeatureFlags(), _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 

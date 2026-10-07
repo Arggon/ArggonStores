@@ -53,7 +53,7 @@ public class StorefrontCartStateStockGateTest
             });
 
         _cartState = new StorefrontCartState(
-            _storage, _storefrontService.Object, Mock.Of<ILogger<StorefrontCartState>>(), _fakeTime);
+            _storage, _storefrontService.Object, Mock.Of<ILogger<StorefrontCartState>>(), new TestFeatureFlags(), _fakeTime);
         _cartState.SetSubdomain("test-store");
     }
 

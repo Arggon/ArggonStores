@@ -122,6 +122,7 @@
                              LineErrors="@CartState.LineErrors"
                              CurrencySymbol="@CurrencySymbol"
                              CategoryLookup="@CategoryLookup"
+                             TaxesEnabled="@CartState.AreTaxesEnabled"
                              OnQuantityChanged="HandleLineQuantityChanged"
                              OnRemoveLine="HandleRemoveLineItem"
                              OnAdjustLineError="HandleAdjustLineError" />
@@ -133,33 +134,38 @@
             </div>
             @* IVA summary (issue #77): with a single tax rate (or none) keep the
                simple generic row; with mixed rates render one row per rate
-               ("IVA 13%") whose amounts sum exactly to GetTaxTotal(). *@
-            @if (TaxBreakdown.Count > 1)
+               ("IVA 13%") whose amounts sum exactly to GetTaxTotal().
+               Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+               off the server charges no IVA, so every IVA row hides. *@
+            @if (CartState.AreTaxesEnabled)
             {
-                @foreach (var (rate, tax) in TaxBreakdown)
+                @if (TaxBreakdown.Count > 1)
                 {
-                    <div class="flex items-center justify-between text-[0.9375rem]" data-testid="cart-tax-rate-@FormatRate(rate)">
-                        <span class="text-on-surface-variant">IVA @FormatRate(rate)%</span>
-                        <span>@FormatMoney(tax, CurrencySymbol)</span>
+                    @foreach (var (rate, tax) in TaxBreakdown)
+                    {
+                        <div class="flex items-center justify-between text-[0.9375rem]" data-testid="cart-tax-rate-@FormatRate(rate)">
+                            <span class="text-on-surface-variant">IVA @FormatRate(rate)%</span>
+                            <span>@FormatMoney(tax, CurrencySymbol)</span>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="flex items-center justify-between text-[0.9375rem]">
+                        <span class="text-on-surface-variant">IVA</span>
+                        <span>@FormatMoney(CartState.GetTaxTotal(), CurrencySymbol)</span>
                     </div>
                 }
-            }
-            else
-            {
-                <div class="flex items-center justify-between text-[0.9375rem]">
-                    <span class="text-on-surface-variant">IVA</span>
-                    <span>@FormatMoney(CartState.GetTaxTotal(), CurrencySymbol)</span>
-                </div>
             }
             <div class="flex items-center justify-between border-t border-outline-variant pt-3 font-bold font-headline text-lg">
                 <span>Total</span>
                 <span>@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>
             </div>
-            @if (HasInvalidTaxRates)
+            @if (CartState.AreTaxesEnabled && HasInvalidTaxRates)
             {
                 @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap): the
                    amount below is computed from the stored value, so flag it instead of
-                   letting a 1000% rate look like a legitimate tax line. *@
+                   letting a 1000% rate render as if it were a legitimate tax line. *@
                 <p data-testid="cart-invalid-tax-rate-warning" class="text-error text-xs">
                     Algunos productos tienen una tasa de impuesto inválida; el IVA mostrado puede ser incorrecto.
                 </p>

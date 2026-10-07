@@ -133,7 +133,20 @@ public interface IStorefrontCartState
     /// </summary>
     Task ClearCartAfterOrder();
     decimal GetSubTotal();
+    /// <summary>
+    /// Whether taxes are enabled (task-flag-disable-taxes): with
+    /// <c>Features:Taxes:Enabled</c> off, <see cref="GetTaxTotal"/> returns 0 and the
+    /// storefront IVA UI (summary rows, per-rate breakdown, invalid-rate warning)
+    /// hides.
+    /// </summary>
+    bool AreTaxesEnabled { get; }
     decimal GetTaxTotal();
+    /// <summary>
+    /// Effective line display amount (task-flag-disable-taxes): UnitPrice × Quantity
+    /// plus tax only when taxes are enabled, so StorefrontCartLines' per-line price
+    /// can never disagree with the gated <see cref="GetTaxTotal"/>.
+    /// </summary>
+    decimal GetEffectiveLineAmount(CartItem item);
     decimal GetTotal();
     Task SyncCartWithServer();
     /// <summary>

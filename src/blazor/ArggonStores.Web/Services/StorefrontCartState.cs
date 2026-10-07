@@ -13,6 +13,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 {
     private readonly IStorefrontService _storefrontService;
     private readonly ILogger<StorefrontCartState> _logger;
+    private readonly IFeatureFlags _featureFlags;
     private readonly TimeProvider _timeProvider;
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
@@ -132,11 +133,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
-    public StorefrontCartState(LocalStorage storage, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
+    public StorefrontCartState(LocalStorage storage, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, IFeatureFlags featureFlags, TimeProvider? timeProvider = null)
         : base(storage, logger, timeProvider)
     {
         _storefrontService = storefrontService;
         _logger = logger;
+        _featureFlags = featureFlags;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -700,8 +702,24 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public decimal GetSubTotal() =>
         RoundMoney(SaturatingMath.Sum(MutableItems.Select(LineAmount)));
 
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
+    // server charges no IVA on new carts, so the storefront must not display one.
+    public bool AreTaxesEnabled => _featureFlags.AreTaxesEnabled;
+
     public decimal GetTaxTotal() =>
-        RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))));
+        AreTaxesEnabled
+            ? RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))))
+            : 0m;
+
+    // Effective-rate helper for storefront line display (task-flag-disable-taxes):
+    // StorefrontCartLines shows UnitPrice * Quantity * (1 + TaxRate); with taxes
+    // disabled the tax term drops, so a line's displayed price can never disagree
+    // with the gated GetTaxTotal() above. StorefrontCartLines mirrors this formula
+    // (it receives only the line, not the state).
+    public decimal GetEffectiveLineAmount(CartItem item) =>
+        RoundMoney(AreTaxesEnabled
+            ? SaturatingMath.Add(LineAmount(item), SaturatingMath.Multiply(LineAmount(item), item.TaxRate))
+            : LineAmount(item));
 
     public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 

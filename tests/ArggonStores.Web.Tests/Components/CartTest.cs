@@ -466,7 +466,7 @@ public class CartTest : BunitContext
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(localStorage.Object);
         var storage = new LocalStorage(jsRuntime.Object);
-        var cartState = new PosCartState(storage, Mock.Of<Microsoft.Extensions.Logging.ILogger<PosCartState>>());
+        var cartState = new PosCartState(storage, Mock.Of<Microsoft.Extensions.Logging.ILogger<PosCartState>>(), new TestFeatureFlags());
 
         var aboveId = Guid.NewGuid();
         var normalId = Guid.NewGuid();

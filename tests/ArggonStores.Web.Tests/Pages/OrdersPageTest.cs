@@ -29,6 +29,7 @@ public class OrdersPageTest : BunitContext
 
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(authState.Object);
 
         Services.AddSingleton(_orderService.Object);

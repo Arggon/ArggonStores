@@ -134,7 +134,8 @@ public class SaleServiceReceiptNumberUnitTests
             cashShiftService.Object,
             stockVersionService.Object,
             storeSettingsRepository.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
 
         var result = await service.CreateSaleAsync(
             StoreId,
@@ -192,7 +193,8 @@ public class SaleServiceReceiptNumberUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IStoreSettingsRepository>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
 
         var exception = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreateSaleAsync(
@@ -265,7 +267,8 @@ public class SaleServiceReceiptNumberUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IStoreSettingsRepository>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
 
         var result = await service.CreateSaleAsync(
             StoreId,
@@ -411,7 +414,7 @@ public class SaleServiceReceiptNumberUnitTests
             cashShiftService.Object,
             stockVersionService.Object,
             storeSettingsRepository.Object,
-            new Mock<IDbExceptionInspector>().Object,
+            new Mock<IDbExceptionInspector>().Object, EnabledTaxPolicyStub.Instance,
             clock);
 
         CreateSaleRequest NewRequest() => new()
@@ -541,7 +544,8 @@ public class SaleServiceReceiptNumberUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             storeSettingsRepository.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
 
         var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null);
 
@@ -627,7 +631,8 @@ public class SaleServiceReceiptNumberUnitTests
             cashShiftService.Object,
             stockVersionService.Object,
             storeSettingsRepository.Object,
-            inspector.Object);
+            inspector.Object,
+            EnabledTaxPolicyStub.Instance);
 
         return (service, saleRepository, unitOfWork, inspector);
     }

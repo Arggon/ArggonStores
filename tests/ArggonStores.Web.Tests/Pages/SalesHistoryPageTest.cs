@@ -34,6 +34,7 @@ public class SalesHistoryPageTest : BunitContext
 
         // SalesHistory (task-replace-remaining-systemtimerstimer-debounces) resolves
         // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
         var authState = new Mock<IAuthState>();

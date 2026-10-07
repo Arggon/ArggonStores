@@ -43,6 +43,7 @@ public class CheckoutPageTest : BunitContext
         _cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
         _cartState.Setup(x => x.GetSubTotal()).Returns(0m);
         _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
+        _cartState.Setup(x => x.AreTaxesEnabled).Returns(true); _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
         _cartState.Setup(x => x.GetTotal()).Returns(0m);
         // Direct-add paths (scanner) consult the cart-level available-stock gate;
         // in stock by default so the out-of-stock cases opt in explicitly.

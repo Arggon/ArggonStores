@@ -202,7 +202,7 @@ public class OnChangeSubscriberIsolationTest
     // FakeTimeProvider keeps the debounce timer inert (it never advances, so it never
     // fires) — the notification under test is synchronous inside AddItem.
     private static PosCartState CreatePosCartState(ILogger<PosCartState>? logger = null) =>
-        new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new FakeTimeProvider());
+        new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new TestFeatureFlags(), new FakeTimeProvider());
 
     private static CustomerSessionState CreateCustomerSessionState()
     {
