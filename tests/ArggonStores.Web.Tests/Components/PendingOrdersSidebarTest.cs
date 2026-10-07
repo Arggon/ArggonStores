@@ -146,7 +146,10 @@ public class PendingOrdersSidebarTest : BunitContext
 
     // task-pos-surface-silent-failures-to-cashier: a failed status update used
     // to be log-only — the cashier saw nothing. It must render a visible error
-    // banner in the sidebar while the list stays unchanged.
+    // banner in the sidebar while the list stays unchanged. New flow
+    // (task-sidebar-confirm-in-modal): the confirm runs inside the modal, and a
+    // failure keeps the modal open on the confirmation section so the cashier
+    // can retry.
     [Fact]
     public async Task ExecuteAction_Failure_ShowsErrorBanner()
     {
@@ -159,11 +162,13 @@ public class PendingOrdersSidebarTest : BunitContext
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
-        ClickButton(cut, "Entregar");           // opens the confirm prompt
-        ClickButton(cut, "Sí");                 // executes the failing update
+        ClickButton(cut, "Entregar");               // opens the modal in confirmation mode
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar entrega", cut.Markup));
+        ClickDetailButton(cut, "Confirmar entrega"); // executes the failing update
 
         cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintente", cut.Markup));
         Assert.Contains("Cliente Sidebar", cut.Markup); // list unchanged
+        Assert.Contains("¿Confirmar entrega", cut.Markup); // modal stays on the confirm section for a retry
         var banner = cut.Find("#pos-sidebar-action-error");
         Assert.Contains("alert", banner.GetAttribute("role"));
     }
@@ -346,13 +351,15 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
     }
 
-    // bug-pending-orders-detail-nre: the four detail-modal action buttons ran
-    // CloseDetail() first — which nulls detailOrder — and then read
-    // detailOrder.Id, throwing a NullReferenceException on every click
-    // (Pagar/Entregar/Imprimir Recibo/Cancelar). The lambdas must capture the
-    // id into a local BEFORE closing. These pin the fix: each button closes
-    // the modal without throwing and still opens its follow-up (confirm
-    // prompt or receipt) with the right order id.
+    // --- In-modal confirmation flow (task-sidebar-confirm-in-modal) ------------
+    // The inline "¿Confirmar? No/Sí" strip inside order cards is gone: the card
+    // quick actions open the detail modal already in confirmation mode, and the
+    // in-modal Pagar/Entregar/Cancelar switch the open modal to the confirmation
+    // section. ConfirmFromDetail captures id + status BEFORE ExecuteAction
+    // (which nulls detailOrder/confirmingAction, closes the modal and refreshes)
+    // — bug-pending-orders-detail-nre discipline. The receipt button still
+    // closes first: its lambda must capture the id into a local BEFORE
+    // CloseDetail. These pin the whole flow; no click path may throw.
 
     private (EcommerceOrderDto Pending, EcommerceOrderDto Paid) SetupPendingAndPaidOrders()
     {
@@ -376,14 +383,159 @@ public class PendingOrdersSidebarTest : BunitContext
         return (pending, paid);
     }
 
-    [Fact]
-    public async Task DetailModal_Pagar_CapturesIdBeforeClose_OpensConfirm()
+    private static Mock<IOrderService> SetupUpdatingOrderService()
     {
-        var (pending, _) = SetupPendingAndPaidOrders();
         var orderService = new Mock<IOrderService>();
         orderService
             .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        return orderService;
+    }
+
+    [Fact]
+    public async Task Card_Pagar_OpensModalInConfirmMode_ConfirmsPaid()
+    {
+        var (pending, _) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+        Assert.DoesNotContain("¿Confirmar?", cut.Markup); // the inline card strip is gone
+
+        ClickButton(cut, "Pagar"); // card quick action
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        // The modal opens ALREADY in confirmation mode, with the order context
+        // (total + customer) in the prompt.
+        Assert.Contains("¿Confirmar pago de $100.00 — Cliente Pendiente?", cut.Markup);
+
+        ClickDetailButton(cut, "Confirmar pago");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Card_Entregar_OpensModalInConfirmMode_ConfirmsFulfilled()
+    {
+        var (_, paid) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+
+        ClickButton(cut, "Entregar");
+
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar entrega de $150.00 — Cliente Pagado?", cut.Markup));
+
+        ClickDetailButton(cut, "Confirmar entrega");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(paid.Id, "Fulfilled", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Card_Cancelar_OpensModalInConfirmMode_ConfirmsCancelled()
+    {
+        var (_, paid) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+
+        ClickCardCancel(cut, "Cliente Pagado"); // the close-icon quick action
+
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar cancelación de $150.00 — Cliente Pagado?", cut.Markup));
+
+        ClickDetailButton(cut, "Confirmar cancelación");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(paid.Id, "Cancelled", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Volver returns to the detail view with the modal still open; from there
+    // the in-modal Pagar re-enters the confirmation section.
+    [Fact]
+    public async Task Modal_Volver_ReturnsToDetail_AndPagarReshowsConfirm()
+    {
+        var (pending, _) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pendiente");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Pagar");
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
+
+        ClickDetailButton(cut, "Volver");
+
+        Assert.Contains("Detalle del Pedido", cut.Markup); // modal stays open
+        Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // back to the detail view
+        Assert.Single(
+            cut.Find("[role='dialog']").QuerySelectorAll("button"),
+            b => b.TextContent.Trim() == "Pagar"); // the action row is back
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never); // Volver never executes
+
+        ClickDetailButton(cut, "Pagar");
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
+
+        ClickDetailButton(cut, "Confirmar pago");
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Backdrop/X/Escape all land on CloseDetail, which must also reset the
+    // confirm state: reopening via Ver Detalle shows the detail view, not the
+    // confirmation section, and the order stays untouched.
+    [Fact]
+    public async Task CloseDetail_BackdropClick_ResetsConfirmState()
+    {
+        var (pending, _) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+
+        ClickButton(cut, "Pagar");
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
+
+        cut.Find(".bg-on-dark\\/40").Click();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pendiente"); // Ver Detalle
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // confirm state was reset
+        Assert.Single(
+            cut.Find("[role='dialog']").QuerySelectorAll("button"),
+            b => b.TextContent.Trim() == "Pagar");
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DetailModal_Pagar_ShowsConfirmSection_ConfirmsPaid()
+    {
+        var (pending, _) = SetupPendingAndPaidOrders();
+        var orderService = SetupUpdatingOrderService();
         Services.AddSingleton(orderService.Object);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -394,23 +546,24 @@ public class PendingOrdersSidebarTest : BunitContext
 
         ClickDetailButton(cut, "Pagar");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
-        Assert.Contains("¿Confirmar?", cut.Markup);
+        // The modal does NOT close on the action click: it switches to the
+        // confirmation section in place.
+        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("¿Confirmar pago de $100.00 — Cliente Pendiente?", cut.Markup);
 
-        ClickButton(cut, "Sí");
+        ClickDetailButton(cut, "Confirmar pago");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
     [Fact]
-    public async Task DetailModal_Entregar_CapturesIdBeforeClose_OpensConfirm()
+    public async Task DetailModal_Entregar_ShowsConfirmSection_ConfirmsFulfilled()
     {
         var (_, paid) = SetupPendingAndPaidOrders();
-        var orderService = new Mock<IOrderService>();
-        orderService
-            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        var orderService = SetupUpdatingOrderService();
         Services.AddSingleton(orderService.Object);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -421,23 +574,22 @@ public class PendingOrdersSidebarTest : BunitContext
 
         ClickDetailButton(cut, "Entregar");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
-        Assert.Contains("¿Confirmar?", cut.Markup);
+        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("¿Confirmar entrega de $150.00 — Cliente Pagado?", cut.Markup);
 
-        ClickButton(cut, "Sí");
+        ClickDetailButton(cut, "Confirmar entrega");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(paid.Id, "Fulfilled", It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
     [Fact]
-    public async Task DetailModal_Cancelar_CapturesIdBeforeClose_OpensConfirm()
+    public async Task DetailModal_Cancelar_ShowsConfirmSection_ConfirmsCancelled()
     {
         var (_, paid) = SetupPendingAndPaidOrders();
-        var orderService = new Mock<IOrderService>();
-        orderService
-            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        var orderService = SetupUpdatingOrderService();
         Services.AddSingleton(orderService.Object);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -448,10 +600,12 @@ public class PendingOrdersSidebarTest : BunitContext
 
         ClickDetailButton(cut, "Cancelar");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
-        Assert.Contains("¿Confirmar?", cut.Markup);
+        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("¿Confirmar cancelación de $150.00 — Cliente Pagado?", cut.Markup);
 
-        ClickButton(cut, "Sí");
+        ClickDetailButton(cut, "Confirmar cancelación");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(paid.Id, "Cancelled", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -569,4 +723,12 @@ public class PendingOrdersSidebarTest : BunitContext
             .Single(b => b.TextContent.Trim() == text);
         button.Click();
     }
+
+    // The card cancel quick action is the close-icon button (no text), one per
+    // order card; it is identified by its title, scoped to the customer's card.
+    private static void ClickCardCancel(IRenderedComponent<PendingOrdersSidebar> cut, string customerName)
+        => cut.FindAll("div.bg-chrome-dark-hover")
+            .Single(card => card.TextContent.Contains(customerName))
+            .QuerySelector("button[title='Cancelar Pedido']")
+            .Click();
 }

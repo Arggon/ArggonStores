@@ -83,6 +83,7 @@ public partial class PendingOrdersSidebar
             isUpdating = true;
             await OrderService.UpdateOrderStatusAsync(orderId, status);
             confirmingAction = null;
+            CloseDetail();
             loadError = !await Poller.RefreshAsync();
         }
         catch (Exception ex)
@@ -100,14 +101,39 @@ public partial class PendingOrdersSidebar
 
     private void OpenDetail(EcommerceOrderDto order)
     {
+        confirmingAction = null;
         detailOrder = order;
         showDetailModal = true;
     }
 
+    // task-sidebar-confirm-in-modal: card quick actions open the detail modal
+    // already in confirmation mode (the inline card strip is gone).
+    private void OpenDetailForAction(EcommerceOrderDto order, string status)
+    {
+        OpenDetail(order);
+        confirmingAction = new ConfirmAction { Id = order.Id, Status = status };
+    }
+
+    // Idempotent on every close path (backdrop, X, Escape, ExecuteAction):
+    // a reopen must always start from the plain detail view.
     private void CloseDetail()
     {
         showDetailModal = false;
         detailOrder = null;
+        confirmingAction = null;
+    }
+
+    // Capture the id + status BEFORE ExecuteAction runs (it can null both
+    // detailOrder and confirmingAction): bug-pending-orders-detail-nre
+    // discipline, now applied to the in-modal confirm button.
+    private async Task ConfirmFromDetail()
+    {
+        if (detailOrder is null || confirmingAction is null)
+            return;
+
+        var orderId = detailOrder.Id;
+        var status = confirmingAction.Status;
+        await ExecuteAction(orderId, status);
     }
 
     private async Task PrintReceipt(Guid orderId)
@@ -151,11 +177,29 @@ public partial class PendingOrdersSidebar
     private void ConfirmFulfill(Guid id) => SetConfirmAction(id, "Fulfilled");
     private void ConfirmCancel(Guid id) => SetConfirmAction(id, "Cancelled");
 
-    private async Task DetailAndConfirm(Guid id, string status)
+    // In-modal confirmation section (task-sidebar-confirm-in-modal): the prompt
+    // carries the order context (total + customer); the wording and the button
+    // follow the action (pago/entrega/cancelación, danger styling for cancel).
+    // Only rendered while the modal is open, so detailOrder is non-null.
+    private string ConfirmPrompt => (detailOrder, confirmingAction) is not ({ } order, { } action)
+        ? string.Empty
+        : action.Status switch
+        {
+            "Fulfilled" => $"¿Confirmar entrega de {Formatting.FormatMoney(order.Total)} — {order.CustomerName}?",
+            "Cancelled" => $"¿Confirmar cancelación de {Formatting.FormatMoney(order.Total)} — {order.CustomerName}?",
+            _ => $"¿Confirmar pago de {Formatting.FormatMoney(order.Total)} — {order.CustomerName}?",
+        };
+
+    private string ConfirmButtonLabel => confirmingAction?.Status switch
     {
-        CloseDetail();
-        SetConfirmAction(id, status);
-    }
+        "Fulfilled" => "Confirmar entrega",
+        "Cancelled" => "Confirmar cancelación",
+        _ => "Confirmar pago",
+    };
+
+    private string ConfirmButtonClass => confirmingAction?.Status == "Cancelled"
+        ? "flex-1 py-2 rounded bg-error text-on-error hover:bg-error/90 text-sm font-medium transition-colors"
+        : "flex-1 py-2 rounded bg-primary text-on-primary hover:bg-primary/90 text-sm font-medium transition-colors";
 
     private async Task ResolveDisplayZoneAsync()
     {
