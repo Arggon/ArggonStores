@@ -186,8 +186,17 @@ public partial class PendingOrdersSidebar
     {
         "Fulfilled" => "Confirmar entrega",
         "Cancelled" => "Confirmar cancelación",
+        // task-pickup-cash-payment: collecting a cash pickup order is a counter
+        // collection, not an online payment — the confirm button says so.
+        "Paid" when IsCashOrder(detailOrder) => "Cobrar efectivo",
         _ => "Confirmar pago",
     };
+
+    /// <summary>True when the order was placed to pay in cash at pickup
+    /// (task-pickup-cash-payment): the card/modal carry the "Efectivo" chip and
+    /// the Paid confirmation becomes a cash collection.</summary>
+    private static bool IsCashOrder(EcommerceOrderDto? order) =>
+        string.Equals(order?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
     private string ConfirmButtonClass => confirmingAction?.Status == "Cancelled"
         ? "flex-1 py-2 rounded bg-error text-on-error hover:bg-error/90 text-sm font-medium transition-colors"

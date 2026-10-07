@@ -87,6 +87,26 @@ public class OrderService : IOrderService
         }
 
         var now = DateTime.UtcNow;
+
+        // task-pickup-cash-payment: the checkout states how the customer pays.
+        // Card (default/legacy bodies without the field) keeps the MercadoPago
+        // flow untouched; Cash is collected at the counter and is only offered
+        // for Pickup, so a Cash+Delivery request is a validation error.
+        if (!Enum.TryParse<PaymentMethod>(request.PaymentMethod, ignoreCase: true, out var paymentMethod))
+        {
+            throw new DomainValidationException($"Unsupported payment method: {request.PaymentMethod}");
+        }
+
+        if (!Enum.TryParse<FulfillmentMethod>(request.FulfillmentMethod, ignoreCase: true, out var fulfillmentMethod))
+        {
+            throw new DomainValidationException($"Unsupported fulfillment method: {request.FulfillmentMethod}");
+        }
+
+        if (paymentMethod == PaymentMethod.Cash && fulfillmentMethod != FulfillmentMethod.Pickup)
+        {
+            throw new DomainValidationException("El pago en efectivo solo está disponible para retiro en tienda.");
+        }
+
         var order = new EcommerceOrder(
             Guid.NewGuid(),
             cart.StoreId,
@@ -95,7 +115,7 @@ public class OrderService : IOrderService
             request.CustomerName.Trim(),
             request.CustomerEmail.Trim(),
             string.IsNullOrWhiteSpace(request.CustomerPhone) ? null : request.CustomerPhone.Trim(),
-            Enum.Parse<FulfillmentMethod>(request.FulfillmentMethod, ignoreCase: true),
+            fulfillmentMethod,
             request.ShippingAddressLine1,
             request.ShippingAddressLine2,
             request.City,
@@ -105,7 +125,8 @@ public class OrderService : IOrderService
             cart.SubTotal,
             cart.TaxTotal,
             cart.Total,
-            now);
+            now,
+            paymentMethod: paymentMethod);
 
         // Customer linkage (openspec add-customer-checkout-profile): stamped from the
         // controller's authenticated claims, never from client-supplied request data.
@@ -126,16 +147,23 @@ public class OrderService : IOrderService
             item.LineSubTotal,
             item.LineTaxTotal,
             item.LineTotal)).ToList();
-        order.PaymentTransactions =
-        [
-            new PaymentTransaction(
-                Guid.NewGuid(),
-                order.Id,
-                "MercadoPago",
-                cart.Total,
-                PaymentStatus.Pending,
-                now)
-        ];
+        // task-pickup-cash-payment: cash orders are collected at the store
+        // counter through the POS — they carry no MercadoPago transaction, so
+        // no payment preference can ever exist for them. Card orders keep the
+        // pending MercadoPago transaction exactly as before.
+        if (paymentMethod == PaymentMethod.Card)
+        {
+            order.PaymentTransactions =
+            [
+                new PaymentTransaction(
+                    Guid.NewGuid(),
+                    order.Id,
+                    "MercadoPago",
+                    cart.Total,
+                    PaymentStatus.Pending,
+                    now)
+            ];
+        }
 
         await _orderRepository.AddAsync(order, cancellationToken);
         _cartRepository.Remove(cart);
@@ -520,6 +548,7 @@ public class OrderService : IOrderService
             CustomerEmail = order.CustomerEmail,
             CustomerPhone = order.CustomerPhone,
             FulfillmentMethod = order.FulfillmentMethod.ToString(),
+            PaymentMethod = order.PaymentMethod.ToString(),
             ShippingAddressLine1 = order.ShippingAddressLine1,
             ShippingAddressLine2 = order.ShippingAddressLine2,
             City = order.City,

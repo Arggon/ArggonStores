@@ -127,6 +127,10 @@ public partial class StorefrontCheckout : ComponentBase
         public string CustomerEmail { get; set; } = string.Empty;
         public string? CustomerPhone { get; set; }
         public string FulfillmentMethod { get; set; } = "Delivery";
+        // task-pickup-cash-payment: online MercadoPago is the default; "Cash" is
+        // only selectable for Pickup orders (the selector is hidden for Delivery
+        // and switching away from Pickup snaps back to online).
+        public string PaymentMethod { get; set; } = "Card";
         public string? ShippingAddressLine1 { get; set; }
         public string? ShippingAddressLine2 { get; set; }
         public string? City { get; set; }
@@ -141,6 +145,7 @@ public partial class StorefrontCheckout : ComponentBase
             CustomerEmail = CustomerEmail,
             CustomerPhone = CustomerPhone,
             FulfillmentMethod = FulfillmentMethod,
+            PaymentMethod = PaymentMethod,
             ShippingAddressLine1 = ShippingAddressLine1,
             ShippingAddressLine2 = ShippingAddressLine2,
             City = City,
@@ -348,7 +353,25 @@ public partial class StorefrontCheckout : ComponentBase
     private void HandleFulfillmentChange(ChangeEventArgs e)
     {
         model.FulfillmentMethod = e.Value?.ToString() ?? "Delivery";
+        // task-pickup-cash-payment: cash is collected at the counter, so it only
+        // exists for Pickup — switching to Delivery snaps the payment back online.
+        if (model.FulfillmentMethod != "Pickup")
+        {
+            model.PaymentMethod = "Card";
+        }
     }
+
+    /// <summary>Selected payment method for the current form ("Card" online / "Cash"
+    /// at pickup). Cash submits skip the payment-preference call entirely.</summary>
+    private bool IsCashPayment => string.Equals(model.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
+
+    private void SelectPaymentMethod(string method) => model.PaymentMethod = method;
+
+    // Option-card styling follows the CheckoutPaymentModal method-button pattern:
+    // the selected option carries the primary gradient, the other stays outlined.
+    private string PaymentOptionClass(string method) => model.PaymentMethod == method
+        ? "w-full py-3 px-4 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98] transition-all duration-200 text-sm font-semibold min-h-[48px]"
+        : "w-full py-3 px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low active:scale-[0.98] transition-all duration-200 text-sm font-medium min-h-[48px]";
 
     private void HandleAddressSelected(CustomerAddressDto address)
     {
@@ -453,9 +476,12 @@ public partial class StorefrontCheckout : ComponentBase
             // with MercadoPago disabled for this store no payment preference is
             // requested — the order stands and the confirmation offers the
             // pay-on-coordination path instead of "Pagar Ahora".
+            // task-pickup-cash-payment: cash orders skip the preference call too
+            // (even when MP is enabled) — they have no MercadoPago transaction and
+            // are collected at the counter; the confirmation shows the efectivo copy.
             string? initPoint = null;
             string? preferenceError = null;
-            if (mercadoPagoEnabled)
+            if (mercadoPagoEnabled && !IsCashPayment)
             {
                 try
                 {

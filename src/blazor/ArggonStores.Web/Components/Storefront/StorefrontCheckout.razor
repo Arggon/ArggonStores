@@ -80,6 +80,29 @@
         </label>
     }
 
+    @* task-pickup-cash-payment: payment choice for pickup orders — the shopper
+       picks online MercadoPago (default) or cash at the counter. The option cards
+       follow the CheckoutPaymentModal method-button pattern; for Delivery the
+       selector is hidden entirely (online-only) and the request keeps "Card". *@
+    @if (model.FulfillmentMethod == "Pickup")
+    {
+        <div class="flex flex-col gap-1">
+            <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Pago</span>
+            <div class="flex flex-col gap-2" role="group" aria-label="Método de pago">
+                <button type="button" data-testid="checkout-payment-online" @onclick='() => SelectPaymentMethod("Card")'
+                        class="@PaymentOptionClass("Card")">
+                    <span class="material-symbols-outlined text-[20px]">credit_card</span>
+                    Pagar online (MercadoPago)
+                </button>
+                <button type="button" data-testid="checkout-payment-cash" @onclick='() => SelectPaymentMethod("Cash")'
+                        class="@PaymentOptionClass("Cash")">
+                    <span class="material-symbols-outlined text-[20px]">payments</span>
+                    Efectivo al retirar
+                </button>
+            </div>
+        </div>
+    }
+
     @if (model.FulfillmentMethod == "Delivery")
     {
         <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
