@@ -106,14 +106,6 @@ public partial class PendingOrdersSidebar
         showDetailModal = true;
     }
 
-    // task-sidebar-confirm-in-modal: card quick actions open the detail modal
-    // already in confirmation mode (the inline card strip is gone).
-    private void OpenDetailForAction(EcommerceOrderDto order, string status)
-    {
-        OpenDetail(order);
-        confirmingAction = new ConfirmAction { Id = order.Id, Status = status };
-    }
-
     // Idempotent on every close path (backdrop, X, Escape, ExecuteAction):
     // a reopen must always start from the plain detail view.
     private void CloseDetail()
