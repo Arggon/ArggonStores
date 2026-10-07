@@ -45,6 +45,37 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
 
+// Feature flags (bug-taxes-flag-wasm-blind): the browser has no environment
+// variables, so the AppHost's Features__Taxes__Enabled never reaches WASM and
+// the wwwroot default (true) would drift from the value the API actually
+// computes with. The API serves the effective flags from
+// GET /api/config/features; fetch it here and layer it into configuration
+// AFTER the JSON files above — later sources win, so the API truth overrides
+// wwwroot. Any failure (API down, HTTP error, bad payload) keeps the appsettings
+// fallback in place and must NEVER break boot.
+try
+{
+    var featuresBytes = await bootstrapHttpClient.GetByteArrayAsync($"{apiBaseUrl.TrimEnd('/')}/api/config/features");
+    using var features = JsonDocument.Parse(featuresBytes);
+    if (features.RootElement.TryGetProperty("taxesEnabled", out var taxesEnabledElement)
+        && taxesEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:Taxes:Enabled"] = taxesEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
+}
+catch (HttpRequestException)
+{
+    // API unreachable: keep the wwwroot fallback (default true).
+}
+catch (JsonException)
+{
+    // Malformed payload (or a navigation-fallback HTML page): keep the wwwroot
+    // fallback (default true).
+}
+
 // Feeds the SignalR adapter registration in task 4.4.
 var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
 
