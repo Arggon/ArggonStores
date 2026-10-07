@@ -79,6 +79,12 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         var order = await CreateOrderViaApiAsync("Cash", "Pickup");
         Assert.NotNull(order);
 
+        // The anonymous wire payload must carry the method: the storefront client
+        // deserializes THIS response into EcommerceOrderDto, and a missing field
+        // falls back to "Card" — which made the confirmation offer "Pagar Ahora"
+        // for cash orders (bug-cash-confirmation-anonymous-dto).
+        Assert.Equal("Cash", order!.PaymentMethod);
+
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var stored = await db.EcommerceOrders.Include(o => o.PaymentTransactions)
