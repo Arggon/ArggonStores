@@ -346,6 +346,173 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
     }
 
+    // bug-pending-orders-detail-nre: the four detail-modal action buttons ran
+    // CloseDetail() first — which nulls detailOrder — and then read
+    // detailOrder.Id, throwing a NullReferenceException on every click
+    // (Pagar/Entregar/Imprimir Recibo/Cancelar). The lambdas must capture the
+    // id into a local BEFORE closing. These pin the fix: each button closes
+    // the modal without throwing and still opens its follow-up (confirm
+    // prompt or receipt) with the right order id.
+
+    private (EcommerceOrderDto Pending, EcommerceOrderDto Paid) SetupPendingAndPaidOrders()
+    {
+        var pending = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Pendiente",
+            PaymentStatus = "Pending",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        };
+        var paid = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Pagado",
+            PaymentStatus = "Paid",
+            Total = 150m,
+            CreatedAt = OrderCreatedAtUtc,
+        };
+        _poller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto> { pending, paid });
+        return (pending, paid);
+    }
+
+    [Fact]
+    public async Task DetailModal_Pagar_CapturesIdBeforeClose_OpensConfirm()
+    {
+        var (pending, _) = SetupPendingAndPaidOrders();
+        var orderService = new Mock<IOrderService>();
+        orderService
+            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pendiente");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Pagar");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        Assert.Contains("¿Confirmar?", cut.Markup);
+
+        ClickButton(cut, "Sí");
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DetailModal_Entregar_CapturesIdBeforeClose_OpensConfirm()
+    {
+        var (_, paid) = SetupPendingAndPaidOrders();
+        var orderService = new Mock<IOrderService>();
+        orderService
+            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pagado");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Entregar");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        Assert.Contains("¿Confirmar?", cut.Markup);
+
+        ClickButton(cut, "Sí");
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(paid.Id, "Fulfilled", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DetailModal_Cancelar_CapturesIdBeforeClose_OpensConfirm()
+    {
+        var (_, paid) = SetupPendingAndPaidOrders();
+        var orderService = new Mock<IOrderService>();
+        orderService
+            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pagado");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Cancelar");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        Assert.Contains("¿Confirmar?", cut.Markup);
+
+        ClickButton(cut, "Sí");
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(paid.Id, "Cancelled", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DetailModal_ImprimirRecibo_CapturesIdBeforeClose_OpensReceiptModal()
+    {
+        var (_, paid) = SetupPendingAndPaidOrders();
+        // Receipt.razor self-injects these (repo pattern); loose mocks suffice.
+        Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
+        Services.AddSingleton(new Mock<IStoreCrudService>().Object);
+        Services.AddSingleton(new Mock<IApiClient>().Object);
+
+        var saleService = new Mock<ISaleService>();
+        saleService
+            .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null, false));
+        Services.AddSingleton(saleService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+        Assert.Empty(cut.FindComponents<Receipt>());
+
+        OpenDetailFor(cut, "Cliente Pagado");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Imprimir Recibo");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        Assert.Single(cut.FindComponents<Receipt>());
+        saleService.Verify(
+            s => s.GetSaleByExternalIdAsync(paid.Id.ToString(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // The paid order without a matching sale keeps surfacing the visible error
+    // banner from the detail-modal path too (no silent no-op).
+    [Fact]
+    public async Task DetailModal_ImprimirRecibo_MissingSale_ShowsErrorBanner()
+    {
+        SetupPendingAndPaidOrders();
+        var saleService = new Mock<ISaleService>();
+        saleService
+            .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null, false));
+        Services.AddSingleton(saleService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Pagado");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        ClickDetailButton(cut, "Imprimir Recibo");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se encontró el recibo del pedido", cut.Markup));
+        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+        Assert.Empty(cut.FindComponents<Receipt>());
+    }
+
     // task-issue-60: the old binary ternary labeled Authorized/Failed/Refunded/
     // Cancelled all as "Pagado" (lossy); every status must render through
     // OrderStatusDisplay.GetPaymentStatusLabel.
@@ -384,4 +551,22 @@ public class PendingOrdersSidebarTest : BunitContext
     // The order row is the full-width button that opens the detail overlay.
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
         => cut.Find("button.w-full").Click();
+
+    // Opens the detail overlay for one specific order — the row button carries
+    // the customer name, which disambiguates when several orders are listed.
+    private static void OpenDetailFor(IRenderedComponent<PendingOrdersSidebar> cut, string customerName)
+        => cut.FindAll("button.w-full")
+            .Single(b => b.TextContent.Contains(customerName))
+            .Click();
+
+    // Detail-modal action buttons live inside the dialog; the list rows below
+    // render identically-labelled buttons (Pagar/Entregar/Recibo), so the
+    // match must be scoped to the dialog.
+    private static void ClickDetailButton(IRenderedComponent<PendingOrdersSidebar> cut, string text)
+    {
+        var button = cut.Find("[role='dialog']")
+            .QuerySelectorAll("button")
+            .Single(b => b.TextContent.Trim() == text);
+        button.Click();
+    }
 }
