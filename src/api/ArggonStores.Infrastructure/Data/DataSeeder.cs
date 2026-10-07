@@ -7,11 +7,18 @@ namespace ArggonStores.Infrastructure.Data;
 
 public static class DataSeeder
 {
+    // Fixed demo storefront customer: gives every seeded environment a known
+    // storefront login alongside the staff seed login (see root AGENTS.md).
+    public const string DemoCustomerEmail = "cliente@test.com";
+    public const string DemoCustomerPassword = "Cliente123";
+    public const string DemoCustomerFullName = "Cliente Demo";
+
     public static async Task SeedAsync(PosDbContext context)
     {
         var defaultStore = await SeedDefaultStoreAsync(context);
         await SeedUsersAsync(context, defaultStore.Id);
         await SeedCategoriesAndProductsAsync(context, defaultStore.Id);
+        await SeedDemoCustomerAsync(context);
         await context.SaveChangesAsync();
     }
 
@@ -307,6 +314,21 @@ public static class DataSeeder
                 UpdatedAt = now
             });
         }
+    }
+
+    private static async Task SeedDemoCustomerAsync(PosDbContext context)
+    {
+        // Idempotent: skip when the demo customer already exists. The Customer
+        // ctor trims and lowercases the email, so the constant stays lowercase.
+        var exists = await context.Customers
+            .AnyAsync(c => c.Email == DemoCustomerEmail);
+        if (exists) return;
+
+        await context.Customers.AddAsync(new Customer(
+            Guid.NewGuid(),
+            DemoCustomerEmail,
+            BCrypt.Net.BCrypt.HashPassword(DemoCustomerPassword),
+            DemoCustomerFullName));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
