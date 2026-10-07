@@ -91,7 +91,8 @@ public class SaleServiceStatsPeriodsUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IStoreSettingsRepository>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
     }
 
     private static SaleService CreateServiceWithTimezone(string timezone)
@@ -116,6 +117,7 @@ public class SaleServiceStatsPeriodsUnitTests
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
             settingsRepository.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            EnabledTaxPolicyStub.Instance);
     }
 }

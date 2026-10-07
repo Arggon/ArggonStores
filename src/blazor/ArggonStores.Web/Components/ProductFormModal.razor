@@ -4,6 +4,7 @@
 @inject ICategoryService CategoryService
 @inject IStoreProductClientService StoreService
 @inject IStoreInventoryClientService InventoryService
+@inject IFeatureFlags FeatureFlags
 @implements IAsyncDisposable
 @inject IKeyboardShortcutService KeyboardShortcutService
 
@@ -92,25 +93,31 @@
                             <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
                     </div>
-                    <div>
-                        <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
-                        <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
-                               aria-invalid="@(HasError(nameof(Form.TaxRate)) ? "true" : null)"
-                               aria-describedby="@(HasError(nameof(Form.TaxRate)) ? "pfm-tax-rate-error" : null)"
-                               class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.TaxRate)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
-                               placeholder="21" />
-                        <p class="text-xs text-on-surface-variant/70 mt-1">Porcentaje (ej. 21 = 21%)</p>
-                        @if (HasOutOfRangeStoredTaxRate)
-                        {
-                            <p data-testid="pfm-tax-rate-warning" class="text-error text-xs mt-1">
-                                La tasa guardada (@StoredTaxRatePercentText%) está fuera del rango válido (0%–100%). Corregila para poder guardar.
-                            </p>
-                        }
-                        @if (HasError(nameof(Form.TaxRate)))
-                        {
-                            <p id="pfm-tax-rate-error" data-testid="pfm-tax-rate-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
-                        }
-                    </div>
+                    @if (FeatureFlags.AreTaxesEnabled)
+                    {
+                        @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                           off the field hides — creates send rate 0, edits keep the loaded
+                           rate untouched (Validate skips the tax block when hidden). *@
+                        <div>
+                            <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
+                            <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
+                                   aria-invalid="@(HasError(nameof(Form.TaxRate)) ? "true" : null)"
+                                   aria-describedby="@(HasError(nameof(Form.TaxRate)) ? "pfm-tax-rate-error" : null)"
+                                   class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.TaxRate)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
+                                   placeholder="21" />
+                            <p class="text-xs text-on-surface-variant/70 mt-1">Porcentaje (ej. 21 = 21%)</p>
+                            @if (HasOutOfRangeStoredTaxRate)
+                            {
+                                <p data-testid="pfm-tax-rate-warning" class="text-error text-xs mt-1">
+                                    La tasa guardada (@StoredTaxRatePercentText%) está fuera del rango válido (0%–100%). Corregila para poder guardar.
+                                </p>
+                            }
+                            @if (HasError(nameof(Form.TaxRate)))
+                            {
+                                <p id="pfm-tax-rate-error" data-testid="pfm-tax-rate-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
+                            }
+                        </div>
+                    }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -433,14 +440,21 @@
         // decimals (0.5% = 0.005), so a finer entry ("0.005") is rejected visibly here
         // instead of being silently rounded by the column scale
         // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
-        if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
-            Errors[nameof(Form.TaxRate)] = "Ingresá una tasa válida";
-        else if (!TaxRateSemantics.IsValidPercent(taxPercent))
-            Errors[nameof(Form.TaxRate)] = "La tasa debe estar entre 0% y 100%";
-        else if (!TaxRateSemantics.IsAtSupportedPercentPrecision(taxPercent))
-            Errors[nameof(Form.TaxRate)] = "La tasa admite hasta 2 decimales (ej. 0.5%)";
-        else
-            Form.TaxRate = TaxRateSemantics.FractionFromPercent(taxPercent);
+        // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
+        // the field is hidden, so the whole block is skipped — a create keeps
+        // Form.TaxRate at 0 and an edit keeps the loaded rate untouched (including a
+        // legacy out-of-range one the hidden UI could no longer correct).
+        if (FeatureFlags.AreTaxesEnabled)
+        {
+            if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
+                Errors[nameof(Form.TaxRate)] = "Ingresá una tasa válida";
+            else if (!TaxRateSemantics.IsValidPercent(taxPercent))
+                Errors[nameof(Form.TaxRate)] = "La tasa debe estar entre 0% y 100%";
+            else if (!TaxRateSemantics.IsAtSupportedPercentPrecision(taxPercent))
+                Errors[nameof(Form.TaxRate)] = "La tasa admite hasta 2 decimales (ej. 0.5%)";
+            else
+                Form.TaxRate = TaxRateSemantics.FractionFromPercent(taxPercent);
+        }
 
         if (ShowStockInput)
         {

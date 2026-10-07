@@ -23,6 +23,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(true); _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_customerSession.Object);
@@ -41,6 +42,22 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     private IRenderedComponent<StorefrontCartAside> RenderAside()
         => Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
 
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
+    // every IVA row hides — the per-rate breakdown and the generic row alike —
+    // while subtotal and total keep rendering.
+    [Fact]
+    public void TaxesDisabled_HidesEveryIvaRow()
+    {
+        SetItems(MakeItem(name: "Vino", price: 10m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(false);
+
+        var cut = RenderAside();
+        var aside = cut.Find("aside").TextContent;
+
+        Assert.DoesNotContain("IVA", aside);
+        Assert.Empty(cut.FindAll("[data-testid='cart-tax-rate-']"));
+        Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
+    }
     // Mixed rates: one row per rate, ascending, formatted "IVA 13%" / "IVA 21%",
     // and the group amounts sum to the generic GetTaxTotal().
     [Fact]

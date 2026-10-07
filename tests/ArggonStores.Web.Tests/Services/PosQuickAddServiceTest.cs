@@ -163,7 +163,7 @@ public class PosQuickAddServiceTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(localStorage.Object);
         var fakeTime = new FakeTimeProvider();
-        var cart = new PosCartState(new LocalStorage(jsRuntime.Object), NullLogger<PosCartState>.Instance, fakeTime);
+        var cart = new PosCartState(new LocalStorage(jsRuntime.Object), NullLogger<PosCartState>.Instance, new TestFeatureFlags(), fakeTime);
         var product = CatalogTestFixtures.MakeProduct(stock: 2m, taxRate: 0.21m);
         typeof(CartStateBase<CartItem>)
             .GetField("_items", BindingFlags.Instance | BindingFlags.NonPublic)!

@@ -26,6 +26,7 @@ public class SaleService : ISaleService
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
     private readonly IDbExceptionInspector _dbExceptionInspector;
+    private readonly ITaxPolicy _taxPolicy;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -48,6 +49,7 @@ public class SaleService : ISaleService
         IStockVersionService stockVersionService,
         IStoreSettingsRepository storeSettingsRepository,
         IDbExceptionInspector dbExceptionInspector,
+        ITaxPolicy taxPolicy,
         TimeProvider? timeProvider = null)
     {
         _saleRepository = saleRepository;
@@ -61,6 +63,7 @@ public class SaleService : ISaleService
         _stockVersionService = stockVersionService;
         _storeSettingsRepository = storeSettingsRepository;
         _dbExceptionInspector = dbExceptionInspector;
+        _taxPolicy = taxPolicy;
         // Optional clock seam (spec-test-suite-determinism-129): production and
         // DI resolve the wall clock; tests inject a FakeTimeProvider so
         // receipt-day bucketing is deterministic across DST transitions.
@@ -87,6 +90,13 @@ public class SaleService : ISaleService
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+        // off, new sale lines stamp an effective rate of 0 so the domain's
+        // CalculateTotals yields TaxTotal 0 — the domain entity is untouched, and
+        // stored historic rows keep their snapshots. The out-of-range hard-fail
+        // below still guards data integrity regardless of the flag.
+        var taxesEnabled = _taxPolicy.TaxesEnabled;
 
         var storeSettings = storeId != Guid.Empty
             ? await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken)
@@ -200,7 +210,7 @@ public class SaleService : ISaleService
                                     itemProduct.Barcode,
                                     resolvedPrices.GetValueOrDefault(itemProduct.Id),
                                     requestItem.Quantity,
-                                    itemProduct.TaxRate,
+                                    taxesEnabled ? itemProduct.TaxRate : 0m,
                                     itemProduct.UnitType == UnitType.Weight ? requestItem.Quantity : null);
                             })
                             .ToList();

@@ -47,6 +47,7 @@ public class ProductFormModalCultureTest : BunitContext
                 It.IsAny<Func<bool>?>()))
             .ReturnsAsync(Mock.Of<IAsyncDisposable>());
 
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_storeProductService.Object);

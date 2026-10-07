@@ -185,6 +185,11 @@ public static class StorefrontTestFixtures
         cartState.Setup(c => c.GetSubTotal()).Returns(SubTotal);
         cartState.Setup(c => c.GetTaxTotal()).Returns(TaxTotal);
         cartState.Setup(c => c.GetTotal()).Returns(() => SubTotal() + TaxTotal());
+        // Default regime mirrors the production defaults (taxes on,
+        // task-flag-disable-taxes); flag-off rendering has dedicated tests.
+        cartState.Setup(c => c.AreTaxesEnabled).Returns(true);
+        cartState.Setup(c => c.GetEffectiveLineAmount(It.IsAny<CartItem>()))
+            .Returns<CartItem>(item => item.UnitPrice * item.Quantity * (1 + item.TaxRate));
 
         if (options.HasFlag(CartStateMockOptions.UpdateQuantitySemantics))
         {

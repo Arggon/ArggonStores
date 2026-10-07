@@ -1,6 +1,7 @@
 @page "/inventory/products"
 @layout Layouts.ManagerLayout
 @implements IDisposable
+@inject IFeatureFlags FeatureFlags
 
 <PageTitle>Inventario - ArggonStores Manager</PageTitle>
 
@@ -70,7 +71,7 @@
                     <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
                         <td class="p-2 lg:p-4">
                             <span class="font-medium text-on-surface text-sm">@product.Name</span>
-                            @if (!TaxRateSemantics.IsValidFraction(product.TaxRate))
+                            @if (FeatureFlags.AreTaxesEnabled && !TaxRateSemantics.IsValidFraction(product.TaxRate))
                             {
                                 @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap):
                                    report it here so it can be opened and corrected instead of
@@ -78,7 +79,10 @@
                                    it renders the display convention ("0.###" of the stored
                                    percentage), never the number-input formatter whose raw-scale
                                    output leaks stored scale into the row
-                                   (bug-inventory-tax-chip-uses-input-formatter-as-display-text). *@
+                                   (bug-inventory-tax-chip-uses-input-formatter-as-display-text).
+                                   Tax kill-switch (task-flag-disable-taxes): with
+                                   Features:Taxes:Enabled off no IVA is charged, so the chip
+                                   and its tooltip hide (stored rates stay untouched). *@
                                 <span data-testid="inventory-tax-rate-warning"
                                       class="ml-2 inline-flex items-center gap-0.5 align-middle text-error text-xs font-medium"
                                       title="Tasa de impuesto inválida: @Formatting.FormatTaxRatePercent(product.TaxRate)%. Editá el producto para corregirla.">

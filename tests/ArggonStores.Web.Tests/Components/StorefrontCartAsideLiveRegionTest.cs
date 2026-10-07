@@ -63,6 +63,7 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
             new LocalStorage(jsRuntime.Object),
             _storefrontService.Object,
             Mock.Of<ILogger<StorefrontCartState>>(),
+            new TestFeatureFlags(),
             new FakeTimeProvider());
         _cart.SetSubdomain("test-store");
 

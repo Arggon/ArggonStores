@@ -37,7 +37,7 @@ public class CartServiceUnitTests
             productRepository.Object,
             priceRepository.Object,
             unitOfWork.Object,
-            new NoopCartUpsertBarrier(),
+            new NoopCartUpsertBarrier(), EnabledTaxPolicyStub.Instance,
             NullLogger<CartService>.Instance);
     }
 

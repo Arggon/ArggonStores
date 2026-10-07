@@ -14,4 +14,7 @@ public class FeatureFlags : IFeatureFlags
 
     public bool IsMarketplaceEnabled =>
         _configuration.GetValue<bool?>("Features:Marketplace:Enabled") ?? true;
+
+    public bool AreTaxesEnabled =>
+        _configuration.GetValue<bool?>("Features:Taxes:Enabled") ?? true;
 }

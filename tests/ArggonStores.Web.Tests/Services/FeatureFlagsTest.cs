@@ -74,6 +74,48 @@ public class FeatureFlagsTest
         Assert.True(flags.IsMarketplaceEnabled);
     }
 
+    [Fact]
+    public void AreTaxesEnabled_KeyAbsent_DefaultsToTrue()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+
+        var flags = new FeatureFlags(configuration);
+
+        Assert.True(flags.AreTaxesEnabled);
+    }
+
+    [Fact]
+    public void AreTaxesEnabled_Disabled_ReturnsFalse()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:Taxes:Enabled"] = "false"
+            })
+            .Build();
+
+        var flags = new FeatureFlags(configuration);
+
+        Assert.False(flags.AreTaxesEnabled);
+    }
+
+    [Fact]
+    public void AreTaxesEnabled_Enabled_ReturnsTrue()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:Taxes:Enabled"] = "true"
+            })
+            .Build();
+
+        var flags = new FeatureFlags(configuration);
+
+        Assert.True(flags.AreTaxesEnabled);
+    }
+
     private static string FindConfigFile(string fileName)
     {
         var directory = new DirectoryInfo(Directory.GetCurrentDirectory());

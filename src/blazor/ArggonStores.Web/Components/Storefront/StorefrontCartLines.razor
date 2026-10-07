@@ -40,7 +40,7 @@
                                      UnitType="@item.UnitType"
                                      InputId="@($"cart-qty-{item.ProductId}")" />
                 </div>
-                <span class="shrink-0 whitespace-nowrap font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate), CurrencySymbol)</span>
+                <span class="shrink-0 whitespace-nowrap font-semibold font-headline text-on-surface">@FormatMoney(GetLineDisplayAmount(item), CurrencySymbol)</span>
                 <button type="button"
                         @onclick="@(e => OnRemoveLine.InvokeAsync(item))"
                         aria-label="@($"Eliminar {item.ProductName}")"

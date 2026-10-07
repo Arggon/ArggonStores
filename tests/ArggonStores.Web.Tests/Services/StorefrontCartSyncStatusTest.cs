@@ -70,7 +70,7 @@ public class StorefrontCartSyncStatusTest : IDisposable
             });
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _storefrontService.Object, _logger.Object, _fakeTime);
+        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _storefrontService.Object, _logger.Object, new TestFeatureFlags(), _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 

@@ -7,6 +7,7 @@
 @inject IReceiptPrintService ReceiptPrintService
 @inject IDateTimeZoneService DateTimeZone
 @inject IKeyboardShortcutService KeyboardShortcutService
+@inject IFeatureFlags FeatureFlags
 @using Microsoft.Extensions.Logging
 @inject ILogger<SalesHistory> Logger
 @* Nullable inject (same convention as Storefront.razor.cs): production DI
@@ -400,10 +401,15 @@
                     <span class="text-on-surface-variant">Subtotal</span>
                     <span class="text-on-surface">@FormatMoney(selectedSale.SubTotal)</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-on-surface-variant">Impuestos</span>
-                    <span class="text-on-surface">@FormatMoney(selectedSale.TaxTotal)</span>
-                </div>
+                @if (FeatureFlags.AreTaxesEnabled)
+                {
+                    @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                       off the row hides; historic sales keep reading their stored values. *@
+                    <div class="flex justify-between text-sm">
+                        <span class="text-on-surface-variant">Impuestos</span>
+                        <span class="text-on-surface">@FormatMoney(selectedSale.TaxTotal)</span>
+                    </div>
+                }
                 <div class="flex justify-between text-lg font-bold pt-2 border-t border-outline-variant/20">
                     <span class="text-on-surface">Total</span>
                     <span class="text-on-surface">@FormatMoney(selectedSale.Total)</span>

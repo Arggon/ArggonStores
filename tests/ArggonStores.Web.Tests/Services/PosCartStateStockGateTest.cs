@@ -35,7 +35,7 @@ public class PosCartStateStockGateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_localStorage.Object);
         _storage = new LocalStorage(jsRuntime.Object);
-        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
+        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), new TestFeatureFlags(), _fakeTime);
     }
 
     private static ProductDto Unit(decimal stock, Guid? id = null)

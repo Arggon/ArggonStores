@@ -33,6 +33,7 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
         _cartState.Setup(c => c.SyncCartWithServer()).Returns(Task.CompletedTask);
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(true); _cartState.Setup(c => c.SyncCartWithServer()).Returns(Task.CompletedTask);
 
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_customerSession.Object);

@@ -11,6 +11,7 @@ public class CheckoutPanelTest : BunitContext
         cartState.SetupGet(x => x.Items).Returns(items.AsReadOnly());
         cartState.Setup(x => x.GetSubTotal()).Returns(items.Sum(i => i.LineTotal));
         cartState.Setup(x => x.GetTaxTotal()).Returns(items.Sum(i => i.LineTotal * i.TaxRate));
+        cartState.Setup(x => x.AreTaxesEnabled).Returns(true); cartState.Setup(x => x.GetTaxTotal()).Returns(items.Sum(i => i.LineTotal * i.TaxRate));
         cartState.Setup(x => x.GetTotal()).Returns(items.Sum(i => i.LineTotal + i.LineTotal * i.TaxRate));
         return cartState;
     }
@@ -28,6 +29,24 @@ public class CheckoutPanelTest : BunitContext
         Assert.Contains("$20.00", cut.Markup);
         Assert.Contains("$4.20", cut.Markup);
         Assert.Contains("$24.20", cut.Markup);
+    }
+
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
+    // "Impuesto" row hides; subtotal and total keep rendering.
+    [Fact]
+    public void HidesImpuestoRow_WhenTaxesDisabled()
+    {
+        var items = new List<CartItem> { MakePosItem(name: "Test", price: 10m, qty: 2, stock: 0m, barcode: null) };
+        var cartState = SetupCart(items);
+        cartState.Setup(x => x.AreTaxesEnabled).Returns(false);
+
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
+
+        Assert.DoesNotContain("Impuesto", cut.Markup);
+        Assert.Contains("Subtotal", cut.Markup);
+        Assert.Contains("Total", cut.Markup);
     }
 
     [Fact]

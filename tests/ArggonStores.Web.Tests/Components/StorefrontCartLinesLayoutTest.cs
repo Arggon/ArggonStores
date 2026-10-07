@@ -47,6 +47,27 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     /// The row is the stepper column's grandparent: the price is a sibling of the
     /// column, which is why an overflowing stepper reached it.
     /// </summary>
+    // Tax kill-switch (task-flag-disable-taxes): with TaxesEnabled off the line
+    // price drops its tax term, mirroring the gated
+    // StorefrontCartState.GetEffectiveLineAmount.
+    [Fact]
+    public void CartLine_TaxesDisabled_PriceDropsTaxTerm()
+    {
+        var item = MakeItem(id: ProductId, name: "Semi-Skimmed Milk 2L", price: 3.77m, quantity: 3m, unitType: CartItem.UnitTypeUnit);
+
+        var cut = Render<StorefrontCartLines>(p =>
+        {
+            p.Add(c => c.Lines, new List<CartItem> { item });
+            p.Add(c => c.CurrencySymbol, "$");
+            p.Add(c => c.TaxesEnabled, false);
+        });
+
+        // 3.77 * 3 = 11.31 without the 13% IVA term; the tax-inclusive 12.78
+        // (the default-on rendering pinned by the layout tests) must not appear.
+        Assert.Contains("$11.31", cut.Markup);
+        Assert.DoesNotContain("$12.78", cut.Markup);
+    }
+
     private static AngleSharp.Dom.IElement RowOf(IRenderedComponent<StorefrontCartLines> cut)
         => cut.Find($"[data-testid='cart-line-{ProductId}'] > div");
 

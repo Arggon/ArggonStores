@@ -35,6 +35,15 @@ public partial class StorefrontCartLines : ComponentBase
     public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
 
     /// <summary>
+    /// Whether taxes are enabled (task-flag-disable-taxes): with
+    /// <c>Features:Taxes:Enabled</c> off the server charges no IVA, so the per-line
+    /// price drops its tax term (mirroring StorefrontCartState.GetEffectiveLineAmount).
+    /// Defaults to true so direct renders keep the historical tax-inclusive price.
+    /// </summary>
+    [Parameter]
+    public bool TaxesEnabled { get; set; } = true;
+
+    /// <summary>
     /// Raised when a line's QuantityStepper changes; the parent applies it to
     /// the cart state, which removes the line when the quantity reaches zero.
     /// </summary>
@@ -69,4 +78,13 @@ public partial class StorefrontCartLines : ComponentBase
         => error.ServerQuantity is not null;
 
     private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
+
+    // Per-line display price: tax-inclusive when taxes are enabled, bare
+    // UnitPrice * Quantity when the tax kill-switch is off — the same gate
+    // StorefrontCartState applies to GetTaxTotal/GetEffectiveLineAmount, so line
+    // prices and the IVA summary can never disagree (task-flag-disable-taxes).
+    private decimal GetLineDisplayAmount(Shared.Cart.CartItem item) =>
+        TaxesEnabled
+            ? item.UnitPrice * item.Quantity * (1 + item.TaxRate)
+            : item.UnitPrice * item.Quantity;
 }
