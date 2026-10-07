@@ -337,7 +337,8 @@ public class StorefrontController : ControllerBase
                 Status = order.Status,
                 PaymentStatus = order.PaymentStatus,
                 Total = order.Total,
-                CreatedAt = order.CreatedAt
+                CreatedAt = order.CreatedAt,
+                PaymentMethod = order.PaymentMethod.ToString()
             };
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);

@@ -252,4 +252,8 @@ public record AnonymousOrderResponseDto
     public decimal Total { get; init; }
     /// <summary>Date and time the order was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>How the customer chose to pay (task-pickup-cash-payment):
+    /// Card = MercadoPago online, Cash = collected at the store counter.
+    /// Default Card keeps legacy payloads deserializing as online orders.</summary>
+    public string PaymentMethod { get; init; } = "Card";
 }
