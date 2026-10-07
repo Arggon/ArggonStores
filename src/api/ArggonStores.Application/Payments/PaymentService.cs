@@ -40,6 +40,14 @@ public class PaymentService : IPaymentService
         // Order StoreId is required (orders are store-scoped at creation).
         var storeId = order.StoreId;
 
+        // task-pickup-cash-payment: cash orders are collected at the store counter
+        // through the POS — they are created with NO MercadoPago transaction, so no
+        // preference can exist for them. Refuse before any gateway call.
+        if (order.PaymentMethod == PaymentMethod.Cash)
+        {
+            throw new DomainValidationException("Esta orden se paga en efectivo al retirar.");
+        }
+
         var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
 
         if (existingTransaction?.Status == PaymentStatus.Paid)

@@ -643,6 +643,79 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(expectedLabel, cut.Markup));
     }
 
+    // ── Cash pickup orders (task-pickup-cash-payment) ─────────────────────────
+
+    private EcommerceOrderDto SetupPendingCashOrder()
+    {
+        var cash = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Efectivo",
+            PaymentStatus = "Pending",
+            PaymentMethod = "Cash",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        };
+        _poller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto> { cash });
+        return cash;
+    }
+
+    [Fact]
+    public void CashOrder_Card_ShowsEfectivoBadge()
+    {
+        SetupPendingCashOrder();
+
+        var cut = Render<PendingOrdersSidebar>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Efectivo", cut.Markup));
+        Assert.Single(cut.FindAll("[data-testid='order-cash-badge']"));
+        Assert.Contains("Efectivo", cut.Markup);
+    }
+
+    [Fact]
+    public void CardOrder_ShowsNoEfectivoBadge()
+    {
+        SetupPendingAndPaidOrders();
+
+        var cut = Render<PendingOrdersSidebar>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='order-cash-badge']"));
+    }
+
+    [Fact]
+    public async Task CashOrder_Modal_ShowsEfectivoBadge_AndConfirmIsCobrarEfectivo()
+    {
+        var cash = SetupPendingCashOrder();
+        var orderService = SetupUpdatingOrderService();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Efectivo", cut.Markup));
+
+        OpenDetailFor(cut, "Cliente Efectivo");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        // The Estado row in the modal carries the chip (the card behind keeps
+        // its own — the list is still rendered under the overlay).
+        Assert.Equal(2, cut.FindAll("[data-testid='order-cash-badge']").Count);
+        Assert.Single(cut.Find("[role='dialog']").QuerySelectorAll("[data-testid='order-cash-badge']"));
+
+        ClickDetailButton(cut, "Pagar");
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago de $100.00 — Cliente Efectivo?", cut.Markup));
+
+        // Cash collection wording; the prompt itself stays the pago prompt.
+        Assert.Contains("Cobrar efectivo", cut.Markup);
+        ClickDetailButton(cut, "Cobrar efectivo");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(cash.Id, "Paid", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
     // The order card header is the full-width button that opens the detail
     // overlay.
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)

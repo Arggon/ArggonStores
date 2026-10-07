@@ -592,6 +592,24 @@ public class SaleService : ISaleService
             cashierName = user?.FullName;
         }
 
+        // task-pickup-cash-payment: the sale carries the order's payment method.
+        // Cash is collected at the counter, so marking a Cash order Paid requires
+        // an open shift for the cashier — exactly like any POS cash sale — and
+        // records into it below; a missing shift fails the whole mark-paid
+        // (DomainValidationException inside the caller's transaction rolls the
+        // stock deductions and the status transition back). The webhook path
+        // passes processedByUserId null: Cash orders have no MercadoPago
+        // transaction, so it can never resolve one — skip the shift defensively.
+        var isCashPayment = order.PaymentMethod == PaymentMethod.Cash;
+        if (isCashPayment && cashierId.HasValue)
+        {
+            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId.Value, cancellationToken);
+            if (!hasOpenShift)
+            {
+                throw new DomainValidationException("Abrí la caja para cobrar en efectivo.");
+            }
+        }
+
         var sale = new Sale(
             Guid.NewGuid(),
             order.Id,
@@ -607,10 +625,19 @@ public class SaleService : ISaleService
             SaleStatus.Completed,
             now,
             "Ecommerce",
-            PaymentMethod.Card);
+            order.PaymentMethod);
         sale.Items = saleItems;
 
         await _saleRepository.AddAsync(sale, cancellationToken);
+
+        if (isCashPayment && cashierId.HasValue)
+        {
+            // Same shift-recording mechanism as the POS path
+            // (CreateSaleAsync): the collected cash must land in the open
+            // shift's expected balance. Same transaction, so a shift failure
+            // rolls the sale back.
+            await _cashShiftService.RecordSaleAsync(cashierId.Value, sale.Id, sale.Total, cancellationToken);
+        }
 
         foreach (var item in order.Items)
         {

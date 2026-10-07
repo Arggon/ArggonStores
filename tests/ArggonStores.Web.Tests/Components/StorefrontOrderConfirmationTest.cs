@@ -185,4 +185,37 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.Contains("a través de Mercado Pago", cut.Markup);
     }
+
+    // ── Cash pickup orders (task-pickup-cash-payment) ──
+
+    [Fact]
+    public void CashOrder_ShowsEfectivoCopy_AndHidesPayNow()
+    {
+        var order = MakeOrder(paymentStatus: "Pending") with { PaymentMethod = "Cash" };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("¡Pedido confirmado!", cut.Markup);
+        Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
+        // Cash orders have no MercadoPago transaction: Pagar Ahora must stay
+        // hidden even with MercadoPago enabled, and the coordinated-payment
+        // copy does not apply either.
+        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("coordinar el pago", cut.Markup);
+        Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
+    }
+
+    [Fact]
+    public void CashOrder_Paid_HidesPayNow()
+    {
+        // Once collected (POS marked it paid), the cash order must never offer
+        // the online payment either.
+        var order = MakeOrder(paymentStatus: "Paid") with { PaymentMethod = "Cash" };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+    }
 }

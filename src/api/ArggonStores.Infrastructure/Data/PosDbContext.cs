@@ -571,6 +571,19 @@ public class PosDbContext : DbContext
             entity.Property(o => o.FulfillmentMethod)
                 .HasConversion<int>();
 
+            // Stored as the enum name (same convention as Sale.PaymentMethod,
+            // SalePaymentMethodEnum migration). The entity always carries an
+            // explicit value (Card unless the checkout chose Cash), so EF sends
+            // it on every INSERT; the migration adds the column with a
+            // 'Card' default purely to backfill legacy rows. Deliberately no
+            // HasDefaultValue here: the enum's CLR default is Cash, and a model
+            // default would make EF treat an explicitly-Cash order as "unset"
+            // and fall back to the database default (Card).
+            entity.Property(o => o.PaymentMethod)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
+
             entity.Property(o => o.Status)
                 .HasConversion<int>();
 

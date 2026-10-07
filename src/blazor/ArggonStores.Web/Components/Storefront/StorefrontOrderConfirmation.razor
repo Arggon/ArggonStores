@@ -13,6 +13,10 @@
             {
                 <span>Pago Fallido.</span>
             }
+            else if (AwaitsCashAtPickup)
+            {
+                <span>¡Pedido confirmado!</span>
+            }
             else if (AwaitsCoordinatedPayment)
             {
                 <span>Recibimos tu pedido.</span>
@@ -30,6 +34,10 @@
             else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
             {
                 <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
+            }
+            else if (AwaitsCashAtPickup)
+            {
+                <span>Pagás en efectivo al retirar. Te esperamos en la tienda para completar tu pedido.</span>
             }
             else if (AwaitsCoordinatedPayment)
             {

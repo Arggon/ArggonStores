@@ -426,4 +426,142 @@ public class StorefrontCheckoutTest : BunitContext
                 s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
                 Times.Once));
     }
+
+    // ── Pickup payment choice (task-pickup-cash-payment) ─────────────────────
+
+    [Fact]
+    public void Pickup_RendersBothPaymentOptions_OnlineSelectedByDefault()
+    {
+        var cut = RenderCheckout();
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+
+        var online = cut.Find("[data-testid='checkout-payment-online']");
+        var cash = cut.Find("[data-testid='checkout-payment-cash']");
+        Assert.Contains("Pagar online (MercadoPago)", online.TextContent);
+        Assert.Contains("Efectivo al retirar", cash.TextContent);
+        // Online MercadoPago is the default choice: its option card carries the
+        // selected (primary gradient) styling.
+        Assert.Contains("from-primary", online.GetAttribute("class"));
+        Assert.DoesNotContain("from-primary", cash.GetAttribute("class"));
+    }
+
+    [Fact]
+    public void Delivery_HidesPaymentSelector()
+    {
+        var cut = RenderCheckout();
+
+        // Default fulfillment is Delivery: online-only, no payment choice.
+        Assert.Empty(cut.FindAll("[data-testid='checkout-payment-online']"));
+        Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
+    }
+
+    [Fact]
+    public void Delivery_SubmitsCardPaymentMethod()
+    {
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-shipping-line1']").Input("Calle 1");
+        cut.Find("[data-testid='checkout-shipping-city']").Input("Quito");
+        cut.Find("[data-testid='checkout-shipping-state']").Input("Pichincha");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(
+                It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Card" && r.FulfillmentMethod == "Delivery"),
+                It.IsAny<string?>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void Pickup_SelectingCash_SubmitsCashOrder_AndSkipsPreference()
+    {
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-payment-cash']").Click();
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(
+                It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Cash" && r.FulfillmentMethod == "Pickup"),
+                It.IsAny<string?>()),
+            Times.Once);
+        // Cash skips the payment-preference call even though the store has
+        // MercadoPago enabled: the order is collected at the counter.
+        _storefrontService.Verify(
+            s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Null(raised!.InitPoint);
+        Assert.Null(raised.PreferenceError);
+    }
+
+    [Fact]
+    public void Pickup_OnlineDefault_CreatesPreference_AndSendsCard()
+    {
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(
+                It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Card" && r.FulfillmentMethod == "Pickup"),
+                It.IsAny<string?>()),
+            Times.Once);
+        _storefrontService.Verify(
+            s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Equal("https://pay.test/init", raised!.InitPoint);
+    }
+
+    [Fact]
+    public void Pickup_SwitchingToDelivery_SnapsPaymentBackOnline_AndSendsCard()
+    {
+        var cut = RenderCheckout(prefillName: "Ana", prefillEmail: "ana@test.com");
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-payment-cash']").Click();
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Delivery");
+
+        // The selector is Delivery-hidden again, and the pending cash choice
+        // must not leak into a Delivery order (cash is pickup-only).
+        Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
+
+        cut.Find("[data-testid='checkout-shipping-line1']").Input("Calle 1");
+        cut.Find("[data-testid='checkout-shipping-city']").Input("Quito");
+        cut.Find("[data-testid='checkout-shipping-state']").Input("Pichincha");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.CreateOrderAsync(
+                    It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Card"),
+                    It.IsAny<string?>()),
+                Times.Once));
+    }
 }

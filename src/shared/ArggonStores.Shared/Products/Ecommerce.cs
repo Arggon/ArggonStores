@@ -130,6 +130,9 @@ public record EcommerceOrderDto
     public DateTimeOffset? PaidAt { get; init; }
     /// <summary>Name of the staff member who processed the order.</summary>
     public string? ProcessedBy { get; init; }
+    /// <summary>How the customer pays: "Card" (MercadoPago online, default) or
+    /// "Cash" (collected at the counter on Pickup orders).</summary>
+    public string PaymentMethod { get; init; } = "Card";
     /// <summary>Items included in the order.</summary>
     public List<EcommerceOrderItemDto> Items { get; init; } = [];
 }
@@ -147,15 +150,19 @@ public record CreateOrderRequest
     public string? CustomerPhone { get; init; }
     /// <summary>Fulfillment method (e.g. Pickup, Delivery).</summary>
     public string FulfillmentMethod { get; init; } = string.Empty;
-    /// <summary>First line of the shipping address, if applicable.</summary>
+    /// <summary>How the customer pays (task-pickup-cash-payment): "Card" is the
+    /// MercadoPago online flow (default), "Cash" is collected at the counter on
+    /// Pickup orders.</summary>
+    public string PaymentMethod { get; init; } = "Card";
+    /// <summary>First line of the shipping address.</summary>
     public string? ShippingAddressLine1 { get; init; }
-    /// <summary>Second line of the shipping address, if applicable.</summary>
+    /// <summary>Second line of the shipping address.</summary>
     public string? ShippingAddressLine2 { get; init; }
-    /// <summary>City for shipping, if applicable.</summary>
+    /// <summary>City for shipping.</summary>
     public string? City { get; init; }
-    /// <summary>State or province for shipping, if applicable.</summary>
+    /// <summary>State or province for shipping.</summary>
     public string? StateOrProvince { get; init; }
-    /// <summary>Postal code for shipping, if applicable.</summary>
+    /// <summary>Postal code for shipping.</summary>
     public string? PostalCode { get; init; }
     /// <summary>Optional order notes or instructions.</summary>
     public string? Notes { get; init; }

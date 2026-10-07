@@ -16,18 +16,35 @@ public partial class StorefrontOrderConfirmation : ComponentBase
 
     /// <summary>
     /// "Pagar Ahora" is offered only while the order's payment is pending AND the
-    /// store has MercadoPago enabled (spec store-commerce-capabilities-140). A
-    /// store payload without the flag (or no payload at all) keeps the button —
-    /// fail open at the UI; the payment-preference endpoint fails closed anyway.
+    /// store has MercadoPago enabled (spec store-commerce-capabilities-140) AND the
+    /// order is not a cash pickup order (task-pickup-cash-payment — cash orders
+    /// have no MercadoPago transaction to pay into, ever). A store payload without
+    /// the flag (or no payload at all) keeps the button — fail open at the UI; the
+    /// payment-preference endpoint fails closed anyway.
     /// </summary>
     public bool ShowsPayNow =>
         OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
+        && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
 
+    /// <summary>The created order is collected in cash at the store counter
+    /// (task-pickup-cash-payment): the confirmation shows the efectivo copy
+    /// instead of the MercadoPago flows. Only while freshly created and pending —
+    /// a payment-return visit never happens for cash orders.</summary>
+    public bool AwaitsCashAtPickup =>
+        !ReturningFromPayment
+        && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
+        && IsCashOrder;
+
+    private bool IsCashOrder =>
+        string.Equals(OrderConfirmation?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True when the store's online payment is off and the order still
-    /// awaits payment — the copy explains the pay-on-coordination path.</summary>
+    /// awaits payment — the copy explains the pay-on-coordination path. Cash
+    /// pickup orders have their own copy (task-pickup-cash-payment).</summary>
     public bool AwaitsCoordinatedPayment =>
         !ShowsPayNow
+        && !AwaitsCashAtPickup
         && OrderConfirmation is not null
         && OrderConfirmation.PaymentStatus?.ToLowerInvariant() == "pending";
 }
