@@ -73,41 +73,30 @@
                         </div>
                     </button>
 
+                    @* Card quick actions open the detail modal in confirmation
+                       mode (task-sidebar-confirm-in-modal): the old inline
+                       "¿Confirmar? No/Sí" strip was too small to be usable; the
+                       modal has the room and the order context for a real
+                       confirmation. Recibo stays a direct print action. *@
                     <div class="p-3 pt-2 mt-2 border-t border-white/10 flex gap-2">
-                        @if (confirmingAction?.Id == order.Id)
+                        @if (order.PaymentStatus == "Pending")
                         {
-                            <div class="flex-1 flex items-center justify-between bg-chrome-dark rounded p-1">
-                                <span class="text-xs text-white/50 px-1">¿Confirmar?</span>
-                                <div class="flex gap-1">
-                                    <button class="px-2 py-1 rounded text-xs font-medium text-white/50 hover:bg-white/10 transition-colors"
-                                            @onclick="() => confirmingAction = null">No</button>
-                                    <button class="px-2 py-1 rounded text-xs font-medium bg-primary text-on-primary hover:bg-primary/90 transition-colors"
-                                            @onclick="() => ExecuteAction(order.Id, confirmingAction.Status)"
-                                            disabled="@isUpdating">Sí</button>
-                                </div>
-                            </div>
+                            <button class="flex-1 py-1.5 rounded bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-colors"
+                                    @onclick='() => OpenDetailForAction(order, "Paid")'>Pagar</button>
                         }
-                        else
+                        @if (order.PaymentStatus == "Paid")
                         {
-                            @if (order.PaymentStatus == "Pending")
-                            {
-                                <button class="flex-1 py-1.5 rounded bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-colors"
-                                        @onclick="() => ConfirmPay(order.Id)">Pagar</button>
-                            }
-                            @if (order.PaymentStatus == "Paid")
-                            {
-                                <button class="flex-1 py-1.5 rounded bg-primary/20 text-primary-fixed hover:bg-primary/30 text-xs font-medium transition-colors"
-                                        @onclick="() => ConfirmFulfill(order.Id)">Entregar</button>
-                                <button class="flex-1 py-1.5 rounded bg-white/5 text-white/70 hover:bg-white/10 text-xs font-medium transition-colors"
-                                        @onclick="() => PrintReceipt(order.Id)"
-                                        title="Imprimir recibo">Recibo</button>
-                            }
-                            <button class="px-2 py-1.5 rounded bg-white/5 text-white/50 hover:bg-secondary/20 hover:text-secondary-on-dark text-xs font-medium transition-colors flex items-center justify-center"
-                                    @onclick="() => ConfirmCancel(order.Id)"
-                                    title="Cancelar Pedido">
-                                <span class="material-symbols-outlined text-[14px]">close</span>
-                            </button>
+                            <button class="flex-1 py-1.5 rounded bg-primary/20 text-primary-fixed hover:bg-primary/30 text-xs font-medium transition-colors"
+                                    @onclick='() => OpenDetailForAction(order, "Fulfilled")'>Entregar</button>
+                            <button class="flex-1 py-1.5 rounded bg-white/5 text-white/70 hover:bg-white/10 text-xs font-medium transition-colors"
+                                    @onclick="() => PrintReceipt(order.Id)"
+                                    title="Imprimir recibo">Recibo</button>
                         }
+                        <button class="px-2 py-1.5 rounded bg-white/5 text-white/50 hover:bg-secondary/20 hover:text-secondary-on-dark text-xs font-medium transition-colors flex items-center justify-center"
+                                @onclick='() => OpenDetailForAction(order, "Cancelled")'
+                                title="Cancelar Pedido">
+                            <span class="material-symbols-outlined text-[14px]">close</span>
+                        </button>
                     </div>
                 </div>
             }
@@ -170,22 +159,45 @@
                     }
                 </div>
             </div>
-            <div class="mt-6 flex gap-2">
-                @if (detailOrder.PaymentStatus == "Pending")
-                {
-                    <button class="flex-1 py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
-                            @onclick="() => { var orderId = detailOrder.Id; CloseDetail(); ConfirmPay(orderId); }">Pagar</button>
-                }
-                @if (detailOrder.PaymentStatus == "Paid")
-                {
-                    <button class="flex-1 py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
-                            @onclick="() => { var orderId = detailOrder.Id; CloseDetail(); ConfirmFulfill(orderId); }">Entregar</button>
-                    <button class="flex-1 py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
-                            @onclick="async () => { var orderId = detailOrder.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir Recibo</button>
-                }
-                <button class="px-3 py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
-                            @onclick="() => { var orderId = detailOrder.Id; CloseDetail(); ConfirmCancel(orderId); }">Cancelar</button>
-            </div>
+            @if (confirmingAction != null)
+            {
+                @* task-sidebar-confirm-in-modal: the confirmation lives inside the
+                   modal, in place of the action row, with the order context
+                   (total + customer) in the prompt. Confirmar runs ExecuteAction
+                   via the code-behind capture (id + status read BEFORE the call,
+                   bug-pending-orders-detail-nre discipline — ExecuteAction closes
+                   the modal and refreshes); Volver returns to the detail view
+                   with the modal still open. *@
+                <div class="mt-6 space-y-3">
+                    <p class="text-sm text-on-surface font-medium">@ConfirmPrompt</p>
+                    <div class="flex gap-2">
+                        <button class="flex-1 py-2 rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
+                                @onclick="() => confirmingAction = null">Volver</button>
+                        <button class="@ConfirmButtonClass"
+                                @onclick="ConfirmFromDetail"
+                                disabled="@isUpdating">@ConfirmButtonLabel</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="mt-6 flex gap-2">
+                    @if (detailOrder.PaymentStatus == "Pending")
+                    {
+                        <button class="flex-1 py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmPay(detailOrder.Id)'>Pagar</button>
+                    }
+                    @if (detailOrder.PaymentStatus == "Paid")
+                    {
+                        <button class="flex-1 py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmFulfill(detailOrder.Id)'>Entregar</button>
+                        <button class="flex-1 py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                                @onclick="async () => { var orderId = detailOrder.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir Recibo</button>
+                    }
+                    <button class="px-3 py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmCancel(detailOrder.Id)'>Cancelar</button>
+                </div>
+            }
         </ModalDialog>
     </div>
 }
