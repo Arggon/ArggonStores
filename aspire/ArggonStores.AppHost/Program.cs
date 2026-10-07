@@ -55,7 +55,10 @@ var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configurat
 // Tax kill-switch (task-flag-disable-taxes): set Parameters__taxes_enabled=false to
 // disable IVA on NEW sales/carts/orders and hide the tax UI in both apps. Optional by
 // the same pattern as Data Protection: only injected when configured, so local dev
-// never prompts and the API/WASM appsettings defaults (true) apply.
+// never prompts and the appsettings defaults (true) apply. Boot-time handoff
+// (bug-taxes-flag-wasm-blind): the flag is injected into the API only, which serves
+// the effective value from GET /api/config/features; the WASM client fetches that
+// endpoint while building its configuration, because env vars never reach the browser.
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
@@ -180,13 +183,13 @@ var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
     .WithExternalHttpEndpoints()
     .ExcludeFromManifest();
 
-// Tax kill-switch feeds BOTH ends (task-flag-disable-taxes): the API computes the
-// charges and the Blazor POS/storefront render the UI, so one key must reach both
-// or a flag flip would show customers IVA the backend no longer charges.
+// Tax kill-switch (task-flag-disable-taxes): API-side only. The Blazor client
+// inherits the effective value at boot from GET /api/config/features — injecting
+// it into `pos` is a no-op because the browser cannot read environment variables
+// (bug-taxes-flag-wasm-blind).
 if (taxesEnabled is not null)
 {
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
-    pos.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
 // API base URL comes from the AppHost-managed endpoint
