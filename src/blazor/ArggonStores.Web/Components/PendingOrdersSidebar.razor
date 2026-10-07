@@ -73,31 +73,11 @@
                         </div>
                     </button>
 
-                    @* Card quick actions open the detail modal in confirmation
-                       mode (task-sidebar-confirm-in-modal): the old inline
-                       "¿Confirmar? No/Sí" strip was too small to be usable; the
-                       modal has the room and the order context for a real
-                       confirmation. Recibo stays a direct print action. *@
-                    <div class="p-3 pt-2 mt-2 border-t border-white/10 flex gap-2">
-                        @if (order.PaymentStatus == "Pending")
-                        {
-                            <button class="flex-1 py-1.5 rounded bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-colors"
-                                    @onclick='() => OpenDetailForAction(order, "Paid")'>Pagar</button>
-                        }
-                        @if (order.PaymentStatus == "Paid")
-                        {
-                            <button class="flex-1 py-1.5 rounded bg-primary/20 text-primary-fixed hover:bg-primary/30 text-xs font-medium transition-colors"
-                                    @onclick='() => OpenDetailForAction(order, "Fulfilled")'>Entregar</button>
-                            <button class="flex-1 py-1.5 rounded bg-white/5 text-white/70 hover:bg-white/10 text-xs font-medium transition-colors"
-                                    @onclick="() => PrintReceipt(order.Id)"
-                                    title="Imprimir recibo">Recibo</button>
-                        }
-                        <button class="px-2 py-1.5 rounded bg-white/5 text-white/50 hover:bg-secondary/20 hover:text-secondary-on-dark text-xs font-medium transition-colors flex items-center justify-center"
-                                @onclick='() => OpenDetailForAction(order, "Cancelled")'
-                                title="Cancelar Pedido">
-                            <span class="material-symbols-outlined text-[14px]">close</span>
-                        </button>
-                    </div>
+                    @* task-sidebar-cards-cleanup: cards are pure info cards — the
+                       clickable header above is the only interaction and opens the
+                       detail modal (OpenDetail), which owns every action
+                       (Pagar/Entregar/Imprimir Recibo/Cancelar with the in-modal
+                       confirmation flow). The old per-card action footer is gone. *@
                 </div>
             }
         }

@@ -70,11 +70,22 @@
            closed) the layout drives the shared js/modalDialog.js
            activate/deactivate protocol directly (PR #547 precedent).
            Same pattern as ManagerLayout (PR #564). *@
+        @* task-sidebar-cards-cleanup: on md+ the aside must carry NO transform —
+           any non-none translate/transform on it makes it the containing block
+           for `fixed` descendants, trapping the sidebar's overlays (the pending
+           order detail + receipt modals) inside the w-60 column instead of
+           centering on the viewport. Tailwind v4 translate utilities compile to
+           the `translate` property (NOT `transform`), so the desktop reset is
+           `md:translate-none` (`translate: none`) — `transform-none` cannot
+           reset it. It overrides the mobile `translate-x-0`/`-translate-x-full`
+           at md+; the mobile slide-in behavior is unchanged (the accepted
+           caveat: while the mobile drawer is open, its transform still binds
+           modals to the drawer). *@
         <aside id="pos-mobile-nav" @ref="_drawerRef" tabindex="-1"
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
                aria-label="Menú de navegación"
-               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-12 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-none fixed md:static z-50 md:z-auto top-12 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
             <div class="p-4 border-b border-white/10">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">

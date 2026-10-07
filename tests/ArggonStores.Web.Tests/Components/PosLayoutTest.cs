@@ -143,6 +143,26 @@ public class PosLayoutTest : BunitContext
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 
+    // task-sidebar-cards-cleanup: on md+ the aside must carry NO transform — any
+    // non-none translate makes it the containing block for `fixed` descendants,
+    // which trapped the sidebar's detail/receipt modals inside the w-60 column.
+    // Tailwind v4 translate utilities compile to the `translate` property, so
+    // the desktop reset is `md:translate-none` (`translate: none`); the mobile
+    // drawer classes are untouched.
+    [Fact]
+    public void Aside_Desktop_CarriesNoTranslate_FixedDescendantsNotTrapped()
+    {
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+
+        var className = cut.Find("#pos-mobile-nav").ClassName;
+        Assert.Contains("md:translate-none", className);
+        Assert.DoesNotContain("md:translate-x-0", className);
+        // The mobile drawer states stay for the slide-in transition.
+        Assert.Contains("-translate-x-full", className);
+    }
+
     private const string DrawerToggle = "[data-testid='pos-drawer-toggle']";
     private const string DrawerBackdrop = "[data-testid='pos-drawer-backdrop']";
 
