@@ -66,11 +66,15 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
     // Orders (PR #555): arm the abort before the FIRST document load, proving the
     // seam also injects on initial boot (the orders fetch fails from its very
     // first attempt). Recovery re-runs LoadOrders with the route restored. The
-    // seeded database has no e-commerce orders, so recovery renders the
-    // genuinely-empty copy — which only renders on a successful load (failed and
-    // in-flight loads never reach that branch), so seeing it IS the positive
-    // recovery signal here; the misleading "No hay pedidos" while loading or
-    // failed is exactly what PR #555 removed.
+    // recovery signal must be database-state-agnostic (bug-orders-seam-e2e-assumes-an-
+    // order-free-database): the E2E fixture shares ONE stack (and its Postgres data
+    // volume survives reruns via container reuse), so earlier order-placing tests can
+    // leave orders behind — recovery then renders the orders table instead of the
+    // genuinely-empty copy, and both only render on a SUCCESSFUL load (failed and
+    // in-flight loads never reach either branch; the misleading "No hay pedidos"
+    // while loading or failed is exactly what PR #555 removed). Seeing the KPI band
+    // (non-empty DB) or the empty copy (order-free DB), with the failure state and
+    // the loading spinner gone, IS the positive recovery signal.
     [Fact]
     public async Task Orders_ApiAbortedOnLoad_ShowsFailureCopyAndRecoversOnRetry()
     {
@@ -84,7 +88,9 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
         await DisarmRouteAbortAsync(OrdersApiPattern);
         await Page.GetByTestId("orders-retry").ClickAsync();
         await Expect(failureState).ToBeHiddenAsync(new() { Timeout = TimeoutMs });
-        await Expect(Page.GetByText("No hay pedidos")).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
+        await Expect(Page.GetByTestId("orders-loading")).ToBeHiddenAsync(new() { Timeout = TimeoutMs });
+        await Expect(Page.GetByTestId("orders-kpi-total")
+            .Or(Page.GetByText("No hay pedidos"))).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
     }
 
     // Storefront catalog (PR #532): abort the anonymous products list and the
