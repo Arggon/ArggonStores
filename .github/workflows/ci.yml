@@ -325,7 +325,7 @@ jobs:
       - name: Generate production appsettings
         run: |
           jq -n --arg url "https://${API_FQDN}/" \
-            '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: false}}}' \
+            '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: true}}}' \
             > bin/publish/pos/wwwroot/appsettings.Production.json
           # dotnet publish pre-compresses wwwroot files from the committed
           # placeholder; SWA serves those .br/.gz variants to browsers
