@@ -69,8 +69,13 @@ public class SaleService : ISaleService
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
-        if (fromDate.HasValue) query += $"&fromDate={fromDate.Value:O}";
-        if (toDate.HasValue) query += $"&toDate={toDate.Value:O}";
+        // The "O" format carries the local UTC offset (+00:00 on UTC hosts —
+        // Azure Container Apps, CI runners). A raw '+' in a query string decodes
+        // to a SPACE server-side, so model binding 400s and Sales History shows
+        // its load-error state only on UTC machines (bug-sales-history-400-under-
+        // utc-hosts-unescaped-in-date-query). Escape the whole serialized value.
+        if (fromDate.HasValue) query += $"&fromDate={Uri.EscapeDataString(fromDate.Value.ToString("O"))}";
+        if (toDate.HasValue) query += $"&toDate={Uri.EscapeDataString(toDate.Value.ToString("O"))}";
         var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate, storeId = CurrentStoreId });
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<SaleResponse>>("/api/sales" + query, ct),
