@@ -41,3 +41,9 @@ coverage/
 
 # EF migrations backup
 MigrationBackup/
+
+# ZCode session-local artifacts (harness checkers under .zcode/harness/checks stay tracked)
+.zcode/config.json
+.zcode/harness/.policy-shown
+.zcode/harness/friction.jsonl
+.zcode/plans/
