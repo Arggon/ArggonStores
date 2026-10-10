@@ -1,14 +1,16 @@
-@implements IDisposable
+@implements IAsyncDisposable
 @using ArggonStores.Shared.CashShift
 @using ArggonStores.Web.Services.Abstractions
 @inject ICheckoutFacade CheckoutFacade
 @inject IShiftActionService ShiftActionService
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject IAuthState AuthState
 @inject ILogger<ShiftBadgePopover> Logger
 
 <div class="relative">
     <button @onclick="TogglePopover" type="button"
             aria-label="Turno de caja"
-            aria-expanded="@isPopoverOpen"
+            aria-expanded="@(isPopoverOpen ? "true" : "false")"
             aria-haspopup="true"
             class="flex items-center gap-2 px-3 py-1.5 rounded-full transition-colors @(isPopoverOpen ? "bg-white/20" : "hover:bg-white/10")">
         @if (isLoading)
@@ -28,8 +30,8 @@
 
     @if (isPopoverOpen)
     {
-        <div class="fixed inset-0 z-40" @onclick="ClosePopover" @onkeydown="HandlePopoverKeyDown"></div>
-        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-elevated z-50 py-1 animate-spring-enter" role="menu" @onkeydown="HandlePopoverKeyDown">
+        <div class="fixed inset-0 z-40" @onclick="ClosePopover"></div>
+        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-elevated z-50 py-1 animate-spring-enter" role="menu">
             @if (currentShift == null)
             {
                 <div class="px-4 py-3">
@@ -85,7 +87,33 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadShiftState();
+        // Escape-close goes through the keyboard shortcut registry (spec
+        // keybinding-registry-059) instead of an inline @onkeydown: the popover
+        // closes no matter where focus rests (the old inline handler only fired
+        // when focus sat inside the menu), and priority 100 matches the other
+        // open surfaces so the topmost one wins.
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                ClosePopover();
+                InvokeAsync(StateHasChanged);
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => isPopoverOpen);
+        // Boot probe is authenticated-only (bug-unauthenticated-boot-probes-emit-
+        // 401s-in-the-console): on a cold unauthenticated boot this badge mounts in
+        // PosLayout's header before the layout's guard redirects to /login, and the
+        // authed current-shift call could only ever answer 401. With no session the
+        // probe is skipped — the badge renders empty until sign-in, where a fresh
+        // mount probes normally. PosLayout awaits IAuthState.InitializeAsync before
+        // rendering, so the flag is settled here; ShiftChanged reloads (post-auth
+        // shift actions) keep calling LoadShiftState directly and are unaffected.
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadShiftState();
+        }
     }
 
     public async Task LoadShiftState()
@@ -143,16 +171,12 @@
         ShiftActionService.RequestCloseShift();
     }
 
-    private void HandlePopoverKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            ClosePopover();
-        }
-    }
+    private IAsyncDisposable? _escapeHandle;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         ShiftActionService.ShiftChanged -= OnShiftChanged;
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 }

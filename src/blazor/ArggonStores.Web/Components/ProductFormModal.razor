@@ -4,15 +4,24 @@
 @inject ICategoryService CategoryService
 @inject IStoreProductClientService StoreService
 @inject IStoreInventoryClientService InventoryService
+@inject IFeatureFlags FeatureFlags
 @implements IAsyncDisposable
 @inject IKeyboardShortcutService KeyboardShortcutService
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleBackdropClick">
-        <div class="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]" @onclick:stopPropagation="true">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+         data-testid="product-form-backdrop"
+         @onclick="HandleBackdropClick">
+        @* Standard form dialog, but with its own header/paddings and a nested
+           description sub-modal — compose the semantics half (ModalDialog) and
+           keep the existing presentation instead of the ModalSheet tree. *@
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]"
+                     OnClose="HandleClose">
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
-                <h2 class="text-lg font-bold text-on-surface font-headline">
+                <h2 id="@titleId" class="text-lg font-bold text-on-surface font-headline">
                     @(Mode == FormMode.Add ? "Agregar Producto" : "Editar Producto")
                 </h2>
                 <button type="button" @onclick="HandleClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
@@ -38,17 +47,19 @@
                         Nombre <span class="text-error">*</span>
                     </label>
                     <input id="pfm-name" type="text" @bind="Form.Name" @bind:event="oninput"
+                           aria-invalid="@(HasError(nameof(Form.Name)) ? "true" : null)"
+                           aria-describedby="@(HasError(nameof(Form.Name)) ? "pfm-name-error" : null)"
                            class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Name)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
                            placeholder="Nombre del producto" />
                     @if (HasError(nameof(Form.Name)))
                     {
-                        <p class="text-error text-sm mt-1">@GetError(nameof(Form.Name))</p>
+                        <p id="pfm-name-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Name))</p>
                     }
                 </div>
 
                 <div>
                     <span class="block text-sm font-medium text-on-surface-variant mb-1">Descripción</span>
-                    <button type="button" id="pfm-description" @onclick="OpenDescriptionSubModal"
+                    <button type="button" id="pfm-description" @ref="descriptionButtonRef" @onclick="OpenDescriptionSubModal"
                             class="w-full flex items-center justify-between px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-left text-on-surface hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors">
                         <span class="truncate @(string.IsNullOrWhiteSpace(Form.Description) ? "text-on-surface-variant/60" : "")">
                             @(string.IsNullOrWhiteSpace(Form.Description) ? "Descripción opcional" : Form.Description)
@@ -66,26 +77,47 @@
                                type="number"
                                min="0"
                                step="0.01"
-                               @bind="Form.Price"
-                               @bind:event="oninput"
+                               value="@Form.PriceText"
+                               @oninput="e => Form.PriceText = e.Value?.ToString() ?? string.Empty"
                                 readonly="@( StoreId.HasValue && Mode == FormMode.Edit)"
+                               aria-invalid="@(HasError(nameof(Form.Price)) ? "true" : null)"
+                               aria-describedby="@(HasError(nameof(Form.Price)) ? "pfm-price-error" : null)"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Price)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 @( StoreId.HasValue && Mode == FormMode.Edit ? "opacity-60 cursor-not-allowed" : "")"
                                placeholder="0.00" />
                         @if (HasError(nameof(Form.Price)))
                         {
-                            <p class="text-error text-sm mt-1">@GetError(nameof(Form.Price))</p>
+                            <p id="pfm-price-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Price))</p>
                         }
                         @if ( StoreId.HasValue && Mode == FormMode.Edit)
                         {
                             <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
                     </div>
-                    <div>
-                        <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto</label>
-                        <input id="pfm-tax-rate" type="number" min="0" step="0.01" @bind="Form.TaxRate"
-                               class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
-                               placeholder="0.00" />
-                    </div>
+                    @if (FeatureFlags.AreTaxesEnabled)
+                    {
+                        @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                           off the field hides — creates send rate 0, edits keep the loaded
+                           rate untouched (Validate skips the tax block when hidden). *@
+                        <div>
+                            <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
+                            <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
+                                   aria-invalid="@(HasError(nameof(Form.TaxRate)) ? "true" : null)"
+                                   aria-describedby="@(HasError(nameof(Form.TaxRate)) ? "pfm-tax-rate-error" : null)"
+                                   class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.TaxRate)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
+                                   placeholder="21" />
+                            <p class="text-xs text-on-surface-variant/70 mt-1">Porcentaje (ej. 21 = 21%)</p>
+                            @if (HasOutOfRangeStoredTaxRate)
+                            {
+                                <p data-testid="pfm-tax-rate-warning" class="text-error text-xs mt-1">
+                                    La tasa guardada (@StoredTaxRatePercentText%) está fuera del rango válido (0%–100%). Corregila para poder guardar.
+                                </p>
+                            }
+                            @if (HasError(nameof(Form.TaxRate)))
+                            {
+                                <p id="pfm-tax-rate-error" data-testid="pfm-tax-rate-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
+                            }
+                        </div>
+                    }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -109,13 +141,15 @@
                                type="number"
                                min="0"
                                step="@(Form.UnitType == "Weight" ? "0.001" : "1")"
-                               @bind="Form.Stock"
-                               @bind:event="oninput"
+                               value="@Form.StockText"
+                               @oninput="e => Form.StockText = e.Value?.ToString() ?? string.Empty"
+                               aria-invalid="@(HasError(nameof(Form.Stock)) ? "true" : null)"
+                               aria-describedby="@(HasError(nameof(Form.Stock)) ? "pfm-stock-error" : null)"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Stock)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
                                placeholder="0" />
                         @if (HasError(nameof(Form.Stock)))
                         {
-                            <p class="text-error text-sm mt-1">@GetError(nameof(Form.Stock))</p>
+                            <p id="pfm-stock-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Stock))</p>
                         }
                     </div>
                 }
@@ -123,6 +157,8 @@
                 <div>
                     <label for="pfm-category" class="block text-sm font-medium text-on-surface-variant mb-1">Categoría <span class="text-error">*</span></label>
                     <select id="pfm-category" @bind="Form.CategoryId" @bind:event="onchange"
+                            aria-invalid="@(HasError(nameof(Form.CategoryId)) ? "true" : null)"
+                            aria-describedby="@(HasError(nameof(Form.CategoryId)) ? "pfm-category-error" : null)"
                             class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.CategoryId)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
                         <option value="">Selecciona una categoría...</option>
                         @foreach (var category in Categories)
@@ -132,7 +168,7 @@
                     </select>
                     @if (HasError(nameof(Form.CategoryId)))
                     {
-                        <p class="text-error text-sm mt-1">@GetError(nameof(Form.CategoryId))</p>
+                        <p id="pfm-category-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.CategoryId))</p>
                     }
                 </div>
 
@@ -155,7 +191,7 @@
                     </button>
                 </div>
             </form>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -185,6 +221,14 @@
     private decimal originalStock;
     private IAsyncDisposable? _shortcutHandle;
 
+    // Tracks the previous IsOpen so OnParametersSetAsync can detect each
+    // closed→open transition (the category re-fetch trigger).
+    private bool wasOpen;
+
+    // Names the dialog: the header heading is the title of this surface.
+    private readonly string titleId = $"product-form-title-{Guid.NewGuid():N}";
+    private ElementReference descriptionButtonRef;
+
     private bool ShowStockInput => Mode == FormMode.Edit && StoreId.HasValue;
 
     protected override async Task OnInitializedAsync()
@@ -199,6 +243,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // This modal stays mounted while its page lives on, so the
+        // OnInitializedAsync category load goes stale the moment a category is
+        // created elsewhere (e.g. Gestionar Categorias on the inventory page).
+        // Re-fetch on every closed→open transition so the select reflects the
+        // server without a full page reload
+        // (bug-inventory-new-category-missing-from-product-form).
+        if (IsOpen && !wasOpen)
+        {
+            await LoadCategories();
+        }
+        wasOpen = IsOpen;
+
         if (IsOpen)
         {
             if (Mode == FormMode.Edit && EditingProduct != null)
@@ -210,16 +266,27 @@
                     Name = EditingProduct.Name,
                     Description = EditingProduct.Description ?? string.Empty,
                     Price = EditingProduct.Price,
+                    PriceText = Formatting.FormatNumberInput(EditingProduct.Price),
                     TaxRate = EditingProduct.TaxRate,
+                    TaxRatePercentText = Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(EditingProduct.TaxRate)),
                     UnitType = EditingProduct.UnitType,
                     CategoryId = EditingProduct.CategoryId.ToString(),
-                    Stock = EditingProduct.Stock
+                    Stock = EditingProduct.Stock,
+                    StockText = Formatting.FormatNumberInput(EditingProduct.Stock)
                 };
             }
             else if (Mode == FormMode.Add)
             {
                 originalStock = 0;
-                Form = new ProductFormData { UnitType = "Unit", TaxRate = 0 };
+                Form = new ProductFormData
+                {
+                    UnitType = "Unit",
+                    TaxRate = 0,
+                    // Canonical DOM text: boxed decimal bindings render "10,5" under a
+                    // comma-decimal locale, which the browser sanitizes to an empty value.
+                    PriceText = Formatting.FormatNumberInput(0m),
+                    TaxRatePercentText = Formatting.FormatNumberInput(0m)
+                };
             }
             Errors.Clear();
             ApiErrorMessage = null;
@@ -309,7 +376,7 @@
     {
         if (showDescriptionSubModal)
         {
-            showDescriptionSubModal = false;
+            await CloseDescriptionSubModal();
             return;
         }
         if (OnClose.HasDelegate)
@@ -327,15 +394,19 @@
         showDescriptionSubModal = true;
     }
 
-    private void CloseDescriptionSubModal()
+    private async Task CloseDescriptionSubModal()
     {
         showDescriptionSubModal = false;
+        // The description sub-modal is not itself a managed dialog, so removing it
+        // would drop focus on the body — outside this dialog's Tab trap. Return it
+        // to the field that opened the sub-modal instead.
+        await descriptionButtonRef.FocusAsync();
     }
 
-    private void ApplyDescription(string value)
+    private async Task ApplyDescription(string value)
     {
         Form.Description = string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
-        showDescriptionSubModal = false;
+        await CloseDescriptionSubModal();
     }
 
     private static decimal NormalizeStock(decimal value, string unitType)
@@ -351,8 +422,48 @@
         Errors.Clear();
         if (string.IsNullOrWhiteSpace(Form.Name))
             Errors[nameof(Form.Name)] = "El nombre es requerido";
-        if (Form.Price <= 0)
+
+        // Invariant parse of the number inputs' DOM values: a culture-sensitive parse reads
+        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
+        if (!Formatting.TryParseNumberInput(Form.PriceText, out var price))
+            Errors[nameof(Form.Price)] = "Ingresá un precio válido (usá el punto decimal, ej. 10.5)";
+        else if (price <= 0)
             Errors[nameof(Form.Price)] = "El precio debe ser mayor a 0";
+        else
+            Form.Price = price;
+
+        // The input collects a percentage (21 = 21%); the API stores the fraction
+        // (0.21). The range check rejects the comma-sanitized "10,5" → 105 browser
+        // text as well as any other out-of-range entry (bug-product-form-tax-rate-percent-trap).
+        // The precision check keeps sub-percent entry explicit end to end: the input
+        // advertises a 0.01% step and the stored fraction supports exactly two percent
+        // decimals (0.5% = 0.005), so a finer entry ("0.005") is rejected visibly here
+        // instead of being silently rounded by the column scale
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
+        // the field is hidden, so the whole block is skipped — a create keeps
+        // Form.TaxRate at 0 and an edit keeps the loaded rate untouched (including a
+        // legacy out-of-range one the hidden UI could no longer correct).
+        if (FeatureFlags.AreTaxesEnabled)
+        {
+            if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
+                Errors[nameof(Form.TaxRate)] = "Ingresá una tasa válida";
+            else if (!TaxRateSemantics.IsValidPercent(taxPercent))
+                Errors[nameof(Form.TaxRate)] = "La tasa debe estar entre 0% y 100%";
+            else if (!TaxRateSemantics.IsAtSupportedPercentPrecision(taxPercent))
+                Errors[nameof(Form.TaxRate)] = "La tasa admite hasta 2 decimales (ej. 0.5%)";
+            else
+                Form.TaxRate = TaxRateSemantics.FractionFromPercent(taxPercent);
+        }
+
+        if (ShowStockInput)
+        {
+            if (!Formatting.TryParseNumberInput(Form.StockText, out var stock))
+                Errors[nameof(Form.Stock)] = "Ingresá un stock válido";
+            else
+                Form.Stock = stock;
+        }
+
         if (string.IsNullOrWhiteSpace(Form.CategoryId))
             Errors[nameof(Form.CategoryId)] = "La categoría es requerida";
         return Errors.Count == 0;
@@ -360,6 +471,15 @@
 
     private bool HasError(string field) => Errors.ContainsKey(field);
     private string GetError(string field) => Errors.TryGetValue(field, out var msg) ? msg : string.Empty;
+
+    // Legacy rows can hold a fraction outside [0,1] (created before the API bound
+    // existed). Keep the value visible and block saving until it is corrected
+    // instead of silently writing it back (bug-product-form-tax-rate-percent-trap).
+    private bool HasOutOfRangeStoredTaxRate
+        => Mode == FormMode.Edit && EditingProduct is not null && !TaxRateSemantics.IsValidFraction(EditingProduct.TaxRate);
+
+    private string StoredTaxRatePercentText
+        => Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(EditingProduct?.TaxRate ?? 0m));
 
     public async ValueTask DisposeAsync()
     {
@@ -373,10 +493,21 @@
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public decimal Price { get; set; }
+        /// <summary>Raw text of the price number input; parsed invariantly on submit.</summary>
+        public string PriceText { get; set; } = string.Empty;
         public string UnitType { get; set; } = "Unit";
+        /// <summary>Stored tax-rate fraction (0.21 = 21%) sent to the API.</summary>
         public decimal TaxRate { get; set; }
+        /// <summary>
+        /// Raw text of the tax-rate number input, collected as a percentage
+        /// (21 = 21%); parsed invariantly on submit and converted to
+        /// <see cref="TaxRate"/>.
+        /// </summary>
+        public string TaxRatePercentText { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
         public decimal Stock { get; set; }
+        /// <summary>Raw text of the stock number input; parsed invariantly on submit.</summary>
+        public string StockText { get; set; } = string.Empty;
 
         public CreateProductRequest ToCreateRequest() => new()
         {

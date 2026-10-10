@@ -5,12 +5,24 @@
 @inject IBarcodeScanService BarcodeScanService
 @inject IStoreCrudService StoreService
 @inject IFeatureFlags FeatureFlags
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject IJSRuntime JS
 @inject ILogger<ManagerLayout> Logger
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-            <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" @onclick="ToggleMobileSidebar">
+            @* Icon-only toggle: the accessible name is static (state comes from
+               aria-expanded, never duplicated in the label) and aria-expanded is
+               rendered as explicit "true"/"false" strings — a bare Blazor bool
+               renders empty (PR #541/#550 precedent). aria-controls points at
+               the drawer (bug-manager-mobile-drawer-semantics). *@
+            <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
+                    aria-label="Menú de navegación"
+                    aria-controls="manager-mobile-nav"
+                    aria-expanded="@(mobileSidebarOpen ? "true" : "false")"
+                    data-testid="manager-drawer-toggle"
+                    @onclick="ToggleMobileSidebar">
                 <span class="material-symbols-outlined text-[22px]">menu</span>
             </button>
             <svg class="w-7 h-7 text-white shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -53,10 +65,27 @@
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
         {
-            <div class="fixed inset-0 z-40 bg-black/50 md:hidden" @onclick="ToggleMobileSidebar"></div>
+            @* Decorative click-away surface of the modal drawer — out of the
+               accessibility tree; the dialog semantics live on the aside. *@
+            <div class="fixed inset-0 z-40 bg-black/50 md:hidden" aria-hidden="true" data-testid="manager-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
 
-        <aside class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-14 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+        @* One markup tree, two presentations: on <md the drawer overlays the page
+           behind a backdrop, so while open it follows the ARIA APG dialog pattern
+           (role=dialog + aria-modal, focus moved in on open, returned to the
+           toggle on close) — modal, not disclosure navigation, because the
+           backdrop blocks the rest of the page. On md+ it is the static sidebar
+           and the dialog semantics are removed (role=null drops the attribute).
+           The aside must stay mounted for the desktop presentation, so instead of
+           composing the ModalDialog component (which unmounts its panel when
+           closed) the layout drives the shared js/modalDialog.js
+           activate/deactivate protocol directly (PR #547 precedent).
+           bug-manager-mobile-drawer-semantics. *@
+        <aside id="manager-mobile-nav" @ref="_drawerRef" tabindex="-1"
+               role="@(mobileSidebarOpen ? "dialog" : null)"
+               aria-modal="@(mobileSidebarOpen ? "true" : null)"
+               aria-label="Menú de navegación"
+               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-14 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
             <div class="p-4 border-b border-white/10">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">
@@ -64,7 +93,7 @@
                     </div>
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-white truncate">@(AuthState.User?.Username ?? "")</p>
-                        <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary bg-primary/15 rounded-full">Gerente</span>
+                        <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary-fixed bg-primary/15 rounded-full">Gerente</span>
                     </div>
                 </div>
             </div>
@@ -86,7 +115,7 @@
                     }
                     else if (IsActive(item.To))
                     {
-                        <a href="@item.To" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/15 text-primary font-semibold transition-colors duration-200" @onclick="CloseMobileSidebar">
+                        <a href="@item.To" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/15 text-primary-fixed font-semibold transition-colors duration-200" @onclick="CloseMobileSidebar">
                             <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1">@item.Icon</span>
                             <span class="text-sm">@item.Label</span>
                         </a>
@@ -116,6 +145,21 @@
     private bool mobileSidebarOpen = false;
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
+    private IAsyncDisposable? _escapeHandle;
+
+    // Mobile drawer modal semantics (bug-manager-mobile-drawer-semantics): the
+    // shared js/modalDialog.js module is imported lazily on first open and the
+    // activate/deactivate protocol is driven from OnAfterRenderAsync —
+    // activateDialog moves focus into the drawer and remembers the toggle as the
+    // focus-return target, deactivateDialog releases the trap/scroll lock and
+    // returns focus when the drawer closes. No dotNetRef is passed: Escape keeps
+    // its single registry binding below (spec keyboard-navigation-060), so the
+    // drawer closes no matter where focus rests, without a duplicate
+    // document-level key listener.
+    private ElementReference _drawerRef;
+    private IJSObjectReference? _drawerInterop;
+    private bool _drawerActivated;
+    private bool _disposed;
 
     private class NavItem
     {
@@ -160,11 +204,27 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     protected override async Task OnInitializedAsync()
     {
-        AuthState.OnChange += StateHasChanged;
+        // Same Escape binding as PosLayout: the mobile sidebar closes no matter
+        // where focus rests (spec keyboard-navigation-060).
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                if (mobileSidebarOpen)
+                {
+                    mobileSidebarOpen = false;
+                    InvokeAsync(StateHasChanged);
+                }
+                return Task.CompletedTask;
+            },
+            priority: 10,
+            canExecute: () => mobileSidebarOpen);
+
+        AuthState.OnChange += OnAuthStateChanged;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo(AppRoutes.Login);
+            NavigateToLoginOnce();
             return;
         }
         if (!AuthState.IsManager)
@@ -175,6 +235,54 @@ private static bool IsGroupDivider(int index) => index == 4;
         await LoadStoreSubdomainAsync();
 
         await BarcodeScanService.StartListeningAsync();
+    }
+
+    // Manager routes run the keyboard listener in the Escape-only scope
+    // (spec keyboard-navigation-060): manager dialogs and the receipt register
+    // their Escape handlers via the registry, while Ctrl+P/L/K and the POS
+    // arrow/Delete navigation must keep their native browser behavior here.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await KeyboardShortcutService.StartListeningAsync(KeyboardScope.EscapeOnly);
+        }
+        await SyncDrawerSemanticsAsync();
+    }
+
+    // Keep the modal protocol in step with mobileSidebarOpen. Activation happens
+    // after the open render so activateDialog sees the visible drawer; idempotent
+    // by _drawerActivated, so re-renders while open never re-focus it.
+    private async Task SyncDrawerSemanticsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (mobileSidebarOpen)
+        {
+            if (_drawerActivated)
+            {
+                return;
+            }
+
+            _drawerInterop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (_disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef);
+            _drawerActivated = true;
+        }
+        else if (_drawerActivated)
+        {
+            _drawerActivated = false;
+            if (_drawerInterop is not null)
+            {
+                await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
+            }
+        }
     }
 
     // Non-critical load: the subdomain only feeds the optional "Ver Ecommerce"
@@ -199,8 +307,38 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     public async ValueTask DisposeAsync()
     {
-        AuthState.OnChange -= StateHasChanged;
+        _disposed = true;
+        if (_drawerActivated && _drawerInterop is not null)
+        {
+            try
+            {
+                // Release the trap/scroll lock and return focus to the toggle
+                // before the drawer's element reference goes away.
+                await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _drawerActivated = false;
+        }
+        if (_drawerInterop is not null)
+        {
+            try
+            {
+                await _drawerInterop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _drawerInterop = null;
+        }
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
+        AuthState.OnChange -= OnAuthStateChanged;
         await BarcodeScanService.StopListeningAsync();
+        await KeyboardShortcutService.StopListeningAsync(KeyboardScope.EscapeOnly);
     }
 
     private bool IsActive(string to)
@@ -211,9 +349,46 @@ private static bool IsGroupDivider(int index) => index == 4;
         return longestMatch?.To == to;
     }
 
+    // task-remote-logout-stale-shell: a sibling tab's "logged-out" broadcast lands
+    // in AuthState.HandleRemoteLogoutAsync, which clears the state container and
+    // fires OnChange — the state container itself never navigates. This handler is
+    // the receiving tab's navigation half: it lands on login exactly like a local
+    // logout, instead of re-rendering the authed shell with a dead session. The
+    // authenticated check comes first so a cleared session routes to login, never
+    // to the manager Home fallback.
+    private void OnAuthStateChanged()
+    {
+        StateHasChanged();
+
+        if (!AuthState.IsAuthenticated)
+        {
+            NavigateToLoginOnce();
+        }
+    }
+
+    // Idempotent redirect: the OnChange broadcast (local or remote logout), this
+    // boot guard and the Logout() click all funnel here, and _redirectedToLogin
+    // makes every caller after the first a no-op — no double navigation while a
+    // login navigation is already in flight.
+    private bool _redirectedToLogin;
+
+    private void NavigateToLoginOnce()
+    {
+        if (_redirectedToLogin || AuthState.IsAuthenticated)
+        {
+            return;
+        }
+
+        _redirectedToLogin = true;
+        Navigation.NavigateTo(AppRoutes.Login);
+    }
+
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo(AppRoutes.Login);
+
+        // AuthState.Logout() already fired OnChange (which navigated); this is a
+        // belt-and-braces no-op unless the event was observed by nothing.
+        NavigateToLoginOnce();
     }
 }

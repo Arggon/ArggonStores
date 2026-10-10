@@ -37,7 +37,7 @@ public class CartServiceUnitTests
             productRepository.Object,
             priceRepository.Object,
             unitOfWork.Object,
-            new NoopCartUpsertBarrier(),
+            new NoopCartUpsertBarrier(), EnabledTaxPolicyStub.Instance,
             NullLogger<CartService>.Instance);
     }
 
@@ -334,11 +334,11 @@ public class CartServiceUnitTests
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
         Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
-        Assert.Equal(ProductId, Assert.IsType<Guid>(result.FirstError.Metadata[CartSyncErrorMetadata.ProductId]));
+        Assert.Equal(ProductId, Assert.IsType<Guid>(result.FirstError.Metadata![CartSyncErrorMetadata.ProductId]));
         // task-issue-32: availableQuantity is the adjust-to value min(available, requested);
         // the rejection fires only when available < requested, so here min(5, 6) = 5.
-        Assert.Equal(5m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]));
-        Assert.Equal(6m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
+        Assert.Equal(5m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.AvailableQuantity]));
+        Assert.Equal(6m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.RequestedQuantity]));
     }
 
     [Fact]
@@ -365,8 +365,8 @@ public class CartServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
-        var availableQuantity = Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]);
-        var requestedQuantity = Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]);
+        var availableQuantity = Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.AvailableQuantity]);
+        var requestedQuantity = Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.RequestedQuantity]);
         Assert.Equal(Math.Min(3m, 5m), availableQuantity);
         Assert.Equal(5m, requestedQuantity);
         Assert.True(availableQuantity <= requestedQuantity);
@@ -394,8 +394,8 @@ public class CartServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
-        Assert.Equal(1.3m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]));
-        Assert.Equal(2.5m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
+        Assert.Equal(1.3m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.AvailableQuantity]));
+        Assert.Equal(2.5m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.RequestedQuantity]));
     }
 
     [Fact]

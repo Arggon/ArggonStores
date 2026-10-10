@@ -121,7 +121,7 @@ public class CartQuantityMathTest
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 1m, weight: null),
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 1m, weight: 2m),
         };
-        // Weight ?? 0 semantics (WeightEntryModal): null-weight lines add nothing.
+        // Weight ?? 0 semantics (PosAddItemModal weight mode): null-weight lines add nothing.
         Assert.Equal(2m, CartQuantityMath.ReservedWeightFor(items, id, CartItem.UnitTypeWeight));
     }
 

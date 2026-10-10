@@ -15,8 +15,13 @@ else if (receiptPreviewSale != null)
 }
 else
 {
-    @if (currentShift == null && !isLoadingShift)
+    @if (currentShift == null && !isLoadingShift && !shiftLoadFailed)
     {
+        @* Genuinely closed shift: the load succeeded (or answered 404 — the
+           API's "No open shift found") and there is nothing to sell on. A load
+           FAILURE must never land here: the gate would tell the cashier to
+           open a shift while one may be open on the server
+           (bug-misleading-failure-states). *@
         <div class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
             <div class="flex flex-col items-center text-center max-w-sm">
                 <span class="material-symbols-outlined text-on-surface/20 text-[72px] mb-6">lock</span>
@@ -29,23 +34,41 @@ else
             </div>
         </div>
     }
+    else if (currentShift == null && !isLoadingShift && shiftLoadFailed)
+    {
+        @* Shift load failure (bug-misleading-failure-states): honest recoverable
+           error with "Reintentar" re-running LoadCurrentShift — never the
+           open-shift gate, which would misdirect a cashier whose server shift
+           is open. *@
+        <div data-testid="shift-load-failed" class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
+            <div class="flex flex-col items-center text-center max-w-sm">
+                <span class="material-symbols-outlined text-error/60 text-[72px] mb-6" aria-hidden="true">cloud_off</span>
+                <h2 class="text-2xl font-bold text-on-surface mb-2">No se pudo cargar el turno</h2>
+                <p class="text-on-surface/60 mb-8">No se pudo verificar el estado del turno. Si ya abriste uno, tus datos siguen registrados.</p>
+                <button type="button" data-testid="shift-retry" @onclick="LoadCurrentShift"
+                        class="px-8 py-4 bg-primary text-on-primary text-base font-semibold rounded-xl hover:bg-primary-container transition-colors active:scale-95">
+                    Reintentar
+                </button>
+            </div>
+        </div>
+    }
 
     @if (currentShift != null || isLoadingShift)
     {
-    <div class="grid h-full grid-cols-1 lg:grid-cols-12 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)] gap-2 md:gap-6">
+    <div class="grid h-full grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)] gap-2 md:gap-6">
         @if (!string.IsNullOrEmpty(statusMessage))
         {
             <Toast Message="@statusMessage" Type="@statusType" OnClose="() => statusMessage = null" />
         }
 
-        <section class="lg:col-span-8 flex flex-col gap-2 lg:gap-6 overflow-hidden bg-surface rounded-3xl lg:p-6 shadow-card">
-            <ProductSearch OnProductSelect="HandleUnitProduct" OnWeightRequired="HandleWeightProduct" />
+        <section class="flex flex-col gap-2 lg:gap-6 overflow-hidden bg-surface rounded-3xl shadow-card">
+            <ProductSearch OnProductSelect="HandleAddItem" OnWeightRequired="HandleAddItem" OnOutOfStock="HandleOutOfStockRow" />
             <div class="flex-1 min-h-0 overflow-y-auto">
                 <Cart />
             </div>
         </section>
 
-        <div class="lg:col-span-4 flex flex-col gap-4 h-full overflow-hidden">
+        <div class="flex flex-col gap-4 h-full overflow-hidden">
             <CheckoutPanel OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
 
             <div class="hidden lg:block">
@@ -56,10 +79,12 @@ else
     }
 }
 
-<WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
-<UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
+@* One modal for both product unit types: it derives weight-vs-unit from the
+   product itself (PosAddItemModal), so search selection, weight entry and the
+   barcode path all share this single entry point. *@
+<PosAddItemModal Show="showAddModal" Product="selectedProduct" OnConfirm="ConfirmAdd" OnCancel="() => showAddModal = false" />
 
-<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" SubmissionFailure="paymentFailure" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
 
 <CheckoutCardPayment @ref="cardPayment"
                      Show="showCardPayment"

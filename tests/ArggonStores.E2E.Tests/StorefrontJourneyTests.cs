@@ -2,6 +2,7 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
+[Trait("Category", "E2E")]
 public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private const string StoreSubdomain = "principal";

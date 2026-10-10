@@ -142,6 +142,54 @@ public class StorefrontUrlSyncTest : BunitContext
         VerifyProductsCalledWithPage(It.Is<int>(p => p > 1), Times.Never());
     }
 
+    // Issue #431: pins the two remaining ReadPageFromUri branches. Duplicated `page`
+    // keys are first-match-wins, and the encoded-key spelling of `page` never differs
+    // from the plain one (System.Uri canonicalizes it upstream) — "fixing" either
+    // assumption (last-wins, or a decoding reader) must fail or is a no-op, see below.
+
+    [Fact]
+    public void DeepLink_DuplicatePageKey_FirstMatchWins()
+    {
+        SetupPagedProductsForPage(2, totalPages: 5, MakeProduct("Peras Página 2"));
+        SetupPagedProductsForPage(999, totalPages: 5, MakeProduct("Producto Página 999"));
+
+        RenderAt("/?page=2&page=999");
+
+        cut!.WaitForAssertion(() => Assert.Contains("Peras Página 2", cut!.Markup));
+        VerifyProductsCalledWithPage(2, Times.Once());
+        VerifyProductsCalledWithPage(999, Times.Never());
+        Assert.Contains("Mostrando página 2 de 5", PaginationNav().TextContent);
+    }
+
+    [Fact]
+    public void DeepLink_EncodedPageKey_BehavesLikePageParam_WriterLeavesSinglePageKey()
+    {
+        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
+        SetupPagedProductsForPage(2, totalPages: 3, MakeProduct("Plátanos Página 2"));
+        SetupPagedProductsForPage(3, totalPages: 3, MakeProduct("Cerezas Página 3"));
+
+        RenderAt("/?%70age=2");
+
+        // System.Uri canonicalizes the unreserved escape (%70 == 'p') while building
+        // the component's query (new Uri(NavigationManager.Uri).Query — harness and
+        // production alike), so %70age=2 is indistinguishable from page=2 by the time
+        // ReadPageFromUri compares keys; a raw-key vs decoded-key reader change is
+        // unobservable here. Pinned: the canonicalized load and the writer round-trip
+        // leaving exactly one page key (ParseQueryString collapses entries; it never
+        // appends a second `page`).
+        cut!.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
+        VerifyProductsCalledWithPage(2, Times.Once());
+        VerifyProductsCalledWithPage(1, Times.Never());
+
+        var (_, siguiente) = PagerButtons();
+        siguiente.Click();
+        cut.WaitForAssertion(() => Assert.Contains("Cerezas Página 3", cut!.Markup));
+        // The writer rebuilt the query from the canonicalized parse, so the encoded
+        // spelling is gone and exactly one page key remains — never a duplicate.
+        Assert.DoesNotContain("%70age", Nav.Uri);
+        Assert.EndsWith("?page=3", Nav.Uri);
+    }
+
     // ---- SyncPageToUrl: push for user page changes, replace for programmatic syncs,
     // preservation of unrelated query params and the fragment ----
 

@@ -3,6 +3,7 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
+[Trait("Category", "E2E")]
 public sealed class HostSmokeTests : PlaywrightPageTestBase
 {
     public HostSmokeTests(E2EAppHostFixture fixture)

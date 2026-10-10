@@ -13,6 +13,14 @@
             {
                 <span>Pago Fallido.</span>
             }
+            else if (AwaitsCashAtPickup)
+            {
+                <span>¡Pedido confirmado!</span>
+            }
+            else if (AwaitsCoordinatedPayment)
+            {
+                <span>Recibimos tu pedido.</span>
+            }
             else
             {
                 <span>Tu pedido está en espera de pago.</span>
@@ -27,13 +35,21 @@
             {
                 <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
             }
+            else if (AwaitsCashAtPickup)
+            {
+                <span>Pagás en efectivo al retirar. Te esperamos en la tienda para completar tu pedido.</span>
+            }
+            else if (AwaitsCoordinatedPayment)
+            {
+                <span>Esta tienda no ofrece pago en línea. El vendedor se contactará contigo para coordinar el pago y la entrega.</span>
+            }
             else
             {
                 <span>Puedes proceder al pago de tu pedido ahora mismo a través de Mercado Pago.</span>
             }
         </p>
 
-        <div class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+        <div data-testid="order-confirmation-summary" class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
                 <p class="mt-1 text-sm font-semibold">@(OrderConfirmation?.Id.ToString().Substring(0, Math.Min(8, OrderConfirmation.Id.ToString().Length)) ?? "")</p>
@@ -58,7 +74,7 @@
         }
 
         <div class="mt-8 flex flex-col gap-4 sm:flex-row">
-            @if (OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending")
+            @if (ShowsPayNow)
             {
                 <button type="button" @onclick="OnPayNow" disabled="@IsRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
                     @(IsRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")

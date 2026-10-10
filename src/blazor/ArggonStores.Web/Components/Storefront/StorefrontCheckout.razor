@@ -4,10 +4,37 @@
    EventCallback only (design D1): OnCancel returns to the cart summary, and
    OnOrderCreated hands the created order (plus its payment preference result) to
    the page, which owns the confirmation / payment-return state. No CascadingValue. *@
-<div data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
+<div @ref="checkoutFormContainer" data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
     @if (!string.IsNullOrEmpty(errorMessage))
     {
         <p class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>
+    }
+
+    @* Expired-token explicit state (task-checkout-expired-token-guest-fallback):
+       a failed session renewal never degrades to a guest order on its own — the
+       shopper chooses here. Confirming the form retries the renewal first; only
+       "Continuar como invitado" places the guest order. *@
+    @if (sessionExpired)
+    {
+        <div data-testid="checkout-session-expired" role="alert"
+             class="flex flex-col gap-2 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">
+            <p>@SessionExpiredMessage</p>
+            <div class="flex items-center gap-3">
+                <button type="button" data-testid="checkout-guest-confirm" @onclick="ConfirmGuestOrder"
+                        class="rounded-xl border border-error/40 px-3 py-1.5 text-xs font-semibold text-error transition-colors duration-200 hover:bg-error/10">
+                    Continuar como invitado
+                </button>
+                @if (LoginUrl is not null)
+                {
+                    <a data-testid="checkout-login-link" href="@LoginUrl"
+                       class="text-xs font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Inicia sesión de nuevo</a>
+                }
+            </div>
+        </div>
+    }
+    else if (guestConfirmed)
+    {
+        <p data-testid="checkout-guest-note" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">@GuestConfirmedMessage</p>
     }
 
     <h3 class="text-base font-bold font-headline text-on-surface">Datos del pedido</h3>
@@ -36,14 +63,45 @@
         <AddressSelector CurrentAddress="@BuildCurrentAddressRequest()" OnAddressSelected="HandleAddressSelected" />
     }
 
-    <div class="flex flex-col gap-1">
-        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
-        <select data-testid="checkout-fulfillment" value="@model.FulfillmentMethod" @onchange="HandleFulfillmentChange"
-                class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary">
-            <option value="Delivery">Delivery</option>
-            <option value="Pickup">Retiro en tienda</option>
-        </select>
-    </div>
+    @* Store commerce capabilities (spec store-commerce-capabilities-140): with
+       delivery disabled for this store the fulfillment choice disappears — the
+       order is a pickup order and no shipping fields render. *@
+    @if (deliveryEnabled)
+    {
+        @* The wrapper is a <label> (not a div) so the visible "Entrega" caption is the
+           select's accessible name — the same wrapping-label pattern as the inputs above. *@
+        <label class="flex flex-col gap-1">
+            <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
+            <select data-testid="checkout-fulfillment" value="@model.FulfillmentMethod" @onchange="HandleFulfillmentChange"
+                    class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary">
+                <option value="Delivery">Delivery</option>
+                <option value="Pickup">Retiro en tienda</option>
+            </select>
+        </label>
+    }
+
+    @* task-pickup-cash-payment: payment choice for pickup orders — the shopper
+       picks online MercadoPago (default) or cash at the counter. The option cards
+       follow the CheckoutPaymentModal method-button pattern; for Delivery the
+       selector is hidden entirely (online-only) and the request keeps "Card". *@
+    @if (model.FulfillmentMethod == "Pickup")
+    {
+        <div class="flex flex-col gap-1">
+            <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Pago</span>
+            <div class="flex flex-col gap-2" role="group" aria-label="Método de pago">
+                <button type="button" data-testid="checkout-payment-online" @onclick='() => SelectPaymentMethod("Card")'
+                        class="@PaymentOptionClass("Card")">
+                    <span class="material-symbols-outlined text-[20px]">credit_card</span>
+                    Pagar online (MercadoPago)
+                </button>
+                <button type="button" data-testid="checkout-payment-cash" @onclick='() => SelectPaymentMethod("Cash")'
+                        class="@PaymentOptionClass("Cash")">
+                    <span class="material-symbols-outlined text-[20px]">payments</span>
+                    Efectivo al retirar
+                </button>
+            </div>
+        </div>
+    }
 
     @if (model.FulfillmentMethod == "Delivery")
     {
@@ -88,7 +146,7 @@
         </fieldset>
     }
 
-    <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0)"
+    <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0 || isSubmitting)"
             class="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
             style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
         Confirmar Pedido

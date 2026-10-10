@@ -1,0 +1,102 @@
+@page "/terms"
+@layout Layouts.PublicLayout
+
+<PageTitle>Términos y Condiciones - ArggonStores</PageTitle>
+
+@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
+   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+<section class="relative overflow-hidden bg-chrome-dark">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
+
+    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-16">
+        <div class="max-w-2xl">
+            <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-3">Legal</p>
+            <h1 class="font-headline text-4xl md:text-6xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
+                Términos y Condiciones
+            </h1>
+            <p class="font-body text-lg text-on-dark-muted max-w-xl leading-relaxed">
+                Las reglas que rigen el uso del marketplace de ArggonStores, tanto para compradores como para tiendas.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+        <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
+        <p class="text-sm text-on-surface-variant leading-relaxed">
+            Este documento es un texto marco informativo y está sujeto a revisión legal.
+            <!-- TODO(legal): revisar --> Antes de producción, Legal debe validar cláusulas de responsabilidad,
+            jurisdicción aplicable y condiciones comerciales definitivas.
+        </p>
+    </div>
+
+    <div class="flex flex-col gap-10">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Objeto</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Estos términos regulan el acceso y uso del marketplace de ArggonStores, una plataforma que conecta
+                compradores con tiendas locales de productos de abarrotes. ArggonStores facilita la venta; el contrato
+                de compraventa se celebra entre el comprador y la tienda.
+                <!-- TODO(legal): revisar --> Ajustar el modelo de responsabilidad según el esquema contractual definitivo.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Cuentas de usuario</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Para comprar en el marketplace puedes registrarte con tu nombre, correo y teléfono, o finalizar el pedido
+                como invitado cuando la tienda lo permita. Eres responsable de la veracidad de los datos proporcionados
+                y del uso de tu cuenta.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Pedidos, precios y pagos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Los precios son fijados por cada tienda y se muestran con la moneda correspondiente. El pago con tarjeta
+                se procesa a través de Mercado Pago; el pedido queda registrado al confirmar el checkout.
+                <!-- TODO(legal): revisar --> Incluir condiciones de facturación, impuestos aplicables y política de precios.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Un pedido puede ser rechazado si la tienda no puede cumplirlo (por ejemplo, sin stock); en ese caso el
+                cobro asociado no se concreta o se reembolsa según el medio de pago.
+                <!-- TODO(legal): revisar --> Alinear con la política de reembolsos de Mercado Pago.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Entrega y retiro</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Al finalizar tu pedido puedes elegir delivery a la dirección indicada o retiro en tienda, según lo que
+                ofrezca cada tienda. Los tiempos de entrega son estimados y dependen de cada tienda.
+                <!-- TODO(legal): revisar --> Definir plazos máximos y cobertura geográfica.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Uso de la plataforma</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Nos reservamos el derecho de suspender cuentas que usen la plataforma con fines fraudulentos, perturben
+                la operación de las tiendas o incumplan estos términos.
+                <!-- TODO(legal): revisar --> Revisar mecanismo de notificación y apelación antes de producción.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Modificaciones y jurisdicción</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Publicaremos aquí cualquier actualización de estos términos. El uso del marketplace después de una
+                actualización implica su aceptación.
+                <!-- TODO(legal): revisar --> Definir ley aplicable y jurisdicción competente.
+            </p>
+        </article>
+    </div>
+
+    <p class="mt-10 text-sm text-on-surface-variant">
+        Consulta también nuestra
+        <a href="/privacy" class="text-primary font-medium hover:underline">Política de Privacidad</a>,
+        el <a href="/help" class="text-primary font-medium hover:underline">Centro de Ayuda</a>
+        o vuelve al <a href="/marketplace" class="text-primary font-medium hover:underline">marketplace</a>.
+    </p>
+</section>

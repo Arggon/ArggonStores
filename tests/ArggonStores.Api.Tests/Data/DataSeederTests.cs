@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -243,5 +244,42 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .Where(p => !p.IsActive)
             .CountAsync();
         Assert.Equal(0, inactiveCount);
+    }
+
+    [Fact]
+    public async Task SeedAsync_Creates_Demo_Customer_With_Expected_Email_And_Name()
+    {
+        var customer = await _context.Customers
+            .SingleOrDefaultAsync(c => c.Email == DataSeeder.DemoCustomerEmail);
+        Assert.NotNull(customer);
+        Assert.Equal(DataSeeder.DemoCustomerFullName, customer.FullName);
+        Assert.True(customer.IsActive);
+    }
+
+    [Fact]
+    public async Task SeedAsync_Demo_Customer_Password_Verifies_With_BcryptPasswordHasher()
+    {
+        var customer = await _context.Customers
+            .SingleAsync(c => c.Email == DataSeeder.DemoCustomerEmail);
+        var hasher = new BcryptPasswordHasher();
+        Assert.True(hasher.Verify(DataSeeder.DemoCustomerPassword, customer.PasswordHash));
+    }
+
+    [Fact]
+    public async Task SeedAsync_Demo_Customer_Is_Idempotent()
+    {
+        var customersBefore = await _context.Customers.CountAsync();
+        var demoBefore = await _context.Customers
+            .CountAsync(c => c.Email == DataSeeder.DemoCustomerEmail);
+        Assert.Equal(1, demoBefore);
+
+        await DataSeeder.SeedAsync(_context);
+
+        var demoAfter = await _context.Customers
+            .CountAsync(c => c.Email == DataSeeder.DemoCustomerEmail);
+        Assert.Equal(1, demoAfter);
+
+        var customersAfter = await _context.Customers.CountAsync();
+        Assert.Equal(customersBefore, customersAfter);
     }
 }

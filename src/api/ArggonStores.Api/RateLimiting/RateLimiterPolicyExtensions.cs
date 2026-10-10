@@ -4,6 +4,7 @@ using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArggonStores.Api.RateLimiting;
 
@@ -23,12 +24,34 @@ public static class RateLimiterPolicyExtensions
         services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
         services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
 
+        // The clock for the fixed-window limiters. The framework limiters read
+        // the wall clock internally and expose no TimeProvider seam, so the app
+        // hosts <see cref="TimeProviderFixedWindowRateLimiter"/> instead and takes
+        // the clock from DI: TimeProvider.System here (identical production
+        // behavior), a FakeTimeProvider in tests driving window expiry
+        // deterministically (spec-test-suite-determinism-129). TryAdd keeps any
+        // clock a host already registered.
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
             options.AddPolicy(RateLimitPolicies.Login, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Login", 5, 15));
+
+            // Session bootstrap: every storefront/POS hard load exchanges its refresh
+            // cookie at /api/account/refresh or /api/auth/refresh, so these endpoints
+            // must NOT draw from the Login credential budget — 10 page loads used to
+            // exhaust the 10/15 min login window and lock the shopper out of signing
+            // in (bug-storefront-session-budgets-lockout). The refresh token is a
+            // 256-bit random value, so brute force is infeasible and the limiter's job
+            // is bounding rotation writes (DB + JWT signing) instead. Deliberately
+            // generous 60/60s sliding per IP: a shopper reloading fast, or several
+            // shoppers behind one NAT, stay far below it, while a refresh loop is
+            // still capped at 1 request/second.
+            options.AddPolicy(RateLimitPolicies.SessionRefresh, context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "SessionRefresh", 60, 60));
 
             options.AddPolicy(RateLimitPolicies.Register, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Register", 10, 15));
@@ -58,11 +81,15 @@ public static class RateLimiterPolicyExtensions
 
             // Antiforgery token issuance (task-issue-9): every call stores a new
             // antiforgery cookie, so an unthrottled loop inflates cookies on the
-            // client and burns server crypto. Tight per-IP budget; the WASM client
-            // fetches one token per session restore / mutation batch, well under it.
-            // Sliding window avoids the fixed-window 2x burst at window edges.
+            // client and burns server crypto. The original 10/60s budget assumed one
+            // token per "session restore / mutation batch", but a real hard load
+            // fetches one for the session bootstrap and one per mutation, so ~3 page
+            // loads exhausted it and every later mutation went without CSRF
+            // (bug-storefront-session-budgets-lockout). Raised to a 60/60s sliding
+            // per-IP budget: one token per page load stays far below it, while a
+            // cookie-inflation loop is still capped at 1 request/second.
             options.AddPolicy(RateLimitPolicies.Antiforgery, context =>
-                CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 10, 60));
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 60, 60));
 
             // Anonymous public reads (storefront catalog, public stores, marketplace
             // search): one shared, deliberately generous per-IP budget. The sliding
@@ -155,15 +182,18 @@ public static class RateLimiterPolicyExtensions
         var section = config.GetSection($"RateLimiting:{sectionName}");
         var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits, defaultWindowMinutes, defaultWindowSeconds: 0);
         var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+        var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
 
-        return RateLimitPartition.GetFixedWindowLimiter(
+        return RateLimitPartition.Get(
             ResolveClientIp(context),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
+            _ => new TimeProviderFixedWindowRateLimiter(
+                new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = pl,
+                    Window = window,
+                    QueueLimit = 0
+                },
+                timeProvider));
     }
 
     private static RateLimitPartition<string> CreateSlidingWindowPartition(
@@ -206,6 +236,16 @@ public static class RateLimiterPolicyExtensions
 /// fields into DI so tests can isolate state and the growth/pruning policy has
 /// a real owner (task-issue-38).
 /// </summary>
+/// <remarks>
+/// The clock comes from DI (<see cref="TimeProvider.System"/> by default — see
+/// <see cref="AddAppRateLimiting"/>): the IP limiter is hosted in
+/// <see cref="TimeProviderFixedWindowRateLimiter"/> (same trade the fixed-window
+/// policies already made), and the prune gate measures elapsed time on the same
+/// clock. The token limiter stays the built-in <see cref="SlidingWindowRateLimiter"/>
+/// — no clock-aware sliding equivalent exists, and its window semantics must not
+/// change; its prune eligibility still reads the built-in's wall-clock
+/// <see cref="RateLimiter.IdleDuration"/>.
+/// </remarks>
 public sealed class StorefrontPaymentPreferenceLimiterStore
 {
     /// <summary>
@@ -216,7 +256,20 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
     /// </summary>
     internal const int PruneMinIntervalMilliseconds = 1_000;
 
+    private readonly TimeProvider _timeProvider;
+
+    // Anchor for the prune-gate clock: elapsed milliseconds since construction,
+    // the same uptime-delta semantics Environment.TickCount64 provides.
+    private readonly long _gateStartTimestamp;
+
     private long _lastPruneMilliseconds;
+
+    public StorefrontPaymentPreferenceLimiterStore(TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        _timeProvider = timeProvider;
+        _gateStartTimestamp = timeProvider.GetTimestamp();
+    }
 
     // Internal for tests: prune behavior is timing-dependent and is pinned by
     // driving these maps directly (InternalsVisibleTo ArggonStores.Tests).
@@ -263,13 +316,13 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
             {
                 var ipLimiter = IpLimiters.GetOrAdd(
                     ip,
-                    static (_, o) => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                    static (_, o) => new TimeProviderFixedWindowRateLimiter(new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = o.Permits,
                         Window = o.Window,
                         QueueLimit = 0
-                    }),
-                    (Permits: ipPermits, Window: ipWindow));
+                    }, o.TimeProvider),
+                    (Permits: ipPermits, Window: ipWindow, TimeProvider: _timeProvider));
 
                 if (validatedToken is null)
                 {
@@ -300,18 +353,28 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
             // their window. A raced removal at worst restarts a fresh partition.
             // The sweep itself is O(n), so it is gated to at most one run per
             // interval — see <see cref="PruneIdleLimiters"/> (task-issue-39).
-            PruneIdleLimiters(ipWindow, tokenWindow, Environment.TickCount64);
+            PruneIdleLimiters(ipWindow, tokenWindow, GateMilliseconds());
 
             return limiter;
         });
     }
 
     /// <summary>
+    /// Elapsed milliseconds on the store's clock since construction — the same
+    /// monotonic uptime-delta semantics <see cref="Environment.TickCount64"/>
+    /// provides, sourced from the injected <see cref="TimeProvider"/> so tests
+    /// can drive the gate with a fake clock.
+    /// </summary>
+    private long GateMilliseconds() => (long)_timeProvider.GetElapsedTime(_gateStartTimestamp).TotalMilliseconds;
+
+    /// <summary>
     /// Removes limiter entries idle for more than twice their window, sweeping
     /// each map at most once every <see cref="PruneMinIntervalMilliseconds"/>.
-    /// <paramref name="nowMilliseconds"/> is <see cref="Environment.TickCount64"/>
-    /// in production; tests inject a controlled value. Concurrent callers may
-    /// race on the timestamp — the worst case is one extra bounded sweep.
+    /// <paramref name="nowMilliseconds"/> is elapsed time on the store's clock
+    /// (<see cref="TimeProvider.System"/> in production, so uptime deltas
+    /// equivalent to <see cref="Environment.TickCount64"/>); tests inject a
+    /// controlled value. Concurrent callers may race on the timestamp — the
+    /// worst case is one extra bounded sweep.
     /// </summary>
     internal void PruneIdleLimiters(TimeSpan ipWindow, TimeSpan tokenWindow, long nowMilliseconds)
     {

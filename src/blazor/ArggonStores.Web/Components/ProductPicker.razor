@@ -3,16 +3,23 @@
 @inject IProductService ProductService
 @inject IStoreProductClientService StoreService
 
+@* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+   Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+   primitive (task-adopt-modal-dialog-in-remaining-overlays) instead of being
+   hand-rolled; the backdrop keeps its click-to-close. *@
+
 @if (IsOpen)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          @onclick="OnClose">
-        <div class="bg-surface-container-lowest w-full max-w-4xl rounded-xl shadow-lg flex flex-col max-h-[90vh]"
-             @onclick:stopPropagation="true">
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="bg-surface-container-lowest w-full max-w-4xl rounded-xl shadow-lg flex flex-col max-h-[90vh]"
+                     OnClose="OnClose">
             <!-- Header -->
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
                 <div>
-                    <h2 class="text-xl font-bold text-on-surface font-headline">Catálogo Global de Productos</h2>
+                    <h2 id="@titleId" class="text-xl font-bold text-on-surface font-headline">Catálogo Global de Productos</h2>
                     <p class="text-sm text-on-surface-variant mt-0.5">Selecciona productos para agregar a tu inventario</p>
                 </div>
                 <button type="button" @onclick="OnClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
@@ -129,7 +136,7 @@
                     </button>
                 </div>
             </div>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -139,6 +146,10 @@
     [Parameter] public EventCallback OnAddNew { get; set; }
     [Parameter] public EventCallback OnProductsAdded { get; set; }
     [Parameter] public Guid? StoreId { get; set; }
+
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"product-picker-title-{Guid.NewGuid():N}";
 
     private string searchTerm = "";
     private List<ProductCatalogDto> catalog = new();

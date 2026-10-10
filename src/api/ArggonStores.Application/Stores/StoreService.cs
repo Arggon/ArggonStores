@@ -4,7 +4,6 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 using ErrorOr;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
@@ -88,20 +87,26 @@ public class StoreService : IStoreService
         return MapToDto(store);
     }
 
-    public async Task<StoreDto> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    // Manager-only store creation carries typed result errors like RegisterAsync
+    // (task-migrate-storescontroller-to-typed-result-errors): every known failure is
+    // a coded Error whose description is curated business copy, so the controller
+    // maps them through ErrorHttpMapper instead of catching and echoing exception
+    // messages. Anything unexpected still throws and is contained by the global
+    // exception handler's generic 500.
+    public async Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new DomainValidationException("Store name is required.");
+            return Error.Validation("Store.Name", "Store name is required.");
 
         if (string.IsNullOrWhiteSpace(request.Address))
-            throw new DomainValidationException("Store address is required.");
+            return Error.Validation("Store.Address", "Store address is required.");
 
         if (string.IsNullOrWhiteSpace(request.Subdomain))
-            throw new DomainValidationException("Store subdomain is required.");
+            return Error.Validation("Store.Subdomain", "Store subdomain is required.");
 
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
         if (existingStore is not null)
-            throw new DomainValidationException("A store with this subdomain already exists.");
+            return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
 
         var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
             || !string.IsNullOrWhiteSpace(request.OwnerPassword);
@@ -109,11 +114,11 @@ public class StoreService : IStoreService
         if (shouldCreateOwner)
         {
             if (ValidateOwnerCredentials(request) is { } ownerError)
-                throw new DomainValidationException(ownerError.Description);
+                return ownerError;
 
             var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!, cancellationToken);
             if (existingUser is not null)
-                throw new DomainValidationException("A user with this username already exists.");
+                return Error.Validation("Store.OwnerUsername", "A user with this username already exists.");
         }
 
         var store = new Store(
@@ -214,18 +219,23 @@ public class StoreService : IStoreService
         };
     }
 
-    public async Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
     {
         var store = await _storeRepository.GetByIdAsync(id, cancellationToken);
         if (store is null)
-            return null;
+            return Error.NotFound("Store.NotFound", "Store not found.");
 
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
             var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
             if (existingStore is not null && existingStore.Id != id)
-                throw new DomainValidationException("A store with this subdomain already exists.");
+                return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
         }
+
+        // Mirrors Store.Update's footer guard so the known business failure stays a
+        // coded 400 instead of falling through to the global handler's generic 500.
+        if (request.FooterMessage is not null && request.FooterMessage.Length > 500)
+            return Error.Validation("Store.FooterMessage", "Store footer message must be at most 500 characters long.");
 
         store.Update(
             request.Name,
@@ -276,8 +286,8 @@ public class StoreService : IStoreService
         UpdatedAt = store.UpdatedAt
     };
 
-    // Single home of the owner-credential validation copy. Returns a coded Error for
-    // the typed RegisterAsync result; CreateAsync's legacy exception contract wraps it.
+    // Single home of the owner-credential validation copy, returned as a coded
+    // Error by both CreateAsync and RegisterAsync.
     private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))

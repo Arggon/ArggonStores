@@ -3,7 +3,6 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Store;
 using ErrorOr;
 using Moq;
@@ -239,7 +238,7 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── CreateAsync ──────────────────────────────────────────────────
+    // ── CreateAsync (typed ErrorOr errors) ───────────────────────────
 
     [Fact]
     public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
@@ -250,7 +249,8 @@ public class StoreServiceUnitTests
 
         var result = await service.CreateAsync(request);
 
-        Assert.Equal("My Store", result.Name);
+        Assert.False(result.IsError);
+        Assert.Equal("My Store", result.Value.Name);
         storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Once);
         userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -262,13 +262,14 @@ public class StoreServiceUnitTests
 
         var result = await service.CreateAsync(BuildRequest());
 
-        Assert.Equal("My Store", result.Name);
+        Assert.False(result.IsError);
+        Assert.Equal("My Store", result.Value.Name);
         userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
-            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Id), It.IsAny<CancellationToken>()), Times.Once);
+            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Value.Id), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task Create_DuplicateSubdomain_Throws()
+    public async Task Create_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
@@ -276,12 +277,16 @@ public class StoreServiceUnitTests
             .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(BuildRequest()));
-        Assert.Equal("A store with this subdomain already exists.", ex.Message);
+        var result = await service.CreateAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Create_DuplicateUsername_Throws()
+    public async Task Create_DuplicateUsername_ReturnsValidationErrorWithCuratedCopy()
     {
         var service = CreateService(out _, out var userRepository, out _, out _, out _);
 
@@ -289,8 +294,33 @@ public class StoreServiceUnitTests
             .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(BuildRequest()));
-        Assert.Equal("A user with this username already exists.", ex.Message);
+        var result = await service.CreateAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
+        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
+    }
+
+    [Theory]
+    [InlineData("", "Store.Name", "Store name is required.")]
+    [InlineData("   ", "Store.Address", "Store address is required.")]
+    public async Task Create_MissingRequiredField_ReturnsValidationError(string value, string code, string description)
+    {
+        var service = CreateService(out _, out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        if (code == "Store.Name")
+            request.Name = value;
+        else
+            request.Address = value;
+
+        var result = await service.CreateAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(code, result.FirstError.Code);
+        Assert.Equal(description, result.FirstError.Description);
     }
 
     // ── Lookup & lifecycle ───────────────────────────────────────────
@@ -309,8 +339,8 @@ public class StoreServiceUnitTests
 
         var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
 
-        Assert.NotNull(result);
-        Assert.Equal("Gracias por su compra", result!.FooterMessage);
+        Assert.False(result.IsError);
+        Assert.Equal("Gracias por su compra", result.Value.FooterMessage);
     }
 
     [Fact]
@@ -326,13 +356,34 @@ public class StoreServiceUnitTests
 
         var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Renamed Store" });
 
-        Assert.NotNull(result);
-        Assert.Equal("Renamed Store", result!.Name);
-        Assert.Equal("Gracias por su compra", result.FooterMessage);
+        Assert.False(result.IsError);
+        Assert.Equal("Renamed Store", result.Value.Name);
+        Assert.Equal("Gracias por su compra", result.Value.FooterMessage);
     }
 
     [Fact]
-    public async Task Update_WithFooterMessageOver500Chars_Throws()
+    public async Task Update_WithEmptyAddress_Succeeds_AndKeepsExistingAddress()
+    {
+        // Fresh stores are provisioned with an empty address (DataSeeder), and
+        // Store.Update ignores whitespace-only values instead of rejecting them:
+        // updating any other field must succeed without inventing an address
+        // (bug bug-store-details-fresh-store-cannot-save).
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", string.Empty, null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Renamed Store" });
+
+        Assert.False(result.IsError);
+        Assert.Equal("Renamed Store", result.Value.Name);
+        Assert.Equal(string.Empty, result.Value.Address);
+    }
+
+    [Fact]
+    public async Task Update_WithFooterMessageOver500Chars_ReturnsValidationError()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
@@ -341,8 +392,28 @@ public class StoreServiceUnitTests
             .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(store);
 
-        await Assert.ThrowsAsync<DomainValidationException>(
-            () => service.UpdateAsync(store.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) }));
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.FooterMessage", result.FirstError.Code);
+        Assert.Equal("Store footer message must be at most 500 characters long.", result.FirstError.Description);
+    }
+
+    [Fact]
+    public async Task Update_MissingStore_ReturnsNotFoundError()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        storeRepository
+            .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Store?)null);
+
+        var result = await service.UpdateAsync(Guid.NewGuid(), new UpdateStoreDto { Name = "Renamed" });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.Equal("Store.NotFound", result.FirstError.Code);
     }
 
     [Fact]

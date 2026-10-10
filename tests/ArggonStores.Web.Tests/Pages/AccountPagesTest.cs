@@ -1,6 +1,8 @@
 using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Web.Pages.Account;
 using ArggonStores.Web.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -136,6 +138,42 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public void Profile_RestoreFailed_ShowsExplicitNoticeWithRetry_InsteadOfSilentGuestGate()
+    {
+        // bug-storefront-session-budgets-lockout manifestation 3: a hard load whose
+        // bootstrap could not run (budget exhausted) must say so and offer the retry.
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _customerSession.SetupGet(s => s.RestoreStatus).Returns(CustomerSessionRestoreStatus.Failed);
+        _customerSession.SetupGet(s => s.RestoreError).Returns("Demasiados intentos. Intente nuevamente en 60 segundos");
+        _customerSession
+            .Setup(s => s.RetryRestoreAsync())
+            .Callback(SetupAuthenticated)
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-restore-failed']")));
+        Assert.Contains("Demasiados intentos. Intente nuevamente en 60 segundos", cut.Markup);
+        // The sign-in panel stays available as the alternative path.
+        Assert.NotNull(cut.Find("[data-testid='account-auth-gate']"));
+
+        cut.Find("[data-testid='account-restore-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        _customerSession.Verify(s => s.RetryRestoreAsync(), Times.Once);
+    }
+
+    [Fact]
+    public void Profile_GuestWithoutFailure_ShowsNoRestoreNotice()
+    {
+        SetupGuest();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+        Assert.Empty(cut.FindAll("[data-testid='account-restore-failed']"));
+    }
+
+    [Fact]
     public void Orders_Guest_ShowsInlineSignInPanel()
     {
         SetupGuest();
@@ -213,8 +251,14 @@ public class AccountPagesTest : BunitContext
         // the load starts and SUSPENDS on the in-flight request, then the gate's
         // re-render paints "Cargando pedidos...". (A synchronously-completing mock
         // would hide this interleaving — the real network never completes in-line.)
-        await Task.Delay(50);
-        Assert.Contains("Cargando pedidos", cut.Markup);
+        // bug-webtests-full-suite-flakes-under-load: this was a fixed 50ms pump and
+        // the gate's re-render kept losing that race under full-suite load. Polling
+        // the rendered MARKUP does not drive any render (only Render()/WaitFor*
+        // would mask the #110 bug this test owns), so the assertion keeps proving
+        // the page re-rendered ITSELF — just with a deadline instead of a guess.
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains("Cargando pedidos"),
+            description: "gate re-rendered into its loading state after the session restored");
 
         fetchTcs.SetResult(new PaginatedResponse<CustomerOrderDto>
         {
@@ -227,12 +271,17 @@ public class AccountPagesTest : BunitContext
 
         // Pump the dispatcher (Task.Delay never re-renders the CUT) until the component
         // renders the row on its own — no test-driven Render() masking the behavior.
+        // Poll the rendered MARKUP, not the DOM tree, exactly like the MyProfile
+        // hard-load sibling: bUnit's DOM does not reliably resync for renders that
+        // complete from a TaskCompletionSource continuation, while the markup view
+        // is always current (this FindAll-based wait was the 5s flake the load repro
+        // captured — bug-webtests-full-suite-flakes-under-load).
         await Common.WaitUntil.WaitUntilAsync(
-            () => cut.FindAll($"[data-testid='order-row-{order.Id}']").Count > 0,
+            () => cut.Markup.Contains($"order-row-{order.Id}"),
             description: "order row rendered after the fetch completed without a test-driven re-render");
 
         // The fetch succeeded — the DOM must have left the loading state on its own.
-        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+        Assert.DoesNotContain("orders-loading", cut.Markup);
     }
 
     [Fact]
@@ -352,8 +401,11 @@ public class AccountPagesTest : BunitContext
         // the load starts and SUSPENDS on the in-flight request, then the gate's
         // re-render paints "Cargando direcciones...". (A synchronously-completing mock
         // would hide this interleaving — the real network never completes in-line.)
-        await Task.Delay(50);
-        Assert.Contains("Cargando direcciones", cut.Markup);
+        // Same load tolerance as the MyOrders hard-load test above: deadline-based
+        // markup polling, no render-driving waits (bug-webtests-full-suite-flakes-under-load).
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains("Cargando direcciones"),
+            description: "gate re-rendered into its loading state after the session restored");
 
         addressesTcs.SetResult(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
         await addressesTcs.Task;
@@ -460,6 +512,67 @@ public class AccountPagesTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
         Assert.Contains("Jane Doe", cut.Markup);
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce()
+    {
+        // task-add-inline-sign-in-test-for-myprofile-reactive-load: the inline
+        // sign-in path fixed by the same reactive pattern. The page initializes as a
+        // guest (OnInitializedAsync returns early); the gate then establishes the
+        // session through ApplySignIn, which notifies subscribers — the page's
+        // OnChange handler must run the prefill + addresses load exactly once.
+        // Without the OnChange subscription the gate reveals the content but the
+        // data never loads (prefill empty, "Cargando direcciones..." forever).
+        SetupGuest();
+
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+
+        // Guests never hit the API: no load ran while the gate was showing.
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        var auth = new CustomerAuthResponse
+        {
+            AccessToken = "new-access-token",
+            Customer = new CustomerDto
+            {
+                Id = Guid.NewGuid(),
+                Email = "jane@test.com",
+                FullName = "Jane Doe",
+                Phone = "+51 999 888 777"
+            }
+        };
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(auth)
+            .Callback(() =>
+            {
+                // The real CustomerSessionState.ApplySignIn flips the session and
+                // raises OnChange (NotifyStateChanged); the mock replicates both.
+                SetupAuthenticated();
+                _customerSession.Raise(s => s.OnChange += null);
+            });
+
+        cut.Find("[data-testid='account-login-email']").Input("jane@test.com");
+        cut.Find("[data-testid='account-login-password']").Input("Passw0rd1!");
+        cut.Find("[data-testid='account-login-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+        Assert.Equal("Jane Doe", cut.Find("[data-testid='profile-name']").GetAttribute("value"));
+        Assert.Equal("+51 999 888 777", cut.Find("[data-testid='profile-phone']").GetAttribute("value"));
+        Assert.DoesNotContain("Cargando direcciones", cut.Markup);
+
+        // Single load: later session notifications (e.g. the gate re-render after
+        // ApplySignIn) must not re-fetch — the hasLoadedProfileData guard holds.
+        _customerSession.Raise(s => s.OnChange += null);
+        cut.Render();
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -665,6 +778,56 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public async Task Profile_AddressSave_CsrfUnavailable_ShowsRetryHint_NotGenericMessage()
+    {
+        // bug-storefront-session-budgets-lockout: when the antiforgery budget is gone the
+        // save never reaches the endpoint; the page must say why (retry hint), not the
+        // generic "no se pudo guardar".
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
+
+        _addressService
+            .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intente nuevamente en 60 segundos"));
+
+        cut.Find("[data-testid='address-label']").Input("Oficina");
+        cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
+        cut.Find("[data-testid='address-city']").Input("Lima");
+        cut.Find("[data-testid='address-state']").Input("Lima");
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Demasiados intentos. Intente nuevamente en 60 segundos",
+            cut.Find("[data-testid='address-error']").TextContent.Trim()));
+        Assert.DoesNotContain("No se pudo guardar la dirección", cut.Markup);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_AddressSave_UnexpectedFailure_KeepsGenericMessage()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
+
+        _addressService
+            .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        cut.Find("[data-testid='address-label']").Input("Oficina");
+        cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
+        cut.Find("[data-testid='address-city']").Input("Lima");
+        cut.Find("[data-testid='address-state']").Input("Lima");
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "No se pudo guardar la dirección.",
+            cut.Find("[data-testid='address-error']").TextContent.Trim()));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task Profile_EditAddress_PrefillsForm_AndCallsUpdate()
     {
         SetupAuthenticated();
@@ -804,5 +967,253 @@ public class AccountPagesTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='orders-empty']")));
         Assert.Empty(cut.FindAll("[data-testid^='order-row-']"));
+    }
+
+    // ── order detail + pay-now (spec-customer-order-detail-pay-145) ──
+
+    private static readonly Guid DetailOrderId = Guid.NewGuid();
+    private const string AllowedInitPoint = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=abc123";
+
+    private static CustomerOrderDetailDto SampleDetail(
+        string status = "PendingPayment",
+        string paymentStatus = "Pending",
+        string paymentMethod = "Card",
+        string fulfillmentMethod = "Pickup",
+        DateTimeOffset? paidAt = null) => new()
+        {
+            Id = DetailOrderId,
+            StoreId = Guid.NewGuid(),
+            StoreName = "Mi Tienda",
+            StoreSubdomain = "mi-tienda",
+            Status = status,
+            PaymentStatus = paymentStatus,
+            PaymentMethod = paymentMethod,
+            FulfillmentMethod = fulfillmentMethod,
+            ShippingAddressLine1 = fulfillmentMethod == "Delivery" ? "Av Siempre Viva 123" : null,
+            City = fulfillmentMethod == "Delivery" ? "Lima" : null,
+            StateOrProvince = fulfillmentMethod == "Delivery" ? "Lima" : null,
+            PostalCode = fulfillmentMethod == "Delivery" ? "15001" : null,
+            SubTotal = 22m,
+            TaxTotal = 3.5m,
+            Total = 25.5m,
+            CreatedAt = DateTimeOffset.Parse("2026-10-10T12:00:00Z"),
+            PaidAt = paidAt,
+            Items =
+        [
+            new EcommerceOrderItemDto { ProductName = "Manzanas", Barcode = "777", UnitPrice = 10m, Quantity = 2m, LineSubTotal = 20m, LineTaxTotal = 3.5m, LineTotal = 23.5m },
+            new EcommerceOrderItemDto { ProductName = "Pan", Barcode = "778", UnitPrice = 2m, Quantity = 1m, LineSubTotal = 2m, LineTaxTotal = 0m, LineTotal = 2m }
+        ]
+        };
+
+    private void SetupDetail(CustomerOrderDetailDto detail)
+    {
+        SetupAuthenticated();
+        _accountClient
+            .Setup(c => c.GetOrderDetailAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(detail);
+    }
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    [Fact]
+    public void Orders_RowsAreLinks_ToDetailPage()
+    {
+        SetupAuthenticated();
+        var order = SampleOrder(DetailOrderId, "Mi Tienda", "mi-tienda");
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto>
+            {
+                Items = new List<CustomerOrderDto> { order }.AsReadOnly(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 1
+            });
+
+        var cut = Render<MyOrders>();
+
+        var row = cut.Find($"[data-testid='order-row-{DetailOrderId}']");
+        Assert.Equal("a", row.TagName.ToLowerInvariant());
+        Assert.Equal($"account/orders/{DetailOrderId}", row.GetAttribute("href"));
+    }
+
+    [Fact]
+    public void OrderDetail_RendersItemsTotalsAndStatus()
+    {
+        SetupDetail(SampleDetail());
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.Contains("Pan", cut.Markup);
+        Assert.Contains("Mi Tienda", cut.Markup);
+        Assert.Equal("Pendiente de pago", cut.Find("[data-testid='order-detail-status']").TextContent.Trim());
+        Assert.Contains("Retiro en tienda", cut.Markup);
+        Assert.Contains("Tarjeta (Mercado Pago)", cut.Markup);
+        // Default sample is a pending Card order: the pay affordance is offered.
+        Assert.NotNull(cut.Find("[data-testid='order-pay-now']"));
+    }
+
+    [Fact]
+    public async Task OrderDetail_PendingCard_PayNowNavigatesToInitPoint()
+    {
+        SetupDetail(SampleDetail());
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = AllowedInitPoint, PreferenceId = "pref-1" });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(AllowedInitPoint, Nav.Uri));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task OrderDetail_PendingCard_PayNowRejectsForeignInitPoint_ShowsError_NoNavigation()
+    {
+        // task-issue-42 defense in depth: an init_point from a non-allowlisted host is
+        // never handed to NavigateTo — the page shows the error and stays put.
+        SetupDetail(SampleDetail());
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://evil.example/checkout/v1/redirect?pref_id=x" });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-error']")));
+        Assert.DoesNotContain("evil.example", Nav.Uri);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task OrderDetail_CashOrder_ShowsCashCopy_NoPayButton()
+    {
+        // A cash order never offers the pay button (affordance matches the server rule);
+        // the pay-at-pickup copy explains the flow instead.
+        SetupDetail(SampleDetail(paymentMethod: "Cash"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+        Assert.NotNull(cut.Find("[data-testid='order-detail-cash-copy']"));
+        // The client is never asked for a preference on a cash order.
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task OrderDetail_PayNow_ServerRejection_ShowsServerMessage_NoNavigation()
+    {
+        // The server refuses (e.g. the order stopped being payable between render and
+        // click); the page surfaces the server's message verbatim and stays put.
+        SetupDetail(SampleDetail());
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("Este pedido ya no se puede pagar en línea."));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Este pedido ya no se puede pagar en línea.",
+            cut.Find("[data-testid='order-pay-error']").TextContent.Trim()));
+        // The button is re-enabled after the failure so the shopper can retry once the
+        // blocker is gone.
+        Assert.Null(cut.Find("[data-testid='order-pay-now']").GetAttribute("disabled"));
+        Assert.DoesNotContain("mercadopago", Nav.Uri, StringComparison.OrdinalIgnoreCase);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void OrderDetail_PaidOrder_ShowsPaidState_NoPayNow()
+    {
+        SetupDetail(SampleDetail(status: "Paid", paymentStatus: "Paid", paidAt: DateTimeOffset.Parse("2026-10-10T14:00:00Z")));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+        Assert.Contains("Pagada", cut.Find("[data-testid='order-detail-status']").TextContent);
+        Assert.Contains("Pagado el", cut.Markup);
+    }
+
+    [Fact]
+    public void OrderDetail_UnknownOrForeignOrder_ShowsNotFoundState()
+    {
+        SetupAuthenticated();
+        _accountClient
+            .Setup(c => c.GetOrderDetailAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("Order not found.", 404));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-notfound']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-detail-error']"));
+    }
+
+    [Fact]
+    public void OrderDetail_LoadFailure_ShowsErrorState_NotStuckLoading()
+    {
+        SetupAuthenticated();
+        _accountClient
+            .Setup(c => c.GetOrderDetailAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("orders unavailable"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-error']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-detail-loading']"));
+    }
+
+    [Fact]
+    public void OrderDetail_DirectPageLoad_SessionRestoresAfterRender_LoadsOnce()
+    {
+        // Same bug-issue-59 race as MyOrders: on a hard load the session restoration can
+        // complete AFTER the page initialized; the page must load exactly once through
+        // the OnChange notification.
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+
+        var detail = SampleDetail();
+        _accountClient
+            .Setup(c => c.GetOrderDetailAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(detail);
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        _accountClient.Verify(
+            c => c.GetOrderDetailAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        isAuthenticated = true;
+        _customerSession.Raise(s => s.OnChange += null);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        _accountClient.Verify(
+            c => c.GetOrderDetailAsync(DetailOrderId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void OrderDetail_DeliveryOrder_ShowsShippingAddress()
+    {
+        SetupDetail(SampleDetail(fulfillmentMethod: "Delivery"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Contains("Envío a domicilio", cut.Markup);
+        Assert.Contains("Av Siempre Viva 123", cut.Markup);
     }
 }

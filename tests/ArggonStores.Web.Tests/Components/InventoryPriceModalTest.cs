@@ -83,4 +83,97 @@ public class InventoryPriceModalTest : BunitContext
         _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()), Times.Once);
         Assert.True(saved);
     }
+
+    [Fact]
+    public void SavePriceFromModal_AmbiguousCommaInput_IsRejectedVisibly_RawTextPreserved_NoServiceCall()
+    {
+        var product = MakeProduct(price: 10m);
+
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
+        // "1,5" is not canonical for a number input; the raw typed text stays in
+        // the field, the inline role="alert" explains the rejection, the input is
+        // flagged and linked via aria-invalid/aria-describedby, and no pricing
+        // update fires.
+        cut.Find("input[type='number']").Input("1,5");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
+
+        _pricingService.Verify(
+            s => s.UpdateStoreProductPriceAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<UpdateStoreProductPriceRequest>()),
+            Times.Never);
+        var input = cut.Find("input[type='number']");
+        Assert.Equal("1,5", input.GetAttribute("value"));
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        var error = cut.Find("[data-testid='price-modal-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("precio válido", error.TextContent);
+        Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
+    }
+
+    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
+    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
+    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, MakeProduct()));
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Editar Precio: Naranjas", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Shown_ActivatesTrapAndScrollLock_ReleasingOnHide()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, MakeProduct()));
+
+        module.VerifyInvoke("activateDialog");
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        cut.Render(p => p.Add(c => c.IsOpen, false));
+
+        module.VerifyInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public async Task Escape_FromDocumentListener_Closes()
+    {
+        bool closed = false;
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, MakeProduct())
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public void BackdropClick_Closes()
+    {
+        bool closed = false;
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, MakeProduct())
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        cut.Find(".backdrop-blur-md").Click();
+
+        Assert.True(closed);
+    }
 }

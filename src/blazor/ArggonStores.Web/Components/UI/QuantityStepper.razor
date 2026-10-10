@@ -5,26 +5,38 @@
 @using Microsoft.Extensions.Logging
 
 <div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
+    @* The layout contract that keeps the stepper inside its own box
+       (bug-storefront-cart-stepper-overlaps-line-price). A flex item's automatic
+       minimum size is its min-content only while min-width is `auto`, so:
+         - this cell needs min-w-0, or it refuses to shrink below the input plus
+           the unit label;
+         - the input needs an explicit min-width to become shrinkable at all, and
+           min-w-11 (44px) is that floor: it yields width first, and it is why the
+           stepper's minimum is the two 44px touch targets instead of the 241px its
+           content wanted — which is what used to exceed the max-w-[240px] below and
+           spill the + over whatever followed the stepper. Do not "simplify" it to
+           min-w-0: that would let the quantity collapse to zero width. *@
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
-            aria-label="Decrement"
+            aria-label="Disminuir cantidad"
             class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">remove</span>
     </button>
-    <div class="flex-1 flex items-center justify-center gap-1">
+    <div class="flex-1 flex min-w-0 items-center justify-center gap-1">
         <input id="@InputId"
                @ref="_inputElement"
-               class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
+               class="w-24 min-w-11 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
                type="number"
                value="@_displayText"
                @oninput="HandleInput"
                @onchange="HandleChange"
                @onblur="HandleBlur"
+               @onfocus="HandleFocus"
                @onkeydown="HandleKeyDown"
                placeholder="0"
-               min="@Min"
-               max="@Max"
+               min="@FormatQuantityValue(Min)"
+               max="@FormatQuantityValue(Max)"
                step="any" />
         @if (!string.IsNullOrEmpty(Unit))
         {
@@ -34,7 +46,7 @@
     <button type="button"
             @onclick="Increment"
             disabled="@(_value >= Max)"
-            aria-label="Increment"
+            aria-label="Aumentar cantidad"
             class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">add</span>
     </button>
@@ -48,9 +60,12 @@
     [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
     /// <summary>
     /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
-    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Callers pass a coarser
-    /// ButtonStep (0.1 or 0.5) as a typing convenience while the typed-input snap grid
-    /// stays the canonical 0.01 kg, which a single Step cannot express.
+    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Weight-line callers pass a
+    /// coarser ButtonStep as a typing convenience — 0.1 on the storefront cart lines,
+    /// the storefront weight modal and the POS weight-entry modal (the storefront
+    /// buttons were unified to 0.1 by PR #364) and 0.5 on the marketplace
+    /// product-detail page — while the typed-input snap grid stays the canonical
+    /// 0.01 kg, which a single Step cannot express.
     /// </summary>
     [Parameter] public decimal? ButtonStep { get; set; }
     [Parameter] public decimal Min { get; set; } = 0m;
@@ -201,9 +216,12 @@
     {
         _isEditing = false;
 
-        // HTML number inputs always emit "." as the decimal separator regardless
-        // of the browser locale, so parse with InvariantCulture.
-        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        // The input is a number input: the DOM value is always a canonical
+        // floating-point number with "." as the decimal separator, whatever the
+        // browser locale (the browser localizes only the displayed text). Parsing is
+        // therefore invariant, and Formatting.TryParseQuantityInput rejects thousands
+        // separators — an ambiguous "1,5" must not silently commit as 15.
+        if (!TryParseQuantityInput(text, out var parsed))
         {
             // Invalid/empty input: revert display, do not raise ValueChanged.
             _displayText = Format(_value);

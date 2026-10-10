@@ -212,6 +212,72 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         await context.SaveChangesAsync();
     }
 
+    // ── Delivery capability toggle (spec store-commerce-capabilities-140) ──
+
+    [Fact]
+    public async Task UpdateSettings_DisablingDelivery_PersistsAndReadsBack()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
+
+        var updateResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            DeliveryEnabled = false
+        });
+
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        var updated = await updateResponse.Content.ReadFromJsonAsync<StoreSettingsDto>();
+        Assert.NotNull(updated);
+        Assert.False(updated.DeliveryEnabled);
+
+        var readResponse = await client.GetAsync($"/api/stores/{StoreA}/settings");
+        var read = await readResponse.Content.ReadFromJsonAsync<StoreSettingsDto>();
+        Assert.NotNull(read);
+        Assert.False(read.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task GetSettings_WithoutDeliveryToggleEverSet_ReportsDeliveryEnabled()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
+
+        var response = await client.GetAsync($"/api/stores/{StoreA}/settings");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<StoreSettingsDto>();
+        Assert.NotNull(dto);
+        Assert.True(dto.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task UpdateSettings_WithoutDeliveryField_KeepsStoredDeliveryValue()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
+
+        var disableResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            DeliveryEnabled = false
+        });
+        Assert.Equal(HttpStatusCode.OK, disableResponse.StatusCode);
+
+        // A later unrelated update (no delivery field) must not flip the toggle back on.
+        var unrelatedResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = false,
+            Timezone = "America/Argentina/Buenos_Aires"
+        });
+        Assert.Equal(HttpStatusCode.OK, unrelatedResponse.StatusCode);
+
+        var readResponse = await client.GetAsync($"/api/stores/{StoreA}/settings");
+        var read = await readResponse.Content.ReadFromJsonAsync<StoreSettingsDto>();
+        Assert.NotNull(read);
+        Assert.False(read.DeliveryEnabled);
+    }
+
     private static string GenerateTestToken(Guid storeId, Guid userId, string role)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";

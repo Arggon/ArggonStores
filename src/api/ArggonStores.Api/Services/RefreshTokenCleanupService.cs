@@ -11,26 +11,35 @@ public class RefreshTokenCleanupService : BackgroundService
     private readonly ILogger<RefreshTokenCleanupService> _logger;
     private readonly TimeSpan _initialDelay;
     private readonly TimeSpan _period;
+    private readonly TimeProvider _timeProvider;
 
     public RefreshTokenCleanupService(
         IServiceScopeFactory scopeFactory,
         ILogger<RefreshTokenCleanupService> logger,
         TimeSpan? initialDelay = null,
-        TimeSpan? period = null)
+        TimeSpan? period = null,
+        TimeProvider? timeProvider = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _initialDelay = initialDelay ?? DefaultInitialDelay;
         _period = period ?? DefaultPeriod;
+        // The clock drives both the initial delay and the periodic schedule.
+        // TimeProvider.System (identical production behavior) by default; the DI
+        // registration resolves the app's registered clock, so tests can drive
+        // the schedule deterministically with a FakeTimeProvider
+        // (task-remaining-timing-apitests: injectable time instead of
+        // wall-clock waits).
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
-            await Task.Delay(_initialDelay, stoppingToken);
+            await Task.Delay(_initialDelay, _timeProvider, stoppingToken);
 
-            using var timer = new PeriodicTimer(_period);
+            using var timer = new PeriodicTimer(_period, _timeProvider);
 
             do
             {

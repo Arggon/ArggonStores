@@ -34,10 +34,25 @@
                 </div>
                 <button type="button"
                         role="switch"
-                        aria-checked="@settings.RequireIndependentApprover"
+                        aria-checked="@(settings.RequireIndependentApprover ? "true" : "false")"
                         class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
                         @onclick="ToggleRequireIndependentApprover">
                     <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.RequireIndependentApprover ? "translate-x-7" : "translate-x-1")"></span>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-6 p-6 border-b border-outline-variant/20">
+                <div class="flex-1">
+                    <h2 class="text-base font-semibold text-on-surface">Ventas con delivery</h2>
+                    <p class="text-sm text-on-surface-variant">Permite que la tienda en línea ofrezca entrega a domicilio. Cuando está desactivado, el checkout sólo ofrece retiro en tienda.</p>
+                </div>
+                <button type="button"
+                        role="switch"
+                        aria-checked="@(settings.DeliveryEnabled ? "true" : "false")"
+                        data-testid="delivery-enabled-switch"
+                        class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.DeliveryEnabled ? "bg-primary" : "bg-surface-container-high")"
+                        @onclick="ToggleDeliveryEnabled">
+                    <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.DeliveryEnabled ? "translate-x-7" : "translate-x-1")"></span>
                 </button>
             </div>
 
@@ -100,7 +115,7 @@
                     </div>
                     <button type="button"
                             role="switch"
-                            aria-checked="@mercadoPagoEnabled"
+                            aria-checked="@(mercadoPagoEnabled ? "true" : "false")"
                             class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
                             @onclick="ToggleMercadoPagoEnabled">
                         <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(mercadoPagoEnabled ? "translate-x-7" : "translate-x-1")"></span>

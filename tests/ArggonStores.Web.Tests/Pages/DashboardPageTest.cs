@@ -23,6 +23,7 @@ public class DashboardPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
+        _authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
@@ -75,6 +76,45 @@ public class DashboardPageTest : BunitContext
 
         _dateTimeZoneService.Verify(
             s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // task-dashboard-probe-401 (same guard pattern as PR #560): a direct
+    // unauthenticated URL mounts this page before the layout guard redirects to
+    // /login, and the authed stats probe could only ever answer 401. With no
+    // session the boot probe is skipped.
+    [Fact]
+    public void UnauthenticatedBoot_SkipsStatsProbe_RendersLoadingState()
+    {
+        var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(false);
+        authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton(authState.Object);
+
+        var cut = Render<Dashboard>();
+
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Contains("animate-spin", cut.Markup);
+        Assert.DoesNotContain("Total SKU", cut.Markup);
+    }
+
+    // The authenticated boot is unaffected: the stats probe still runs exactly
+    // once and the dashboard renders from its response.
+    [Fact]
+    public void AuthenticatedBoot_StillProbesStats_ExactlyOnce()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -148,19 +188,39 @@ public class DashboardPageTest : BunitContext
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
     }
 
+    // bug-misleading-failure-states: a thrown service error used to leave the
+    // spinner up forever (the old ServiceError_RendersWithoutError_AndShowsLoadingState
+    // pinned exactly that). It now renders the honest recoverable error with
+    // "Reintentar" re-running the load — never a spinner, never the dashboard.
     [Fact]
-    public void ServiceError_RendersWithoutError_AndShowsLoadingState()
+    public void StatsLoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("DB error"));
+            .ThrowsAsync(new HttpRequestException("network down"));
 
         var cut = Render<Dashboard>();
 
-        Assert.Contains("animate-spin", cut.Markup);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-load-error']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.Contains("Error de carga", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
         Assert.DoesNotContain("Total SKU", cut.Markup);
+
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+        cut.Find("[data-testid='dashboard-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        // Exactly the initial load + one explicit retry through LoadStatsAsync.
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     [Fact]
@@ -259,5 +319,148 @@ public class DashboardPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Sin Stock", cut.Markup));
         Assert.DoesNotContain("Stock Bajo", cut.Markup);
+    }
+
+    [Fact]
+    public void SkuCard_DoesNotRenderHardcodedGrowthBadge()
+    {
+        // task-dashboard-hardcoded-metric-badge: the stats DTO carries no SKU
+        // period-over-period change, so the card must not pretend one exists.
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        Assert.DoesNotContain("+12%", cut.Markup);
+    }
+
+    [Fact]
+    public void InventoryValueCard_DoesNotRenderHardcodedStatusBadge()
+    {
+        // task-dashboard-stable-badge: the stats DTO carries no prior-period
+        // inventory value (DashboardStatsQueryResult snapshots the current
+        // stock value only), so no period-over-period trend exists to claim —
+        // the card must not render a data-independent status badge.
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Valor del Inventario", cut.Markup));
+
+        Assert.DoesNotContain("Estable", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationValueAndChange_ShareOneDecimalPrecision_FromMockedStats()
+    {
+        // The QA triage reading was "Rotación 0.0 / +0.04%": value at one
+        // decimal, change at the raw API precision. Both must render at the
+        // same one-decimal rule — and a change that rounds to zero at that
+        // precision shows no direction instead of a decorated fake signal.
+        var stats = MakeStats() with { TurnoverRate = 2.34m, TurnoverRateChange = 0.04m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        Assert.Contains("2.3", cut.Markup);
+        Assert.Contains("trending_flat", cut.Markup);
+        Assert.DoesNotContain("+0.04%", cut.Markup);
+        Assert.DoesNotContain("arrow_upward", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationChange_Negative_RendersSignedDownward()
+    {
+        var stats = MakeStats() with { TurnoverRate = 3.5m, TurnoverRateChange = -2.34m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        Assert.Contains("-2.3%", cut.Markup);
+        Assert.Contains("arrow_downward", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationChange_Zero_RendersUnsignedNeutral()
+    {
+        var stats = MakeStats() with { TurnoverRateChange = 0m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        // A zero change claims no direction: unsigned text, neutral badge.
+        Assert.DoesNotContain("+0.0%", cut.Markup);
+        Assert.Contains("trending_flat", cut.Markup);
+        Assert.DoesNotContain("arrow_upward", cut.Markup);
+        Assert.DoesNotContain("arrow_downward", cut.Markup);
+    }
+
+    // ---- Load state model (bug-misleading-failure-states) -------------------
+    // Four states pinned: loading (spinner, never failure copy), failure on BOTH
+    // channels (thrown exception and QueryResult.IsError — error copy +
+    // "Reintentar" re-running the load, Times-exactly), and the loaded dashboard.
+    // The old silent catch left the spinner up forever on any failure.
+
+    [Fact]
+    public void InitialLoad_InFlight_ShowsLoadingState_NotFailureCopy()
+    {
+        var gate = new TaskCompletionSource<QueryResult<DashboardStatsResponse>>();
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-loading']")));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
+        Assert.DoesNotContain("Error de carga", cut.Markup);
+
+        gate.SetResult(QueryResultFixtures.Success(MakeStats()));
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
+    }
+
+    [Fact]
+    public void QueryResultFailure_ShowsFailedStateWithRetry_AndRetryRefetchesExactlyOnce()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<DashboardStatsResponse>("boom"));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
+        Assert.DoesNotContain("Total SKU", cut.Markup);
+
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+        cut.Find("[data-testid='dashboard-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        // Exactly the initial load + one explicit retry through LoadStatsAsync.
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 }

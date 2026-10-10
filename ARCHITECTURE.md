@@ -1,4 +1,5 @@
 <!-- arggon:generated template="ARCHITECTURE.md" -->
+
 # ArggonStores-am — Architecture
 
 ## Problem
@@ -40,28 +41,28 @@ stock is only deducted for paid orders.
 `ArggonStores.AppHost` (Aspire) orchestrates everything. Local dev runs
 PostgreSQL + pgAdmin as containers; `aspire publish`/`deploy` provisions
 Azure Container Apps + Azure Database for PostgreSQL Flexible Server
-(Entra ID auth) — see `docs/deploy.md` and `docs/azure-deploy.md`.
+(Entra ID auth) — see `ArggonManager/docs/deploy.md` and `ArggonManager/docs/azure-deploy.md`.
 
 ## Code map
 
 ```text
 ArggonStores-am/
-  ArggonStores.slnx  # ROOT SOURCE OF TRUTH for what builds/tests (not README's older paths)
+  ArggonStores.slnx  # ROOT SOURCE OF TRUTH for what builds/tests
   aspire/            # ArggonStores.AppHost (orchestrator) + ArggonStores.ServiceDefaults
   src/api/           # Clean Architecture: Domain / Application / Infrastructure / Api
   src/blazor/ArggonStores.Web/  # Blazor WASM: POS + e-commerce (Pages, Components, Services)
   src/shared/ArggonStores.Shared/  # canonical DTOs shared by API and Blazor
   tests/             # ArggonStores.Api.Tests (xUnit + WebApplicationFactory + Testcontainers),
-                     # ArggonStores.Web.Tests (bUnit + Moq)
-  docs/              # specs/ (capability specs), convention/engineering/deploy, runbooks, ADRs
-  tasks/             # in-tree work tracking (arggon) — initiatives/epics/stories/tasks/bugs
+                     # ArggonStores.Web.Tests (bUnit + Moq), ArggonStores.E2E.Tests
+  ArggonManager/     # in-tree work tracking (arggon) + docs/ (specs, convention/engineering/deploy,
+                     # runbooks, ADRs)
   scripts/ postman/  # helper scripts, API collection
   .githooks/         # pre-commit formatting hook (git config core.hooksPath .githooks)
 ```
 
 Do **not** put DTOs in Blazor `Models/` — extend `ArggonStores.Shared`.
-Per-module `AGENTS.md` files under `src/` and `tests/` are stale on layout
-details; this file and `AGENTS.md` (root) win.
+Per-module `AGENTS.md` guides under `src/` and `tests/` zoom into their
+module; on any conflict with this file or `AGENTS.md` (root), the root docs win.
 
 ## Boundaries and layering rules
 
@@ -91,7 +92,7 @@ details; this file and `AGENTS.md` (root) win.
 - Health endpoints `/health`, `/health/live`, `/health/ready` stay
   orchestration-grade (`api-health-checks`).
 
-Behavioral detail for every invariant lives in `docs/specs/`
+Behavioral detail for every invariant lives in `ArggonManager/docs/specs/`
 (spec-\<capability\>-NNN.md, migrated from `openspec/specs/`).
 
 ---

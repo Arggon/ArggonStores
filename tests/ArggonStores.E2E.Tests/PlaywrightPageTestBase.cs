@@ -24,7 +24,30 @@ public abstract class PlaywrightPageTestBase : PageTest
         }
     }
 
+    // The whole suite shares one API and every browser request leaves from the loopback
+    // address, so without a per-test partition the browser calls to the Login policy
+    // (/api/auth/login|logout, /api/account/login|logout; 10 attempts / 15 min in
+    // Development) draw from ONE fixed window: the anonymous storefront tests spend it
+    // before the manager block signs in, whose logins then answer 429 Retry-After: 900
+    // (bug-e2e-suite-exhausts-login-rate-limit-budget). Refresh traffic now bills the
+    // SessionRefreshPolicy instead (bug-storefront-session-budgets-lockout), but the
+    // partition below still isolates both budgets.
+    // Each test therefore claims its own partition: the API's ForwardedHeaders
+    // configuration trusts loopback as a proxy in Development/Testing, so the
+    // X-Forwarded-For address below (applied by the context route to every /api/**
+    // request the browser makes, and by LoginViaApiAsync to the fixture's own API
+    // logins) resolves this test to a private 10.0.0.x bucket. The 15-minute window
+    // outlives the suite, so the address must be unique per test — re-randomizing it
+    // per request would just move the exhaustion around.
+    private static int _nextPartitionOctet;
+
     private readonly E2EAppHostFixture _fixture;
+    private bool _sessionSeeded;
+
+    // This test's Login rate-limit partition (assigned in InitializeAsync). 10.0.0.0/8
+    // never routes anywhere here: it only exists for the trusted loopback proxy to
+    // resolve to, and the suite has far fewer tests than the 254 addresses available.
+    private string _rateLimitPartitionIp = string.Empty;
 
     protected PlaywrightPageTestBase(E2EAppHostFixture fixture) => _fixture = fixture;
 
@@ -32,9 +55,32 @@ public abstract class PlaywrightPageTestBase : PageTest
 
     protected string PosBaseUrl => _fixture.PosBaseUrl;
 
+    private static string NextRateLimitPartitionIp()
+    {
+        var octet = ((Interlocked.Increment(ref _nextPartitionOctet) - 1) % 254) + 1;
+        return $"10.0.0.{octet}";
+    }
+
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync().ConfigureAwait(false);
+
+        _rateLimitPartitionIp = NextRateLimitPartitionIp();
+
+        // Routing does not intercept WebSockets; the /hubs/orders negotiate + upgrade
+        // are not behind the Login policy, so the SignalR connection needs nothing
+        // here (and could not be routed anyway).
+        await Context.RouteAsync("**/api/**", route =>
+        {
+            // Headers replaces the request's header set, so the originals are carried
+            // over explicitly.
+            var headers = new Dictionary<string, string>(route.Request.Headers)
+            {
+                ["X-Forwarded-For"] = _rateLimitPartitionIp,
+            };
+            return route.ContinueAsync(new() { Headers = headers });
+        });
+
         await Context.Tracing.StartAsync(new()
         {
             Screenshots = true,
@@ -88,10 +134,7 @@ public abstract class PlaywrightPageTestBase : PageTest
     // single key is all that must be present — the access token is kept in-memory.
     protected async Task SignInViaApiAsync()
     {
-        var login = await LoginViaApiAsync();
-        await EnsureOpenShiftViaApiAsync(login.AccessToken);
-        await Context.AddInitScriptAsync(
-            $"localStorage.setItem('pos_refresh_token', {JsonSerializer.Serialize(login.RefreshToken)});");
+        await SeedSessionViaApiAsync();
 
         await Page.GotoAsync(PosBaseUrl);
         await WaitForBlazorInteractiveAsync();
@@ -100,6 +143,108 @@ public abstract class PlaywrightPageTestBase : PageTest
             State = WaitForSelectorState.Visible,
             Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
         });
+    }
+
+    // Hard-loads (full document load) an authenticated route by its app-root-relative path,
+    // e.g. "/inventory/orders". Unlike SignInViaApiAsync this performs a single document load
+    // of the requested route, so routes that never render the POS shell (manager pages reached
+    // directly by URL) are not forced through the POS cart wait. The session seed is shared
+    // with SignInViaApiAsync, so a test may sign in and then hard-load without logging in again.
+    // Requires ConfigureApiBaseUrlAsync() first, like the sign-in helper.
+    protected async Task HardLoadAuthenticatedPageAsync(string path)
+    {
+        await SeedSessionViaApiAsync();
+
+        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + path);
+        await WaitForBlazorInteractiveAsync();
+    }
+
+    // ---- Failure-injection seam (task-e2e-failure-injection-seam) ----
+    //
+    // bUnit cannot make a Blazor page's backing HTTP call fail, and the QA bug
+    // hunt (bug-misleading-failure-states and its follow-ups) lived exactly in
+    // that seam: failure-copy surfaces whose honest error + retry states only
+    // render when a load genuinely fails. These helpers inject a transport-level
+    // failure into a running page through Playwright route interception and
+    // restore the route afterwards, so a test can walk the real stack through
+    // abort → failure copy → unblock → retry → recovery.
+    //
+    // Precedence contract: InitializeAsync already registered `**/api/**` (the
+    // rate-limit partition ContinueAsync). Playwright runs the MOST RECENTLY
+    // registered matching handler first, so a more specific abort pattern armed
+    // here wins while armed; after DisarmRouteAbortAsync removes it, those
+    // requests fall through to the base handler again and keep this test's
+    // X-Forwarded-For partition. Always disarm through DisarmRouteAbortAsync —
+    // never unrouting `**/api/**` yourself, which would strip the partition.
+
+    // Aborts every request matching `urlPattern` (Playwright URL glob, e.g.
+    // `**/api/dashboard/**`) with net::ERR_FAILED — what a browser sees when the
+    // backend is unreachable. The WASM query cache swallows the exception and
+    // retries with backoff (3 retries, 1s/2s/3s — QueryCacheService) before it
+    // surfaces the exhausted fetch as an IsError result, so a failure copy may
+    // take several seconds to render: assert with E2EAppHostFixture.DefaultTimeout.
+    protected async Task ArmRouteAbortAsync(string urlPattern) =>
+        await Page.RouteAsync(urlPattern, route => route.AbortAsync());
+
+    // Restores a route armed by ArmRouteAbortAsync: removes the abort handler for
+    // `urlPattern` so its requests reach the API again (through the base
+    // `**/api/**` partition route). Safe to call while failed-attempt retries are
+    // still in flight — only requests issued after this returns pass through.
+    protected async Task DisarmRouteAbortAsync(string urlPattern) =>
+        await Page.UnrouteAsync(urlPattern);
+
+    // Hard document reload of the current page. The WASM runtime restarts, so the
+    // app's in-memory QueryCacheService starts empty and the next render must
+    // really fetch — this is the reliable way to re-run a load under a route
+    // abort, where a soft in-app navigation could serve stale-while-revalidate
+    // cache state and never hit the armed abort.
+    protected async Task ReloadToFreshQueryStateAsync()
+    {
+        await Page.ReloadAsync();
+        await WaitForBlazorInteractiveAsync();
+    }
+
+    // Waits until ANY of the given data-testids is visible and returns the union
+    // locator, so the same locator can be asserted hidden after recovery. Needed
+    // because the failure-copy surfaces split their error rendering into
+    // path-dependent branches (exception → e.g. dashboard-load-error, exhausted
+    // query-cache fetch → dashboard-load-failed) that share one retry testid.
+    protected async Task<ILocator> ExpectAnyTestidVisibleAsync(params string[] testIds)
+    {
+        var selector = string.Join(", ", testIds.Select(id => $"[data-testid=\"{id}\"]"));
+        var failureState = Page.Locator(selector);
+        await Expect(failureState).ToBeVisibleAsync(new()
+        {
+            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+        });
+        return failureState;
+    }
+
+    // One API login + open shift + refresh-token seed per browser context. The seed script is
+    // guarded because the app single-uses (rotates) the refresh token on every successful
+    // refresh and persists the replacement to localStorage (AuthState.InitializeAsync ->
+    // PersistRefreshTokenAsync): re-planting the API-login token on every document load would
+    // replay a token the server already consumed, the refresh would answer 401 and the app
+    // would clear the session and fall back to /login. Seeding only while the key is absent
+    // gives the first document the login token and leaves every later document — including a
+    // hard load after SignInViaApiAsync — on the app's own rotated token.
+    private async Task SeedSessionViaApiAsync()
+    {
+        if (_sessionSeeded)
+        {
+            return;
+        }
+
+        var login = await LoginViaApiAsync();
+        await EnsureOpenShiftViaApiAsync(login.AccessToken);
+        await Context.AddInitScriptAsync(
+            $$"""
+            if (!localStorage.getItem('pos_refresh_token')) {
+                localStorage.setItem('pos_refresh_token', {{JsonSerializer.Serialize(login.RefreshToken)}});
+            }
+            """);
+
+        _sessionSeeded = true;
     }
 
     // Checkout renders the POS cart only while a cash shift is open: with no open shift the
@@ -137,20 +282,21 @@ public abstract class PlaywrightPageTestBase : PageTest
         }
     }
 
-    // POST /api/auth/login with the seeded admin credentials. The login endpoint is rate limited
-    // (10 attempts / 15 min per client IP); in the test/dev environment loopback is a trusted
-    // proxy, so each test sends its own 10.0.0.x X-Forwarded-For header to get its own bucket.
-    // The 429 Retry-After fallback keeps the flow reliable even if the buckets ever share an IP.
+    // POST /api/auth/login with the seeded admin credentials. The login endpoint is
+    // rate limited (Login policy: 10 attempts / 15 min per client IP); the request
+    // sends this test's private X-Forwarded-For partition — the same one the browser
+    // route uses, so the fixture's API logins and the browser share this test's bucket
+    // and no other test's. The 429 Retry-After fallback keeps the flow reliable even
+    // if a partition is ever shared.
     private async Task<LoginResponseDto> LoginViaApiAsync()
     {
-        var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";
         for (var attempt = 0; ; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
             {
                 Content = JsonContent.Create(new { username = "admin", password = "admin123" }),
             };
-            request.Headers.Add("X-Forwarded-For", forwardedFor);
+            request.Headers.Add("X-Forwarded-For", _rateLimitPartitionIp);
 
             using var response = await Fixture.ApiClient.SendAsync(request);
             if (response.IsSuccessStatusCode)

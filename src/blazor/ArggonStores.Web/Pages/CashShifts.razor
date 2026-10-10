@@ -27,7 +27,13 @@
         </div>
     </div>
 
-    @if (shifts == null)
+    @if (loadError != null)
+    {
+        <div data-testid="cash-shifts-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
+        </div>
+    }
+    else if (shifts == null)
     {
         <div class="flex justify-center items-center py-12">
             <LoadingSpinner />
@@ -45,15 +51,15 @@
                 <table class="w-full">
                     <thead>
                         <tr class="border-b border-outline-variant/20">
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Apertura</th>
-                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cierre</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Monto Inicial</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Esperado</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Final</th>
-                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
-                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
-                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Apertura</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cierre</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Monto Inicial</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Esperado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Final</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -72,12 +78,12 @@
                                 <td class="px-6 py-4 text-sm text-on-surface">
                                     @(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.ListDateTime) : "-")
                                 </td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.OpeningBalance.ToString("N2")</td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">$@shift.OpeningBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">
                                     @(shift.ClosingBalance?.ToString("N2") ?? "-")
                                 </td>
-                                <td class="px-6 py-4 text-right">
+                                <td class="px-6 py-4 text-start">
                                     @if (shift.Difference.HasValue)
                                     {
                                         <span class="text-sm font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
@@ -89,7 +95,7 @@
                                         <span class="text-sm text-on-surface/40">-</span>
                                     }
                                 </td>
-                                <td class="px-6 py-4 text-center">
+                                <td class="px-6 py-4 text-start">
                                     @if (shift.Status == "Open")
                                     {
                                         <Badge Variant="primary" Size="sm">Abierto</Badge>
@@ -99,7 +105,7 @@
                                         <Badge Variant="outline" Size="sm">Cerrado</Badge>
                                     }
                                 </td>
-                                <td class="px-6 py-4 text-center">
+                                <td class="px-6 py-4 text-start">
                                     <button @onclick="() => ShowReport(shift.Id)"
                                             class="p-2 hover:bg-surface-container-high rounded-lg transition-colors"
                                             title="Ver reporte"
@@ -114,26 +120,13 @@
 
                 @if (shifts.TotalPages > 1)
                 {
-                    <nav class="flex justify-between items-center px-6 py-4 border-t border-outline-variant/20" aria-label="Paginación">
-                        <span class="text-sm text-on-surface-variant">
-                            Mostrando @((shifts.Page - 1) * shifts.PageSize + 1) - @(Math.Min(shifts.Page * shifts.PageSize, shifts.TotalCount)) de @shifts.TotalCount
-                        </span>
-                        <div class="flex gap-2">
-                            <button @onclick="PreviousPage" 
-                                    disabled="@(shifts.Page <= 1)"
-                                    class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                                Anterior
-                            </button>
-                            <span class="px-3 py-1.5 text-sm text-on-surface-variant">
-                                Página @shifts.Page de @shifts.TotalPages
-                            </span>
-                            <button @onclick="NextPage" 
-                                    disabled="@(shifts.Page >= shifts.TotalPages)"
-                                    class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                                Siguiente
-                            </button>
-                        </div>
-                    </nav>
+                    @* Shared pager (task-issue-4): range counter + controls spread
+                       across the table footer, replacing the inline markup. *@
+                    <PagerNav CurrentPage="shifts.Page" TotalPages="shifts.TotalPages"
+                              TotalCount="shifts.TotalCount" PageSize="shifts.PageSize"
+                              IsBusy="isBusy" PageChanged="ChangePage" Justify="between"
+                              Class="px-6 py-4 border-t border-outline-variant/20"
+                              data-testid="cash-shifts-pagination-desktop" />
                 }
             </div>
 
@@ -200,15 +193,10 @@
 
                 @if (shifts.TotalPages > 1)
                 {
-                    <nav class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30 rounded-xl" aria-label="Paginación">
-                        <div class="text-sm text-on-surface-variant">
-                            Mostrando página <span class="font-medium text-on-surface">@shifts.Page</span> de <span class="font-medium text-on-surface">@shifts.TotalPages</span>
-                        </div>
-                        <div class="flex gap-2">
-                            <button @onclick="PreviousPage" disabled="@(shifts.Page <= 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                            <button @onclick="NextPage" disabled="@(shifts.Page >= shifts.TotalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
-                        </div>
-                    </nav>
+                    <PagerNav CurrentPage="shifts.Page" TotalPages="shifts.TotalPages"
+                              IsBusy="isBusy" PageChanged="ChangePage" Justify="between"
+                              Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30 rounded-xl"
+                              data-testid="cash-shifts-pagination-mobile" />
                 }
             </div>
         </Card>
@@ -222,10 +210,12 @@
 
 @code {
     private PaginatedResponse<CashShiftSummary>? shifts;
+    private string? loadError;
     private TimeZoneInfo? displayZone;
     private DateTime? fromDate;
     private DateTime? toDate;
     private int currentPage = 1;
+    private bool isBusy;
     private bool showReportModal;
     private CashShiftReport? selectedShiftReport;
 
@@ -262,32 +252,45 @@
     {
         try
         {
+            isBusy = true;
+            loadError = null;
             var result = await CashShiftService.GetShiftsAsync(currentPage, 20, null, fromDate, toDate);
-            if (!result.IsError)
+            if (result.IsError || result.Data == null)
             {
-                shifts = result.Data;
+                // Never keep the previous page's rows on screen as if they were the
+                // filtered result: surface the failure (bug-cash-shifts-date-filter-500s).
+                loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+                return;
             }
+
+            shifts = result.Data;
         }
         catch (Exception ex)
         {
+            loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
             Logger.LogWarning(ex, "Error loading cash shifts page {Page}", currentPage);
         }
-    }
-
-    private async Task PreviousPage()
-    {
-        if (currentPage > 1)
+        finally
         {
-            currentPage--;
-            await LoadShifts();
+            isBusy = false;
         }
     }
 
-    private async Task NextPage()
+    // PagerNav callback (task-issue-4): the pager raises requests with the
+    // target page (design D3) and re-checks the bounds itself; the busy guard
+    // here owns request gating under load — PagerNav's disabled-by-busy state
+    // is only a visual/a11y affordance, so a click racing a re-render must not
+    // fire a second load.
+    private async Task ChangePage(int page)
     {
-        if (shifts != null && currentPage < shifts.TotalPages)
+        if (isBusy || shifts == null || page == currentPage)
         {
-            currentPage++;
+            return;
+        }
+
+        if (page >= 1 && page <= shifts.TotalPages)
+        {
+            currentPage = page;
             await LoadShifts();
         }
     }

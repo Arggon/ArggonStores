@@ -175,6 +175,205 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Contains("Price", content, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task CreateProduct_WithOutOfRangeTaxRate_Returns400BadRequest()
+    {
+        // The reported trap: a manager types "10" meaning 10% while the API stores a
+        // fraction, so 10 means 1000%. The API now rejects any rate outside [0,1].
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-RATE-BARCODE",
+            Name = "Tax Trap Product",
+            Price = 50m,
+            UnitType = "Unit",
+            TaxRate = 10m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "Create with a percent-typed rate is rejected":
+        // the refusal lands before any persistence, so no trace of the product remains.
+        Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithStoredFractionTaxRate_ReturnsTheFractionNeverThePercent()
+    {
+        // product-tax-rate-input-141 "Response carries the fraction": a product stored
+        // with TaxRate 0.21 reads back 0.21 (never 21) — the API never converts to the
+        // human percentage; only the POS form renders the percent value.
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-FRACTION-READBACK",
+            Name = "Fraction Read Back",
+            Price = 5m,
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            CategoryId = _seededCategoryId
+        };
+
+        var createResponse = await _managerClient.PostAsJsonAsync("/api/products", request);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var created = JsonSerializer.Deserialize<ProductDetailDto>(
+            await createResponse.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(created);
+
+        var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(
+            await fetched.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(stored);
+        Assert.Equal(0.21m, stored.TaxRate);
+    }
+
+    private async Task<List<string?>> ListProductBarcodesAsync()
+    {
+        var listResponse = await _managerClient.GetAsync("/api/products");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+
+        var list = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(
+            await listResponse.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(list);
+        return list.Items.Select(p => p.Barcode).ToList();
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithTaxRateAboveOne_Returns400BadRequest()
+    {
+        var request = new UpdateProductRequest
+        {
+            Barcode = KnownBarcode,
+            Name = "Updated Product Name",
+            Price = 9.99m,
+            UnitType = "Unit",
+            TaxRate = 1.01m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PutAsJsonAsync($"/api/products/{_seededProduct1Id}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "Update above the fraction ceiling is rejected":
+        // the change is not persisted — the stored row keeps its seeded fraction.
+        var fetched = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(
+            await fetched.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(stored);
+        Assert.Equal(0.10m, stored.TaxRate);
+        Assert.Equal("Test Product One", stored.Name);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithBoundaryTaxRates_PersistsFraction()
+    {
+        // product-tax-rate-input-141 "Boundary percentages are accepted": the POS form
+        // converts 0% / 100% into the stored fractions 0 / 1, and both bounds are valid.
+        var boundaryRates = new[] { 0m, 1m };
+
+        foreach (var (boundaryRate, index) in boundaryRates.Select((rate, i) => (rate, i)))
+        {
+            var request = new CreateProductRequest
+            {
+                Barcode = $"TAX-BOUNDARY-{index}",
+                Name = $"Boundary Tax Rate {boundaryRate}",
+                Price = 5m,
+                UnitType = "Unit",
+                TaxRate = boundaryRate,
+                CategoryId = _seededCategoryId
+            };
+
+            var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+            var content = await response.Content.ReadAsStringAsync();
+            var created = JsonSerializer.Deserialize<ProductDetailDto>(content, JsonOptions);
+
+            Assert.NotNull(created);
+            Assert.Equal(boundaryRate, created.TaxRate);
+        }
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithSubPercentTaxRate_PersistsExactly()
+    {
+        // product-tax-rate-input-141 "Sub-percent rates are preserved exactly at the
+        // supported scale": 0.5% enters as the fraction 0.005 and must survive the
+        // decimal(18,4) column unrounded — the old decimal(18,2) silently stored 0.01
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-SUBPERCENT",
+            Name = "Sub Percent Tax Rate",
+            Price = 5m,
+            UnitType = "Unit",
+            TaxRate = 0.005m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        var created = JsonSerializer.Deserialize<ProductDetailDto>(content, JsonOptions);
+
+        Assert.NotNull(created);
+        Assert.Equal(0.005m, created.TaxRate);
+
+        // Round-trip: storage returns the fraction the client sent, not a rounded one.
+        var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var fetchedContent = await fetched.Content.ReadAsStringAsync();
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(fetchedContent, JsonOptions);
+        Assert.Equal(0.005m, stored!.TaxRate);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithFractionBeyondSupportedScale_Returns400BadRequest()
+    {
+        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
+        // 0.00005 cannot survive the decimal(18,4) column without rounding, so the API
+        // refuses it instead of silently persisting 0.0001 (or 0.00).
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-SCALE-BARCODE",
+            Name = "Beyond Scale Tax Rate",
+            Price = 50m,
+            UnitType = "Unit",
+            TaxRate = 0.00005m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("decimal places", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
+        // the finer-than-scale value is refused before persistence, so the product
+        // never lands in the catalog.
+        Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
+    }
+
     // ── GET /api/products/{id} ────────────────────────────────────────────────
 
     [Fact]

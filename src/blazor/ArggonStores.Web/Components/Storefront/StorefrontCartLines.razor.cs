@@ -35,6 +35,15 @@ public partial class StorefrontCartLines : ComponentBase
     public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
 
     /// <summary>
+    /// Whether taxes are enabled (task-flag-disable-taxes): with
+    /// <c>Features:Taxes:Enabled</c> off the server charges no IVA, so the per-line
+    /// price drops its tax term (mirroring StorefrontCartState.GetEffectiveLineAmount).
+    /// Defaults to true so direct renders keep the historical tax-inclusive price.
+    /// </summary>
+    [Parameter]
+    public bool TaxesEnabled { get; set; } = true;
+
+    /// <summary>
     /// Raised when a line's QuantityStepper changes; the parent applies it to
     /// the cart state, which removes the line when the quantity reaches zero.
     /// </summary>
@@ -49,10 +58,18 @@ public partial class StorefrontCartLines : ComponentBase
     [Parameter]
     public EventCallback<Guid> OnAdjustLineError { get; set; }
 
-    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
-    // before this field is carried end-to-end) does not cap — overselling stays gated
-    // server-side (see StorefrontCartState.UpdateQuantity).
-    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
+    // Cap = max(the line's quantity, its captured stock snapshot) — the POS GetStockCap
+    // max() policy (spec pos-stock-validation-081, mirrored here per task-storefront-
+    // getcartlinemax-divergence): a normal line caps at its stock snapshot, and a line
+    // already at or above its snapshot — a hydrated/restored line for an out-of-stock
+    // (Stock <= 0) or over-sold product, including server-restored lines that carry no
+    // stock yet — caps at its CURRENT quantity. Such a line stays editable (downward)
+    // and removable but cannot grow; the previous Stock <= 0 → unbounded cap let it grow
+    // without bound on the client. Overselling stays gated server-side
+    // (see StorefrontCartState.UpdateQuantity): a live edit never clamps the line's
+    // displayed quantity down, and the server's cart-upsert validation remains
+    // authoritative for anything the snapshot cannot see.
+    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => Math.Max(item.Quantity, item.Stock);
 
     // The adjust action only makes sense when a quantity is known: either the server
     // reported one, or the insufficient-stock fallback resolved to the line's locally
@@ -61,4 +78,13 @@ public partial class StorefrontCartLines : ComponentBase
         => error.ServerQuantity is not null;
 
     private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
+
+    // Per-line display price: tax-inclusive when taxes are enabled, bare
+    // UnitPrice * Quantity when the tax kill-switch is off — the same gate
+    // StorefrontCartState applies to GetTaxTotal/GetEffectiveLineAmount, so line
+    // prices and the IVA summary can never disagree (task-flag-disable-taxes).
+    private decimal GetLineDisplayAmount(Shared.Cart.CartItem item) =>
+        TaxesEnabled
+            ? item.UnitPrice * item.Quantity * (1 + item.TaxRate)
+            : item.UnitPrice * item.Quantity;
 }

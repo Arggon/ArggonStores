@@ -25,7 +25,13 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     // The shared LoginPolicy budget is overridden to 2 so the third request
     // from the same partition is limited.
     private const int LoginPermitLimit = 2;
-    private const int AntiforgeryPermitLimit = 3;
+    // Antiforgery is tightened here (the production default is 60/60s); 6 leaves room
+    // for the multi-request scenarios while the limit test still trips cheaply.
+    private const int AntiforgeryPermitLimit = 6;
+
+    // Session bootstrap (refresh) has its own budget since
+    // bug-storefront-session-budgets-lockout: page loads must not spend the Login one.
+    private const int SessionRefreshPermitLimit = 2;
 
     public AnonymousSurfaceRateLimitTests(PostgreSqlDatabaseFixture<AnonymousSurfaceRateLimitTests> fixture)
     {
@@ -39,6 +45,8 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
                     {
                         ["RateLimiting:Login:PermitLimit"] = LoginPermitLimit.ToString(),
                         ["RateLimiting:Login:WindowSeconds"] = "30",
+                        ["RateLimiting:SessionRefresh:PermitLimit"] = SessionRefreshPermitLimit.ToString(),
+                        ["RateLimiting:SessionRefresh:WindowSeconds"] = "60",
                         ["RateLimiting:Antiforgery:PermitLimit"] = AntiforgeryPermitLimit.ToString(),
                         ["RateLimiting:Antiforgery:WindowSeconds"] = "60",
                         // OAuth callback rides PublicReadPolicy; tighten it too so
@@ -93,8 +101,9 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AntiforgeryToken_NormalUsage_StaysWellUnderLimit_AndNoStoreHeader()
     {
-        // A normal WASM session fetches a handful of tokens at most; well below
-        // the production budget (10 per minute per IP).
+        // A normal WASM hard load fetches exactly one token (plus one per mutation);
+        // the production budget is 60 per minute per IP since
+        // bug-storefront-session-budgets-lockout.
         for (var i = 0; i < 3; i++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
@@ -110,9 +119,10 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AuthRefresh_RateLimit_Returns429()
     {
+        // The staff session bootstrap rides SessionRefreshPolicy, not LoginPolicy.
         HttpResponseMessage? limited = null;
 
-        for (var i = 0; i <= LoginPermitLimit; i++)
+        for (var i = 0; i <= SessionRefreshPermitLimit; i++)
             limited = await PostJsonAsync("/api/auth/refresh", new RefreshRequest { RefreshToken = "invalid-token" }, "203.0.113.112");
 
         Assert.NotNull(limited);
@@ -136,9 +146,11 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task CustomerRefresh_RateLimit_Returns429()
     {
+        // Session bootstrap has its own budget (bug-storefront-session-budgets-lockout):
+        // exhausting it must not touch the Login credential window.
         HttpResponseMessage? limited = null;
 
-        for (var i = 0; i <= LoginPermitLimit; i++)
+        for (var i = 0; i <= SessionRefreshPermitLimit; i++)
         {
             limited = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = "invalid-token" }, "203.0.113.114");
         }
@@ -154,12 +166,56 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         // The silent-refresh flow issues at most one refresh per access-token
         // lifetime per session (2h default); a few invalid-token attempts from
         // one IP must all be answered (401) instead of 429.
-        for (var i = 0; i < LoginPermitLimit; i++)
+        for (var i = 0; i < SessionRefreshPermitLimit; i++)
         {
             var response = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = $"invalid-{i}" }, "203.0.113.115");
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task LoginAfterRefreshBudgetExhausted_IsStillProcessed()
+    {
+        // Regression for bug-storefront-session-budgets-lockout: browsing (each hard
+        // load is one refresh) used to drain the Login window and lock the shopper out
+        // of signing in. Exhaust the refresh budget, then the login endpoint must still
+        // process the request (401 invalid credentials, not 429).
+        const string ip = "203.0.113.116";
+        for (var i = 0; i <= SessionRefreshPermitLimit; i++)
+        {
+            var refresh = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = "invalid-token" }, ip);
+            if (i == SessionRefreshPermitLimit)
+                Assert.Equal(HttpStatusCode.TooManyRequests, refresh.StatusCode);
+        }
+
+        var login = await SendWithAntiforgeryAsync(
+            "/api/account/login",
+            new CustomerLoginRequest { Email = "nobody@test.com", Password = "WrongPassw0rd1!" },
+            ip);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+    }
+
+    [Fact]
+    public async Task RefreshAfterLoginBudgetExhausted_IsStillProcessed()
+    {
+        // The reverse direction: exhausting the credential window (2 attempts here)
+        // must not break the session bootstrap of an already signed-in shopper.
+        const string ip = "203.0.113.117";
+        for (var i = 0; i <= LoginPermitLimit; i++)
+        {
+            var login = await SendWithAntiforgeryAsync(
+                "/api/account/login",
+                new CustomerLoginRequest { Email = "nobody@test.com", Password = "WrongPassw0rd1!" },
+                ip);
+            if (i == LoginPermitLimit)
+                Assert.Equal(HttpStatusCode.TooManyRequests, login.StatusCode);
+        }
+
+        var refresh = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = "invalid-token" }, ip);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
     }
 
     [Fact]
@@ -193,7 +249,7 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     }
 
     // Each rate-limit counting test uses its own client IP: refresh and logout
-    // share the LoginPolicy partition, so a shared IP would couple the tests.
+    // have their own policies, so a shared IP would couple the tests.
     private async Task<HttpResponseMessage> SendWithAntiforgeryAsync(string url, object payload, string clientIp)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -201,13 +257,17 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
             Content = JsonContent.Create(payload)
         };
         request.Headers.Add("X-Forwarded-For", clientIp);
-        request.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync());
+        request.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(clientIp));
         return await _client.SendAsync(request);
     }
 
-    private async Task<string> GetAntiforgeryTokenAsync()
+    private async Task<string> GetAntiforgeryTokenAsync(string? clientIp = null)
     {
-        var response = await _client.GetAsync("/api/account/antiforgery/token");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
+        // Same partition as the mutation: a browser sends every request from one IP.
+        if (clientIp != null)
+            request.Headers.Add("X-Forwarded-For", clientIp);
+        var response = await _client.SendAsync(request);
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<AntiforgeryTokenResponse>();
         Assert.NotNull(body);

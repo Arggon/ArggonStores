@@ -1,4 +1,6 @@
 using AngleSharp.Dom;
+using Bunit;
+using Moq;
 
 namespace ArggonStores.Web.Tests.Common;
 
@@ -9,7 +11,10 @@ namespace ArggonStores.Web.Tests.Common;
 /// </summary>
 public static class StorefrontTestFixtures
 {
-    public static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit", decimal taxRate = 0.13m)
+    private const string WeightInputSelector = "#storefront-weight-input";
+    private const string CheckoutButtonSelector = "[data-testid='checkout-open']";
+
+    public static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = CartItem.UnitTypeUnit, decimal taxRate = 0.13m)
     {
         return new StorefrontProductDto
         {
@@ -44,7 +49,7 @@ public static class StorefrontTestFixtures
     public static StorefrontProductDto MakeStorefrontProduct(
         Guid? id = null,
         string name = "Test Product",
-        string unitType = "Unit",
+        string unitType = CartItem.UnitTypeUnit,
         decimal price = 10m,
         decimal taxRate = 0.21m,
         decimal stock = 100m,
@@ -64,7 +69,7 @@ public static class StorefrontTestFixtures
     }
 
     public static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
-        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0, decimal taxRate = 0.13m)
+        decimal quantity = 0.5m, string unitType = CartItem.UnitTypeWeight, decimal stock = 0, decimal taxRate = 0.13m)
     {
         return new CartItem
         {
@@ -80,7 +85,7 @@ public static class StorefrontTestFixtures
 
     /// <summary>
     /// POS cart-line builder (consolidated from CartTest, CheckoutPanelTest,
-    /// CartItemsGridTest, CheckoutFacadeTest and UnitProductModalTest,
+    /// CartItemsGridTest, CheckoutFacadeTest and PosAddItemModalTest,
     /// task-issue-36): mirrors the legacy local builders exactly — weight lines
     /// take quantity 1 with a <c>Weight</c> value (defaulting to 1 kg), compute
     /// <c>LineTotal</c> from the effective quantity, default IVA 21% and stock 100.
@@ -115,7 +120,14 @@ public static class StorefrontTestFixtures
         };
     }
 
-    public static StorefrontCategoryDto MakeCategory(string name, Guid? id = null) =>
+    /// <summary>
+    /// (<c>Guid? id</c>, <c>string name</c>) order aligned with
+    /// <see cref="MakeProduct(Guid?, string, decimal, bool, decimal, string, decimal)"/>
+    /// and <see cref="MakeItem(Guid?, string, decimal, decimal, string, decimal, decimal)"/>
+    /// (task-issue-35). The <c>"Frutas"</c> default mirrors MakeProduct's
+    /// CategoryName so name-only call sites keep compiling positionally-free.
+    /// </summary>
+    public static StorefrontCategoryDto MakeCategory(Guid? id = null, string name = "Frutas") =>
         new() { Id = id ?? Guid.NewGuid(), Name = name };
 
     /// <summary>
@@ -127,7 +139,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static void EnterWeight<T>(IRenderedComponent<T> cut, string weight)
         where T : IComponent =>
-        cut.Find("#storefront-weight-input").Change(weight);
+        cut.Find(WeightInputSelector).Change(weight);
 
     /// <summary>
     /// Locates the aside cart checkout trigger by its stable test id
@@ -137,7 +149,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static IElement CheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
-        cut.Find("[data-testid='checkout-open']");
+        cut.Find(CheckoutButtonSelector);
 
     /// <summary>
     /// Clicks the storefront checkout trigger (<c>checkout-open</c>), shared by
@@ -145,7 +157,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static void ClickCheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
-        cut.Find("[data-testid='checkout-open']").Click();
+        cut.Find(CheckoutButtonSelector).Click();
 
     /// <summary>
     /// Creates a fresh <see cref="IStorefrontCartState"/> mock bound to a caller-owned
@@ -154,22 +166,32 @@ public static class StorefrontTestFixtures
     /// static); each call returns a new <c>Mock</c> so parallel xUnit collections stay
     /// isolated. Totals are computed live via lambda over the list:
     /// SubTotal = Sum(UnitPrice*Quantity), TaxTotal = Sum(UnitPrice*Quantity*TaxRate),
-    /// Total = SubTotal + TaxTotal. When <paramref name="withUpdateSemantics"/> is true,
-    /// UpdateQuantity mirrors the real state (absolute set; &lt;= 0 removes the line)
-    /// and raises OnChange. Pass false when the test needs custom UpdateQuantity
-    /// semantics (e.g. clearing per-line sync errors) and set it up locally instead.
+    /// Total = SubTotal + TaxTotal. <paramref name="options"/> selects which real-state
+    /// mutation semantics are mirrored (see <see cref="CartStateMockOptions"/>);
+    /// <paramref name="onLineRemoved"/> runs inside the mirrored RemoveItem after the
+    /// line leaves the list and before OnChange is raised — e.g. clearing per-line
+    /// error bookkeeping (StorefrontCartSyncErrorTest). Tests needing fully custom
+    /// semantics pass <see cref="CartStateMockOptions.None"/> and set up locally.
     /// </summary>
-    public static Mock<IStorefrontCartState> CreateCartState(List<CartItem> tracked, bool withUpdateSemantics = true)
+    public static Mock<IStorefrontCartState> CreateCartState(
+        List<CartItem> tracked,
+        CartStateMockOptions options = CartStateMockOptions.Default,
+        Action<Guid>? onLineRemoved = null)
     {
         var cartState = new Mock<IStorefrontCartState>();
+        decimal SubTotal() => tracked.Sum(i => i.UnitPrice * i.Quantity);
+        decimal TaxTotal() => tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate);
         cartState.Setup(c => c.Items).Returns(() => tracked.AsReadOnly());
-        cartState.Setup(c => c.GetSubTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity));
-        cartState.Setup(c => c.GetTaxTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
-        cartState.Setup(c => c.GetTotal()).Returns(() =>
-            tracked.Sum(i => i.UnitPrice * i.Quantity) +
-            tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        cartState.Setup(c => c.GetSubTotal()).Returns(SubTotal);
+        cartState.Setup(c => c.GetTaxTotal()).Returns(TaxTotal);
+        cartState.Setup(c => c.GetTotal()).Returns(() => SubTotal() + TaxTotal());
+        // Default regime mirrors the production defaults (taxes on,
+        // task-flag-disable-taxes); flag-off rendering has dedicated tests.
+        cartState.Setup(c => c.AreTaxesEnabled).Returns(true);
+        cartState.Setup(c => c.GetEffectiveLineAmount(It.IsAny<CartItem>()))
+            .Returns<CartItem>(item => item.UnitPrice * item.Quantity * (1 + item.TaxRate));
 
-        if (withUpdateSemantics)
+        if (options.HasFlag(CartStateMockOptions.UpdateQuantitySemantics))
         {
             // Mirror the real StorefrontCartState semantics: absolute set; <= 0 removes the line.
             cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
@@ -187,6 +209,96 @@ public static class StorefrontTestFixtures
                 .Returns(Task.CompletedTask);
         }
 
+        if (options.HasFlag(CartStateMockOptions.RemoveItemSemantics))
+        {
+            // Mirror the real state: drop the line, run the optional caller hook
+            // (per-removal bookkeeping), then announce via OnChange.
+            cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
+                .Callback<Guid>(productId =>
+                {
+                    var item = tracked.FirstOrDefault(i => i.ProductId == productId);
+                    if (item is null)
+                        return;
+                    tracked.Remove(item);
+                    onLineRemoved?.Invoke(productId);
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.CompletedTask);
+        }
+
+        if (options.HasFlag(CartStateMockOptions.AddItemSemantics))
+        {
+            // Mirror the real state's owned stock gate (spec storefront-cart-quantity-115):
+            // the mock's adds succeed and merge like StorefrontCartState.AddItem, reporting
+            // the typed outcome the components render. Refusal tests re-setup the specific
+            // overload to return OutOfStock without mutating the tracked list.
+            cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>()))
+                .Callback<StorefrontProductDto>(p =>
+                {
+                    var step = CartItem.QuantityGridFor(p.UnitType);
+                    var existing = tracked.FirstOrDefault(i => i.ProductId == p.Id);
+                    if (existing is not null)
+                        existing.Quantity += step;
+                    else
+                        tracked.Add(new CartItem
+                        {
+                            ProductId = p.Id,
+                            ProductName = p.Name,
+                            UnitPrice = p.Price,
+                            TaxRate = p.TaxRate,
+                            Quantity = step,
+                            UnitType = p.UnitType
+                        });
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.FromResult(CartAddOutcome.Added));
+
+            cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
+                .Callback<StorefrontProductDto, decimal>((p, quantity) =>
+                {
+                    var existing = tracked.FirstOrDefault(i => i.ProductId == p.Id);
+                    if (existing is not null)
+                        existing.Quantity += quantity;
+                    else
+                        tracked.Add(new CartItem
+                        {
+                            ProductId = p.Id,
+                            ProductName = p.Name,
+                            UnitPrice = p.Price,
+                            TaxRate = p.TaxRate,
+                            Quantity = quantity,
+                            UnitType = p.UnitType
+                        });
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.FromResult(CartAddOutcome.Added));
+        }
+
         return cartState;
     }
+}
+
+/// <summary>
+/// Which real <c>StorefrontCartState</c> behaviors <see cref="StorefrontTestFixtures.CreateCartState"/>
+/// mirrors on the mock. Flags so tests opt out per behavior instead of a bool
+/// bifurcating construction (task-issue-35: a third mode — RemoveItem with a
+/// post-removal hook — made the old <c>withUpdateSemantics</c> flag insufficient).
+/// </summary>
+[Flags]
+public enum CartStateMockOptions
+{
+    /// <summary>Bare mock: Items plus live-computed totals only; mutations stay plain stubs.</summary>
+    None = 0,
+
+    /// <summary>UpdateQuantity mirrors the real state (absolute set; &lt;= 0 removes the line) and raises OnChange.</summary>
+    UpdateQuantitySemantics = 1 << 0,
+
+    /// <summary>RemoveItem removes the line from the tracked list and raises OnChange.</summary>
+    RemoveItemSemantics = 1 << 1,
+
+    /// <summary>AddItem creates/merges the tracked line, raises OnChange and reports <see cref="ArggonStores.Web.Services.Abstractions.CartAddOutcome.Added"/>.</summary>
+    AddItemSemantics = 1 << 2,
+
+    /// <summary>Mirrors the real StorefrontCartState mutation semantics (UpdateQuantity + RemoveItem + AddItem).</summary>
+    Default = UpdateQuantitySemantics | RemoveItemSemantics | AddItemSemantics
 }

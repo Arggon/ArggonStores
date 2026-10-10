@@ -32,6 +32,11 @@ public partial class Checkout
     [Inject]
     private IShiftActionService ShiftActionService { get; set; } = default!;
 
+    // Only to subscribe to the quick-add hotkeys' out-of-stock refusal (they are
+    // bound in the POS layout, which has no toast surface).
+    [Inject]
+    private IPosQuickAddService QuickAddService { get; set; } = default!;
+
     private string? statusMessage;
     private bool statusIsError;
 
@@ -54,8 +59,7 @@ public partial class Checkout
         statusType = ToastType.Info;
     }
 
-    private bool showWeightModal;
-    private bool showUnitModal;
+    private bool showAddModal;
     private bool showPaymentModal;
     private bool showCardPayment;
     private bool isLoadingShift;
@@ -68,62 +72,88 @@ public partial class Checkout
     private CashMovementModal? cashMovementModal;
     private CheckoutCardPayment? cardPayment;
 
+    // A new instance per rejected submission so the payment modal re-shows even
+    // an identical message on a later attempt (bug-pos-scan-out-of-stock-silent-add).
+    private CheckoutPaymentModal.PaymentSubmissionFailure? paymentFailure;
+
     private SaleResponse? receiptPreviewSale;
     private byte[]? receiptPreviewPdf;
 
     private bool cardPaymentEnabled;
 
-    private void HandleUnitProduct(ProductDto product)
+    // ProductSearch routes weight products through OnWeightRequired and unit
+    // products through OnProductSelect, but both open the same modal: it derives
+    // weight-vs-unit from the product (PosAddItemModal), so one handler and one
+    // show flag cover the search path, the barcode path and the confirm flow.
+    private void HandleAddItem(ProductDto product)
     {
         selectedProduct = product;
-        showUnitModal = true;
+        showAddModal = true;
     }
 
-    private void HandleWeightProduct(ProductDto product)
-    {
-        selectedProduct = product;
-        showWeightModal = true;
-    }
+    // A search row refused for zero stock still carries the freshest stock data the
+    // page has seen for that product (ProductSearch fetches it), and the refusal never
+    // reaches AddItem — so this converges the cart line's recorded snapshot here
+    // (task-snapshot-refresh-upfront-paths), keeping the line's caps honest. No notice
+    // is raised: the search surface shows its own stock toast, one message per path.
+    private async Task HandleOutOfStockRow(ProductDto product)
+        => await CartState.RefreshStockSnapshot(product);
 
-    private async Task ConfirmWeight(decimal weight)
+    private async Task ConfirmAdd(decimal quantity)
     {
         if (selectedProduct != null)
         {
+            // The modal hands over kilograms in weight mode and an exact whole
+            // number of units in unit mode (the stepper snaps to the unit grid).
+            var isWeightProduct = selectedProduct.UnitType == "Weight";
             try
             {
-                await CartState.AddItem(selectedProduct, weight);
+                // PosAddItemModal already refuses an over-stock draft itself (canAdd),
+                // so a refusal here means the available stock changed between the
+                // modal's last render and this commit — a quick-add of the same product
+                // in between, or a sale in a sibling tab. The cart owns that rule and
+                // reports it as a typed outcome instead of throwing, so the cashier gets
+                // the one existing notice rather than a silent no-op.
+                var outcome = await CartState.AddItem(
+                    selectedProduct,
+                    isWeightProduct ? quantity : null,
+                    isWeightProduct ? 1 : (int)quantity);
+                if (outcome == CartAddOutcome.OutOfStock)
+                {
+                    ShowOutOfStockStatus();
+                    return;
+                }
             }
             catch (Exception ex)
             {
                 await DispatchExceptionAsync(ex);
                 return;
             }
+            showAddModal = false;
         }
-        showWeightModal = false;
         selectedProduct = null;
     }
 
-    private async Task ConfirmUnit(int quantity)
+    // One copy, one tone for the whole POS refusal (search rows, scanner, the
+    // add-item modal, the quick-add hotkeys) — the notice established by
+    // bug-pos-scan-out-of-stock-silent-add. Never a modal: the cashier keeps selling.
+    private void ShowOutOfStockStatus() => ShowStatus("Producto sin stock", isError: true);
+
+    // The quick-add hotkeys are dispatched from the POS layout's keyboard listener, so
+    // this runs outside the Blazor event pipeline: the render must be marshalled, the
+    // same shape as OnCartStateChanged and the scanner's notices.
+    private void OnQuickAddOutOfStockRefused()
     {
-        if (selectedProduct != null)
-        {
-            try
-            {
-                await CartState.AddItem(selectedProduct, null, quantity);
-            }
-            catch (Exception ex)
-            {
-                await DispatchExceptionAsync(ex);
-                return;
-            }
-        }
-        showUnitModal = false;
-        selectedProduct = null;
+        ShowOutOfStockStatus();
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private async Task ShowPaymentOptions()
     {
         if (CartState.Items.Count == 0) return;
+        // A fresh payment attempt starts clean: drop the previous failure so the
+        // modal opens without a stale error message.
+        paymentFailure = null;
         // Card-availability gate lives in the card payment component
         // (IPaymentPreferenceService); a failure disables the card option.
         if (cardPayment is not null)
@@ -176,19 +206,24 @@ public partial class Checkout
         {
             completedSale = result.Sale;
             ShowStatus($"Venta #{result.ReceiptNumber} completada");
+            showPaymentModal = false;
         }
         else
         {
             // Documented deviation: on failure the cart is intentionally NOT
-            // cleared (the facade preserves it) so the cashier can retry.
-            ShowStatus($"Error en venta: {result.ErrorMessage ?? "Error desconocido"}", isError: true);
+            // cleared (the facade preserves it) so the cashier can retry. The
+            // modal stays open and shows the server's reason — which names the
+            // offending product/line — instead of closing behind a generic
+            // "Bad Request" toast the cashier cannot act on
+            // (bug-pos-scan-out-of-stock-silent-add).
+            paymentFailure = new CheckoutPaymentModal.PaymentSubmissionFailure(
+                $"Error en venta: {result.ErrorMessage ?? "Error desconocido"}");
         }
         if (result.CurrentShift is not null)
         {
             currentShift = result.CurrentShift;
             ShiftActionService.NotifyShiftChanged();
         }
-        showPaymentModal = false;
     }
 
     private async Task ShowReceiptPreviewAsync()
@@ -237,14 +272,40 @@ public partial class Checkout
         ShiftActionService.PayInRequested += ShowPayInModal;
         ShiftActionService.PayOutRequested += ShowPayOutModal;
         ShiftActionService.CloseShiftRequested += OnCloseShiftRequested;
-        await LoadCurrentShift();
+        // The quick-add hotkeys live in the POS layout, which owns no toast surface;
+        // the cart refuses their out-of-stock add and the page renders the notice
+        // (bug-pos-quick-add-bypasses-stock-gate). Same decoupled shape as
+        // ShiftActionService.
+        QuickAddService.OutOfStockRefused += OnQuickAddOutOfStockRefused;
+        // Boot probe is authenticated-only (bug-unauthenticated-boot-probes-emit-
+        // 401s-in-the-console): a cold unauthenticated boot lands here before
+        // PosLayout's guard redirects to /login, and the authed current-shift call
+        // could only ever answer 401 — console noise that masked real errors. With
+        // no session the probe is skipped: the closed-shift gate renders immediately
+        // and the POS UI (ProductSearch, whose boot fetches the authed categories
+        // list) never mounts, so no doomed authed call fires at all. PosLayout
+        // awaits IAuthState.InitializeAsync before rendering its body, so the flag
+        // is settled here: an authenticated boot still probes exactly as before.
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadCurrentShift();
+        }
     }
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
 
+    // Shift load-state channels (bug-misleading-failure-states): a load failure
+    // (exception, or a QueryResult failure whose status is not the API's 404
+    // "No open shift found") must never masquerade as the closed-shift gate —
+    // the server shift may be open. shiftLoadFailed renders the honest
+    // recoverable error with "Reintentar" instead; a 404 keeps currentShift
+    // null and the gate legitimate.
+    private bool shiftLoadFailed;
+
     private async Task LoadCurrentShift()
     {
         isLoadingShift = true;
+        shiftLoadFailed = false;
         StateHasChanged();
         try
         {
@@ -253,15 +314,23 @@ public partial class Checkout
             {
                 currentShift = result.Data;
             }
+            else if (result.StatusCode == 404)
+            {
+                // The API's documented "No open shift found": a genuinely closed
+                // shift, so the open-shift gate is the correct surface.
+                currentShift = null;
+            }
             else
             {
                 currentShift = null;
+                shiftLoadFailed = true;
             }
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading current cash shift");
             currentShift = null;
+            shiftLoadFailed = true;
         }
         finally
         {
@@ -325,10 +394,30 @@ public partial class Checkout
             if (result?.Data != null)
             {
                 var product = result.Data;
+                // Scanner adds bypass the search/entry-modal flow, so apply the
+                // same available-stock gate here: an out-of-stock product must be
+                // refused with the search path's visible notice instead of being
+                // added silently and rejected only at checkout
+                // (bug-pos-scan-out-of-stock-silent-add). Weight products are gated
+                // before the modal opens, exactly like the search path blocks an
+                // out-of-stock row before opening it.
+                if (!CartState.HasAvailableStock(product))
+                {
+                    // The up-front refusal carries the barcode lookup's fresh stock, so
+                    // converge the existing line's recorded snapshot before the notice
+                    // (task-snapshot-refresh-upfront-paths): a stale-high snapshot would
+                    // otherwise keep advertising a cap the server rejects. No line or a
+                    // fresh snapshot makes this the pinned no-op.
+                    await CartState.RefreshStockSnapshot(product);
+                    ShowOutOfStockStatus();
+                    await InvokeAsync(StateHasChanged);
+                    return;
+                }
+
                 if (product.UnitType == "Weight")
                 {
                     selectedProduct = product;
-                    showWeightModal = true;
+                    showAddModal = true;
                     await InvokeAsync(StateHasChanged);
                 }
                 else
@@ -362,5 +451,6 @@ public partial class Checkout
         ShiftActionService.PayInRequested -= ShowPayInModal;
         ShiftActionService.PayOutRequested -= ShowPayOutModal;
         ShiftActionService.CloseShiftRequested -= OnCloseShiftRequested;
+        QuickAddService.OutOfStockRefused -= OnQuickAddOutOfStockRefused;
     }
 }

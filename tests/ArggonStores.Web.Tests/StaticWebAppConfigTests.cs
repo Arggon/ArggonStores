@@ -80,4 +80,27 @@ public class StaticWebAppConfigTests
         Assert.Contains("max-age=31536000", value);
         Assert.Contains("immutable", value);
     }
+
+    [Fact]
+    public void LegacyAccountLoginRoute_PermanentlyRedirectsToUnifiedLogin()
+    {
+        // spec unified-login-marketplace-header-140: the retired /account/login URL
+        // must keep working for deployed deep links via a permanent (301) edge
+        // redirect; the in-app SPA case is covered by the AccountLogin redirect test.
+        var config = LoadConfig();
+        Assert.True(config.TryGetProperty("routes", out var routes), "routes array is missing");
+
+        var legacyRoute = routes.EnumerateArray()
+            .FirstOrDefault(r => r.TryGetProperty("route", out var route) && route.GetString() == "/account/login");
+
+        Assert.False(
+            legacyRoute.ValueKind == JsonValueKind.Undefined,
+            "no /account/login redirect route is configured");
+        Assert.True(
+            legacyRoute.TryGetProperty("redirect", out var redirect) && redirect.GetString() == "/login",
+            "/account/login must redirect to /login");
+        Assert.True(
+            legacyRoute.TryGetProperty("statusCode", out var statusCode) && statusCode.GetInt32() == 301,
+            "/account/login redirect must be permanent (301)");
+    }
 }

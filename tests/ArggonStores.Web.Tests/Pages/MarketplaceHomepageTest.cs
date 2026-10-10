@@ -24,8 +24,8 @@ public class MarketplaceHomepageTest : BunitContext
 
         _marketplaceService
             .Setup(s => s.GetPublicStoresAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<PublicStoreDto>>(
-                new List<PublicStoreDto>
+            .ReturnsAsync(new QueryResult<List<StoreSummaryDto>>(
+                new List<StoreSummaryDto>
                 {
                     new() { Id = Guid.NewGuid(), Name = "Tienda Alpha", Subdomain = "tienda-alpha", Address = "Calle 1" },
                 },

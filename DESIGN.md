@@ -36,15 +36,31 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 
 | Token | Value | Role |
 |-------|-------|------|
-| `primary` | `#1a6fff` | CTAs, links, active states |
+| `primary` | `#1a6ce8` | CTAs, links, active states |
 | `on-primary` | `#ffffff` | Text on primary |
-| `primary-container` | `#3d85ff` | Hover/pressed primary surfaces |
+| `primary-container` | `#3471d9` | Hover/pressed primary surfaces |
 | `on-primary-container` | `#ffffff` | Text on primary-container |
+| `primary-fixed` | `#d8e2ff` | Primary-family text on dark chrome; tinted primary-family button surfaces on light panels |
+| `primary-fixed-dim` | `#adc7ff` | Dimmer tinted primary-family button surfaces (same rule as `primary-fixed`) |
+| `on-primary-fixed` | `#001a41` | Text on `primary-fixed`/`primary-fixed-dim` button surfaces (M3 tone 10 of the same blue family) |
 | `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
+| `secondary-container` | `#da3433` | Danger hover/pressed surfaces, warning-toast surface |
+| `on-secondary-container` | `#ffffff` | Text on secondary-container (warning toasts) |
+| `secondary-on-dark` | `#ff7a74` | Destructive text on dark surfaces (inverse-surface cart footer, dark-chrome hover states) |
 | `on-dark` | `#ffffff` | Text on dark surfaces (sidebar, header) |
 | `on-dark-muted` | `#94a3b8` | Secondary/informational text on dark chrome (copyrights, taglines, metadata, footer links) |
 
 **Contrast rule (WCAG 2.1 AA, refs `bug-issue-52`):** informational text on `chrome-dark` / `chrome-dark-hover` MUST use `on-dark` or `on-dark-muted` — never low-opacity white utilities (`text-white/30`, `text-white/40`). Measured ratios: `white/30` ≈ 2.7:1 and `white/40` ≈ 3.6–3.8:1 (both fail the 4.5:1 AA minimum for normal text); `on-dark-muted` (`#94a3b8`) yields 6.96:1 on `chrome-dark` and 5.71:1 on `chrome-dark-hover`. Incidental/decorative text and disabled controls are exempt (WCAG 1.4.3 exceptions).
+
+**Text-tone contrast (WCAG 2.1 AA, refs `bug-contrast-failures`):** every text pair is pinned by `tests/ArggonStores.Web.Tests/DesignTokenContrastTest.cs` at ≥ 4.5:1 against the token hex values, so a token tweak that regresses a pair fails the build. Key measured ratios:
+
+- `on-primary` on `primary`: 4.82:1 (was `#1a6fff` at 4.41:1 — storefront CTAs). `primary` as text/links on white is the same 4.82:1 from the other side.
+- `on-primary` on `primary-container`: 4.66:1 (was 3.50:1 — primary-button hover/pressed surfaces and the gradient CTA's far stop). `primary-container` stays lighter than `primary`, preserving the lighten-on-hover direction.
+- `secondary-on-dark` on `inverse-surface`: 5.18:1 (the cart footer's "Vaciar Carrito"; `secondary` itself measured 1.96:1 there and must stay dark — it is the filled danger-button background under white text at 6.71:1). Dark-chrome hover states that tint red use it too.
+- `on-secondary-container` on `secondary-container`: 4.65:1 (warning toasts; `bug-toast-missing-token` — the utility shipped before the token did, so the text silently inherited instead). The toast dismiss button's `hover:bg-secondary` swap keeps white text at 6.71:1. Same tone as `on-secondary`/`on-primary-container` — container pairs share the white on- tone.
+- Active states on dark chrome (`bg-primary/15 text-primary` nav pill, role badge) use `primary-fixed`, not `primary`: a single `primary` value cannot pass both directions (white CTA text needs it dark, dark-chrome text needs it light). `primary-fixed` (`#d8e2ff`) measures 11.88:1 on the active pill and 13.81:1 on `chrome-dark`.
+- Tinted primary-family button surfaces (`bg-primary-fixed`, `bg-primary-fixed-dim`, `bg-primary/10` on a light panel) MUST pair with `text-on-primary-fixed`, not `text-primary`: `primary` is capped for white CTA text and reads 3.73:1 on `primary-fixed`, 2.85:1 on `primary-fixed-dim`, 4.21:1 on a `primary/10` panel tint (pending-orders detail modal, `bug-pendingorders-contrast`). `on-primary-fixed` (`#001a41`, M3 tone 10 of the same blue family) measures 13.27:1 on `primary-fixed`, 10.12:1 on `primary-fixed-dim`, and ≥13:1 on the `primary/10`–`primary/20` tints. `primary-fixed`/`primary-fixed-dim` remain text tones on dark chrome (pending-orders sidebar "Ver Detalle").
+- The rule covers every primary-family tint (task-primaryfixed-surface-sweep): Orders "Completar" buttons/"Fulfilled" chip, Dashboard turnover "up" + movement chips, the POS add-item "En Stock" badge (all 2.85–3.73:1 with `text-primary`, now 10.12–13.27:1), and the shared `OrderStatusDisplay.GetPaymentStatusBadgeClass("Paid")` badge (renders "Pagado" on Orders and the pending-orders sidebar; 3.73:1 before). Gradients keep both stops on the same side of the family: the checkout card CTA went `from-primary-fixed-dim to-primary` + `text-on-primary` (white read 1.69:1 on the near stop; the text-only swap fails the far stop at 3.56:1) to `from-primary-fixed-dim to-primary-fixed` + `text-on-primary-fixed` (10.12/13.27:1). Icon-only surfaces on these tints (SalesHistory `receipt_long`, Orders `check_circle`) follow the 3:1 WCAG 1.4.11 non-text minimum — `text-primary` at 2.85:1 failed even that; `on-primary-fixed` reads 10.12:1.
 
 ### Surface Tokens
 
@@ -67,22 +83,27 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 
 ### Tinted Shadows
 
-All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color.
+All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color. Implemented as Tailwind v4 `@theme` tokens (`--shadow-*`) with the tint derived from `--color-primary` via `color-mix`, so utilities are generated natively and support state variants (e.g., `hover:shadow-card-hover`).
 
 ```css
-/* Token */
---shadow-tint: rgba(26, 111, 255, 0.15);
-
 /* Scale */
-.shadow-sm  { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
-.shadow-md  { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
-.shadow-lg  { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
-.shadow-xl  { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
-.shadow-card      { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
-.shadow-card-hover { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
-.shadow-hero  { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
-.shadow-modal { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+.shadow-sm           { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
+.shadow-md           { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
+.shadow-lg           { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
+.shadow-xl           { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
+.shadow-card-soft    { box-shadow: 0  4px 24px rgba(26, 111, 255, 0.07); }
+.shadow-card         { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
+.shadow-card-hover   { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
+.shadow-hero         { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
+.shadow-modal        { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+
+/* Dark-surface elevation: tinted ambient layer + neutral dark occlusion layer */
+.shadow-dark         { box-shadow: 0  8px 32px rgba(26, 111, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.2); }
 ```
+
+**Dark surfaces (`chrome-dark`):** blue-tinted shadows alone have no contrast on dark chrome, so single-layer tinted utilities flatten there. Floating surfaces on dark backgrounds (login card, glass panels) MUST use `shadow-dark`, whose second occlusion layer (`rgba(0, 0, 0, 0.2)`) restores perceived depth. Added in `task-issue-72`: the #323 token migration had collapsed the login card's original two-layer shadow (`0 8px 32px rgba(26,111,255,0.08), 0 2px 8px rgba(0,0,0,0.2)`) into the single-layer `shadow-md`.
+
+**Reserved tokens:** `shadow-hero` is reserved for the storefront hero surface (dark hero banner on `/`). Its only usage was dropped when the storefront page rewrite replaced the hero card; re-apply it when that surface is restyled rather than reaching for `shadow-xl`/`shadow-modal`.
 
 ---
 
@@ -198,7 +219,7 @@ All animations respect `prefers-reduced-motion: reduce` — durations collapse t
 
 ### Dark Sidebar (All Layouts)
 
-All three layouts (POS, Manager, Public) use `chrome-dark` (`#0f172a`) for the sidebar. Text and icons use `on-dark` (`#ffffff`). Hover states use `chrome-dark-hover` (`#1e293b`).
+All three layouts (POS, Manager, Public) use `chrome-dark` (`#0f172a`) for the sidebar. Text and icons use `on-dark` (`#ffffff`). Hover states use `chrome-dark-hover` (`#1e293b`). Active nav states (filled pill `bg-primary/15`, role badges) use `primary-fixed` (`#d8e2ff`) for their text — never `primary`, whose luminance is capped for white CTA text and reads 3.46:1 on the pill (bug-contrast-failures); `primary-fixed` measures 11.88:1 there, and `primary-fixed` is already the primary-family text tone used on dark chrome (pending-orders sidebar).
 
 ### Mobile Patterns
 
@@ -271,8 +292,9 @@ All interactive elements must be at least **48 x 48px** to accommodate the fast-
 One primitive, two presentations (`Components/UI/ModalSheet.razor`): a **bottom sheet** below `md` (thumb reach — the POS runs on phones) and a **centered dialog** at `md+` (desktop look unchanged). Decided on task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog.
 
 - **Presentation:** slides up with `animate-sheet-in` (`--spring-bezier-exit`) on mobile, scales in with `animate-modal-in` (`--spring-bezier-enter`) centered; full-bleed width with top-rounded corners on mobile, `surface-container-lowest` + tinted `shadow-modal` everywhere. Respect the home-indicator area: bottom padding includes `env(safe-area-inset-bottom)`.
-- **Dialog semantics** (ARIA APG dialog pattern): `role="dialog"`, `aria-modal="true"`, `aria-labelledby` on the title, Esc to close, backdrop click and a labeled close button; focus trap (Tab cycling) and background scroll lock via `wwwroot/js/modalDialog.js`.
-- **Adopted by:** the shift modals (OpenShift, CashMovement, AdjustShift, ShiftReport). New form modals should use the primitive instead of hand-rolled `fixed inset-0` overlays.
+- **Dialog semantics** (ARIA APG dialog pattern): `role="dialog"`, `aria-modal="true"`, an accessible name (`aria-labelledby` on the title, `aria-label` when no title element exists), Esc to close, backdrop click and a labeled close button; focus moves into the dialog on open, Tab cycles inside it, focus returns to the trigger on close, and the background cannot scroll — all via `wwwroot/js/modalDialog.js`.
+- **Custom presentations compose `Components/UI/ModalDialog.razor`**, the semantics-only half of the pattern: the same role/aria/label contract, Esc, focus trap, focus move-in/return and scroll lock, with the caller owning the panel markup/classes. Use it when the standard sheet/centered tree does not fit (two-column product cards, glass payment surfaces, forms with their own header) — never hand-roll `fixed inset-0` overlay semantics.
+- **Adopted by:** the shift modals (OpenShift, CashMovement, AdjustShift, ShiftReport) through ModalSheet; the POS item modals (unit add, weight entry), the POS payment modal and the Manager product form through ModalDialog. New form modals should compose one of the two instead of hand-rolled `fixed inset-0` overlays.
 
 ---
 

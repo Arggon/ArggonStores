@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Sales;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -584,6 +585,14 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             var body = await response.Content.ReadAsStringAsync();
             Assert.Contains("Insufficient stock", body, StringComparison.OrdinalIgnoreCase);
+            // bug-pos-scan-out-of-stock-silent-add: the client maps the error body
+            // onto the payment modal, so the rejection must name the offending
+            // product instead of the generic "Insufficient stock.".
+            var insufficientName = await beforeContext.Products
+                .Where(p => p.Id == insufficientProductId)
+                .Select(p => p.Name)
+                .SingleAsync();
+            Assert.Contains($"Insufficient stock for product {insufficientName}.", body);
 
             var afterContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
             afterContext.ChangeTracker.Clear();
@@ -1463,6 +1472,220 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         Assert.Contains(createdSale.ReceiptNumber, filteredReceipts);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithToDateBeforeSaleDay_ExcludesSaleCreatedAfter()
+    {
+        // Inclusive-day contract (spec-sales-history-date-range-143): Hasta is
+        // an INCLUSIVE calendar-day bound expanded server-side to
+        // CreatedAt < toDate.Date.AddDays(1); the first excluded instant is
+        // midnight after the Hasta day. Querying with Hasta = the day before
+        // the sale's day must therefore NOT surface the sale — pinned here
+        // alongside GetSales_WithDateRange_IncludesSalesCreatedThatDay.
+        var createRequest = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var saleDate = createdSale.CreatedAt.Date;
+        var fromDate = saleDate.AddDays(-30).ToString("yyyy-MM-dd");
+        var toDate = saleDate.AddDays(-1).ToString("yyyy-MM-dd");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var filteredReceipts = string.Join(", ",
+            result.GetProperty("items").EnumerateArray()
+                .Select(i => i.GetProperty("receiptNumber").GetString()));
+
+        Assert.DoesNotContain(createdSale.ReceiptNumber, filteredReceipts);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    // ── Store-local filter bounds (task-sales-filter-store-local-bounds,
+    //    spec-sales-history-date-range-143): with a configured store timezone
+    //    the picked Desde/Hasta calendar dates are store-local wall clock. ──
+
+    private async Task SeedStoreTimezoneAndSaleAsync(string timezone, string receiptNumber, DateTime createdAtUtc)
+    {
+        await using var context = _fixture.CreateContext();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateTimezone(timezone);
+        context.StoreSettings.Add(settings);
+
+        var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
+        context.Sales.Add(new Sale(
+            Guid.NewGuid(), Guid.NewGuid(), StoreId, receiptNumber, cashier.Id, null,
+            7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, createdAtUtc, null, null)
+        { Items = [] });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<HashSet<string>> QueryReceiptsInRangeAsync(string managerToken, string fromDate, string toDate)
+    {
+        // The Testing environment caps LoginPolicy at 3 requests/minute, so the
+        // caller acquires the manager token once and reuses it across queries.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return result.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("receiptNumber").GetString()!)
+            .ToHashSet();
+    }
+
+    [Fact]
+    public async Task GetSales_WithStoreTimezone_LateEveningLocalSaleAppearsUnderItsStoreLocalDay()
+    {
+        // America/Argentina/Buenos_Aires is fixed UTC-3: a sale at 2026-03-06
+        // 02:30 UTC is 23:30 of 2026-03-05 store-local. Under the legacy
+        // UTC-day expansion the Hasta day was read as a UTC day and this sale
+        // landed on the neighbor day — exactly the documented spec-143
+        // limitation this pins as fixed.
+        await SeedStoreTimezoneAndSaleAsync(
+            "America/Argentina/Buenos_Aires", "T001-20260305-0001",
+            new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc));
+
+        var managerToken = await GetManagerToken();
+
+        var included = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-05");
+        Assert.Contains("T001-20260305-0001", included);
+
+        var nextLocalDay = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-06");
+        Assert.Contains("T001-20260305-0001", nextLocalDay);
+
+        var beforeLocalDay = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-04");
+        Assert.DoesNotContain("T001-20260305-0001", beforeLocalDay);
+    }
+
+    [Fact]
+    public async Task GetSales_WithStoreTimezone_LocalMidnightBoundary_IncludesSaleAtLocalMidnightOnlyInItsOwnDay()
+    {
+        // A sale at exactly local midnight 2026-03-05 00:00 (= 03:00 UTC in a
+        // fixed UTC-3 store) is the first instant of that local day: filtering
+        // the previous local day must exclude it (exclusive upper bound at the
+        // same instant) and filtering its own day must include it — both sides
+        // of the boundary with no gap and no overlap.
+        await SeedStoreTimezoneAndSaleAsync(
+            "America/Argentina/Buenos_Aires", "T001-20260305-0002",
+            new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc));
+
+        var managerToken = await GetManagerToken();
+
+        var ownDay = await QueryReceiptsInRangeAsync(managerToken, "2026-03-05", "2026-03-05");
+        Assert.Contains("T001-20260305-0002", ownDay);
+
+        var previousDay = await QueryReceiptsInRangeAsync(managerToken, "2026-03-04", "2026-03-04");
+        Assert.DoesNotContain("T001-20260305-0002", previousDay);
+    }
+
+    // Store-local month buckets (task storelocal-bounds-siblings): with a
+    // configured store timezone the stats month starts at the store-local
+    // midnight of the 1st, so the last instants of the previous local month
+    // (month-end 23:30+ local) never inflate the new month's bucket.
+    [Fact]
+    public async Task GetSalesStats_WithStoreTimezone_MonthEndLocalSaleStaysOutOfNextLocalMonthBucket()
+    {
+        // Store-local midnight of the month containing "now" — the same anchor
+        // the service computes. A sale at the last minute of the previous
+        // local month belongs to that previous local month and must stay out
+        // of the current bucket on any run date; under the legacy UTC-month
+        // bucket it landed inside the current one as soon as "now" had passed
+        // the UTC midnight of the 1st.
+        var buenosAires = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+        var nowUtc = DateTime.UtcNow;
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, buenosAires).Date;
+        var localMonthStart = new DateTime(localToday.Year, localToday.Month, 1);
+        var monthStartUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(localMonthStart, DateTimeKind.Unspecified), buenosAires);
+
+        // Settings first: baseline and final reads must use the same
+        // store-local bucket formula, so any seeded sales cancel out and the
+        // delta between the two reads is exactly my sales' contribution.
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+            settings.UpdateTimezone("America/Argentina/Buenos_Aires"); // fixed UTC-3, no DST
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        var managerToken = await GetManagerToken();
+
+        var baseline = await GetStatsTotalRevenueAsync(managerToken);
+
+        // The month-end local sale: seeded between the two reads.
+        await using (var context = _fixture.CreateContext())
+        {
+            var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
+            context.Sales.Add(BuildCompletedSale(
+                "T001-0001", monthStartUtc.AddMinutes(-1), cashier.Id));
+
+            // Control sale inside the current local month, proving the bucket
+            // is not merely unchanged. Only seeded when "now" is safely past
+            // the local month start — in the ambiguous minutes right at local
+            // midnight the month can have just begun, and the boundary-sale
+            // assertion below holds either way.
+            if (nowUtc >= monthStartUtc.AddMinutes(10))
+            {
+                context.Sales.Add(BuildCompletedSale(
+                    "T001-0002", nowUtc.AddMinutes(-5), cashier.Id));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var expectedRevenue = nowUtc >= monthStartUtc.AddMinutes(10)
+            ? baseline + 8.78m // the control sale's Total (7.98 + 0.80 tax)
+            : baseline;
+
+        Assert.Equal(expectedRevenue, await GetStatsTotalRevenueAsync(managerToken));
+    }
+
+    private async Task<decimal> GetStatsTotalRevenueAsync(string managerToken)
+    {
+        // The Testing environment caps LoginPolicy at 3 requests/minute, so the
+        // caller acquires the manager token once and reuses it across queries.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
+
+        var response = await _client.GetAsync("/api/sales/stats");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var stats = await response.Content.ReadFromJsonAsync<SalesStatsResponse>(JsonOptions);
+        Assert.NotNull(stats);
+        return stats!.TotalRevenue;
+    }
+
+    private static Sale BuildCompletedSale(string receiptNumber, DateTime createdAtUtc, Guid cashierId)
+    {
+        return new Sale(
+            Guid.NewGuid(), Guid.NewGuid(), StoreId, receiptNumber, cashierId, null,
+            7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, createdAtUtc, null, null)
+        { Items = [] };
     }
 
     [Fact]

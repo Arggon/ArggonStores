@@ -15,6 +15,7 @@ public class ProductFormModalTest : BunitContext
 {
     private const string StoreId = "11111111-1111-1111-1111-111111111111";
 
+    private readonly Guid _categoryId = Guid.NewGuid();
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IStoreProductClientService> _storeProductService;
@@ -37,7 +38,7 @@ public class ProductFormModalTest : BunitContext
         _categoryService
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(
-                new List<CategoryListDto> { new() { Id = Guid.NewGuid(), Name = "Frutas" } },
+                new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
                 false, false, null, false));
         _keyboardShortcutService
             .Setup(s => s.RegisterAsync(
@@ -47,6 +48,7 @@ public class ProductFormModalTest : BunitContext
                 It.IsAny<Func<bool>?>()))
             .ReturnsAsync(Mock.Of<IAsyncDisposable>());
 
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_storeProductService.Object);
@@ -57,8 +59,8 @@ public class ProductFormModalTest : BunitContext
 
     // Legacy local pinned name/price/stock and a fresh CategoryId per call — the
     // named args keep the built ProductDto byte-identical (task-issue-36).
-    private static ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit")
-        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, categoryId: Guid.NewGuid());
+    private ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit", decimal? taxRate = null)
+        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, taxRate: taxRate, categoryId: Guid.NewGuid());
 
     private void Submit()
     {
@@ -67,6 +69,51 @@ public class ProductFormModalTest : BunitContext
     }
 
     private Bunit.IRenderedComponent<ProductFormModal>? Cut;
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_WithModeSpecificTitle()
+    {
+        var product = MakeProduct();
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        var dialog = Cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Editar Producto", Cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Escape_ClosesDialog()
+    {
+        var closed = false;
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        Cut.Find("[role='dialog']").KeyDown("Escape");
+
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public void BackdropClick_ClosesDialog()
+    {
+        var closed = false;
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        Cut.Find("[data-testid='product-form-backdrop']").Click();
+
+        Assert.True(closed);
+    }
 
     [Fact]
     public void EditMode_RendersStockInput_PrefilledWithCurrentStock()
@@ -188,5 +235,320 @@ public class ProductFormModalTest : BunitContext
         Cut.FindAll("button").First(b => b.TextContent.Trim() == "Guardar").Click();
 
         Assert.Contains("Nueva descripción", Cut.Find("#pfm-description").TextContent);
+    }
+
+    // ── Tax rate unit (bug-product-form-tax-rate-percent-trap) ────────────────
+    // The input collects a percentage (21 = 21%); the API stores/returns the
+    // fraction (0.21). Stored values outside [0,1] are legacy data and must be
+    // surfaced and correctable, never silently written back.
+
+    [Fact]
+    public void EditMode_RendersTaxInputAsPercentOfStoredFraction()
+    {
+        var product = MakeProduct(taxRate: 0.21m);
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        Assert.Equal("21", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+
+        // product-tax-rate-input-141 "Form renders the stored fraction as a
+        // percentage": the label declares the percent unit, so the manager reads
+        // the input as 21 (percent), never as the stored fraction.
+        Assert.Contains("(%)", Cut.Find("label[for='pfm-tax-rate']").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddMode_DefaultsTaxInputToZeroPercent()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Assert.Equal("0", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AddMode_TaxPercent_SubmitsStoredFraction()
+    {
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("21");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
+    // tax-rate field hides, a create sends rate 0, and an edit keeps the loaded
+    // rate untouched.
+    [Fact]
+    public void TaxesDisabled_AddMode_HidesTaxRateField()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Assert.Empty(Cut.FindAll("#pfm-tax-rate"));
+    }
+
+    [Fact]
+    public void TaxesDisabled_AddMode_SubmitsZeroTaxRate()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(0m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void TaxesDisabled_EditMode_KeepsLoadedTaxRateUntouched()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        var product = MakeProduct(taxRate: 0.21m);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+        Assert.Empty(Cut.FindAll("#pfm-tax-rate"));
+
+        Cut.Find("#pfm-name").Input("Manzanas editing");
+        Submit();
+
+        _productService.Verify(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.NotNull(captured);
+        Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void TaxesDisabled_EditMode_LegacyOutOfRangeRate_SavesUnchanged()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
+
+        // A legacy out-of-range rate blocked every save while the field was
+        // visible (bug-product-form-tax-rate-percent-trap); with the field hidden
+        // the save must go through and the stored rate stays byte-identical.
+        var product = MakeProduct(taxRate: 1.5m);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+        Cut.Find("#pfm-name").Input("Manzanas legacy");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(1.5m, captured!.TaxRate);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("100", 1)]
+    public void AddMode_TaxPercentBoundaries_SubmitTheBoundFractions(string enteredPercent, decimal expectedFraction)
+    {
+        // product-tax-rate-input-141 "Boundary percentages are accepted": the input
+        // accepts 0% and 100% (inclusive) and converts them to the stored fractions
+        // 0 and 1 — both bounds submit, neither is rejected.
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input(enteredPercent);
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.NotNull(captured);
+        Assert.Equal(expectedFraction, captured!.TaxRate);
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-tax-rate-error']"));
+    }
+
+    [Fact]
+    public void TaxPercent_NonCanonicalCommaText_IsRejectedVisibly()
+    {
+        // product-tax-rate-input-141 "Non-numeric text is rejected visibly": "1,5" is
+        // not a canonical number-input value — an invariant NumberStyles.Number parse
+        // would read it as 15 (15%), so the committed text is rejected inline and the
+        // API is never called (same grammar the price/stock fields pin).
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("1,5");
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        var error = Cut.Find("[data-testid='pfm-tax-rate-error']");
+        Assert.Contains("tasa", error.TextContent, StringComparison.OrdinalIgnoreCase);
+        // Form field rejections follow the unified contract (spec
+        // invalid-input-feedback-144): the message is announced (role="alert") and
+        // the rejected field is flagged aria-invalid and linked to its message via
+        // aria-describedby.
+        Assert.Equal("alert", error.GetAttribute("role"));
+        var input = Cut.Find("#pfm-tax-rate");
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
+    }
+
+    [Fact]
+    public void AddMode_TaxPercentAboveRange_IsRejectedVisibly()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("101");
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-error']"));
+    }
+
+    [Fact]
+    public void EditMode_StoredRateOutOfRange_ShowsWarningAndBlocksSaveUntilCorrected()
+    {
+        var product = MakeProduct(taxRate: 10m);
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        // Stored fraction 10 renders as 1000% and is flagged before any submit.
+        Assert.Equal("1000", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-warning']"));
+
+        Submit();
+
+        _productService.Verify(
+            s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-error']"));
+
+        Cut.Find("#pfm-tax-rate").Input("21");
+        Submit();
+
+        _productService.Verify(
+            s => s.UpdateProductAsync(product.Id, It.Is<UpdateProductRequest>(r => r.TaxRate == 0.21m), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // ── Category refresh on open (bug-inventory-new-category-missing-from-product-form) ──
+    // The modal stays mounted while its page lives on, so the OnInitializedAsync
+    // category load goes stale the moment a category is created in Gestionar
+    // Categorias. Each closed→open transition must re-fetch the list so the
+    // select offers the new category without a full page reload.
+
+    [Fact]
+    public void OpenAfterCategoryCreated_ShowsNewCategoryWithoutFullReload()
+    {
+        var categories = new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } };
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => QueryResultFixtures.Success(new List<CategoryListDto>(categories)));
+
+        // Mounted closed with the page, exactly as Inventory hosts it.
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, false)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        // A category is created in Gestionar Categorias; the page refreshes only
+        // its own lists while this instance stays mounted with its stale list.
+        var created = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-nueva" };
+        categories.Add(created);
+
+        // The page opens the product form — no component recreation, no reload.
+        Cut.Render(p => p.Add(c => c.IsOpen, true));
+
+        Cut.WaitForAssertion(() => Assert.Contains(
+            Cut.FindAll("#pfm-category option"),
+            o => o.TextContent.Trim() == created.Name));
+        // The open transition re-fetched, so the option came from the server.
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        // Closing and reopening after another creation stays fresh too.
+        Cut.Render(p => p.Add(c => c.IsOpen, false));
+        var second = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-segunda" };
+        categories.Add(second);
+        Cut.Render(p => p.Add(c => c.IsOpen, true));
+
+        Cut.WaitForAssertion(() => Assert.Contains(
+            Cut.FindAll("#pfm-category option"),
+            o => o.TextContent.Trim() == second.Name));
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+
+        // While the form stays open, a parent re-render must not re-fetch again.
+        Cut.Render(p => p.Add(c => c.StoreId, Guid.Parse(StoreId)));
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 }

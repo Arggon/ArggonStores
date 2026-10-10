@@ -6,6 +6,7 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
+[Trait("Category", "E2E")]
 public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     [Fact]

@@ -24,7 +24,12 @@ public class StorefrontCartSyncErrorTest : BunitContext
 
     public StorefrontCartSyncErrorTest()
     {
-        _cartState = CreateCartState(_trackedItems, withUpdateSemantics: false);
+        // Bare mock + mirrored RemoveItem with a line-error cleanup hook; the
+        // error-aware UpdateQuantity/ApplyServerQuantity semantics stay local below.
+        _cartState = CreateCartState(
+            _trackedItems,
+            CartStateMockOptions.RemoveItemSemantics,
+            productId => _lineErrors.Remove(productId));
         _cartState.Setup(c => c.LineErrors).Returns(_lineErrors);
         _cartState.Setup(c => c.CartError).Returns(() => _cartError);
         _cartState.Setup(c => c.SyncCartWithServer())
@@ -33,18 +38,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
                 _syncCartCalls++;
                 // Mirror the real state: a successful sync clears the cart-level error.
                 _cartError = null;
-                _cartState.Raise(c => c.OnChange += null);
-            })
-            .Returns(Task.CompletedTask);
-
-        _cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
-            .Callback<Guid>(productId =>
-            {
-                var item = _trackedItems.FirstOrDefault(i => i.ProductId == productId);
-                if (item is null)
-                    return;
-                _trackedItems.Remove(item);
-                _lineErrors.Remove(productId);
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
@@ -192,7 +185,9 @@ public class StorefrontCartSyncErrorTest : BunitContext
     public void LineError_OtherLinesRemainEditable_AndErrorPersists()
     {
         var errored = MakeItem(name: "Manzanas");
-        var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit);
+        // The other line carries its stock snapshot: under the max(quantity, snapshot)
+        // editing cap it must still be editable upward while the error banner shows.
+        var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit, stock: 10m);
         var cut = RenderWithItems(errored, other);
         _lineErrors[errored.ProductId] = InsufficientStock();
         _cartState.Raise(c => c.OnChange += null);
@@ -201,7 +196,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup));
 
         // Edit the OTHER line while the error banner is visible.
-        cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Increment']").Click();
+        cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {

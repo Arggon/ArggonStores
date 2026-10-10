@@ -15,24 +15,24 @@ public partial class InventoryDescriptionModal : ComponentBase
 
     private string DescriptionDraft = "";
     private ElementReference descModalInputRef;
-    private bool shouldFocusDescInput;
+    private readonly PendingFocus focusDescInput = new();
+
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"inventory-description-title-{Guid.NewGuid():N}";
 
     protected override void OnParametersSet()
     {
         if (IsOpen)
         {
             DescriptionDraft = Description ?? string.Empty;
-            shouldFocusDescInput = true;
+            focusDescInput.Request();
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusDescInput)
-        {
-            shouldFocusDescInput = false;
-            await JsRuntime.FocusAndSelectAsync(descModalInputRef);
-        }
+        await focusDescInput.RunAsync(() => JsRuntime.FocusAndSelectAsync(descModalInputRef));
     }
 
     private async Task HandleClose()

@@ -2,6 +2,7 @@ using Microsoft.JSInterop.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Services.Abstractions;
 using System.Reflection;
 using System.Text.Json;
 using ArggonStores.Web.Tests;
@@ -33,7 +34,7 @@ public class CartStateTest
         // disposed mock from a previous test can no longer leak in (no reflection reset).
         _storage = new LocalStorage(_jsRuntime.Object);
 
-        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
+        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), new TestFeatureFlags(), _fakeTime);
     }
 
     // Adapter: the shared fixture covers construction; this suite's family
@@ -245,6 +246,63 @@ public class CartStateTest
         Assert.Single(_cartState.Items);
         Assert.Equal(2m, _cartState.Items[0].Weight);
         Assert.Equal(8m, _cartState.Items[0].Stock);
+    }
+
+    // bug-pos-scan-out-of-stock-silent-add: the cart-level available-stock gate
+    // the scanner (and other direct-add paths) consult before adding. It mirrors
+    // the entry modals' rule (pos-stock-validation-081): store stock minus what
+    // the cart already reserves, whole units floored, never negative.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0.5, false)]
+    [InlineData(0, false)]
+    public void HasAvailableStock_UnitProduct_ReflectsWholeUnitsAvailable(decimal stock, bool expected)
+    {
+        Assert.Equal(expected, _cartState.HasAvailableStock(MakeProduct(stock: stock)));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_UnitProduct_AllStockAlreadyInCart_IsFalse()
+    {
+        var product = MakeProduct(stock: 2m);
+        await _cartState.AddItem(product, null, 2);
+
+        Assert.False(_cartState.HasAvailableStock(product));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_UnitProduct_StockPartiallyInCart_IsTrue()
+    {
+        var product = MakeProduct(stock: 2m);
+        await _cartState.AddItem(product, null, 1);
+
+        Assert.True(_cartState.HasAvailableStock(product));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public void HasAvailableStock_WeightProduct_ReflectsPositiveRemainder(decimal stock, bool expected)
+    {
+        Assert.Equal(expected, _cartState.HasAvailableStock(MakeProduct(unitType: "Weight", price: 5m, stock: stock)));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_WeightProduct_AllStockReservedInCart_IsFalse()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 2m);
+        await _cartState.AddItem(product, weight: 2m);
+
+        Assert.False(_cartState.HasAvailableStock(product));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_WeightProduct_RemainderReservedInCart_IsTrue()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 2m);
+        await _cartState.AddItem(product, weight: 1.5m);
+
+        Assert.True(_cartState.HasAvailableStock(product));
     }
 
     [Fact]
@@ -572,6 +630,143 @@ public class CartStateTest
         await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Equal("TwoDecimals", _cartState.Items[0].ProductName);
         Assert.Equal(1.25m, _cartState.Items[0].Weight);
+    }
+
+    // ── Crafted-magnitude hydration clamp (bug-pos-hydration-snapto-overflow) ──
+    // The load filter snaps weight lines via CartItem.SnapToGrid, which divides by the
+    // 0.01 weight grid: a crafted weight near decimal.MaxValue overflowed that divide
+    // and the outer catch aborted the WHOLE POS cart load (every line lost, not just
+    // the crafted one). The filter now clamps magnitudes to the shared per-line cap
+    // (CartLimits.MaxQuantityPerLine) BEFORE the snap — the storefront hydration does
+    // the same (PR #556) — so a crafted line survives clamped (editable/removable) and
+    // the rest of the cart hydrates untouched. Legit carts (which the server accepts
+    // and which therefore sit at or below the cap) pass byte-identical.
+
+    // Regression pin: a decimal.MaxValue-adjacent stored weight used to throw inside
+    // SnapToGrid and abort the whole load (cart left empty). It now hydrates clamped
+    // to the cap while the valid weight and unit siblings load intact.
+    [Fact]
+    public async Task InitializeAsync_NearMaxValueStoredWeight_ClampsLineAndKeepsSiblings()
+    {
+        var crafted = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = decimal.MaxValue - 1m };
+        var validWeight = new CartItem { ProductId = Guid.NewGuid(), ProductName = "ValidWeight", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.5m };
+        var validUnit = new CartItem { ProductId = Guid.NewGuid(), ProductName = "ValidUnit", UnitPrice = 10m, Quantity = 3 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { crafted, validWeight, validUnit });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        // Pre-fix this asserted empty: the crafted line aborted the load mid-loop.
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 3);
+        Assert.Equal("Crafted", _cartState.Items[0].ProductName);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
+        Assert.Equal("ValidWeight", _cartState.Items[1].ProductName);
+        Assert.Equal(1.5m, _cartState.Items[1].Weight);
+        Assert.Equal("ValidUnit", _cartState.Items[2].ProductName);
+        Assert.Equal(3, _cartState.Items[2].Quantity);
+    }
+
+    // The clamp bounds the whole crafted-magnitude class, not just the overflow
+    // threshold: an above-cap weight that the old snap could handle (50000 kg) still
+    // hydrates clamped to the per-line cap instead of rendering verbatim.
+    [Fact]
+    public async Task InitializeAsync_AboveCapStoredWeight_ClampsToCap()
+    {
+        var crafted = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 50000m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { crafted });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
+    }
+
+    // A negative crafted magnitude (decimal.MinValue) keeps the established
+    // non-positive-weight drop: the line is dropped, the sibling survives.
+    [Fact]
+    public async Task InitializeAsync_NegativeHugeStoredWeight_DropsLine()
+    {
+        var crafted = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = decimal.MinValue };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 2m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { crafted, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(2m, _cartState.Items[0].Weight);
+    }
+
+    // The unit branch clamps too (storefront parity): the 1-unit grid cannot overflow,
+    // but a crafted decimal.MaxValue quantity used to survive the snap verbatim.
+    [Fact]
+    public async Task InitializeAsync_CraftedMaxValueStoredQuantity_ClampsLine()
+    {
+        var crafted = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitPrice = 10m, Quantity = decimal.MaxValue };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 2 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { crafted, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 2);
+        Assert.Equal("Crafted", _cartState.Items[0].ProductName);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Quantity);
+        Assert.Equal("Valid", _cartState.Items[1].ProductName);
+        Assert.Equal(2, _cartState.Items[1].Quantity);
+    }
+
+    // Legit carts are byte-identical: on-grid values at or below the cap (including
+    // the cap boundary itself) pass the clamp untouched.
+    [Fact]
+    public async Task InitializeAsync_LegitCartAtAndBelowCap_KeptByteIdentical()
+    {
+        var weight = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Weight", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 12.34m };
+        var weightAtCap = new CartItem { ProductId = Guid.NewGuid(), ProductName = "WeightAtCap", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 9999.99m };
+        var unitAtCap = new CartItem { ProductId = Guid.NewGuid(), ProductName = "UnitAtCap", UnitPrice = 10m, Quantity = CartLimits.MaxQuantityPerLine };
+        var unit = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Unit", UnitPrice = 10m, Quantity = 5 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { weight, weightAtCap, unitAtCap, unit });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 4);
+        Assert.Equal(12.34m, _cartState.Items[0].Weight);
+        Assert.Equal(9999.99m, _cartState.Items[1].Weight);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[2].Quantity);
+        Assert.Equal(5, _cartState.Items[3].Quantity);
     }
 
     [Fact]
@@ -1005,10 +1200,15 @@ public class CartStateTest
         Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
     }
 
-    // A crafted near-MaxValue stored Quantity must saturate the merge add instead of
-    // throwing, and the merged line stays bounded by the int-range stock cap.
+    // A crafted near-MaxValue stored Quantity used to reach the merge's saturating add
+    // and be normalized to int.MaxValue by it. Since AddItem became the stock gate
+    // (bug-pos-quick-add-bypasses-stock-gate) a line whose reservation already equals
+    // the store stock has nothing to add, so the add is refused before the merge:
+    // the crafted value is left untouched and no exception escapes. Normalizing it is
+    // still reachable through UpdateQuantity (asserted below) and through a huge
+    // requested quantity on a line below its cap (PosCartStateStockGateTest).
     [Fact]
-    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
+    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_RefusedWithoutThrowing()
     {
         var product = MakeProduct(stock: decimal.MaxValue);
         SetItems(new List<CartItem>
@@ -1016,13 +1216,14 @@ public class CartStateTest
             new() { ProductId = product.Id, ProductName = "A", UnitType = "Unit", UnitPrice = 10m, Quantity = decimal.MaxValue, Stock = decimal.MaxValue }
         });
 
-        await _cartState.AddItem(product);
+        var outcome = await _cartState.AddItem(product);
 
-        Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
+        Assert.Equal(decimal.MaxValue, _cartState.Items[0].Quantity);
     }
 
     [Fact]
-    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_SaturatesWithoutThrowing()
+    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_RefusedWithoutThrowing()
     {
         var product = MakeProduct(unitType: "Weight", price: 5m, stock: decimal.MaxValue);
         SetItems(new List<CartItem>
@@ -1030,8 +1231,9 @@ public class CartStateTest
             new() { ProductId = product.Id, ProductName = "A", UnitType = "Weight", UnitPrice = 5m, Quantity = 1, Weight = decimal.MaxValue, Stock = decimal.MaxValue }
         });
 
-        await _cartState.AddItem(product, weight: 1m);
+        var outcome = await _cartState.AddItem(product, weight: 1m);
 
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
     }
 
@@ -1238,7 +1440,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, new TestFeatureFlags(), _fakeTime);
 
         await cart.AddItem(product);
         await cart.AddItem(product);
@@ -1258,7 +1460,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, new TestFeatureFlags(), _fakeTime);
 
         var failuresLeft = 1;
         _localStorage.Mock

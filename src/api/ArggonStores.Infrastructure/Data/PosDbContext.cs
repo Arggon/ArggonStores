@@ -79,8 +79,12 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
 
+            // Scale 4 (product-tax-rate-input-141 / TaxRateSemantics.MaxFractionDecimalDigits):
+            // sub-percent rates like 0.005 (0.5%) must persist exactly — decimal(18,2)
+            // silently rounded them at the column (0.105 → 0.11, 0.005 → 0.01),
+            // bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs.
             entity.Property(p => p.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(p => p.UnitType)
                 .HasConversion<int>();
@@ -154,6 +158,13 @@ public class PosDbContext : DbContext
             entity.Property(c => c.Name)
                 .IsRequired()
                 .HasMaxLength(100);
+
+            // Sibling-name uniqueness (spec category-manager-142) also has a database
+            // backstop: the unique expression index IX_Categories_ParentCategoryId_
+            // SiblingName — (ParentCategoryId, lower("Name")), NULLS NOT DISTINCT —
+            // created by hand in the AddCategorySiblingNameUniqueIndex migration because
+            // the EF model cannot declare an expression index. CategoryService translates
+            // the index's unique violation into the friendly duplicate-name 409.
 
             // self-referencing nullable FK
             entity.HasOne(c => c.ParentCategory)
@@ -431,8 +442,11 @@ public class PosDbContext : DbContext
             entity.Property(si => si.Quantity)
                 .HasColumnType("decimal(18,3)");
 
+            // Snapshot of product.TaxRate: same scale-4 contract so a sale line
+            // never re-rounds the rate its product stores (decimal(18,4), see the
+            // Product mapping above).
             entity.Property(si => si.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(si => si.LineTotal)
                 .HasColumnType("decimal(18,2)");
@@ -498,7 +512,7 @@ public class PosDbContext : DbContext
                 .HasColumnType("decimal(18,3)");
 
             entity.Property(i => i.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(i => i.LineSubTotal)
                 .HasColumnType("decimal(18,2)");
@@ -556,6 +570,19 @@ public class PosDbContext : DbContext
 
             entity.Property(o => o.FulfillmentMethod)
                 .HasConversion<int>();
+
+            // Stored as the enum name (same convention as Sale.PaymentMethod,
+            // SalePaymentMethodEnum migration). The entity always carries an
+            // explicit value (Card unless the checkout chose Cash), so EF sends
+            // it on every INSERT; the migration adds the column with a
+            // 'Card' default purely to backfill legacy rows. Deliberately no
+            // HasDefaultValue here: the enum's CLR default is Cash, and a model
+            // default would make EF treat an explicitly-Cash order as "unset"
+            // and fall back to the database default (Card).
+            entity.Property(o => o.PaymentMethod)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
 
             entity.Property(o => o.Status)
                 .HasConversion<int>();
@@ -615,7 +642,7 @@ public class PosDbContext : DbContext
                 .HasColumnType("decimal(18,3)");
 
             entity.Property(i => i.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(i => i.LineSubTotal)
                 .HasColumnType("decimal(18,2)");
@@ -762,6 +789,12 @@ public class PosDbContext : DbContext
 
             entity.Property(x => x.RequireIndependentApprover)
                 .IsRequired();
+
+            // Commerce capability toggle (spec store-commerce-capabilities-140):
+            // NOT NULL with a true default so pre-toggle rows keep delivery on.
+            entity.Property(x => x.DeliveryEnabled)
+                .IsRequired()
+                .HasDefaultValue(true);
 
             entity.Property(x => x.CreatedAt)
                 .IsRequired();

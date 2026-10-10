@@ -20,7 +20,9 @@ public class EcommerceOrder
         Guid id,
         Guid storeId,
         Guid sourceCartId,
-        string orderToken,
+        // Nullable to match the OrderToken property: guest orders are claimed later, so
+        // the ctor legitimately accepts a null token.
+        string? orderToken,
         string customerName,
         string customerEmail,
         string? customerPhone,
@@ -38,7 +40,8 @@ public class EcommerceOrder
         EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment,
         PaymentStatus paymentStatus = PaymentStatus.Pending,
         DateTime? paidAt = null,
-        DateTime? updatedAt = null)
+        DateTime? updatedAt = null,
+        PaymentMethod paymentMethod = PaymentMethod.Card)
     {
         Id = id;
         StoreId = storeId;
@@ -62,6 +65,7 @@ public class EcommerceOrder
         Status = status;
         PaymentStatus = paymentStatus;
         PaidAt = paidAt;
+        PaymentMethod = paymentMethod;
     }
 
     public Guid Id { get; private set; }
@@ -77,6 +81,14 @@ public class EcommerceOrder
     public string CustomerEmail { get; private set; } = string.Empty;
     public string? CustomerPhone { get; private set; }
     public FulfillmentMethod FulfillmentMethod { get; private set; }
+    /// <summary>
+    /// How the customer chose to pay (task-pickup-cash-payment): Card is the
+    /// MercadoPago online flow, Cash is collected at the store counter from the
+    /// POS (Cash is valid for Pickup orders only and carries no MercadoPago
+    /// transaction). Defaults to Card so legacy construction paths (and the DB
+    /// column default) keep the pre-existing online behavior byte-identical.
+    /// </summary>
+    public PaymentMethod PaymentMethod { get; private set; } = PaymentMethod.Card;
     public string? ShippingAddressLine1 { get; private set; }
     public string? ShippingAddressLine2 { get; private set; }
     public string? City { get; private set; }

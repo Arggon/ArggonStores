@@ -3,6 +3,7 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Payment;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -100,8 +101,14 @@ public class AccountController : ControllerBase
     /// cookie; a body value is accepted as fallback for non-cookie clients. Rotates the
     /// token (reuse detection revokes the family) and re-issues the cookie.
     /// </summary>
+    /// <remarks>
+    /// Billed against <see cref="RateLimitPolicies.SessionRefresh"/>, not the Login
+    /// credential budget: this endpoint fires on every storefront hard load, so sharing
+    /// the login window let ordinary browsing lock a shopper out of signing in
+    /// (bug-storefront-session-budgets-lockout).
+    /// </remarks>
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Login)]
+    [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
     [ValidateCustomerAntiforgery]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] CustomerRefreshRequest? request)
@@ -280,6 +287,43 @@ public class AccountController : ControllerBase
     }
 
     /// <summary>
+    /// Full detail of one of the session customer's own orders (order detail page,
+    /// spec-customer-order-detail-pay-145). Ownership is enforced in the service —
+    /// another customer's (or unknown) order id is a plain 404.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [HttpGet("orders/{orderId:guid}")]
+    public async Task<IActionResult> GetOrderDetail(Guid orderId)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.GetOrderDetailAsync(customerId, orderId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
+    /// Pay-now for one of the session customer's own pending orders
+    /// (spec-customer-order-detail-pay-145): returns the MercadoPago init_point the
+    /// client must allowlist and navigate to. Unlike the anonymous storefront
+    /// endpoint this needs no device-local order token — the session customer id
+    /// proves ownership. Antiforgery applies like every account mutation.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("orders/{orderId:guid}/payment-preference")]
+    public async Task<IActionResult> CreateOrderPaymentPreference(Guid orderId)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.CreateOrderPaymentPreferenceAsync(customerId, orderId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
     /// Resolves the customer id from the bearer token. Returns null (→ 401) when the
     /// UserId claim is missing or malformed instead of throwing.
     /// </summary>
@@ -360,6 +404,22 @@ public class AccountController : ControllerBase
         return Ok(result.Value);
     }
 
+    private IActionResult ToResult(ErrorOr<CustomerOrderDetailDto> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<PaymentPreferenceResponse> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
     private IActionResult ToResult(ErrorOr<Success> result)
     {
         if (result.IsError)
@@ -429,10 +489,30 @@ public class AccountController : ControllerBase
     private void SetSessionCookie(string rawRefreshToken)
     {
         Response.Cookies.Append(_cookieOptions.CookieName, rawRefreshToken, BuildCookieOptions(forDelete: false));
+        // Session hint: written and cleared with the session cookie, same domain and
+        // lifetime, so the two cannot disagree. It carries no credential and exists so
+        // the WASM client can skip the refresh exchange for guests.
+        Response.Cookies.Append(AccountCookies.SessionHint, "1", BuildSessionHintCookieOptions(forDelete: false));
     }
 
     private void DeleteSessionCookie()
     {
         Response.Cookies.Delete(_cookieOptions.CookieName, BuildCookieOptions(forDelete: true));
+        Response.Cookies.Delete(AccountCookies.SessionHint, BuildSessionHintCookieOptions(forDelete: true));
+    }
+
+    /// <summary>
+    /// Options for the non-secret session hint cookie: it mirrors the session cookie's
+    /// domain/secure/samesite/lifetime but is NOT HttpOnly (the WASM client reads it via
+    /// <c>document.cookie</c>) and is scoped to <c>/</c> — a path-scoped cookie is
+    /// invisible to scripts on pages outside that path, and the storefront pages live
+    /// outside <c>/api/account</c>.
+    /// </summary>
+    private CookieOptions BuildSessionHintCookieOptions(bool forDelete)
+    {
+        var options = BuildCookieOptions(forDelete);
+        options.Path = "/";
+        options.HttpOnly = false;
+        return options;
     }
 }

@@ -130,4 +130,92 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.True(createAnotherFired);
     }
+
+    // ── Pay-now gating (spec store-commerce-capabilities-140) ──
+
+    private static PublicStoreDto MakeStore(bool mercadoPagoEnabled) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Tienda Test",
+        Subdomain = "tienda-test",
+        MercadoPagoEnabled = mercadoPagoEnabled
+    };
+
+    [Fact]
+    public void HidesPayNow_WhenStoreHasMercadoPagoDisabled()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: false))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+    }
+
+    [Fact]
+    public void ShowsPayNow_WhenStoreHasMercadoPagoEnabled()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("Pagar Ahora", cut.Markup);
+    }
+
+    [Fact]
+    public void ShowsCoordinatedPaymentCopy_WhenMercadoPagoDisabled()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: false))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("coordinar el pago", cut.Markup);
+        Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
+    }
+
+    [Fact]
+    public void KeepsStandardPendingCopy_WhenMercadoPagoEnabled()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("a través de Mercado Pago", cut.Markup);
+    }
+
+    // ── Cash pickup orders (task-pickup-cash-payment) ──
+
+    [Fact]
+    public void CashOrder_ShowsEfectivoCopy_AndHidesPayNow()
+    {
+        var order = MakeOrder(paymentStatus: "Pending") with { PaymentMethod = "Cash" };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("¡Pedido confirmado!", cut.Markup);
+        Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
+        // Cash orders have no MercadoPago transaction: Pagar Ahora must stay
+        // hidden even with MercadoPago enabled, and the coordinated-payment
+        // copy does not apply either.
+        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("coordinar el pago", cut.Markup);
+        Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
+    }
+
+    [Fact]
+    public void CashOrder_Paid_HidesPayNow()
+    {
+        // Once collected (POS marked it paid), the cash order must never offer
+        // the online payment either.
+        var order = MakeOrder(paymentStatus: "Paid") with { PaymentMethod = "Cash" };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+    }
 }

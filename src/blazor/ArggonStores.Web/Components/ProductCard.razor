@@ -1,49 +1,67 @@
-@* Navigable card (task-issue-20, opción B de #297): when Href is set the article is
+@* Navigable card (task-issue-20, opción B de #297): when Href is set the card is
    wrapped in a real <a> — link semantics, middle-click/open-in-new-tab for free, and
    the cursor-pointer becomes truthful again (revisits the "No False Clickability
    Affordances" requirement of storefront-product-card). The "Agregar" button sits
    inside a stopPropagation wrapper so tapping it adds to the cart instead of
    following the link. Without Href the card renders unchanged (POS/other hosts). *@
+
+@* Container migrated to the UI/Card primitive (task-issue-21, #400):
+   Radius="card" keeps the original 1.75rem radius, token-wise; Hover="false"
+   keeps the surface static — the anchor wrapper below owns the only hover lift
+   (the card must not stack a second transform on it) and bare hosts (POS) get no
+   false hover affordance; border-none + p-8 preserve the original borderless,
+   p-8 look; shadow-card supersedes the raw shadow-md (the #324 unified idiom).
+   The semantic <article> (testid contract of ProductCardTest/StorefrontPageTest)
+   stays as the inner region. *@
 @if (string.IsNullOrEmpty(Href))
 {
-    @Card
+    @CardContent
 }
 else
 {
-    <a href="@Href" data-testid="storefront-product-link-@Product.Id" class="block h-full rounded-[1.75rem] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Ver detalle de @Product.Name">
-        @Card
+    <a href="@Href" data-testid="storefront-product-link-@Product.Id" class="block h-full rounded-card transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Ver detalle de @Product.Name">
+        @CardContent
     </a>
 }
 
 @code {
     // Rendered once, hosted either bare or inside the link wrapper.
-    private RenderFragment Card => @<article data-testid="storefront-product-@Product.Id" class="rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-md h-full">
-        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
-            @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
-        </div>
-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
-        <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
-        <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
-            @if (Product.InStock)
-            {
-                @* preventDefault is required alongside stopPropagation: the anchor's
-                   navigation is the click's default action, which stopPropagation
-                   alone does not cancel (bug-product-detail-page-crashes). *@
-                <span class="w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
-                    <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
-                        <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
-                        Agregar
-                    </Button>
-                </span>
-            }
-            else
-            {
-                <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
-                    <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
-                    Agotado
-                </span>
-            }
-        </div>
-    </article>;
+    private RenderFragment CardContent => @<Card Radius="card" Hover="false" Class="h-full p-8 border-none">
+        <article data-testid="storefront-product-@Product.Id" class="h-full">
+            <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
+                @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+            </div>
+            <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+            <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
+            @* sm:flex-wrap: from lg up the catalog grid sits beside the 25rem cart aside,
+               so a 2/3-column card's content box is ~176px — narrower than price + gap
+               + Agregar. Without wrap the row (min-width:auto items) cannot shrink, the
+               button escapes the card and Card's overflow-hidden clips it
+               (bug-storefront-product-card-button-overflow-at-xl). Wrapping keeps the
+               price + button inline wherever they fit (md 2-column cards) and drops the
+               button onto its own line where they don't. *@
+            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
+                @if (Product.InStock)
+                {
+                    @* preventDefault is required alongside stopPropagation: the anchor's
+                       navigation is the click's default action, which stopPropagation
+                       alone does not cancel (bug-product-detail-page-crashes). *@
+                    <span class="w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
+                        <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                            Agregar
+                        </Button>
+                    </span>
+                }
+                else
+                {
+                    <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
+                        <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                        Agotado
+                    </span>
+                }
+            </div>
+        </article>
+    </Card>;
 }

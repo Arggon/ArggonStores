@@ -65,4 +65,35 @@ public class ToastTest : BunitContext
         Assert.Contains("Producto agregado al carrito.", toast.TextContent);
         Assert.Empty(cut.FindAll("div[role='alert']"));
     }
+
+    // bug-toast-missing-token: the warning toast's text token is part of the
+    // fix — `text-on-secondary-container` used to have no --color-
+    // on-secondary-container definition, so the utility silently generated
+    // nothing and the message inherited an arbitrary color. Pinning the class
+    // usage here (the contrast math for the pair itself is pinned by
+    // DesignTokenContrastTest) keeps the markup on the token pair that the
+    // theme actually defines.
+    [Fact]
+    public void WarningToast_UsesSecondaryContainerTokenPair()
+    {
+        var cut = RenderToast(ToastType.Warning);
+
+        var toast = cut.Find("div[role='alert']");
+        Assert.Contains("bg-secondary-container", toast.GetAttribute("class"));
+        Assert.Contains("text-on-secondary-container", toast.GetAttribute("class"));
+    }
+
+    // task-untranslated-aria-names: the dismiss control's accessible name is part
+    // of the Spanish UI vocabulary ("Cerrar", like every other close button), so
+    // screen readers never announce an English word mid-Spanish. The sr-only text
+    // is pinned too — it is the visible-name fallback inside the button.
+    [Fact]
+    public void CloseButton_CarriesSpanishAccessibleName()
+    {
+        var cut = RenderToast(ToastType.Info);
+
+        var close = cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
+        Assert.Contains("Cerrar", close.QuerySelector(".sr-only")!.TextContent);
+    }
 }

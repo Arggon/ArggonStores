@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.RateLimiting;
 
@@ -20,6 +21,13 @@ namespace ArggonStores.Tests.RateLimiting;
 /// a short TTL — so a repeated token costs ONE query per TTL window. Queries
 /// are counted with a <see cref="DbCommandInterceptor"/> against the class's
 /// isolated PostgreSQL database.
+/// <para>
+/// Determinism (task-remaining-timing-apitests): the validator's
+/// <see cref="IMemoryCache"/> is built with <see cref="MemoryCacheOptions.Clock"/>
+/// bound to a <see cref="FakeTimeProvider"/>, so TTL expiry is driven by
+/// <see cref="FakeTimeProvider.Advance"/> — no wall-clock sleep. The production
+/// cache keeps its default system clock.
+/// </para>
 /// </summary>
 public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabaseFixture<OrderTokenPartitionValidatorTests>>, IAsyncLifetime
 {
@@ -29,6 +37,7 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
 
     private readonly PostgreSqlDatabaseFixture<OrderTokenPartitionValidatorTests> _fixture;
     private readonly CountingCommandInterceptor _interceptor = new();
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
     private ServiceProvider _services = null!;
 
     public OrderTokenPartitionValidatorTests(PostgreSqlDatabaseFixture<OrderTokenPartitionValidatorTests> fixture)
@@ -93,7 +102,7 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
     }
 
     [Fact]
-    public async Task NegativeCacheExpires_AfterShortTtl_QueriesAgain()
+    public void NegativeCacheExpires_AfterShortTtl_QueriesAgain()
     {
         var (validator, context) = CreateValidator();
 
@@ -101,8 +110,10 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
         Assert.Equal(1, _interceptor.QueryCount);
 
         // Once the negative TTL elapses the next garbage-token request re-queries
-        // instead of trusting the cached miss forever.
-        await Task.Delay(OrderTokenPartitionValidator.NegativeCacheDuration + TimeSpan.FromMilliseconds(300));
+        // instead of trusting the cached miss forever. The clock is the cache's
+        // own (MemoryCacheOptions.Clock), so advancing it expires the entry
+        // deterministically — no wall-clock sleep.
+        _clock.Advance(OrderTokenPartitionValidator.NegativeCacheDuration + TimeSpan.FromMilliseconds(300));
 
         Assert.Null(validator.TryGetValidatedOrderToken(context, "expiring-garbage-token"));
         Assert.Equal(2, _interceptor.QueryCount);
@@ -135,7 +146,10 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
 
     private (OrderTokenPartitionValidator Validator, HttpContext Context) CreateValidator()
     {
-        var validator = new OrderTokenPartitionValidator(new MemoryCache(new MemoryCacheOptions()));
+        var validator = new OrderTokenPartitionValidator(new MemoryCache(new MemoryCacheOptions
+        {
+            Clock = new FakeTimeClock(_clock)
+        }));
         var context = new DefaultHttpContext { RequestServices = _services };
         return (validator, context);
     }

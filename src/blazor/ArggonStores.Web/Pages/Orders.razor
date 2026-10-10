@@ -3,20 +3,22 @@
 @inject IOrderService OrderService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@inject IFeatureFlags FeatureFlags
+@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Logging
 @using ArggonStores.Web.Helpers
 @inject ILogger<Orders> Logger
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
-<div class="p-6 animate-fade-in">
+<div class="lg:p-6 animate-fade-in">
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
             <p class="text-on-surface-variant">Gestiona los pedidos de tu tienda.</p>
         </div>
         <div class="flex items-center gap-4">
-            <select @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
+            <select aria-label="Filtrar por estado" @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
                 <option value="">Todos los estados</option>
                 <option value="PendingPayment">@OrderStatusDisplay.GetOrderStatusLabel("PendingPayment")</option>
                 <option value="Paid">@OrderStatusDisplay.GetOrderStatusLabel("Paid")</option>
@@ -26,92 +28,146 @@
         </div>
     </div>
 
-    @if (orders != null && orders.Count > 0)
+    @* List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+       following the storefront's merged state order (StorefrontCatalog.razor):
+       exception error → QueryResult-failure with "Reintentar" (re-running
+       LoadOrders) → genuinely empty. The data branch wins while a list is
+       rendered so an in-flight pager/filter refresh keeps the table and its
+       PagerNav mounted (the nav's IsBusy affordance announces the refresh —
+       pinned by the task-issue-4 tests); the loading state therefore only
+       claims the area while nothing is renderable yet, and a failed refresh
+       keeps the previous list instead of flashing the empty copy. The failed
+       branches sit before the empty one, so a load that never delivered data
+       can never read as "No hay pedidos". *@
+    @if (orders.Count > 0)
     {
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+        @* KPI scope honesty (task-orders-kpi-cards-labelled-as-page-totals): the
+           list endpoint returns TotalCount across all pages for the current
+           filter, so "Total Pedidos" reads that real total — while the
+           per-status counts and the money sum have no server aggregation, so
+           their cards say "en esta página" instead of dressing page-scoped
+           values up as totals. *@
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+            <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">orders</span>
                     </div>
                     <div>
                         <p class="text-xs text-on-surface-variant font-medium">Total Pedidos</p>
-                        <p class="text-xl font-bold font-headline text-on-surface">@orders.Count</p>
+                        <p class="text-xl font-bold font-headline text-on-surface" data-testid="orders-kpi-total">@totalCount</p>
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">pending</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Pendientes</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Pendientes en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "PendingPayment")</p>
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-primary flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Completados</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Completados en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "Fulfilled")</p>
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Ingresos</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Ingresos en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@FormatMoney(orders.Sum(o => o.Total))</p>
                     </div>
                 </div>
             </Card>
         </div>
-        <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden">
-            <table class="w-full">
+        @* Desktop: table view. `table-fixed` + explicit widths make the wrapper
+           fit its container at every desktop width (bug-orders-desktop-table-overflows):
+           Cliente/Pedido truncate (title carries the full value) and the two
+           lowest-value columns (Pago, Fecha) collapse below xl, so the Acciones
+           buttons never require horizontal scrolling. The mobile card list below
+           is unchanged. *@
+        <div class="hidden lg:block bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
+            <table class="w-full table-fixed" data-testid="orders-table-desktop">
                 <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                        <th class="px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
+                        <th class="px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Pedido</th>
+                        <th class="w-[7rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="hidden xl:table-cell w-[7.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-pago-desktop">Pago</th>
+                        <th class="w-[6rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="hidden xl:table-cell w-[9.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-fecha-desktop">Fecha</th>
+                        <th class="w-[16rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var order in orders)
                     {
-                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer" @onclick="() => ShowOrderDetails(order)">
-                            <td class="px-4 py-4 text-sm text-on-surface">
-                                <div>@order.CustomerName</div>
-                                <div class="text-xs text-on-surface-variant">@order.OrderToken</div>
+                        @* task-orders-rows-keyboard: the row is the click target, so
+                           it is also the keyboard path — tabindex="0" plus
+                           Enter/Space opens the same detail modal (row keeps its
+                           table semantics; the visible focus indicator is an inset
+                           ring, which overflow-auto would otherwise clip). *@
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                            tabindex="0"
+                            @onclick="() => ShowOrderDetails(order)"
+                            @onkeydown="e => HandleRowActivateKeyDown(e, order)">
+                            <td class="px-3 py-4 text-sm font-medium text-on-surface" data-testid="@($"order-cliente-desktop-{order.Id}")">
+                                <div class="truncate" title="@order.CustomerName">@order.CustomerName</div>
                             </td>
-                            <td class="px-4 py-4 text-sm">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
+                            <td class="px-3 py-4 text-sm text-on-surface-variant font-mono" data-testid="@($"order-pedido-desktop-{order.Id}")">
+                                <div class="truncate" title="#@order.OrderToken">#@order.OrderToken</div>
+                            </td>
+                            <td class="px-3 py-4 text-sm">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
                                     @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
                             </td>
-                            <td class="px-4 py-4 text-sm text-right font-medium text-on-surface">@FormatMoney(order.Total)</td>
-                            <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
-                                <div class="flex justify-end gap-2">
+                            <td class="hidden xl:table-cell px-3 py-4 text-sm">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                                    @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                                </span>
+                            </td>
+                            <td class="px-3 py-4 text-sm font-medium text-on-surface">@FormatMoney(order.Total)</td>
+                            <td class="hidden xl:table-cell px-3 py-4 text-sm text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</td>
+                            @* stopPropagation keeps the status buttons from bubbling
+                               to the row's open-details handlers — click and keydown
+                               alike (Enter on a focused button must not also open the
+                               modal). *@
+                            <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                                <div class="flex gap-2">
                                     @if (order.Status == "PendingPayment")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")' class="px-3 py-1 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">Marcar como Pagado</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")'
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                            Marcar como Pagado
+                                        </button>
                                     }
                                     else if (order.Status == "Paid")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")' class="px-3 py-1 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">Completar</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                            Completar
+                                        </button>
                                     }
-                                    
                                     @if (order.Status != "Cancelled")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")' class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Cancelar</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
+                                                class="whitespace-nowrap px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                            Cancelar
+                                        </button>
                                     }
                                 </div>
                             </td>
@@ -119,34 +175,150 @@
                     }
                 </tbody>
             </table>
-            
+
             @if (totalPages > 1)
             {
-                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30">
-                    <div class="text-sm text-on-surface-variant">
-                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
+                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
+                          IsBusy="isLoadingOrders" PageChanged="ChangePage" Justify="between"
+                          Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30"
+                          data-testid="orders-pagination-desktop" />
+            }
+        </div>
+
+        @* Mobile: card list view *@
+        <div class="block lg:hidden flex flex-col gap-3 p-4">
+            @foreach (var order in orders)
+            {
+                @* task-orders-rows-keyboard: the card mirrors the desktop row's
+                   keyboard path — tabindex="0" + role="button" (it is not a table
+                   container, so the button role is valid here) and Enter/Space
+                   opens the same detail modal a tap opens. *@
+                <div data-testid="@($"order-card-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                     tabindex="0" role="button"
+                     @onclick="() => ShowOrderDetails(order)"
+                     @onkeydown="e => HandleRowActivateKeyDown(e, order)">
+                    <div class="flex items-center justify-between">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</p>
+                            <p class="text-xs text-on-surface-variant font-mono mt-0.5">#@order.OrderToken</p>
+                        </div>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) ml-3 shrink-0">
+                            @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                        </span>
                     </div>
-                    <div class="flex gap-2">
-                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                            @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                        </span>
+                        <span class="text-base font-bold text-on-surface shrink-0 ml-auto">@FormatMoney(order.Total)</span>
+                    </div>
+
+                    <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
+
+                    @* Same stopPropagation contract as the desktop actions cell:
+                       the status buttons must not bubble clicks OR keydowns up to
+                       the card's open-details handlers. *@
+                    <div class="flex gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                        @if (order.Status == "PendingPayment")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Paid")'
+                                    class="flex-1 px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                Marcar como Pagado
+                            </button>
+                        }
+                        else if (order.Status == "Paid")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
+                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                Completar
+                            </button>
+                        }
+                        @if (order.Status != "Cancelled")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
+                                    class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                Cancelar
+                            </button>
+                        }
                     </div>
                 </div>
             }
+
+            @if (totalPages > 1)
+            {
+                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
+                          IsBusy="isLoadingOrders" PageChanged="ChangePage" Justify="between"
+                          Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30 rounded-xl"
+                          data-testid="orders-pagination-mobile" />
+            }
+        </div>
+    }
+    else if (isLoadingOrders)
+    {
+        @* Initial load in flight: neutral loading state, never the empty copy
+           (the aborted-request QA evidence showed "No hay pedidos" for the
+           whole load). Same centered-spinner convention as CashShifts.razor. *@
+        <div data-testid="orders-loading" class="flex flex-col items-center justify-center gap-3 py-12 text-on-surface-variant">
+            <LoadingSpinner Size="lg" Color="primary" />
+            <p class="text-sm">Cargando pedidos...</p>
+        </div>
+    }
+    else if (ordersLoadError != null)
+    {
+        @* Exception path (request threw — network down, transport error):
+           recoverable error copy with "Reintentar" re-running LoadOrders,
+           instead of the old silent catch that left "No hay pedidos". *@
+        <div data-testid="orders-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@ordersLoadError">
+                <button type="button" data-testid="orders-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadOrders">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
+    else if (ordersLoadFailed)
+    {
+        @* QueryResult-failure path (bug-orders-and-sales-empty-copy-while-loading-and-on-failure):
+           a QueryResult failure — e.g. a 500 the query cache surfaces after its
+           retries are exhausted — carries no exception, so it used to fall
+           through to "No hay pedidos". The same shared EmptyState primitive as
+           the storefront's recoverable error state names the failure and offers
+           "Reintentar", which re-runs LoadOrders with the current filters/page. *@
+        <div data-testid="orders-load-failed">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intenta de nuevo más tarde.">
+                <button type="button" data-testid="orders-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadOrders">
+                    Reintentar
+                </button>
+            </EmptyState>
         </div>
     }
     else
     {
+        @* Genuinely empty: a successful load with no orders for the current
+           filter. Failed and in-flight loads never reach this branch. *@
         <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay pedidos</div>
     }
 </div>
 
 @if (selectedOrder != null)
 {
+    @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+       Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+       primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
+       click-to-close and CloseOrderDetails is idempotent. *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
-        <div class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <ModalDialog Open="true"
+                     LabelledBy="@orderDetailTitleId"
+                     Class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                     OnClose="CloseOrderDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
+                    <h2 id="@orderDetailTitleId" class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
                     <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
                 </div>
                 <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -178,10 +350,10 @@
                     <table class="w-full">
                         <thead class="bg-surface-container/50">
                             <tr>
-                                <th class="text-left px-4 py-2 text-xs font-semibold text-on-surface-variant">Producto</th>
-                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Cant.</th>
-                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Precio</th>
-                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Total</th>
+                                <th class="text-start px-4 py-2 text-xs font-semibold text-on-surface-variant">Producto</th>
+                                <th class="text-start px-4 py-2 text-xs font-semibold text-on-surface-variant">Cant.</th>
+                                <th class="text-start px-4 py-2 text-xs font-semibold text-on-surface-variant">Precio</th>
+                                <th class="text-start px-4 py-2 text-xs font-semibold text-on-surface-variant">Total</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -190,10 +362,10 @@
                                 @foreach (var item in selectedOrder.Items)
                                 {
                                     <tr class="border-t border-outline-variant/10">
-                                        <td class="px-4 py-2 text-sm text-on-surface">@item.ProductName</td>
-                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@Formatting.FormatQuantityValue(item.Quantity)</td>
-                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@FormatMoney(item.UnitPrice)</td>
-                                        <td class="px-4 py-2 text-sm text-right font-medium text-on-surface">@FormatMoney(item.Quantity * item.UnitPrice)</td>
+                                        <td class="px-4 py-2 text-sm text-start text-on-surface">@item.ProductName</td>
+                                        <td class="px-4 py-2 text-sm text-start text-on-surface-variant">@Formatting.FormatQuantityValue(item.Quantity)</td>
+                                        <td class="px-4 py-2 text-sm text-start text-on-surface-variant">@FormatMoney(item.UnitPrice)</td>
+                                        <td class="px-4 py-2 text-sm text-start font-medium text-on-surface">@FormatMoney(item.Quantity * item.UnitPrice)</td>
                                     </tr>
                                 }
                             }
@@ -220,11 +392,16 @@
                 </div>
                 <div class="text-right">
                     <div class="text-sm text-on-surface-variant mb-1">Subtotal: @FormatMoney(selectedOrder.SubTotal)</div>
-                    <div class="text-sm text-on-surface-variant mb-1">Impuestos: @FormatMoney(selectedOrder.TaxTotal)</div>
+                    @if (FeatureFlags.AreTaxesEnabled)
+                    {
+                        @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                           off the label hides; historic orders keep reading stored values. *@
+                        <div class="text-sm text-on-surface-variant mb-1">Impuestos: @FormatMoney(selectedOrder.TaxTotal)</div>
+                    }
                     <div class="text-xl font-bold text-on-surface mt-2">Total: @FormatMoney(selectedOrder.Total)</div>
                 </div>
             </div>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -234,6 +411,23 @@
     private int currentPage = 1;
     private int pageSize = 10;
     private int totalPages = 1;
+    // Names the order-detail dialog: the visible heading is the title of this
+    // surface (same convention as StorefrontWeightModal's titleId).
+    private readonly string orderDetailTitleId = $"order-detail-title-{Guid.NewGuid():N}";
+    // Real total across all pages for the current filter (task-orders-kpi-cards-
+    // labelled-as-page-totals): the API's PaginatedResponse.TotalCount. The KPI
+    // row's "Total Pedidos" card reads this — never orders.Count, which is only
+    // the current page's rows.
+    private int totalCount;
+    private bool isLoadingOrders;
+    // Load-state channels (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+    // same split as StorefrontCatalogDataPlane: ordersLoadError is the exception
+    // path (the request threw), ordersLoadFailed the QueryResult failure path
+    // (the query cache surfaces an exhausted fetch as IsError with no exception).
+    // Both gate the empty copy off — a failed load must never read as
+    // "No hay pedidos" — and both render "Reintentar" re-running LoadOrders.
+    private string? ordersLoadError;
+    private bool ordersLoadFailed;
     private EcommerceOrderDto? selectedOrder;
     private TimeZoneInfo? displayZone;
 
@@ -264,14 +458,27 @@
     {
         try
         {
+            isLoadingOrders = true;
+            ordersLoadError = null;
+            ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
             var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
-orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
-                totalPages = result.Data?.TotalPages ?? 0;
+            ordersLoadFailed = result.IsError;
+            if (result.Data != null)
+            {
+                orders = result.Data.Items.ToList();
+                totalPages = result.Data.TotalPages;
+                totalCount = result.Data.TotalCount;
+            }
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
+            ordersLoadError = "No se pudieron cargar los pedidos. Intenta de nuevo más tarde.";
+        }
+        finally
+        {
+            isLoadingOrders = false;
         }
     }
 
@@ -299,6 +506,19 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
         }
     }
 
+    // task-orders-rows-keyboard: the desktop row and the mobile card are
+    // focusable containers (tabindex="0"), not real buttons — Enter/Space must
+    // open the same detail modal a click/tap opens. Keydowns from the status
+    // buttons inside the row/card stop at the actions wrapper (which also stops
+    // click propagation), so this handler only ever sees the row/card itself.
+    private void HandleRowActivateKeyDown(KeyboardEventArgs e, EcommerceOrderDto order)
+    {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            ShowOrderDetails(order);
+        }
+    }
+
     private void ShowOrderDetails(EcommerceOrderDto order)
     {
         selectedOrder = order;
@@ -309,20 +529,21 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
         selectedOrder = null;
     }
 
-    private async Task PreviousPage()
+    // PagerNav callback (task-issue-4): the pager raises requests with the
+    // target page (design D3) and re-checks the bounds itself; the busy guard
+    // here owns request gating under load — PagerNav's disabled-by-busy state
+    // is only a visual/a11y affordance, so a click racing a re-render must not
+    // fire a second load.
+    private async Task ChangePage(int page)
     {
-        if (currentPage > 1)
+        if (isLoadingOrders || page == currentPage)
         {
-            currentPage--;
-            await LoadOrders();
+            return;
         }
-    }
 
-    private async Task NextPage()
-    {
-        if (currentPage < totalPages)
+        if (page >= 1 && page <= totalPages)
         {
-            currentPage++;
+            currentPage = page;
             await LoadOrders();
         }
     }
@@ -332,7 +553,7 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
         "Paid" => "bg-primary/10 text-primary",
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
-        "Fulfilled" => "bg-primary-fixed-dim text-primary",
+        "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",
         _ => "bg-surface-container text-on-surface-variant"
     };
 }

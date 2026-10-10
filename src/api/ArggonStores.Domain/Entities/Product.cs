@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
@@ -20,6 +21,11 @@ public class Product
         DateTime createdAt,
         bool isActive = true)
     {
+        // Tax rate is stored as a fraction of 1 (0.21 = 21%); the valid range is
+        // owned by domain-entities-049 and enforced here so no caller can persist
+        // an out-of-range rate, regardless of any service-layer validation.
+        ValidateTaxRate(taxRate);
+
         Id = id;
         Barcode = barcode;
         Name = name;
@@ -68,6 +74,9 @@ public class Product
 
     public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId)
     {
+        // Guard before any mutation so a rejected update leaves the entity unchanged.
+        ValidateTaxRate(taxRate);
+
         Barcode = barcode;
         Name = name;
         Description = description;
@@ -93,5 +102,13 @@ public class Product
     {
         IsActive = false;
         UpdatedAt = DateTime.UtcNow;
+    }
+
+    private static void ValidateTaxRate(decimal taxRate)
+    {
+        if (taxRate is < 0m or > 1m)
+        {
+            throw new DomainValidationException("Tax rate must be a fraction between 0 and 1 (0.21 = 21%).");
+        }
     }
 }

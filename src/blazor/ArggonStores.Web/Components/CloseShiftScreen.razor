@@ -1,11 +1,15 @@
 @using ArggonStores.Shared.CashShift
 @using ArggonStores.Web.Services
+@using ArggonStores.Web.Services.Abstractions
 @using ArggonStores.Web.Components.UI
+@implements IAsyncDisposable
 @inject ICashShiftService CashShiftService
 @inject NavigationManager Navigation
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @inject IShiftActionService ShiftActionService
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject IJSRuntime JSRuntime
 
 @if (successMessage != null)
 {
@@ -18,10 +22,18 @@
 
 @if (isVisible)
 {
-    <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown">
+    @* While visible this takeover blocks the POS behind it, so it follows the
+       ARIA APG dialog pattern: role=dialog + aria-modal named by the heading,
+       focus moved in on open and returned to the trigger on close, Tab cycled
+       inside, background scroll locked — via the shared js/modalDialog.js
+       protocol driven from OnAfterRenderAsync (task-adopt-modal-dialog-in-
+       remaining-overlays). The surface only exists while visible, so the
+       attributes render unconditionally. *@
+    <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown"
+         @ref="_surfaceRef" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1">
         <div class="max-w-2xl mx-auto p-4 md:p-6">
             <div class="flex items-center justify-between mb-6 md:mb-8">
-                <h1 class="text-2xl md:text-3xl font-bold text-on-surface">Cierre de Turno</h1>
+                <h1 id="@titleId" class="text-2xl md:text-3xl font-bold text-on-surface">Cierre de Turno</h1>
                 <button @onclick="Close" class="p-2 hover:bg-surface-container-high rounded-lg transition-colors">
                     <span class="material-symbols-outlined text-xl md:text-2xl">close</span>
                 </button>
@@ -101,12 +113,18 @@
                     <label class="block text-base font-medium text-on-surface/70 mb-3">Efectivo Declarado</label>
                     <input type="number"
                            @ref="declaredBalanceInputRef"
-                           @bind="declaredBalance"
-                           @bind:event="oninput"
+                           value="@declaredBalanceInput"
+                           @oninput="HandleDeclaredBalanceInput"
                            min="0"
                            step="0.01"
+                           aria-invalid="@(declaredBalanceError != null ? "true" : null)"
+                           aria-describedby="@(declaredBalanceError != null ? "declared-balance-error" : null)"
                            class="w-full px-4 py-3 md:px-5 md:py-4 bg-surface-container-high border border-transparent rounded-xl text-on-surface text-2xl md:text-3xl font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                            placeholder="0.00" />
+                    @if (declaredBalanceError != null)
+                    {
+                        <p id="declared-balance-error" data-testid="declared-balance-error" role="alert" class="mt-2 text-sm text-error">@declaredBalanceError</p>
+                    }
 
                     @if (declaredBalance > 0)
                     {
@@ -152,13 +170,48 @@
     private CashShiftResponse? currentShift;
     private TimeZoneInfo? displayZone;
     private decimal declaredBalance;
+    private string declaredBalanceInput = "";
+    private string? declaredBalanceError;
     private string? successMessage;
     private string? errorMessage;
     private ElementReference declaredBalanceInputRef;
-    private bool shouldFocusDeclaredBalance;
+    private readonly PendingFocus focusDeclaredBalance = new();
+
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"close-shift-title-{Guid.NewGuid():N}";
+
+    // Dialog semantics (task-adopt-modal-dialog-in-remaining-overlays): the
+    // shared js/modalDialog.js module is imported lazily on the first visible
+    // render and the activate/deactivate protocol is driven from
+    // OnAfterRenderAsync — activateDialog moves focus into the screen and
+    // remembers the trigger as the focus-return target, deactivateDialog
+    // releases the trap/scroll lock and returns focus when the screen closes.
+    // No dotNetRef is passed: Escape keeps its single registry binding from
+    // OnInitializedAsync (spec keyboard-navigation-060) — no duplicate
+    // document-level key listener. The declared-balance input focus below still
+    // wins after activation, like a hosted form's primary input.
+    private ElementReference _surfaceRef;
+    private IJSObjectReference? _dialogInterop;
+    private bool _dialogActivated;
+    private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
+        // Escape-close goes through the keyboard shortcut registry (spec
+        // keybinding-registry-059) instead of an inline @onkeydown: the screen
+        // closes no matter where focus rests, and priority 100 matches the
+        // other open surfaces. Enter-to-confirm stays a local handler — it is
+        // input-context behavior, not a global shortcut.
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                Close();
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => isVisible);
         await ResolveDisplayZoneAsync();
     }
 
@@ -189,6 +242,10 @@
     {
         isVisible = true;
         declaredBalance = 0;
+        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
+        // under a comma-decimal locale, which the browser sanitizes to an empty value.
+        declaredBalanceInput = Formatting.FormatNumberInput(0m);
+        declaredBalanceError = null;
         isLoading = true;
         successMessage = null;
         errorMessage = null;
@@ -216,29 +273,95 @@
             isLoading = false;
         }
 
-        shouldFocusDeclaredBalance = true;
+        focusDeclaredBalance.Request();
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusDeclaredBalance)
+        await SyncDialogSemanticsAsync();
+        await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
+    }
+
+    // Keep the modal protocol in step with isVisible: activation happens after
+    // the open render so activateDialog sees the visible surface; idempotent by
+    // _dialogActivated, so re-renders while visible never re-focus it.
+    private async Task SyncDialogSemanticsAsync()
+    {
+        if (_disposed)
         {
-            shouldFocusDeclaredBalance = false;
-            await declaredBalanceInputRef.FocusAsync();
+            return;
+        }
+
+        if (isVisible)
+        {
+            if (_dialogActivated)
+            {
+                return;
+            }
+
+            _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (_disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
+            _dialogActivated = true;
+        }
+        else if (_dialogActivated)
+        {
+            _dialogActivated = false;
+            if (_dialogInterop is not null)
+            {
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
         }
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape")
-        {
-            Close();
-        }
-        else if (e.Key == "Enter" && !isLoading && currentShift != null)
+        // Escape is owned by the keyboard shortcut registry; Enter confirms.
+        if (e.Key == "Enter" && !isLoading && currentShift != null)
         {
             _ = Submit();
         }
+    }
+
+    private IAsyncDisposable? _escapeHandle;
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+
+        if (_dialogActivated && _dialogInterop is not null)
+        {
+            try
+            {
+                // Release the trap/scroll lock and return focus to the trigger
+                // before the screen's element reference goes away.
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogActivated = false;
+        }
+        if (_dialogInterop is not null)
+        {
+            try
+            {
+                await _dialogInterop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogInterop = null;
+        }
+
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 
     private async Task RetryLoad()
@@ -252,10 +375,28 @@
         StateHasChanged();
     }
 
+    private void HandleDeclaredBalanceInput(ChangeEventArgs e)
+    {
+        declaredBalanceInput = e.Value?.ToString() ?? "";
+        declaredBalanceError = null;
+
+        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
+        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
+        if (Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed))
+        {
+            declaredBalance = parsed;
+        }
+    }
+
     private async Task Submit()
     {
-        if (declaredBalance < 0) return;
+        if (!Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed) || parsed < 0)
+        {
+            declaredBalanceError = "Ingresá un monto válido (usá el punto decimal, ej. 10.5)";
+            return;
+        }
 
+        declaredBalance = parsed;
         isLoading = true;
         StateHasChanged();
 

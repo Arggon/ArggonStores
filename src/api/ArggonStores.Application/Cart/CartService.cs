@@ -1,4 +1,5 @@
 using ArggonStores.Application.Cart;
+using ArggonStores.Application.Common;
 using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
@@ -36,8 +37,13 @@ public class CartService : ICartService
     /// weight grid (<see cref="CartItem.MaxWeightDecimalPlaces"/>). Checked in the per-line
     /// validation stage, before the stock comparison, so an over-cap line reports
     /// the cap — not stock — as the reason.
+    /// <para>
+    /// The value lives in <see cref="CartLimits"/> (ArggonStores.Shared) so the
+    /// storefront cart's hydration clamp (bug-crafted-cart-hydration-cap) enforces
+    /// the exact bound the server enforces — one source of truth, no drift.
+    /// </para>
     /// </summary>
-    public const decimal MaxQuantityPerLine = 10_000m;
+    public const decimal MaxQuantityPerLine = CartLimits.MaxQuantityPerLine;
 
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
@@ -45,6 +51,7 @@ public class CartService : ICartService
     private readonly IStoreProductPriceRepository _storeProductPriceRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICartUpsertBarrier _upsertBarrier;
+    private readonly ITaxPolicy _taxPolicy;
     private readonly ILogger<CartService> _logger;
 
     private sealed record ProductAvailability(
@@ -63,6 +70,7 @@ public class CartService : ICartService
         IStoreProductPriceRepository storeProductPriceRepository,
         IUnitOfWork unitOfWork,
         ICartUpsertBarrier upsertBarrier,
+        ITaxPolicy taxPolicy,
         ILogger<CartService> logger)
     {
         _cartRepository = cartRepository;
@@ -71,6 +79,7 @@ public class CartService : ICartService
         _storeProductPriceRepository = storeProductPriceRepository;
         _unitOfWork = unitOfWork;
         _upsertBarrier = upsertBarrier;
+        _taxPolicy = taxPolicy;
         _logger = logger;
     }
 
@@ -209,8 +218,15 @@ public class CartService : ICartService
                 decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
                 return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
 
+            // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+            // off the effective rate is 0, so the line tax totals zero AND the line
+            // snapshot stamps 0 — orders copy cart items verbatim and the order→sale
+            // conversion copies order snapshots, so a consistent 0 keeps the whole
+            // cart→order→sale chain tax-free without touching OrderService.
+            var effectiveTaxRate = _taxPolicy.TaxesEnabled ? product.TaxRate : 0m;
+
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
-            var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
+            var lineTaxTotal = Money.Round(lineSubtotal * effectiveTaxRate);
             var lineTotal = Money.Round(lineSubtotal + lineTaxTotal);
 
             subtotal += lineSubtotal;
@@ -223,7 +239,7 @@ public class CartService : ICartService
                 product.Barcode,
                 product.Price,
                 requestItem.Quantity,
-                product.TaxRate,
+                effectiveTaxRate,
                 lineSubtotal,
                 lineTaxTotal,
                 lineTotal));

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Tests.Common;
+using Microsoft.Extensions.Time.Testing;
 using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -9,11 +10,14 @@ public class ProductSearchTest : BunitContext
 {
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
+    private readonly Mock<IBarcodeScanService> _barcodeScanService;
+    private readonly FakeTimeProvider _time = new();
 
     public ProductSearchTest()
     {
         _productService = new Mock<IProductService>();
         _categoryService = new Mock<ICategoryService>();
+        _barcodeScanService = new Mock<IBarcodeScanService>();
 
         _categoryService
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
@@ -21,6 +25,32 @@ public class ProductSearchTest : BunitContext
 
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
+        Services.AddSingleton(_barcodeScanService.Object);
+        // bug-webtests-full-suite-flakes-under-load: the component's 300 ms search
+        // debounce used a raw wall-clock timer, so every result-expecting test raced
+        // the machine (a starved test thread could lose 300 ms between two adjacent
+        // statements). The component now debounces through the injected TimeProvider
+        // (SearchDebounceScheduler, same seam as Inventory/SalesHistory/Storefront),
+        // and tests drive the quiet period with FireDebounce() — no wall clock.
+        Services.AddSingleton<TimeProvider>(_time);
+    }
+
+    // The seam known to have been scheduled by the most recent keystroke; tracks
+    // delivery across multiple FireDebounceAsync calls within one test.
+    private Task? _knownSeam;
+
+    /// <summary>Waits for the most recent keystroke's handler to be DELIVERED (the
+    /// component's debounce seam is reassigned synchronously inside the handler —
+    /// under full-suite load bUnit can post the handler and run it after Input()
+    /// returned), then drives the fake clock past the 300 ms debounce quiet period
+    /// (bug-webtests-full-suite-flakes-under-load).</summary>
+    private async Task FireDebounceAsync(IRenderedComponent<ProductSearch> cut)
+    {
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => { },
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _time.Advance(TimeSpan.FromMilliseconds(300));
     }
 
     [Fact]
@@ -65,10 +95,60 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
+    }
+
+    // task-pos-input-edge-polish (I2): fast typing must never be swallowed by the
+    // debounce path. Every keystroke re-reads the input's full value into the bound
+    // term and reschedules the quiet period, and the fired query reads the live
+    // term — so exactly one search runs after the burst and it reflects the LAST
+    // typed value. Pins the guarantee the SearchDebounceScheduler port (PR #570)
+    // restored over the old raw-timer debounce; keystroke delivery is observed with
+    // the DebounceScheduleSync convention so the schedule arithmetic holds under
+    // full-suite load (bug-webtests-full-suite-flakes-under-load).
+    [Fact]
+    public async Task RapidKeystrokes_SingleQueryReflectsLastTypedValue()
+    {
+        var searchedTerms = new List<string?>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<int, int, string?, string?, CancellationToken>((_, _, search, _, _) => searchedTerms.Add(search))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
+                false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // Three fast keystrokes, each observed to be delivered (the debounce seam
+        // reassigned) before the next one — a burst must collapse into ONE query
+        // carrying every typed character.
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("a"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("ab"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("abc"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+
+        // The quiet period elapses once, after the last keystroke.
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+
+        var inputAfterSearch = cut.Find("#pos-product-search");
+        Assert.Multiple(
+            () => Assert.Equal(new[] { "abc" }, searchedTerms),
+            () => Assert.Equal("abc", inputAfterSearch.GetAttribute("value")),
+            () => Assert.DoesNotContain("Buscando", cut.Markup));
     }
 
     [Fact]
@@ -106,6 +186,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("fruit");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
@@ -127,6 +208,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("cola");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("$1.99 / Unidad", cut.Markup),
@@ -148,6 +230,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("tomate");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("$3.50 / KG", cut.Markup),
@@ -170,6 +253,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -198,6 +282,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -234,6 +319,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -268,6 +354,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -291,6 +378,46 @@ public class ProductSearchTest : BunitContext
         Assert.Null(selectedProduct);
     }
 
+    // The zero-stock refusal is raised to the consumer (Checkout converges the cart
+    // line's snapshot with the row's fresh data, task-snapshot-refresh-upfront-paths)
+    // while selection still never happens; the search toast stays this component's
+    // own surface (one message per path).
+    [Fact]
+    public async Task OutOfStockResult_Click_InvokesOnOutOfStock_AndDoesNotSelect()
+    {
+        ProductDto? refused = null;
+        ProductDto? selectedProduct = null;
+        var outOfStockId = Guid.NewGuid();
+        var products = new PaginatedResponse<ProductDto>
+        {
+            Items = new List<ProductDto> { MakeProduct(id: outOfStockId, stock: 0) }.AsReadOnly()
+        };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = Render<ProductSearch>(p => p
+            .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto pr) => selectedProduct = pr))
+            .Add(c => c.OnOutOfStock, EventCallback.Factory.Create<ProductDto>(this, (ProductDto pr) => refused = pr)));
+
+        var input = cut.Find("#pos-product-search");
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        cut.Find($"[data-testid='product-result-{outOfStockId}']").Click();
+
+        cut.WaitForAssertion(
+            () => Assert.NotNull(refused),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Equal(outOfStockId, refused!.Id);
+        Assert.Null(selectedProduct);
+        Assert.Contains("Producto sin stock", cut.Markup);
+    }
+
     [Fact]
     public async Task NoResults_ShowsNotFound()
     {
@@ -303,10 +430,92 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("unknown");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
+    }
+
+    // bug-pos-scan-stale-search-dropdown: the scanner's first two keystrokes
+    // reach the focused search input before barcode.js classifies the burst. The
+    // module reverts the DOM value, but Blazor's bound term — and the results
+    // fetched for that leaked prefix — stayed stale, so the dropdown kept
+    // covering the cart and swallowing clicks. An accepted scan resets the
+    // search surface; nothing stale may remain.
+    [Fact]
+    public async Task ScanWhileSearchFocused_ClearsLeakedTermAndResultsDropdown()
+    {
+        var products = new PaginatedResponse<ProductDto>
+        {
+            Items = new List<ProductDto> { MakeProduct(name: "Baguette") }.AsReadOnly()
+        };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // The leaked burst characters produced results for "60".
+        input.Input("60");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
+
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "the leaked scan prefix must not remain in the search input");
+    }
+
+    // The scan must also cancel the pending debounce: otherwise the leaked prefix
+    // issues its query after the scan and re-opens the dropdown over the cart.
+    [Fact]
+    public async Task ScanWhileSearchFocused_CancelsDebouncedSearchForLeakedPrefix()
+    {
+        var searches = 0;
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                searches++;
+                return new QueryResult<PaginatedResponse<ProductDto>>(
+                    new PaginatedResponse<ProductDto>
+                    {
+                        Items = new List<ProductDto> { MakeProduct() }.AsReadOnly()
+                    },
+                    false, false, null, false);
+            });
+
+        var cut = Render<ProductSearch>();
+        cut.Find("#pos-product-search").Input("60");
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
+
+        // Drive the fake clock past the 300 ms quiet period: the scan cancelled the
+        // pending debounce, so the leaked prefix never issued a query. Awaiting the
+        // seam (bounded by DebounceSeamAwait) proves the cancelled debounce reached
+        // quiescence — no wall clock (bug-webtests-full-suite-flakes-under-load; the
+        // previous fixed 500 ms wait raced a starved test thread against the old raw
+        // timer, which could fire mid-starvation and fetch for "60").
+        await FireDebounceAsync(cut);
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+
+        // The scan handler's StateHasChanged is fire-and-forget: wait for the queued
+        // render to land before asserting the surface cleared (same idiom as the
+        // ClearsLeakedTermAndResultsDropdown sibling).
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Buscando", cut.Markup));
+        Assert.Equal(0, searches);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
     }
 
     [Fact]
@@ -327,6 +536,79 @@ public class ProductSearchTest : BunitContext
         Assert.DoesNotContain("Test Product", cut.Markup);
     }
 
+    // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
+    // must clear the term and hide the results even when the search returned
+    // nothing — the dropdown's "no results" state may not survive Escape.
+    [Fact]
+    public async Task KeyboardNavigation_Escape_ZeroResults_ClearsTermAndResults()
+    {
+        var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("zzz-no-match");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "Escape must clear the search term on a zero-result search");
+    }
+
+    // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
+    // must also clear a still-loading search, and the in-flight response may
+    // not resurrect the results dropdown afterwards.
+    [Fact]
+    public async Task KeyboardNavigation_Escape_WhileLoading_ClearsTermAndIgnoresInFlightResponse()
+    {
+        var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(tcs.Task);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("slow-term");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "Escape must clear the search term while the search is still loading");
+
+        // The pending response lands after Escape: the results must stay hidden.
+        // Awaiting the seam (bounded by DebounceSeamAwait) runs the in-flight
+        // continuation to quiescence — the version guard discards the response —
+        // replacing the fixed 500 ms wall-clock wait that under load only proved
+        // the continuation had not run YET (bug-webtests-full-suite-flakes-under-load).
+        tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
+            new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
+            false, false, null, false));
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Test Product", cut.Markup);
+        Assert.DoesNotContain("Buscando", cut.Markup);
+    }
+
     [Fact]
     public async Task SelectUnitProduct_InvokesOnProductSelect()
     {
@@ -342,6 +624,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -367,6 +650,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -388,9 +672,320 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("Buscando", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
+    }
+
+    private void SetupSearchResults(params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto> { Items = items.ToList().AsReadOnly() },
+                false, false, null, false));
+    }
+
+    // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the search input
+    // exposes the results dropdown as a combobox popup — expanded state, aria-controls
+    // pointing at a role="listbox", options with stable ids, and aria-activedescendant
+    // mirroring the arrow-key selection while DOM focus stays on the input. The keyboard
+    // behavior itself stays pinned by the KeyboardNavigation_* and OutOfStockResult_* tests.
+
+    [Fact]
+    public void Combobox_Collapsed_InputExposesComboboxRoleWithoutPopup()
+    {
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        Assert.Equal("combobox", input.GetAttribute("role"));
+        Assert.Equal("Buscar productos", input.GetAttribute("aria-label"));
+        Assert.Equal("list", input.GetAttribute("aria-autocomplete"));
+        Assert.Equal("listbox", input.GetAttribute("aria-haspopup"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ExpandedWithResults_ExposesListboxAndOptions()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+
+        var listbox = cut.Find("#pos-product-search-listbox");
+        Assert.Equal("listbox", listbox.GetAttribute("role"));
+        Assert.False(listbox.HasAttribute("hidden"));
+
+        var options = cut.FindAll("[role='option']");
+        Assert.Equal(2, options.Count);
+        Assert.Equal($"pos-product-search-option-{apple.Id}", options[0].GetAttribute("id"));
+        Assert.Equal($"pos-product-search-option-{banana.Id}", options[1].GetAttribute("id"));
+        Assert.All(options, option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+        Assert.All(options, option => Assert.Equal("-1", option.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public async Task Combobox_Loading_ExpandedWithHiddenListbox()
+    {
+        var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(tcs.Task);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        // While loading the popup is visible ("Buscando..."), so the combobox stays
+        // expanded and the aria-controls target (an empty, hidden listbox) exists.
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        Assert.True(cut.Find("#pos-product-search-listbox").HasAttribute("hidden"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ZeroResults_ExpandedWithHiddenEmptyListbox()
+    {
+        SetupSearchResults();
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("zzz-no-match");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        var listbox = cut.Find("#pos-product-search-listbox");
+        Assert.Equal("listbox", listbox.GetAttribute("role"));
+        Assert.True(listbox.HasAttribute("hidden"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ArrowDown_MovesActiveDescendantAndSelectedOption()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+        Assert.Equal("true", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+        Assert.Equal("false", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+        Assert.Equal("false", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+        Assert.Equal("true", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+    }
+
+    [Fact]
+    public async Task Combobox_ArrowDownClampsAtLastOption_AndArrowUpPastFirstClearsActiveDescendant()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        // Existing clamping behavior: ArrowDown past the last option stays on it.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+
+        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+
+        // Back above the first option: no active option, nothing announced as selected.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.All(cut.FindAll("[role='option']"), option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+    }
+
+    [Fact]
+    public async Task Combobox_Escape_CollapsesPopupAndClearsActiveDescendant()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.NotNull(input.GetAttribute("aria-activedescendant"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
+
+    [Fact]
+    public void CategoryFilter_SelectHasAccessibleName()
+    {
+        // bug-missing-accessible-names-and-labels: the category <select> renders without a
+        // visible caption, so its accessible name is the aria-label (sibling convention of
+        // the search input, whose name is also an aria-label).
+        var cut = Render<ProductSearch>();
+        var select = cut.Find("select");
+
+        Assert.Equal("Filtrar por categoría", select.GetAttribute("aria-label"));
+    }
+
+    // ---- Search failure states (bug-misleading-failure-states) --------------
+    // A failed search (QueryResult.IsError or a thrown fetch) must never read as
+    // "No se encontraron productos" — that copy is reserved for a successful
+    // query with no matches — and the previous search's rows must never linger
+    // behind a failed new query. Both channels render the honest recoverable
+    // error with "Reintentar" re-running the live term's fetch.
+
+    [Fact]
+    public async Task QueryResultFailure_ShowsErrorStateWithRetry_NotEmptyCopy_AndRetryRefetches()
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<PaginatedResponse<ProductDto>>("boom"));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+
+        _productService.Invocations.Clear();
+        SetupSearchResults(MakeProduct());
+
+        cut.Find("[data-testid='pos-search-retry']").Click();
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-load-error']"));
+        // Exactly the explicit retry through the load path.
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ThrownFetch_ShowsErrorStateWithRetry_NotEmptyCopy()
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+    }
+
+    [Fact]
+    public async Task FailedSearch_AfterSuccessfulOne_ClearsStaleRows_AndShowsError()
+    {
+        // First search succeeds; a second, different term fails. The old rows
+        // must not stay on screen as if they matched the failed term.
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        input.Input("different");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Test Product", cut.Markup);
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
     }
 }

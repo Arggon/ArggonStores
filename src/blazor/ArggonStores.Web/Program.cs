@@ -45,18 +45,52 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
 
+// Feature flags (bug-taxes-flag-wasm-blind): the browser has no environment
+// variables, so the AppHost's Features__Taxes__Enabled never reaches WASM and
+// the wwwroot default (true) would drift from the value the API actually
+// computes with. The API serves the effective flags from
+// GET /api/config/features; fetch it here and layer it into configuration
+// AFTER the JSON files above — later sources win, so the API truth overrides
+// wwwroot. Any failure (API down, HTTP error, bad payload) keeps the appsettings
+// fallback in place and must NEVER break boot.
+try
+{
+    var featuresBytes = await bootstrapHttpClient.GetByteArrayAsync($"{apiBaseUrl.TrimEnd('/')}/api/config/features");
+    using var features = JsonDocument.Parse(featuresBytes);
+    if (features.RootElement.TryGetProperty("taxesEnabled", out var taxesEnabledElement)
+        && taxesEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:Taxes:Enabled"] = taxesEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
+}
+catch (HttpRequestException)
+{
+    // API unreachable: keep the wwwroot fallback (default true).
+}
+catch (JsonException)
+{
+    // Malformed payload (or a navigation-fallback HTML page): keep the wwwroot
+    // fallback (default true).
+}
+
 // Feeds the SignalR adapter registration in task 4.4.
 var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
 
 var jsonOptions = ClientJsonSerializerOptions.Default;
 builder.Services.AddSingleton(jsonOptions);
 
-// Singleton: consumed by singleton AuthState (see note above). BaseAddress is
-// fixed, so a shared instance is safe.
-builder.Services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
-// Raw (unauthenticated) HttpClient for TokenManager's refresh call — never
-// goes through ApiClient (circular dependency) and carries no auth handler.
+// Raw (unauthenticated) HttpClient for TokenManager's refresh and logout-revoke
+// calls — never goes through ApiClient (circular dependency) and carries no auth
+// handler.
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+// Singleton: the cross-tab Web Locks mutex TokenManager holds around renewals —
+// two tabs refreshing in the same instant must not race on the persisted head
+// (task-cross-tab-refresh-simultaneous-race). One JS module import per app
+// lifetime, like LocalStorage.
+builder.Services.AddSingleton<ICrossTabLockService, WebLocksService>();
 builder.Services.AddSingleton<ITokenManager, TokenManager>();
 // Singleton: AuthState (singleton) consumes it, and WASM has one app-wide
 // scope — the BroadcastChannel is inherently app-global.
@@ -66,7 +100,14 @@ builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>
 // directly from the root (DirectScopedResolvedFromRootException). WASM runs a
 // single app-wide scope, so the singleton lifetime is equivalent.
 builder.Services.AddSingleton<LocalStorage>();
+// Singleton: the session hint is a read-only cookie probe consumed by the (scoped)
+// customer session; one JS module import per app lifetime, like LocalStorage.
+builder.Services.AddSingleton<ISessionHint, SessionHint>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
+// Singleton: app-lifetime bridge from AuthState's proactive renewal signals
+// (75%-lifetime refresh timer, cross-tab "logged-in" relay) to the single-flight
+// TokenManager — the subscription that keeps OnRefreshNeeded from being dead code.
+builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
@@ -122,6 +163,11 @@ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
         sp.GetRequiredService<ILogger<PendingOrdersHubAdapter>>()));
 
 var host = builder.Build();
+
+// Resolve the proactive-renewal bridge before the boot restore can schedule its
+// first timer: the refresher subscribes to IAuthState.OnRefreshNeeded in its
+// constructor and must be alive for the app's whole lifetime.
+host.Services.GetRequiredService<ProactiveTokenRefresher>();
 
 var authState = host.Services.GetRequiredService<IAuthState>();
 await authState.InitializeAsync();

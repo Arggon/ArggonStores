@@ -26,6 +26,8 @@ public class SaleService : ISaleService
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
     private readonly IDbExceptionInspector _dbExceptionInspector;
+    private readonly ITaxPolicy _taxPolicy;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Bounded retry budget for receipt-number collisions: concurrent same-store
@@ -46,7 +48,9 @@ public class SaleService : ISaleService
         ICashShiftService cashShiftService,
         IStockVersionService stockVersionService,
         IStoreSettingsRepository storeSettingsRepository,
-        IDbExceptionInspector dbExceptionInspector)
+        IDbExceptionInspector dbExceptionInspector,
+        ITaxPolicy taxPolicy,
+        TimeProvider? timeProvider = null)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -59,6 +63,11 @@ public class SaleService : ISaleService
         _stockVersionService = stockVersionService;
         _storeSettingsRepository = storeSettingsRepository;
         _dbExceptionInspector = dbExceptionInspector;
+        _taxPolicy = taxPolicy;
+        // Optional clock seam (spec-test-suite-determinism-129): production and
+        // DI resolve the wall clock; tests inject a FakeTimeProvider so
+        // receipt-day bucketing is deterministic across DST transitions.
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
@@ -80,7 +89,14 @@ public class SaleService : ISaleService
             }
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+        // off, new sale lines stamp an effective rate of 0 so the domain's
+        // CalculateTotals yields TaxTotal 0 — the domain entity is untouched, and
+        // stored historic rows keep their snapshots. The out-of-range hard-fail
+        // below still guards data integrity regardless of the flag.
+        var taxesEnabled = _taxPolicy.TaxesEnabled;
 
         var storeSettings = storeId != Guid.Empty
             ? await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken)
@@ -127,6 +143,15 @@ public class SaleService : ISaleService
                 throw new DomainValidationException($"Quantity must have at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.");
             }
 
+            // Option A (task-saleitem-taxrate-hardfail, product-owner decision
+            // 2026-10-02): a legacy row with an out-of-range stored rate would be
+            // sold with garbage IVA computed into the total, and spec
+            // product-tax-rate-input-141 forbids rewriting stored rows because the
+            // intended value cannot be inferred. Refuse the sale before any
+            // persistence and direct the manager to the inventory edit form,
+            // which already blocks saving until the rate is corrected.
+            EnsureSellableTaxRate(product.Name, product.TaxRate);
+
             decimal availableStock;
             if (storeId != Guid.Empty)
             {
@@ -143,7 +168,10 @@ public class SaleService : ISaleService
 
             if (availableStock < requestItem.Quantity)
             {
-                throw new InsufficientStockException("Insufficient stock.");
+                // Name the product so the POS can show which line the stock
+                // rejection refers to instead of a generic message
+                // (bug-pos-scan-out-of-stock-silent-add).
+                throw new InsufficientStockException($"Insufficient stock for product {product.Name}.");
             }
 
             var unitPrice = resolvedPrices.GetValueOrDefault(product.Id);
@@ -182,7 +210,7 @@ public class SaleService : ISaleService
                                     itemProduct.Barcode,
                                     resolvedPrices.GetValueOrDefault(itemProduct.Id),
                                     requestItem.Quantity,
-                                    itemProduct.TaxRate,
+                                    taxesEnabled ? itemProduct.TaxRate : 0m,
                                     itemProduct.UnitType == UnitType.Weight ? requestItem.Quantity : null);
                             })
                             .ToList();
@@ -299,7 +327,7 @@ public class SaleService : ISaleService
 
     public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         try
         {
@@ -373,8 +401,23 @@ public class SaleService : ISaleService
         Guid? storeId = null,
         CancellationToken cancellationToken = default)
     {
+        // Store-local day bounds (spec sales-history-date-range-143): the date
+        // picker sends unqualified calendar dates, so with a configured store
+        // timezone they are the store's local wall clock — a sale at 23:30
+        // local stays under its local calendar day instead of leaking into the
+        // next UTC day. Stores without a resolvable timezone keep the legacy
+        // UTC-day interpretation.
+        TimeZoneInfo? storeTimeZone = null;
+        if (storeId.HasValue && storeId.Value != Guid.Empty)
+        {
+            var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(storeId.Value, cancellationToken);
+            storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+        }
+
+        var (fromUtc, toUtcExclusive) = ResolveSalesHistoryBounds(fromDate, toDate, storeTimeZone);
+
         var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
-            search, page, pageSize, fromDate, toDate, storeId, cancellationToken);
+            search, page, pageSize, fromUtc, toUtcExclusive, storeId, cancellationToken);
 
         return new PaginatedResponse<SaleResponse>
         {
@@ -387,17 +430,14 @@ public class SaleService : ISaleService
 
     public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
-        var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var prevMonthStart = currentStart.AddMonths(-1);
-        var prevMonthEnd = prevMonthStart.AddDays(now.Day);
+        var periods = await ComputeStatsPeriodsAsync(storeId, cancellationToken);
 
-        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, periods.CurrentStartUtc, periods.NowUtc, cancellationToken);
         var currentRevenue = currentStats.TotalRevenue;
         var currentCount = currentStats.TotalSales;
         var currentAvg = currentStats.AverageTicket;
 
-        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd, cancellationToken);
+        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, periods.PreviousStartUtc, periods.PreviousEndUtc, cancellationToken);
         var prevRevenue = prevStats.TotalRevenue;
         var prevCount = prevStats.TotalSales;
         var prevAvg = prevStats.AverageTicket;
@@ -409,7 +449,7 @@ public class SaleService : ISaleService
         var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10, cancellationToken);
         var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
 
-        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, periods.CurrentStartUtc, periods.NowUtc, cancellationToken);
         var byPaymentMethod = byMethod
             .Select(m => new PaymentMethodStatsItem
             {
@@ -432,6 +472,54 @@ public class SaleService : ISaleService
         };
     }
 
+    // Month-to-date comparison buckets for GetSalesStatsAsync (task
+    // storelocal-bounds-siblings, same mechanism PR #600 fixed for the
+    // sales-history filter and the dashboard turnover windows). With a
+    // configured store timezone both month starts anchor at store-local
+    // midnights, so a sale at month-end 23:30 local stays under its local
+    // month instead of leaking into the next UTC month's bucket. The previous
+    // bucket keeps the legacy month-to-date alignment: it spans the first
+    // localNow.Day whole local days of the previous month. Stores without a
+    // resolvable timezone keep the legacy UTC month buckets.
+    internal Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
+        => ComputeStatsPeriodsAsync(storeId, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+
+    // nowUtc overload is the test seam: the production path always passes the
+    // current instant, unit tests pass a fixed one for deterministic buckets.
+    internal async Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        TimeZoneInfo? storeTimeZone = null;
+        if (storeId.HasValue && storeId.Value != Guid.Empty)
+        {
+            var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(storeId.Value, cancellationToken);
+            storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+        }
+
+        if (storeTimeZone is null)
+        {
+            var utcCurrentStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var utcPreviousStart = utcCurrentStart.AddMonths(-1);
+            return new SalesStatsPeriodsUtc
+            {
+                NowUtc = nowUtc,
+                CurrentStartUtc = utcCurrentStart,
+                PreviousStartUtc = utcPreviousStart,
+                PreviousEndUtc = utcPreviousStart.AddDays(nowUtc.Day),
+            };
+        }
+
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, storeTimeZone).Date;
+        var localCurrentStart = new DateTime(localToday.Year, localToday.Month, 1);
+        var localPreviousStart = localCurrentStart.AddMonths(-1);
+        return new SalesStatsPeriodsUtc
+        {
+            NowUtc = nowUtc,
+            CurrentStartUtc = ConvertLocalToUtc(localCurrentStart, storeTimeZone),
+            PreviousStartUtc = ConvertLocalToUtc(localPreviousStart, storeTimeZone),
+            PreviousEndUtc = ConvertLocalToUtc(localPreviousStart.AddDays(localToday.Day), storeTimeZone),
+        };
+    }
+
     public async Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var sale = await _saleRepository.GetWithItemsAsync(id, cancellationToken);
@@ -448,7 +536,19 @@ public class SaleService : ISaleService
 
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        // Same fail-fast as the POS path (task-saleitem-taxrate-hardfail), applied
+        // to the tax rate each order item would stamp on its sale line: the
+        // order→sale conversion is a sale-creation entry point (manager "mark
+        // paid" and the MercadoPago payment webhook both land here), so an order
+        // snapshot carrying an out-of-range legacy rate must not become a
+        // completed sale. Throwing DomainValidationException inside the caller's
+        // transaction rolls the stock deductions and the status transition back.
+        foreach (var item in order.Items)
+        {
+            EnsureSellableTaxRate(item.ProductName, item.TaxRate);
+        }
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var orderStoreId = order.StoreId;
         var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken);
@@ -492,6 +592,24 @@ public class SaleService : ISaleService
             cashierName = user?.FullName;
         }
 
+        // task-pickup-cash-payment: the sale carries the order's payment method.
+        // Cash is collected at the counter, so marking a Cash order Paid requires
+        // an open shift for the cashier — exactly like any POS cash sale — and
+        // records into it below; a missing shift fails the whole mark-paid
+        // (DomainValidationException inside the caller's transaction rolls the
+        // stock deductions and the status transition back). The webhook path
+        // passes processedByUserId null: Cash orders have no MercadoPago
+        // transaction, so it can never resolve one — skip the shift defensively.
+        var isCashPayment = order.PaymentMethod == PaymentMethod.Cash;
+        if (isCashPayment && cashierId.HasValue)
+        {
+            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId.Value, cancellationToken);
+            if (!hasOpenShift)
+            {
+                throw new DomainValidationException("Abrí la caja para cobrar en efectivo.");
+            }
+        }
+
         var sale = new Sale(
             Guid.NewGuid(),
             order.Id,
@@ -507,10 +625,19 @@ public class SaleService : ISaleService
             SaleStatus.Completed,
             now,
             "Ecommerce",
-            PaymentMethod.Card);
+            order.PaymentMethod);
         sale.Items = saleItems;
 
         await _saleRepository.AddAsync(sale, cancellationToken);
+
+        if (isCashPayment && cashierId.HasValue)
+        {
+            // Same shift-recording mechanism as the POS path
+            // (CreateSaleAsync): the collected cash must land in the open
+            // shift's expected balance. Same transaction, so a shift failure
+            // rolls the sale back.
+            await _cashShiftService.RecordSaleAsync(cashierId.Value, sale.Id, sale.Total, cancellationToken);
+        }
 
         foreach (var item in order.Items)
         {
@@ -551,6 +678,62 @@ public class SaleService : ISaleService
         }
     }
 
+    // Local-day filter bounds (spec sales-history-date-range-143). The client
+    // sends each bound as the picked calendar date at midnight, unqualified.
+    // With a resolvable store timezone both bounds are read as store-local
+    // wall clock: Desde converts to the UTC instant of D 00:00 local
+    // (inclusive), Hasta expands to the whole local day D — exclusive at
+    // D+1 00:00 local — so a late-evening local sale never lands on the
+    // neighbor day. An explicitly qualified UTC input (Kind=Utc) passes
+    // through unchanged in either interpretation. Stores without a resolvable
+    // timezone keep the legacy UTC-day reading: unqualified input labeled UTC,
+    // Hasta expanded to the inclusive UTC calendar day.
+    //
+    // This is THE shared local-day bound convention: the cash-shift history
+    // filters apply the same rule via this helper (spec cash-management-026,
+    // "the same convention as the sales-history date filter").
+    internal static (DateTime? FromUtc, DateTime? ToUtcExclusive) ResolveSalesHistoryBounds(
+        DateTime? fromDate, DateTime? toDate, TimeZoneInfo? storeTimeZone)
+    {
+        if (storeTimeZone is null)
+        {
+            return (
+                fromDate.HasValue ? EnsureUtc(fromDate.Value) : (DateTime?)null,
+                toDate.HasValue ? EnsureUtc(toDate.Value).Date.AddDays(1) : (DateTime?)null);
+        }
+
+        var fromUtc = fromDate.HasValue ? ConvertBoundToUtc(fromDate.Value, storeTimeZone) : (DateTime?)null;
+        var toUtcExclusive = toDate.HasValue
+            ? ConvertLocalToUtc(toDate.Value.Date.AddDays(1), storeTimeZone)
+            : (DateTime?)null;
+        return (fromUtc, toUtcExclusive);
+    }
+
+    // Mirrors the repositories' EnsureUtc: Unspecified (date-picker input
+    // without a designator) reads as UTC; Local is converted; Utc passes
+    // through. Legacy no-timezone path only.
+    private static DateTime EnsureUtc(DateTime value)
+    {
+        if (value.Kind == DateTimeKind.Utc)
+            return value;
+        if (value.Kind == DateTimeKind.Local)
+            return value.ToUniversalTime();
+        return DateTime.SpecifyKind(value, DateTimeKind.Utc);
+    }
+
+    private static DateTime ConvertBoundToUtc(DateTime value, TimeZoneInfo storeTimeZone)
+        => value.Kind == DateTimeKind.Utc ? value : ConvertLocalToUtc(value, storeTimeZone);
+
+    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
+    {
+        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        // Midnight can only fall inside a DST gap in exotic zones; treat the
+        // gap start's offset as authoritative so we still get a valid instant.
+        return storeTimeZone.IsInvalidTime(unspecified)
+            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
+            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
+    }
+
     internal static string BuildReceiptNumber(DateTime utcNow, TimeZoneInfo? storeTimeZone, int receiptSequence)
     {
         var receiptDate = storeTimeZone is null
@@ -577,20 +760,30 @@ public class SaleService : ISaleService
         return (fromUtc, toUtc);
     }
 
-    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
-    {
-        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
-        // Midnight can only fall inside a DST gap in exotic zones; treat the
-        // gap start's offset as authoritative so we still get a valid instant.
-        return storeTimeZone.IsInvalidTime(unspecified)
-            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
-            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
-    }
-
     private static PaymentMethod ParsePaymentMethod(string? value) =>
         Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
             ? parsed
             : throw new DomainValidationException($"Unsupported payment method: {value}");
+
+    /// <summary>
+    /// Hard-fails a sale line whose product carries an out-of-range stored tax
+    /// rate (Option A, task-saleitem-taxrate-hardfail; product-owner decision
+    /// 2026-10-02). A legacy row outside the 0..1 fraction would be sold with
+    /// garbage IVA computed into the total, and spec product-tax-rate-input-141
+    /// forbids rewriting stored rows because the intended value cannot be
+    /// inferred. The message directs the manager to the inventory edit form,
+    /// which already blocks saving until the rate is corrected. Shared by every
+    /// sale-creation entry point so the wording stays identical.
+    /// </summary>
+    private static void EnsureSellableTaxRate(string productName, decimal taxRate)
+    {
+        if (!TaxRateSemantics.IsValidFraction(taxRate))
+        {
+            throw new DomainValidationException(
+                $"Product {productName} has an out-of-range tax rate ({TaxRateSemantics.PercentFromFraction(taxRate):0.##}%). " +
+                "The sale was refused: a manager must correct the product's tax rate in Inventory before it can be sold (valid range 0%–100%).");
+        }
+    }
 
     private static SaleResponse MapSaleResponse(Sale sale)
     {
@@ -629,3 +822,19 @@ public class SaleService : ISaleService
 }
 
 public sealed record CreateSaleResult(SaleResponse Sale, bool Created);
+
+/// <summary>
+/// Month-to-date comparison buckets for the sales stats, already resolved to
+/// UTC instants. The current bucket is [CurrentStartUtc, NowUtc); the previous
+/// one [PreviousStartUtc, PreviousEndUtc). The month starts anchor at
+/// store-local midnights when the store has a resolvable timezone and at UTC
+/// midnights otherwise; the windows share the legacy month-to-date alignment,
+/// so no sale counts toward both months.
+/// </summary>
+internal sealed record SalesStatsPeriodsUtc
+{
+    public DateTime NowUtc { get; init; }
+    public DateTime CurrentStartUtc { get; init; }
+    public DateTime PreviousStartUtc { get; init; }
+    public DateTime PreviousEndUtc { get; init; }
+}

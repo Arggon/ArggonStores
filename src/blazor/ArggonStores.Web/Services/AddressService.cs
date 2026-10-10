@@ -32,7 +32,12 @@ public class AddressService(
 
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
-        customerSession.SignOut();
+        // A refresh failure the session classified recoverable (stale/unavailable CSRF
+        // pair, rate limit, server or network error — the refresh cookie is still
+        // valid) must not tear the session down (task-mid-session-refresh-csrf-signout):
+        // only a genuine rejection of the refresh token ends the session.
+        if (!customerSession.IsRefreshFailureRecoverable)
+            customerSession.SignOut();
         return Task.CompletedTask;
     }
 

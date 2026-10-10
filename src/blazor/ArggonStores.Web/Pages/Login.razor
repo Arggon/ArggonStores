@@ -1,6 +1,8 @@
 @page "/login"
 @layout Layouts.PublicLayout
+@using ArggonStores.Shared.Account
 @using ArggonStores.Web.Models
+@using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.Extensions.Logging
 
 <PageTitle>Iniciar Sesión - ArggonStores</PageTitle>
@@ -15,59 +17,118 @@
 
         <div class="text-center flex flex-col gap-2">
             <h1 class="text-[2rem] font-extrabold tracking-tight font-headline text-on-dark leading-none">ArggonStores</h1>
-            <p class="text-sm uppercase tracking-[0.2em] text-on-dark/60 font-body">Punto de Venta</p>
+            <p class="text-sm uppercase tracking-[0.2em] text-on-dark/60 font-body">Accede a tu cuenta</p>
         </div>
 
-        <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-md">
-            <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
-                <div class="relative flex flex-col">
-                    <input data-testid="login-username" @bind="username" @onfocus="OnInputFocus" type="text" required autofocus placeholder=" "
-                           class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
-                    <label class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Usuario</label>
-                </div>
+        @if (!bootstrapped)
+        {
+            <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-dark">
+                <p data-testid="login-bootstrapping" class="text-sm text-on-dark/60 text-center">Cargando...</p>
+            </div>
+        }
+        else if (CustomerSession.IsAuthenticated)
+        {
+            @* Same contract the retired /account/login page had: an already signed-in
+               customer sees where to go instead of a second credential form. A staff
+               session intentionally does NOT trigger this panel — staff may re-authenticate
+               (account switching is a legitimate POS flow). *@
+            <div data-testid="login-already-signed-in" class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-dark text-center flex flex-col gap-4">
+                <p class="text-on-dark text-base font-body">Ya iniciaste sesión.</p>
+                <p class="text-sm text-on-dark/60 font-body">Ve a tu
+                    <a href="/account/profile" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">perfil</a>
+                    o revisa tus
+                    <a href="/account/orders" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">pedidos</a>.
+                </p>
+                <a href="/marketplace" class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-glow hover:scale-[1.02] active:scale-[0.98] inline-flex items-center justify-center">
+                    Ir al marketplace
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-dark">
+                <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
+                    <div class="relative flex flex-col">
+                        @* The floating label is the visible accessible name: for/id keeps it
+                           associated with the input (axe label rule) without changing the design. *@
+                        <input id="login-username" data-testid="login-username" @bind="identifier" @onfocus="OnInputFocus" type="text" required autofocus placeholder=" "
+                               class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
+                        <label for="login-username" class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Usuario o Email</label>
+                    </div>
 
-                <div class="relative flex flex-col">
-                    <input data-testid="login-password" @bind="password" @bind:event="oninput" @onfocus="OnInputFocus" type="@(_showPassword ? "text" : "password")" required autocomplete="off" placeholder=" "
-                           class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 pr-9 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
-                    <label class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Contraseña</label>
-                    @if (!string.IsNullOrEmpty(password))
-                    {
-                        <button type="button" @onclick="TogglePasswordVisibility"
-                                aria-label="@(_showPassword ? "Ocultar contraseña" : "Mostrar contraseña")"
-                                class="absolute right-0 inset-y-0 flex items-center justify-center text-on-dark/50 hover:text-on-dark transition-colors duration-200 bg-transparent border-none cursor-pointer w-9">
-                            <span class="material-symbols-outlined text-[1.25rem] leading-none">@(_showPassword ? "visibility_off" : "visibility")</span>
-                        </button>
-                    }
-                </div>
+                    <div class="relative flex flex-col">
+                        <input id="login-password" data-testid="login-password" @bind="password" @bind:event="oninput" @onfocus="OnInputFocus" type="@(_showPassword ? "text" : "password")" required autocomplete="off" placeholder=" "
+                               class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 pr-9 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
+                        <label for="login-password" class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Contraseña</label>
+                        @if (!string.IsNullOrEmpty(password))
+                        {
+                            <button type="button" @onclick="TogglePasswordVisibility"
+                                    aria-label="@(_showPassword ? "Ocultar contraseña" : "Mostrar contraseña")"
+                                    class="absolute right-0 inset-y-0 flex items-center justify-center text-on-dark/50 hover:text-on-dark transition-colors duration-200 bg-transparent border-none cursor-pointer w-9">
+                                <span class="material-symbols-outlined text-[1.25rem] leading-none">@(_showPassword ? "visibility_off" : "visibility")</span>
+                            </button>
+                        }
+                    </div>
 
-                <div aria-live="polite" role="alert"
-                    class="@((!string.IsNullOrEmpty(error)) ? "opacity-100" : "opacity-0 pointer-events-none") transition-opacity duration-300 bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-error text-sm font-medium flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[1.25rem]">error</span>
-                    @error
-                </div>
+                    @* Single assertive announcer (bug-login-live-region-role-conflict):
+                       role="alert" already carries implicit aria-live="assertive"
+                       semantics; an explicit aria-live attribute would conflict with it
+                       and double/race the announcement. Doctrine (Toast, Cart, Receipt):
+                       role="alert" alone for error one-shots — polite live regions are
+                       reserved for non-error status channels. *@
+                    <div role="alert"
+                        class="@((!string.IsNullOrEmpty(error)) ? "opacity-100" : "opacity-0 pointer-events-none") transition-opacity duration-300 bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-error text-sm font-medium flex items-center gap-2">
+                        <span class="material-symbols-outlined text-[1.25rem]">error</span>
+                        @error
+                    </div>
 
-                <button type="submit" data-testid="login-submit" disabled="@isLoading"
-                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-glow hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
-                    @if (isLoading)
-                    {
-                        <span class="mr-2 animate-spin">⟳</span>
-                    }
-                    Iniciar Sesión
-                </button>
-            </form>
-        </div>
+                    <button type="submit" data-testid="login-submit" disabled="@isLoading"
+                            class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-glow hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        @if (isLoading)
+                        {
+                            <span class="mr-2 animate-spin">⟳</span>
+                        }
+                        Iniciar Sesión
+                    </button>
+                </form>
+
+                <p class="mt-6 text-sm text-on-dark/60 font-body text-center">
+                    ¿No tienes cuenta?
+                    <a href="/account/register" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Regístrate</a>
+                </p>
+            </div>
+        }
 
         <p class="text-on-dark/30 text-xs font-body">© @DateTime.UtcNow.Year ArggonStores</p>
     </div>
 </div>
 
 @code {
-    private string username = string.Empty;
+    // Unified sign-in (spec unified-login-marketplace-header-140): one page for staff
+    // (Users store, POST /api/auth/login, AuthState) and customers (Customers store,
+    // POST /api/account/login, CustomerSessionState). The identity backends stay
+    // separate — this page only orchestrates the attempt order and the session it
+    // establishes. Attempt order heuristic: an identifier containing '@' is tried
+    // against the customer backend first (shoppers sign in with email), anything else
+    // against the staff backend first (POS usernames). Correctness never depends on
+    // the heuristic: the other backend is tried on invalid-credentials. The order only
+    // saves a wasted request — both login endpoints share the per-IP Login rate-limit
+    // partition (5 / 15 min), so each avoided fallback attempt preserves budget.
+
+    private const string StaffLoginEndpoint = "/api/auth/login";
+    private const string RateLimitMessagePrefix = "Demasiados intentos";
+    // One voice for every "the server could not answer" path
+    // (bug-misleading-failure-states): distinct from the invalid-credentials
+    // copy — a 5xx says nothing about the credentials, and the message must
+    // not auto-hide while the user's only affordance is to retry.
+    private const string ServerErrorMessage = "No se pudo iniciar sesión. Intenta de nuevo.";
+
+    private string identifier = string.Empty;
     private string password = string.Empty;
     private string? error;
     private bool isLoading;
     private bool _showPassword;
-    private CancellationTokenSource? _hideCts;
+    private bool bootstrapped;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -79,40 +140,51 @@
     private IAuthState AuthState { get; set; } = default!;
 
     [Inject]
+    private ICustomerSessionState CustomerSession { get; set; } = default!;
+
+    [Inject]
+    private ICustomerAccountClient AccountClient { get; set; } = default!;
+
+    [Inject]
     private ILogger<Login> Logger { get; set; } = default!;
 
     private void TogglePasswordVisibility() => _showPassword = !_showPassword;
 
+    protected override async Task OnInitializedAsync()
+    {
+        // Restore a customer session (cookie refresh exchange) before deciding between
+        // the form and the signed-in panel, so a signed-in customer never sees the form
+        // flash first (same bootstrap contract as CustomerAuthGate).
+        await CustomerSession.InitializeAsync();
+        bootstrapped = true;
+    }
+
     private async Task HandleSubmit()
     {
-        _hideCts?.Cancel();
+        if (isLoading)
+            return;
+
         error = null;
         isLoading = true;
 
         try
         {
-            var response = await ApiClient.PostAsync<LoginResponse>("/api/auth/login", new LoginRequest { Username = username, Password = password });
-            await AuthState.LoginWithResponseAsync(response);
-            Navigation.NavigateTo(AppRoutes.Home);
-        }
-        catch (ApiException ex) when (ex.StatusCode == 429)
-        {
-            Logger.LogWarning(ex, "Login rate-limited for user {Username}", username);
-            error = string.IsNullOrEmpty(ex.Message)
-                ? "Demasiados intentos. Intente nuevamente más tarde."
-                : ex.Message;
-        }
-        catch (ApiException ex)
-        {
-            // Expected invalid-credentials path: detail logged, generic message kept for the UI.
-            Logger.LogWarning(ex, "Login rejected for user {Username}", username);
-            error = "Usuario o contraseña inválidos";
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Unexpected failure during login for user {Username}", username);
-            error = "Usuario o contraseña inválidos";
-            StartHideTimer();
+            var customerFirst = identifier.Contains('@', StringComparison.Ordinal);
+
+            if (customerFirst)
+            {
+                if (await TrySignInCustomerAsync()) return;
+                if (error is null && await TrySignInStaffAsync()) return;
+            }
+            else
+            {
+                if (await TrySignInStaffAsync()) return;
+                if (error is null && await TrySignInCustomerAsync()) return;
+            }
+
+            // Both backends rejected the credentials without a terminal error.
+            error ??= "Usuario, email o contraseña inválidos";
+            Logger.LogWarning("Unified login rejected for identifier {Identifier}", identifier);
         }
         finally
         {
@@ -120,28 +192,135 @@
         }
     }
 
-    private async void StartHideTimer()
+    /// <summary>Staff backend attempt. Returns true when the session was established.</summary>
+    private async Task<bool> TrySignInStaffAsync()
     {
-        _hideCts?.Cancel();
-        _hideCts = new CancellationTokenSource();
         try
         {
-            await Task.Delay(5000, _hideCts.Token);
-            error = null;
-            StateHasChanged();
+            var response = await ApiClient.PostAsync<LoginResponse>(
+                StaffLoginEndpoint, new LoginRequest { Username = identifier, Password = password });
+            await AuthState.LoginWithResponseAsync(response);
+            Navigation.NavigateTo(AppRoutes.Home);
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (ApiException ex) when (ex.StatusCode == 429)
         {
-            // Deliberate swallow: the error auto-hide timer was cancelled by a new error,
-            // focus, or component teardown — the expected way this delay ends, nothing to log.
+            // Budget exhausted: stop here — the fallback attempt would 429 against the
+            // same per-IP partition anyway.
+            Logger.LogWarning(ex, "Unified login rate-limited for identifier {Identifier}", identifier);
+            error = string.IsNullOrEmpty(ex.Message)
+                ? "Demasiados intentos. Intente nuevamente más tarde."
+                : ex.Message;
+            return false;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            // Expected invalid-credentials path (401): fall through to the customer
+            // backend. Detail logged, generic message kept for the UI.
+            Logger.LogWarning(ex, "Staff login rejected for identifier {Identifier}", identifier);
+            return false;
+        }
+        catch (ApiException ex)
+        {
+            // Terminal server failure (bug-misleading-failure-states): a 5xx (or
+            // any non-401 HTTP error) says nothing about the credentials, so it
+            // must never surface as "Usuario, email o contraseña inválidos" — and
+            // the fallback attempt would only spend more of the shared per-IP
+            // budget against a struggling server. Stop with the honest retry copy,
+            // exactly like the rate-limit path above.
+            Logger.LogError(ex, "Staff login server error ({StatusCode}) for identifier {Identifier}", ex.StatusCode, identifier);
+            error = ServerErrorMessage;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected staff login failure for identifier {Identifier}", identifier);
+            error = ServerErrorMessage;
+            return false;
         }
     }
 
+    /// <summary>Customer backend attempt. Returns true when the session was established.</summary>
+    private async Task<bool> TrySignInCustomerAsync()
+    {
+        try
+        {
+            var auth = await AccountClient.LoginAsync(new CustomerLoginRequest
+            {
+                Email = identifier,
+                Password = password
+            });
+            CustomerSession.ApplySignIn(auth.AccessToken, auth.Customer);
+            Navigation.NavigateTo(ResolvePostSignInTarget());
+            return true;
+        }
+        catch (CustomerCsrfUnavailableException ex)
+        {
+            // The antiforgery bootstrap failed (e.g. its budget answered 429), so the
+            // login request never reached the endpoint. Surface the retry hint and stop:
+            // the staff fallback has nothing to verify here, and reporting "invalid
+            // credentials" would be a lie (bug-storefront-session-budgets-lockout).
+            Logger.LogWarning(ex, "Customer login could not be verified for identifier {Identifier}", identifier);
+            error = ex.Message;
+            return false;
+        }
+        catch (CustomerApiException ex) when (ex.Message.StartsWith(RateLimitMessagePrefix, StringComparison.Ordinal))
+        {
+            // Same per-IP partition as the staff endpoint: stop, no second spend.
+            Logger.LogWarning("Customer login rate-limited for identifier {Identifier}", identifier);
+            error = ex.Message;
+            return false;
+        }
+        catch (CustomerApiException ex) when (ex.StatusCode is >= 500)
+        {
+            // Server-side failure (bug-misleading-failure-states): a 5xx says nothing
+            // about the credentials — never "invalid credentials", and no fallback
+            // attempt (the shared per-IP budget is better saved for the retry).
+            Logger.LogError(ex, "Customer login server error ({StatusCode}) for identifier {Identifier}", ex.StatusCode, identifier);
+            error = ServerErrorMessage;
+            return false;
+        }
+        catch (CustomerApiException)
+        {
+            // Expected invalid-credentials path (401): leave the error unset so the
+            // orchestrator falls back / reports the combined message.
+            Logger.LogWarning("Customer login rejected for identifier {Identifier}", identifier);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unexpected customer login failure for identifier {Identifier}", identifier);
+            error = ServerErrorMessage;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Post-sign-in target for customers: a local <c>returnUrl</c> when present,
+    /// otherwise the marketplace home. Absolute or protocol-relative values are
+    /// ignored (open-redirect guard) — only same-app relative paths are honored.
+    /// </summary>
+    private string ResolvePostSignInTarget()
+    {
+        var query = QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if (query.TryGetValue("returnUrl", out var values))
+        {
+            var returnUrl = values.ToString();
+            if (returnUrl.StartsWith('/') && !returnUrl.StartsWith("//"))
+                return returnUrl;
+        }
+
+        return AppRoutes.Marketplace;
+    }
+
+    // A stale failure message must not survive into the next attempt: focusing
+    // either credential field clears it. The message persists otherwise — the
+    // server-error copy names a retry as the affordance, so auto-hiding it
+    // would strip the user's only context (bug-misleading-failure-states).
     private void OnInputFocus()
     {
         if (!string.IsNullOrEmpty(error))
         {
-            _hideCts?.Cancel();
             error = null;
         }
     }

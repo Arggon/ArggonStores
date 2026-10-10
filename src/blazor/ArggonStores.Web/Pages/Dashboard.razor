@@ -15,15 +15,56 @@
         <p class="text-sm text-on-surface-variant mt-0.5">Resumen de tu stock y movimientos</p>
     </div>
 
-    @if (stats != null)
-    {
-        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2 lg:gap-6">
+@if (isLoading)
+{
+    @* Initial load (or retry) in flight: neutral loading state, never a
+       failure state (bug-misleading-failure-states). An unauthenticated boot
+       stays here until the layout guard redirects to /login
+       (task-dashboard-probe-401). *@
+    <div data-testid="dashboard-loading" class="flex items-center justify-center h-64">
+        <LoadingSpinner />
+    </div>
+}
+else if (statsLoadError != null)
+{
+    @* Exception path (request threw — network down, transport error):
+       recoverable error copy with "Reintentar" re-running LoadStatsAsync,
+       instead of the old silent catch that left the spinner up forever. *@
+    <div data-testid="dashboard-load-error">
+        <EmptyState Icon="error" Title="Error de carga" Description="@statsLoadError">
+            <button type="button" data-testid="dashboard-retry"
+                    class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                    @onclick="LoadStatsAsync">
+                Reintentar
+            </button>
+        </EmptyState>
+    </div>
+}
+else if (statsLoadFailed)
+{
+    @* QueryResult-failure path (bug-misleading-failure-states): a QueryResult
+       failure — e.g. a 500/403 the query cache surfaces after its retries are
+       exhausted — carries no exception, so it also used to leave the spinner
+       up forever. Same shared EmptyState primitive as the Orders recoverable
+       error state names the failure and offers "Reintentar". *@
+    <div data-testid="dashboard-load-failed">
+        <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las métricas del panel. Intenta de nuevo más tarde.">
+            <button type="button" data-testid="dashboard-retry"
+                    class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                    @onclick="LoadStatsAsync">
+                Reintentar
+            </button>
+        </EmptyState>
+    </div>
+}
+else if (stats != null)
+{
+    <div class="grid grid-cols-2 lg:grid-cols-3 gap-2 lg:gap-6">
             <div class="bg-surface-container-lowest p-2 lg:p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">category</span>
                     </div>
-                    <span class="px-2 py-1 bg-primary-fixed text-primary text-xs font-bold rounded-xl">+12%</span>
                 </div>
                 <div>
                     <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TotalSkuCount</p>
@@ -36,7 +77,6 @@
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
                     </div>
-                    <span class="px-2 py-1 bg-surface-container text-on-surface-variant text-xs font-bold rounded-xl">Estable</span>
                 </div>
                 <div>
                     <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@FormatMoney(stats.InventoryValue)</p>
@@ -50,18 +90,36 @@
                         <span class="material-symbols-outlined text-[20px]">sync</span>
                     </div>
                     @{
-                        var isPositive = stats.TurnoverRateChange >= 0;
-                        var changeColorClass = isPositive ? "bg-primary-fixed text-primary" : "bg-error-container text-error";
-                        var changeIcon = isPositive ? "arrow_upward" : "arrow_downward";
-                        var changeText = $"{(isPositive ? "+" : "")}{stats.TurnoverRateChange}%";
+                        // One documented rounding rule for value and change alike
+                        // (task-dashboard-hardcoded-metric-badge): invariant, one
+                        // fraction digit. Direction (arrow + color) is read off the
+                        // FORMATTED sign — a change that rounds to zero renders
+                        // unsigned and neutral, so the glyph can never contradict
+                        // the number shown.
+                        var changeText = Formatting.FormatTurnoverChange(stats.TurnoverRateChange);
+                        var changeTrend = changeText.StartsWith('+') ? "up"
+                            : changeText.StartsWith('-') ? "down"
+                            : "flat";
+                        var changeColorClass = changeTrend switch
+                        {
+                            "up" => "bg-primary-fixed text-on-primary-fixed",
+                            "down" => "bg-error-container text-error",
+                            _ => "bg-surface-container text-on-surface-variant",
+                        };
+                        var changeIcon = changeTrend switch
+                        {
+                            "up" => "arrow_upward",
+                            "down" => "arrow_downward",
+                            _ => "trending_flat",
+                        };
                     }
                     <span class="lg:p-2 @changeColorClass text-xs font-bold rounded-xl flex items-center">
                         <span class="material-symbols-outlined text-[12px]">@changeIcon</span>
-                        @changeText
+                        @(changeText)%
                     </span>
                 </div>
                 <div>
-                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TurnoverRate.ToString("0.0")</p>
+                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@Formatting.FormatTurnoverRate(stats.TurnoverRate)</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Rotación</p>
                 </div>
             </div>
@@ -88,12 +146,12 @@
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
-                                    <table class="w-full text-left border-collapse">
+                                    <table class="w-full text-start border-collapse">
                                         <thead>
-                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
-                                                <th class="p-4 font-medium">Producto</th>
-                                                <th class="p-4 font-medium">Categoría</th>
-                                                <th class="p-4 font-medium">Stock</th>
+                                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium text-start">Producto</th>
+                                                <th class="p-4 font-medium text-start">Categoría</th>
+                                                <th class="p-4 font-medium text-start">Stock</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-outline-variant/10">
@@ -105,8 +163,8 @@
                                                         <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
                                                     </td>
                                                     <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                                    <td class="p-4 text-right">
-                                                        <div class="grid items-center justify-end gap-2">
+                                                    <td class="p-4 text-start">
+                                                        <div class="grid items-center justify-start gap-2">
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
@@ -145,12 +203,12 @@
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
-                                    <table class="w-full text-left border-collapse">
+                                    <table class="w-full text-start border-collapse">
                                         <thead>
-                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
-                                                <th class="p-4 font-medium">Producto</th>
-                                                <th class="p-4 font-medium">Categoría</th>
-                                                <th class="p-4 font-medium">Stock</th>
+                                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium text-start">Producto</th>
+                                                <th class="p-4 font-medium text-start">Categoría</th>
+                                                <th class="p-4 font-medium text-start">Stock</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-outline-variant/10">
@@ -162,8 +220,8 @@
                                                         <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
                                                     </td>
                                                     <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                                    <td class="p-4 text-right">
-                                                        <div class="grid items-center justify-end gap-2">
+                                                    <td class="p-4 text-start">
+                                                        <div class="grid items-center justify-start gap-2">
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
@@ -226,14 +284,14 @@
                     </h2>
                 </div>
                 <div class="hidden lg:block p-0 overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-start border-collapse">
                         <thead>
-                            <tr class="bg-surface-container/50 text-on-surface-variant text-center text-xs uppercase tracking-wider">
-                                <th class="p-2 lg:p-4 font-medium">Producto</th>
-                                <th class="p-2 lg:p-4 font-medium">Tipo</th>
-                                <th class="p-2 lg:p-4 font-medium text-right">Cantidad</th>
-                                <th class="p-2 lg:p-4 font-medium">Usuario</th>
-                                <th class="p-2 lg:p-4 font-medium">Fecha</th>
+                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                <th class="p-2 lg:p-4 font-medium text-start">Producto</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Tipo</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Cantidad</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Usuario</th>
+                                <th class="p-2 lg:p-4 font-medium text-start">Fecha</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-outline-variant/10">
@@ -244,9 +302,9 @@
                                     <td class="p-2 lg:p-4">
                                         @{
                                             var typeLower = mov.Type.ToLower();
-                                            var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                                            var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-on-primary-fixed" :
                                                             typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
-                                                            "bg-primary-fixed-dim text-primary";
+                                                            "bg-primary-fixed-dim text-on-primary-fixed";
                                         }
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold @typeColor">
                                             @mov.Type
@@ -262,7 +320,7 @@
                             @if (!stats.RecentMovements.Any())
                             {
                                 <tr>
-                                    <td colspan="5" class="p-8 text-center text-on-surface-variant text-xs lg:text-sm">
+                                    <td colspan="5" class="p-8 text-start text-on-surface-variant text-xs lg:text-sm">
                                         No hay movimientos recientes
                                     </td>
                                 </tr>
@@ -274,9 +332,9 @@
                     @foreach (var mov in stats.RecentMovements)
                     {
                         var typeLower = mov.Type.ToLower();
-                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-on-primary-fixed" :
                                         typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
-                                        "bg-primary-fixed-dim text-primary";
+                                        "bg-primary-fixed-dim text-on-primary-fixed";
                         <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
                             <div class="flex items-center justify-between">
                                 <p class="font-bold text-on-surface text-sm">@mov.ProductName</p>
@@ -303,16 +361,21 @@
             </div>
         </div>
     }
-    else
-    {
-        <div class="flex items-center justify-center h-64">
-            <LoadingSpinner />
-        </div>
-    }
 </div>
 
 @code {
     private DashboardStatsResponse? stats;
+    // Load-state channels (bug-misleading-failure-states), same split as Orders:
+    // statsLoadError is the exception path (the request threw), statsLoadFailed
+    // the QueryResult failure path (the query cache surfaces an exhausted fetch
+    // as IsError with no exception). Both gate the spinner off — a failed load
+    // must never spin forever — and both render "Reintentar" re-running
+    // LoadStatsAsync. isLoading starts true so the unauthenticated boot keeps
+    // the neutral loading state until the layout guard redirects (the boot
+    // probe itself is authenticated-only, task-dashboard-probe-401).
+    private bool isLoading = true;
+    private string? statsLoadError;
+    private bool statsLoadFailed;
     private TimeZoneInfo? displayZone;
 
     private List<CriticalStockAlertDto> emptyStockAlerts =>
@@ -326,14 +389,55 @@
     protected override async Task OnInitializedAsync()
     {
         await ResolveDisplayZoneAsync();
+        // Boot probe is authenticated-only (task-dashboard-probe-401, same guard
+        // pattern as bug-unauthenticated-boot-probes-emit-401s-in-the-console /
+        // PR #560): a direct unauthenticated URL mounts this page before the
+        // layout guard redirects to /login, and the authed stats call could only
+        // ever answer 401 — console noise that masked real errors. Program.cs
+        // awaits IAuthState.InitializeAsync before the first render, so the flag
+        // is settled at probe time: an authenticated boot still probes exactly
+        // as before. ResolveDisplayZoneAsync stays unguarded — on a guest boot
+        // StoreSettingsService throws before HTTP (no session), so it makes no
+        // doomed call of its own.
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadStatsAsync();
+        }
+    }
+
+    // The stats load (initial boot and the failure states' "Reintentar"): both
+    // failure channels are recorded instead of swallowed, so a failed load can
+    // never read as "still loading" (the old silent catch left the spinner up).
+    private async Task LoadStatsAsync()
+    {
+        isLoading = true;
+        statsLoadError = null;
+        statsLoadFailed = false;
+        QueryResult<DashboardStatsResponse> result;
         try
         {
-            stats = (await DashboardService.GetStatsAsync()).Data;
+            result = await DashboardService.GetStatsAsync();
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading dashboard stats");
+            statsLoadError = "No se pudieron cargar las métricas del panel. Intenta de nuevo más tarde.";
+            isLoading = false;
+            return;
         }
+
+        if (result.IsLoading)
+        {
+            // A still-loading envelope keeps the neutral spinner up — that is
+            // genuinely "loading", never failure copy.
+            return;
+        }
+
+        // A success envelope without stats cannot render a dashboard; classing
+        // it as a failure keeps every branch honest (no dead "else").
+        statsLoadFailed = result.IsError || result.Data is null;
+        stats = result.Data;
+        isLoading = false;
     }
 
     private async Task ResolveDisplayZoneAsync()

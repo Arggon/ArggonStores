@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArggonStores.Shared;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -33,7 +34,7 @@ public class ApiClientTest
         _navigation = new TestNavigationManager();
         // Real TokenManager over the same mock handler: refresh requests hit
         // /api/auth/refresh, ApiClient requests hit everything else.
-        var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions);
+        var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState, _navigation, tokenManager);
         _testUser = new UserDto { Id = Guid.NewGuid(), Username = "test", FullName = "Test User", Role = "Admin" };
     }
@@ -174,6 +175,38 @@ public class ApiClientTest
     }
 
     [Fact]
+    public async Task AuthenticatedGetAsync_401_RepairsWithPersistedRefreshTokenHead()
+    {
+        // bug-pos-multitab-token-cascade: another tab rotated pos_refresh_token, so
+        // the in-memory copy is stale. The 401 repair must post the persisted head;
+        // replaying the in-memory token would trip server reuse detection and log
+        // out every tab/device.
+        var refreshJson = MakeRefreshJson("new-access", "new-refresh");
+
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(refreshJson, System.Text.Encoding.UTF8, "application/json")
+        });
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"data\":\"repaired\"}", System.Text.Encoding.UTF8, "application/json")
+        });
+
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "stale-in-memory-refresh";
+        _authState.PersistedRefreshTokenHead = "rotated-by-other-tab";
+
+        var result = await _apiClient.GetAsync<JsonObject>("/test");
+
+        Assert.Equal("repaired", result["data"]?.ToString());
+        Assert.Equal("new-refresh", _authState.RefreshToken);
+        Assert.Equal("Bearer new-access", _handler.Requests[2].Headers.Authorization?.ToString());
+        Assert.Contains("rotated-by-other-tab", _handler.RequestBodies[1]);
+        Assert.DoesNotContain("stale-in-memory-refresh", _handler.RequestBodies[1]);
+    }
+
+    [Fact]
     public async Task AuthenticatedGetAsync_401_NoAccessToken_DoesNotTriggerRefresh()
     {
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized)
@@ -272,6 +305,26 @@ public class ApiClientTest
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetAsync<object>("/test"));
 
         Assert.Equal("The Name field is required.", ex.Message);
+    }
+
+    [Fact]
+    public async Task ApiException_PlainTextBody_SetsMessageFromBodyNotReasonPhrase()
+    {
+        // The POS sale endpoint returns the domain message as a plain-text body
+        // (`BadRequest(ex.Message)`), so the client must surface it instead of the
+        // HTTP reason phrase ("Bad Request") — otherwise the cashier only sees a
+        // generic error (bug-pos-scan-out-of-stock-silent-add).
+        const string body = "Insufficient stock for product Apple Juice 1L.";
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "text/plain")
+        });
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetAsync<object>("/test"));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal(body, ex.Message);
+        Assert.Equal(body, ex.ResponseBody);
     }
 
     [Fact]
@@ -509,7 +562,7 @@ public class ApiClientTest
         _authState.AccessToken = "expired-token";
         _authState.RefreshToken = "valid-refresh-token";
 
-        var tokenManager = new TokenManager(localHandlerHttpClient, _serviceProvider, _jsonOptions);
+        var tokenManager = new TokenManager(localHandlerHttpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         var client = new ApiClient(localHandlerHttpClient, _jsonOptions, _authState, _navigation, tokenManager);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 5)
@@ -545,6 +598,10 @@ public class ApiClientTest
         private readonly object _lock = new();
 
         public List<HttpRequestMessage> Requests { get; } = new();
+
+        /// <summary>Serialized request bodies, captured while the handler owns the request.</summary>
+        public List<string?> RequestBodies { get; } = new();
+
         public int ResponseCount => _responses.Count;
 
         public void AddResponse(HttpResponseMessage response)
@@ -552,12 +609,13 @@ public class ApiClientTest
             lock (_lock) { _responses.Enqueue(response); }
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Requests.Add(request);
+            RequestBodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
             lock (_lock)
             {
-                Requests.Add(request);
-                return Task.FromResult(_responses.Count > 0 ? _responses.Dequeue() : new HttpResponseMessage(HttpStatusCode.OK));
+                return _responses.Count > 0 ? _responses.Dequeue() : new HttpResponseMessage(HttpStatusCode.OK);
             }
         }
     }
@@ -571,6 +629,10 @@ public class ApiClientTest
         public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
         public bool IsManager => User?.Role == "Manager";
         public int LogoutCount { get; private set; }
+
+        /// <summary>Persisted head override: set to model another tab rotating
+        /// <c>pos_refresh_token</c> without this tab's in-memory copy noticing.</summary>
+        public string? PersistedRefreshTokenHead { get; set; }
 
         void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)
         {
@@ -586,7 +648,14 @@ public class ApiClientTest
         public Task Logout() { AccessToken = null; RefreshToken = null; LogoutCount++; return Task.CompletedTask; }
         public void ScheduleRefresh(TimeSpan delay) { }
         public void CancelRefresh() { }
-        public Task PersistRefreshTokenAsync(string refreshToken) { RefreshToken = refreshToken; return Task.CompletedTask; }
+        public Task<string?> GetPersistedRefreshTokenAsync()
+            => Task.FromResult(PersistedRefreshTokenHead ?? RefreshToken);
+        public Task PersistRefreshTokenAsync(string refreshToken)
+        {
+            RefreshToken = refreshToken;
+            PersistedRefreshTokenHead = refreshToken;
+            return Task.CompletedTask;
+        }
         public TimeSpan GetRefreshDelay() => TimeSpan.FromMinutes(30);
         public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

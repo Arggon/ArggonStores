@@ -73,10 +73,12 @@ public class OrderStatusDisplayTest
     }
 
     // task-issue-60: PendingOrdersSidebar migrated its badge classes here so
-    // labels and styling share one source of truth.
+    // labels and styling share one source of truth. task-primaryfixed-surface-sweep:
+    // the Paid badge pairs bg-primary-fixed with on-primary-fixed (text-primary
+    // read 3.73:1 on it — below the 4.5:1 text minimum for the text-xs badge).
     [Theory]
     [InlineData("Pending", "bg-secondary/10 text-secondary")]
-    [InlineData("Paid", "bg-primary-fixed text-primary")]
+    [InlineData("Paid", "bg-primary-fixed text-on-primary-fixed")]
     [InlineData("Refunded", "bg-surface-container text-on-surface-variant")]
     [InlineData("SomethingNew", "bg-surface-container text-on-surface-variant")]
     public void GetPaymentStatusBadgeClass_MapsKnownStatuses_AndNeutralFallback(string status, string expected)

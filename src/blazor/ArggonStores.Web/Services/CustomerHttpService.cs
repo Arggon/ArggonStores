@@ -13,7 +13,27 @@ namespace ArggonStores.Web.Services;
 /// (e.g. "The current password is incorrect.") for inline display on the account pages.
 /// The single exception type used across all customer HTTP clients.
 /// </summary>
-public class CustomerApiException(string message) : Exception(message);
+/// <remarks>
+/// Carries the HTTP status when the failure was an HTTP error response
+/// (bug-misleading-failure-states): callers must be able to tell a server-side
+/// failure (5xx) apart from a credential rejection (401/400) — reporting
+/// "invalid credentials" for a 500 is a lie. Null for non-HTTP failures
+/// (payload deserialization of a success response).
+/// </remarks>
+public class CustomerApiException(string message, int? statusCode = null) : Exception(message)
+{
+    public int? StatusCode { get; } = statusCode;
+}
+
+/// <summary>
+/// Raised when the antiforgery token required for a customer mutation could not be
+/// obtained (the antiforgery budget answered 429, the API is unreachable, or the token
+/// response was empty). The mutation never reached the endpoint, so this is NOT an
+/// invalid-credentials failure: callers must surface the retry hint instead of
+/// "invalid credentials", and must not fall back to another sign-in backend
+/// (bug-storefront-session-budgets-lockout).
+/// </summary>
+public sealed class CustomerCsrfUnavailableException(string message) : CustomerApiException(message);
 
 /// <summary>
 /// Shared HTTP plumbing for the customer (shopper) clients — <see cref="CustomerSessionState"/>,
@@ -57,7 +77,12 @@ public abstract class CustomerHttpService(
     /// Invoked when a 401 could not be repaired (refresh failed, or the retried
     /// request was 401 again). Derived sessions transition to the signed-out state;
     /// the 401 response itself is still returned so the caller surfaces its normal
-    /// error path (customers fall back to the guest UX — no /login redirect).
+    /// error path (customers fall back to the guest UX — no /login redirect). A derived
+    /// session MAY keep the session when the refresh failure was classified recoverable
+    /// (a transient environment condition — stale/unavailable CSRF pair, rate limit,
+    /// server or network error — with the refresh cookie still valid):
+    /// <see cref="ICustomerSessionState.IsRefreshFailureRecoverable"/> carries that
+    /// classification (task-mid-session-refresh-csrf-signout).
     /// </summary>
     protected virtual Task HandleSessionExpiredAsync(CancellationToken ct)
         => Task.CompletedTask;
@@ -115,12 +140,37 @@ public abstract class CustomerHttpService(
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var csrf = csrfToken ?? await ResolveCsrfTokenAsync(ct);
+        // The API validates antiforgery on mutations only (ValidateCustomerAntiforgery);
+        // resolving a token for reads burned the antiforgery budget on every GET
+        // (bug-storefront-session-budgets-lockout). An empty csrfToken ("") still means
+        // "no header" — the sentinel the antiforgery bootstrap itself passes.
+        var csrf = csrfToken;
+        if (RequiresAntiforgery(method))
+        {
+            csrf ??= await ResolveCsrfTokenAsync(ct);
+            if (string.IsNullOrEmpty(csrf))
+                throw new CustomerCsrfUnavailableException(CsrfUnavailableMessage);
+        }
+
         if (!string.IsNullOrEmpty(csrf))
             request.Headers.Add(AccountHeaderNames.Antiforgery, csrf);
 
         return await HttpClient.SendAsync(request, ct);
     }
+
+    /// <summary>
+    /// Mutating methods carry the antiforgery header; safe methods (GET/HEAD/OPTIONS) are
+    /// never validated for it, so they must not spend a token.
+    /// </summary>
+    private static bool RequiresAntiforgery(HttpMethod method) =>
+        method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch || method == HttpMethod.Delete;
+
+    /// <summary>
+    /// Fallback when the antiforgery token could not be resolved and the caller has no
+    /// more specific reason (e.g. the server's 429 message).
+    /// </summary>
+    internal const string CsrfUnavailableMessage =
+        "No pudimos verificar tu sesión. Vuelve a intentarlo en unos segundos.";
 
     /// <summary>
     /// The refresh and antiforgery-bootstrap endpoints are excluded from 401
@@ -148,7 +198,9 @@ public abstract class CustomerHttpService(
         if (!response.IsSuccessStatusCode)
         {
             Logger.LogWarning("{Endpoint} returned {StatusCode}", endpoint ?? response.RequestMessage?.RequestUri?.ToString(), response.StatusCode);
-            throw new CustomerApiException(await ReadServerErrorMessageAsync(response, ct) ?? fallbackError);
+            throw new CustomerApiException(
+                await ReadServerErrorMessageAsync(response, ct) ?? fallbackError,
+                (int)response.StatusCode);
         }
 
         var body = await ReadAsync<T>(response, ct);

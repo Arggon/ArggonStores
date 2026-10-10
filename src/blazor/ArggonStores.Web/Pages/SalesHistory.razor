@@ -1,11 +1,13 @@
 @page "/inventory/sales-history"
 @layout Layouts.ManagerLayout
-@implements IDisposable
+@implements IAsyncDisposable
 @inject ISaleService SaleService
 @inject IAuthState AuthState
 @inject IJSRuntime JS
 @inject IReceiptPrintService ReceiptPrintService
 @inject IDateTimeZoneService DateTimeZone
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject IFeatureFlags FeatureFlags
 @using Microsoft.Extensions.Logging
 @inject ILogger<SalesHistory> Logger
 @* Nullable inject (same convention as Storefront.razor.cs): production DI
@@ -21,26 +23,36 @@
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
             <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
         </div>
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+        <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-4">
             <div class="relative">
                 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
                 <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-full lg:w-64" />
             </div>
             <div class="flex items-center gap-2">
-                <label class="text-sm text-on-surface-variant">Desde:</label>
-                <input type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+                <label for="sales-history-from" class="text-sm text-on-surface-variant">Desde:</label>
+                <input id="sales-history-from" type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
             <div class="flex items-center gap-2">
-                <label class="text-sm text-on-surface-variant">Hasta:</label>
-                <input type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+                <label for="sales-history-to" class="text-sm text-on-surface-variant">Hasta:</label>
+                <input id="sales-history-to" type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
         </div>
     </div>
 
+    @if (reprintError != null)
+    {
+        <div class="mb-6 flex items-start justify-between gap-3 rounded-xl border border-error/30 bg-error-container/40 px-4 py-3 text-sm text-error" role="alert" data-testid="sales-history-reprint-error">
+            <span>@reprintError</span>
+            <button type="button" class="text-error/80 hover:text-error transition-colors" aria-label="Cerrar" @onclick="DismissReprintError">
+                <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+        </div>
+    }
+
     @if (stats != null)
     {
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-            <Card Hover="false" Class="p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-6">
+            <Card Hover="true" Class="p-6">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Ingresos Totales</p>
@@ -66,14 +78,14 @@
                 </div>
             </Card>
 
-            <Card Hover="false" Class="p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="true" Class="p-6">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Transacciones</p>
                         <h3 class="text-2xl font-bold text-on-surface">@stats.TransactionCount</h3>
                     </div>
                     <div class="p-2 bg-primary-fixed-dim rounded-xl">
-                        <span class="material-symbols-outlined text-primary text-[24px]">receipt_long</span>
+                        <span class="material-symbols-outlined text-on-primary-fixed text-[24px]">receipt_long</span>
                     </div>
                 </div>
                 <div class="mt-4 flex items-center text-sm">
@@ -92,7 +104,7 @@
                 </div>
             </Card>
 
-            <Card Hover="false" Class="p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="true" Class="p-6">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Venta Promedio</p>
@@ -120,25 +132,44 @@
         </div>
     }
 
-    @if (filteredSales != null && filteredSales.Count > 0)
+    @* List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+       following the storefront's merged state order (StorefrontCatalog.razor):
+       exception error → QueryResult-failure with "Reintentar" (re-running
+       LoadData) → genuinely empty. The data branch wins while a list is
+       rendered so an in-flight pager/search refresh keeps the table and its
+       PagerNav mounted (the nav's IsBusy affordance announces the refresh —
+       pinned by the task-issue-4 tests); the loading state therefore only
+       claims the area while nothing is renderable yet, and a failed refresh
+       keeps the previous list instead of flashing the empty copy. The failed
+       branches sit before the empty one, so a load that never delivered data
+       can never read as "No hay ventas registradas en este periodo". *@
+    @if (filteredSales.Count > 0)
     {
         <div class="hidden lg:block bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
             <table class="w-full">
                 <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Método de pago</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
-                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Método de pago</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
+                        <th class="p-2 lg:p-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var sale in filteredSales)
                     {
-                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                        @* bug-manager-mouse-only-interactive-elements: the row is the
+                           click target, so it is also the keyboard path — tabindex="0"
+                           plus Enter/Space opens the same detail modal (row keeps its
+                           table semantics; the visible focus indicator is an inset
+                           ring, which overflow-auto would otherwise clip). *@
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary @(sale.Status == "Voided" ? "opacity-60" : "")"
+                            tabindex="0"
+                            @onclick="() => ShowSaleDetails(sale)"
+                            @onkeydown="e => HandleRowActivateKeyDown(e, sale)">
                             <td class="p-2 lg:p-4 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@sale.CashierName</td>
                             <td class="p-2 lg:p-4 text-sm">
@@ -155,11 +186,15 @@
                             </td>
                             <td class="p-2 lg:p-4 text-sm font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</td>
-                            <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true">
-                                <div class="grid gap-1 justify-end">
+                            @* stopPropagation keeps the reprint/void buttons from
+                               bubbling to the row's open-details handlers — click and
+                               keydown alike (Enter on a focused button must not also
+                               open the modal). *@
+                            <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                                <div class="grid gap-1 justify-start">
                                     @if (sale.Status != "Voided")
                                     {
-                                        <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                                        <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                             <span class="material-symbols-outlined text-sm align-middle">print</span>
                                         </button>
                                         <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
@@ -173,22 +208,24 @@
             
             @if (totalPages > 1)
             {
-                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30">
-                    <div class="text-sm text-on-surface-variant">
-                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
-                    </div>
-                    <div class="flex gap-2">
-                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
-                    </div>
-                </div>
+                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
+                          IsBusy="isLoadingSales" PageChanged="ChangePage" Justify="between"
+                          Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30"
+                          data-testid="sales-history-pagination-desktop" />
             }
         </div>
 
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var sale in filteredSales)
             {
-                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                @* bug-manager-mouse-only-interactive-elements: the card mirrors the
+                   desktop row's keyboard path — tabindex="0" + role="button" (it is
+                   not a table container, so the button role is valid here) and
+                   Enter/Space opens the same detail modal a tap opens. *@
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary @(sale.Status == "Voided" ? "opacity-60" : "")"
+                     tabindex="0" role="button"
+                     @onclick="() => ShowSaleDetails(sale)"
+                     @onkeydown="e => HandleRowActivateKeyDown(e, sale)">
                     <div class="flex items-center justify-between">
                         <span class="text-sm font-medium text-on-surface">@sale.ReceiptNumber</span>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
@@ -207,8 +244,11 @@
                     <span class="text-xs text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</span>
                     @if (sale.Status != "Voided")
                     {
-                        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true">
-                            <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                        @* Same stopPropagation contract as the desktop actions cell:
+                           the reprint/void buttons must not bubble clicks OR keydowns
+                           up to the card's open-details handlers. *@
+                        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                            <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                 <span class="material-symbols-outlined text-sm align-middle">print</span>
                             </button>
                             <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
@@ -219,31 +259,80 @@
 
             @if (totalPages > 1)
             {
-                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30 rounded-xl">
-                    <div class="text-sm text-on-surface-variant">
-                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
-                    </div>
-                    <div class="flex gap-2">
-                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
-                    </div>
-                </div>
+                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
+                          IsBusy="isLoadingSales" PageChanged="ChangePage" Justify="between"
+                          Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30 rounded-xl"
+                          data-testid="sales-history-pagination-mobile" />
             }
+        </div>
+    }
+    else if (isLoadingSales)
+    {
+        @* Initial load in flight: neutral loading state, never the empty copy.
+           Same centered-spinner convention as CashShifts.razor. *@
+        <div data-testid="sales-history-loading" class="flex flex-col items-center justify-center gap-3 py-12 text-on-surface-variant">
+            <LoadingSpinner Size="lg" Color="primary" />
+            <p class="text-sm">Cargando ventas...</p>
+        </div>
+    }
+    else if (salesLoadError != null)
+    {
+        @* Exception path (request threw — network down, transport error):
+           recoverable error copy with "Reintentar" re-running LoadData,
+           instead of the old silent catch that left "No hay ventas
+           registradas en este periodo" on screen. *@
+        <div data-testid="sales-history-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@salesLoadError">
+                <button type="button" data-testid="sales-history-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadData">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
+    else if (salesLoadFailed)
+    {
+        @* QueryResult-failure path (bug-orders-and-sales-empty-copy-while-loading-and-on-failure):
+           a QueryResult failure — e.g. a 500 the query cache surfaces after its
+           retries are exhausted — carries no exception, so it used to fall
+           through to "No hay ventas registradas en este periodo". The same
+           shared EmptyState primitive as the storefront's recoverable error
+           state names the failure and offers "Reintentar", which re-runs
+           LoadData with the current search/filters/page. *@
+        <div data-testid="sales-history-load-failed">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las ventas. Intenta de nuevo más tarde.">
+                <button type="button" data-testid="sales-history-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadData">
+                    Reintentar
+                </button>
+            </EmptyState>
         </div>
     }
     else
     {
+        @* Genuinely empty: a successful load with no sales in the period.
+           Failed and in-flight loads never reach this branch. *@
         <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay ventas registradas en este periodo</div>
     }
 </div>
 
 @if (selectedSale != null)
 {
+    @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+       Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+       primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
+       click-to-close and the KeyboardShortcutService Escape binding below stays — both
+       paths land on CloseSaleDetails, which is idempotent. *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseSaleDetails">
-        <div class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <ModalDialog Open="true"
+                     LabelledBy="@saleDetailTitleId"
+                     Class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
+                     OnClose="CloseSaleDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
+                    <h2 id="@saleDetailTitleId" class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
                     <p class="text-sm text-on-surface-variant">@selectedSale.ReceiptNumber</p>
                 </div>
                 <button @onclick="CloseSaleDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -265,23 +354,41 @@
                 <table class="w-full">
                     <thead>
                         <tr>
-                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Cant</th>
-                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Producto</th>
-                            <th class="text-right text-xs font-semibold text-on-surface-variant pb-2">Total</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Cant</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Producto</th>
+                            <th class="text-start text-xs font-semibold text-on-surface-variant pb-2">Total</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @if (selectedSale.Items != null)
+                        @if (detailLoading)
+                        {
+                            <tr data-testid="sale-detail-loading">
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-start">Cargando productos...</td>
+                            </tr>
+                        }
+                        else if (detailError != null)
+                        {
+                            <tr data-testid="sale-detail-error">
+                                <td colspan="3" class="text-sm text-error py-2 text-start">@detailError</td>
+                            </tr>
+                        }
+                        else if (selectedSale.Items is null || selectedSale.Items.Count == 0)
+                        {
+                            <tr data-testid="sale-detail-empty">
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-start">Esta venta no tiene productos registrados.</td>
+                            </tr>
+                        }
+                        else
                         {
                             @foreach (var item in selectedSale.Items)
                             {
-                                <tr>
-                                    <td class="text-sm text-on-surface py-1 align-top">@Formatting.FormatQuantityValue(item.Quantity)</td>
-                                    <td class="text-sm text-on-surface py-1">
+                                <tr data-testid="sale-detail-item">
+                                    <td class="text-sm text-on-surface py-1 align-top" data-testid="sale-detail-item-quantity">@Formatting.FormatQuantityValue(item.Quantity)</td>
+                                    <td class="text-sm text-on-surface py-1" data-testid="sale-detail-item-product">
                                         <div>@item.ProductName</div>
                                         <div class="text-xs text-on-surface-variant">@FormatMoney(item.UnitPrice) c/u</div>
                                     </td>
-                                    <td class="text-sm text-right text-on-surface py-1 align-top">@FormatMoney(item.Quantity * item.UnitPrice)</td>
+                                    <td class="text-sm text-start text-on-surface py-1 align-top" data-testid="sale-detail-item-total">@FormatMoney(item.LineTotal)</td>
                                 </tr>
                             }
                         }
@@ -294,10 +401,15 @@
                     <span class="text-on-surface-variant">Subtotal</span>
                     <span class="text-on-surface">@FormatMoney(selectedSale.SubTotal)</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-on-surface-variant">Impuestos</span>
-                    <span class="text-on-surface">@FormatMoney(selectedSale.TaxTotal)</span>
-                </div>
+                @if (FeatureFlags.AreTaxesEnabled)
+                {
+                    @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
+                       off the row hides; historic sales keep reading their stored values. *@
+                    <div class="flex justify-between text-sm">
+                        <span class="text-on-surface-variant">Impuestos</span>
+                        <span class="text-on-surface">@FormatMoney(selectedSale.TaxTotal)</span>
+                    </div>
+                }
                 <div class="flex justify-between text-lg font-bold pt-2 border-t border-outline-variant/20">
                     <span class="text-on-surface">Total</span>
                     <span class="text-on-surface">@FormatMoney(selectedSale.Total)</span>
@@ -321,7 +433,7 @@
                     <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular Venta</button>
                 </div>
             }
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -334,15 +446,38 @@
     private List<SaleResponse> sales = new();
     private List<SaleResponse> filteredSales = new();
     private SalesStatsResponse? stats;
+    // Date-range contract (spec-sales-history-date-range-143): both bounds are
+    // sent as picked at midnight; the API treats Hasta as an INCLUSIVE
+    // calendar-day bound (CreatedAt < toDate.Date.AddDays(1)), so the client
+    // must NOT pre-add a day. The old default (Today + 1) showed tomorrow in
+    // the input and silently widened every default query to include it —
+    // defaulting to today already includes all of today's sales.
     private DateTime? fromDate = DateTime.Today.AddDays(-30);
-    private DateTime? toDate = DateTime.Today.AddDays(1);
+    private DateTime? toDate = DateTime.Today;
     private string searchTerm = "";
     private int currentPage = 1;
     private int pageSize = 10;
     private int totalPages = 1;
+    private bool isLoadingSales;
+    // Load-state channels (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+    // same split as StorefrontCatalogDataPlane: salesLoadError is the exception
+    // path (the request threw), salesLoadFailed the QueryResult failure path
+    // (the query cache surfaces an exhausted fetch as IsError with no exception).
+    // Both gate the empty copy off — a failed load must never read as
+    // "No hay ventas registradas en este periodo" — and both render
+    // "Reintentar" re-running LoadData.
+    private string? salesLoadError;
+    private bool salesLoadFailed;
     private SaleResponse? selectedSale;
     private SaleResponse? reprintSale;
+    private bool detailLoading;
+    private string? detailError;
+    private string? reprintError;
     private TimeZoneInfo? displayZone;
+
+    // Names the sale-detail dialog: the visible heading is the title of this
+    // surface (same convention as StorefrontWeightModal's titleId).
+    private readonly string saleDetailTitleId = $"sale-detail-title-{Guid.NewGuid():N}";
 
     // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
     // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke
@@ -354,7 +489,16 @@
     // happen afterwards.
     private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
     private CancellationTokenSource? searchDebounceCts;
+    private Task? searchDebounceTask;
     private readonly CancellationTokenSource disposeCts = new();
+
+    // Test seam (task-port-deterministic-debounce-seam-to-saleshistorypagetest, mirroring
+    // Storefront's SearchDebounceTaskForTests): awaiting this task deterministically
+    // drives the asynchronous Task.Delay continuation and the subsequent
+    // InvokeAsync(LoadData) to quiescence — no wall-clock polling, which raced
+    // the thread pool under full-suite parallel load. Same convention as the other
+    // InternalsVisibleTo test exposures in Services/.
+    internal Task? SearchDebounceTaskForTests => searchDebounceTask;
 
     private void ScheduleDebouncedSearchLoad()
     {
@@ -362,7 +506,7 @@
         searchDebounceCts?.Dispose();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
         searchDebounceCts = cts;
-        _ = RunDebouncedSearchLoadAsync(cts);
+        searchDebounceTask = RunDebouncedSearchLoadAsync(cts);
     }
 
     private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
@@ -378,8 +522,24 @@
         }
     }
 
+    private IAsyncDisposable? _escapeHandle;
+
     protected override async Task OnInitializedAsync()
     {
+        // The sale-detail overlay is hand-rolled (no ModalSheet), so it owns its
+        // Escape binding: priority 100, only while the modal is open (spec
+        // keyboard-navigation-060).
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                CloseSaleDetails();
+                InvokeAsync(StateHasChanged);
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => selectedSale != null);
+
         await ResolveDisplayZoneAsync();
         await LoadData();
     }
@@ -404,9 +564,17 @@
     {
         try
         {
+            isLoadingSales = true;
+            salesLoadError = null;
+            salesLoadFailed = false;
+            // Stats stay best-effort (cards simply don't render when .Data is
+            // null on a failed stats result); the list state below reflects the
+            // list request, and an exception from either call surfaces the
+            // recoverable error state with "Reintentar" (LoadData refetches both).
             stats = (await SaleService.GetSalesStatsAsync()).Data;
-            
+
             var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
+            salesLoadFailed = result.IsError;
             if (result.Data != null)
             {
                 sales = result.Data.Items.ToList();
@@ -417,6 +585,11 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading sales history page {Page}", currentPage);
+            salesLoadError = "No se pudieron cargar las ventas. Intenta de nuevo más tarde.";
+        }
+        finally
+        {
+            isLoadingSales = false;
         }
     }
 
@@ -457,6 +630,11 @@
                 if (selectedSale != null && selectedSale.Id == id)
                 {
                     selectedSale = (await SaleService.GetSaleAsync(id)).Data;
+                    // The void refresh replaces the modal's sale wholesale, so
+                    // any in-flight/failed detail state from opening it no
+                    // longer applies.
+                    detailLoading = false;
+                    detailError = null;
                 }
             }
             catch (Exception ex)
@@ -466,19 +644,100 @@
         }
     }
 
-    private void ShowSaleDetails(SaleResponse sale)
+    // bug-manager-mouse-only-interactive-elements: the desktop row and the mobile
+    // card are focusable containers (tabindex="0"), not real buttons — Enter/Space
+    // must open the same detail modal a click/tap opens. Keydowns from the
+    // reprint/void buttons inside the row/card stop at the actions wrapper (which
+    // also stops click propagation), so this handler only ever sees the row/card
+    // itself.
+    private async Task HandleRowActivateKeyDown(KeyboardEventArgs e, SaleResponse sale)
     {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            await ShowSaleDetails(sale);
+        }
+    }
+
+    private async Task ShowSaleDetails(SaleResponse sale)
+    {
+        // Open immediately with the list row (receipt number, totals, cashier)
+        // so the modal feels instant, then replace it with the items-included
+        // sale from GET /api/sales/{id}. The paginated list payload deliberately
+        // omits Items (bounded payload), so the product table must never be
+        // rendered from the row that was clicked.
         selectedSale = sale;
+        detailLoading = true;
+        detailError = null;
+
+        var full = await LoadSaleWithItemsAsync(sale);
+
+        // The user may have closed the modal or opened another sale while the
+        // detail request was in flight: a stale response must not overwrite it.
+        if (selectedSale?.Id != sale.Id)
+        {
+            return;
+        }
+
+        detailLoading = false;
+        if (full is null)
+        {
+            // Keep the list row visible (header and totals still render) and
+            // surface the failure inside the product table — never a silently
+            // empty product list.
+            detailError = "No se pudieron cargar los productos de esta venta.";
+        }
+        else
+        {
+            selectedSale = full;
+        }
+    }
+
+    // The paginated list payload omits Items (bounded payload), so every surface
+    // that renders product lines — the detail modal and the thermal reprint —
+    // resolves the full sale through the detail endpoint (GetSaleAsync).
+    // Returns null when the detail fetch fails; callers own the failure UI.
+    private async Task<SaleResponse?> LoadSaleWithItemsAsync(SaleResponse listRow)
+    {
+        try
+        {
+            var result = await SaleService.GetSaleAsync(listRow.Id);
+            return result?.Data;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error loading sale detail {SaleId}", listRow.Id);
+            return null;
+        }
     }
 
     private void CloseSaleDetails()
     {
         selectedSale = null;
+        detailLoading = false;
+        detailError = null;
     }
 
-    private void ReprintReceipt(SaleResponse sale)
+    private async Task ReprintReceipt(SaleResponse sale)
     {
-        reprintSale = sale;
+        // Thermal printing builds its product lines from Sale.Items, and the
+        // same Receipt instance also serves the server-generated preview PDF,
+        // so the receipt must receive the items-included sale. Resolve it before
+        // opening; on failure surface the error instead of opening a receipt
+        // whose thermal button would print a products-less sale.
+        reprintError = null;
+        var full = await LoadSaleWithItemsAsync(sale);
+        if (full is null)
+        {
+            reprintError = "No se pudieron cargar los productos de la venta; el recibo no se abrió. Intenta de nuevo.";
+            return;
+        }
+
+        reprintSale = full;
+    }
+
+    private void DismissReprintError()
+    {
+        reprintError = null;
     }
 
     private void CloseReceiptPreview()
@@ -486,26 +745,30 @@
         reprintSale = null;
     }
 
-    private async Task PreviousPage()
+    // PagerNav callback (task-issue-4): the pager raises requests with the
+    // target page (design D3) and re-checks the bounds itself; the busy guard
+    // here owns request gating under load — PagerNav's disabled-by-busy state
+    // is only a visual/a11y affordance, so a click racing a re-render must not
+    // fire a second load.
+    private async Task ChangePage(int page)
     {
-        if (currentPage > 1)
+        if (isLoadingSales || page == currentPage)
         {
-            currentPage--;
+            return;
+        }
+
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
             await LoadData();
         }
     }
 
-    private async Task NextPage()
+    public async ValueTask DisposeAsync()
     {
-        if (currentPage < totalPages)
-        {
-            currentPage++;
-            await LoadData();
-        }
-    }
+        if (_escapeHandle is not null)
+            await _escapeHandle.DisposeAsync();
 
-    public void Dispose()
-    {
         // Cancel any pending debounced search load before tearing down disposeCts —
         // the linked delay must observe cancellation, never a disposed source.
         searchDebounceCts?.Cancel();

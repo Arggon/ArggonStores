@@ -4,13 +4,16 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
+[Trait("Category", "E2E")]
 public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private const string StoreSubdomain = "principal";
 
     // Regression coverage for openspec add-checkout-address-input-labels: the storefront
     // checkout address inputs must never regress to placeholder-only (axe rules "label"
-    // and "form-field-multiple-labels"). The scan is scoped to the checkout form region
+    // and "form-field-multiple-labels"), and the fulfillment select must keep its
+    // accessible name (rule "select-name", bug-missing-accessible-names-and-labels).
+    // The scan is scoped to the checkout form region
     // (Locator.RunAxe) so unrelated page-shell findings (e.g. the storefront hero or
     // cart drawer) cannot mask or fail these rules; page-shell violations would be
     // follow-ups outside this change. The flow reaches checkout as a guest storefront
@@ -58,7 +61,7 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
         var results = await checkoutForm.RunAxe(options);
 
         var offenders = results.Violations
-            .Where(v => v.Id is "label" or "form-field-multiple-labels")
+            .Where(v => v.Id is "label" or "form-field-multiple-labels" or "select-name")
             .ToArray();
 
         if (offenders.Length > 0)

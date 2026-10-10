@@ -28,6 +28,7 @@ public class InventoryPageTest : BunitContext
 
         // Inventory (task-replace-remaining-systemtimerstimer-debounces) resolves
         // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
         _inventoryService = new Mock<IStoreInventoryClientService>();
@@ -71,8 +72,8 @@ public class InventoryPageTest : BunitContext
 
     // Adapter: the shared fixture covers construction; this test's locals pin
     // CategoryId to the instance field and IsActive = true (task-issue-36).
-    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
-        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId);
+    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456", decimal? taxRate = null)
+        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId, taxRate: taxRate);
 
     private void SetupProducts(params ProductDto[] products)
     {
@@ -169,6 +170,67 @@ public class InventoryPageTest : BunitContext
         Assert.Contains("$2.50", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
         Assert.Contains("Total de Productos", cut.Markup);
+    }
+
+    [Fact]
+    public void CategoryFilter_SelectHasAccessibleName()
+    {
+        // bug-missing-accessible-names-and-labels: the inventory category <select> renders
+        // without a visible caption, so its accessible name is the aria-label (same
+        // convention as the POS category filter in ProductSearch).
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("Filtrar por categoría", cut.Find("select").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void ProductWithOutOfRangeTaxRate_ShowsWarningBadge()
+    {
+        SetupProducts(
+            MakeProduct(name: "Manzanas", taxRate: 10m),
+            MakeProduct(name: "Plátanos", taxRate: 0.21m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // The legacy fraction 10 renders as a 1000% warning chip so the manager can
+        // open the product and correct it (bug-product-form-tax-rate-percent-trap).
+        var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
+        Assert.Contains("1000%", warning.TextContent);
+        Assert.Single(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
+    }
+
+    [Fact]
+    public void OutOfRangeTaxRateChip_RendersDisplayFormattedPercent()
+    {
+        // bug-inventory-tax-chip-uses-input-formatter-as-display-text: the chip is a
+        // display label, so it renders the tax-rate display convention ("0.###" of the
+        // stored fraction's percentage) and never the number-input formatter, whose
+        // output keeps the raw stored scale ("1012.3456%").
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 10.123456m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
+        Assert.Contains("1012.346%", warning.TextContent);
+    }
+
+    [Fact]
+    public void ValidTaxRates_ShowNoWarningBadge()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 0.21m), MakeProduct(name: "Plátanos", taxRate: 0m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
     }
 
     [Fact]
@@ -525,8 +587,18 @@ public class InventoryPageTest : BunitContext
         stockInput.Input("");
         stockInput.KeyDown(Key.Enter);
 
+        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
+        // an empty commit on this save-guarded modal is a parse rejection — the
+        // inline role="alert" explains it, the field keeps the raw (emptied) text
+        // instead of the old silent revert to the current stock, and no save fires.
         Assert.Contains("Editar Stock: Manzanas", cut.Markup);
-        Assert.Equal("8", cut.Find(".glass-modal input[type=\"number\"]").GetAttribute("value"));
+        var rejectedInput = cut.Find(".glass-modal input[type=\"number\"]");
+        Assert.Equal("", rejectedInput.GetAttribute("value"));
+        Assert.Equal("true", rejectedInput.GetAttribute("aria-invalid"));
+        var error = cut.Find("[data-testid='stock-modal-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("stock válido", error.TextContent);
+        Assert.Equal(rejectedInput.GetAttribute("aria-describedby"), error.GetAttribute("id"));
         _inventoryService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -544,6 +616,72 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
 
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
+    }
+
+    // ---- Keyboard path to the editor modals (bug-manager-mouse-only-interactive-elements)
+    // The price/stock cells were mouse-only (click handlers, no tabindex, no key
+    // handling). The whole cell is the click target, so the cell is the keyboard
+    // path too: tabindex="0" on the container td (table semantics kept) and
+    // Enter/Space must open the same editor modal a click opens.
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void PriceCell_Focusable_AndEnterSpaceActivation_OpensPriceModal(string key)
+    {
+        var product = MakeProduct(name: "Manzanas", price: 10m);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[2].GetAttribute("tabindex"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
+        // re-render (e.g. the busy-flag update trailing the load) invalidates
+        // handler ids captured before it, so the element must be found at dispatch
+        // time. Same rationale as the existing click tests, which find-then-click
+        // in one statement.
+        cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[2].KeyDown(key));
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void StockCell_Focusable_AndEnterSpaceActivation_OpensStockModal(string key)
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[3].GetAttribute("tabindex"));
+
+        cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[3].KeyDown(key));
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+    }
+
+    [Fact]
+    public void PriceAndStockCells_NonActivationKey_DoNotOpenEditorModals()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas", price: 10m, stock: 8));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.InvokeAsync(() =>
+        {
+            var row = cut.FindAll("tbody tr")[0];
+            row.Children[2].KeyDown("ArrowDown");
+            row.Children[3].KeyDown("ArrowDown");
+        });
+
+        Assert.DoesNotContain("Editar Precio:", cut.Markup);
+        Assert.DoesNotContain("Editar Stock:", cut.Markup);
     }
 
     // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory
@@ -590,6 +728,88 @@ public class InventoryPageTest : BunitContext
         Assert.True(buttons[^1].IsDisabled());
     }
 
+    // ---- task-issue-4: load flag + stale-response guard --------------------
+    // Inventory now reports its loads to PagerNav (IsBusy) and discards
+    // superseded responses (same pattern as StorefrontPaginationTest).
+
+    private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await gate.Task;
+                return new QueryResult<PaginatedResponse<ProductDto>>(
+                    new PaginatedResponse<ProductDto>
+                    {
+                        Items = items.ToList().AsReadOnly(),
+                        TotalCount = totalPages * 20,
+                        PageSize = 20,
+                    },
+                    isLoading: false, isError: false, error: null, isStale: false);
+            });
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAndNavAriaBusy_WhileTransitionInFlight()
+    {
+        var gate = new TaskCompletionSource();
+        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForPage(2, gate, totalPages: 2, MakeProduct(name: "Plátanos Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+
+        // Request in flight: nav announces busy, both controls disabled.
+        cut.Render();
+        var nav = cut.Find("nav[data-testid='inventory-pagination']");
+        Assert.Equal("true", nav.GetAttribute("aria-busy"));
+        foreach (var button in nav.QuerySelectorAll("button"))
+        {
+            Assert.True(button.IsDisabled());
+        }
+
+        gate.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut.Markup));
+
+        cut.Render();
+        Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
+    }
+
+    [Fact]
+    public void StaleProductsResponse_Discarded_WhenNewerLoadSupersedes()
+    {
+        var gate = new TaskCompletionSource();
+        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForPage(2, gate, totalPages: 3, MakeProduct(name: "Viejo Producto Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Page 2 requested; response held in flight by the gate.
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+
+        // A category change supersedes the in-flight page-2 load (back to page 1).
+        cut.Find("select").Change(_categoryId.ToString());
+        cut.WaitForAssertion(() =>
+        {
+            cut.Render();
+            Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
+        });
+
+        // The superseded page-2 response lands late; it must never reach the
+        // grid, and neither its arrival nor its cancellation may surface as an
+        // error toast.
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
+        Assert.DoesNotContain("Error al cargar productos", cut.Markup);
+    }
+
     // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
     // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
     // before render) makes the 500 ms quiet period fully deterministic — the same
@@ -605,12 +825,26 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         // Three rapid keystrokes: each must cancel the previous pending delay.
+        // Each keystroke waits for DELIVERY (the seam reference is reassigned
+        // synchronously inside the handler) before touching the fake clock: under
+        // full-suite load bUnit can post the handler, and advancing before it runs
+        // shifts the quiet period past the test's advances (the live-dumped stall in
+        // bug-webtests-full-suite-flakes-under-load).
         var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
-        search.Input("m");
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("m"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: cut.Instance.SearchDebounceTaskForTests);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("ma");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("ma"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: seam);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("man");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("man"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: seam);
 
         // 300 ms after the last keystroke the quiet period is not yet complete:
         // no load may have started for the final term.
@@ -627,9 +861,9 @@ public class InventoryPageTest : BunitContext
         // after InvokeAsync(LoadProducts) has run, and LoadProducts records the
         // fetch invocation synchronously before its first await.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        // AwaitSeam bounds the await so CPU starvation fails the test instead of
+        // hanging the whole runner (task-bound-debounce-seam-await-under-load).
+        await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -648,7 +882,13 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas");
+        // Deliver the keystroke (seam rescheduled) before disposing, so a late
+        // posted handler cannot race the disposal's cancellation
+        // (bug-webtests-full-suite-flakes-under-load).
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: cut.Instance.SearchDebounceTaskForTests);
         // Dispose before the quiet period completes; the pending delay must cancel.
         // Disposed directly on the component (cut.Dispose tears down the renderer)
         // so the page's IDisposable.Dispose is what runs here.
@@ -660,9 +900,7 @@ public class InventoryPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));

@@ -1,7 +1,14 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in">
+        @* glass-modal presentation, no standard header and a deliberately
+           non-dismissable backdrop (a payment in progress) — compose the
+           semantics half instead of the ModalSheet sheet/centered tree. *@
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
+                     OnClose="OnCancelInternal">
+            <h2 id="@titleId" class="sr-only">@dialogTitle</h2>
 
             @if (Step == CheckoutModalStep.Method)
             {
@@ -21,7 +28,7 @@
                     @if (CardPaymentEnabled)
                     {
                         <button type="button"
-                            class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary-fixed-dim to-primary text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
+                            class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary-fixed-dim to-primary-fixed text-on-primary-fixed shadow-lg hover:shadow-xl active:scale-[0.98]"
                             @onclick="SelectCard">
                             <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/>
@@ -42,7 +49,10 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-                    <Toast Message="@errorMsg" Type="ToastType.Error" OnClose="() => errorMsg = null" />
+                    @* Duration 0: a rejected sale must stay identifiable until the
+                       cashier dismisses it or retries, never auto-vanish after 3s
+                       (bug-pos-scan-out-of-stock-silent-add). *@
+                    <Toast Message="@errorMsg" Type="ToastType.Error" Duration="0" OnClose="() => errorMsg = null" />
                 }
 
                 <div class="text-center mb-6">
@@ -52,7 +62,7 @@
 
                 <div class="mb-4">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Efectivo Recibido</p>
-                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
+                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" Error="@cashInputError" AdditionalAttributes="CashInputAttributes" />
                 </div>
 
                 <div class="mb-6">
@@ -65,7 +75,7 @@
                 <button type="button"
                     class="w-full py-4 text-xl font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed @(!canComplete && !isSubmitting ? "opacity-50 cursor-not-allowed" : "")"
                     @onclick="CompletePayment"
-                    aria-disabled="@(!canComplete)"
+                    aria-disabled="@(!canComplete ? "true" : "false")"
                     disabled="@(!canComplete || isSubmitting)">
                     @(isSubmitting ? "Procesando..." : "Completar Venta")
                 </button>
@@ -80,7 +90,7 @@
                     Cancelar
                 </button>
             }
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -102,6 +112,14 @@
     [Parameter]
     public bool CardPaymentEnabled { get; set; }
 
+    /// <summary>
+    /// Failure reported by the page after a rejected submission. A new instance
+    /// marks a new failure, so the message is shown again even when the reason is
+    /// identical to the previous one (bug-pos-scan-out-of-stock-silent-add).
+    /// </summary>
+    [Parameter]
+    public PaymentSubmissionFailure? SubmissionFailure { get; set; }
+
     [Parameter]
     public EventCallback<(decimal CashTendered, string PaymentMethod)> OnComplete { get; set; }
 
@@ -117,25 +135,59 @@
     // `onkeydown` used to be splatted here; Input now blocks on* splat
     // attributes (issue #18, same denylist as #299) and exposes the declared
     // OnKeyDown parameter instead.
-    private Dictionary<string, object> CashInputAttributes => new()
+    private Dictionary<string, object> CashInputAttributes
     {
-        ["inputmode"] = "decimal",
-        ["placeholder"] = "0.00"
-    };
+        get
+        {
+            var attributes = new Dictionary<string, object>
+            {
+                ["inputmode"] = "decimal",
+                ["placeholder"] = "0.00",
+                ["data-testid"] = "checkout-cash-input"
+            };
+
+            if (cashInputInvalid)
+            {
+                attributes["aria-invalid"] = "true";
+            }
+
+            return attributes;
+        }
+    }
 
     private IAsyncDisposable? _shortcutHandle;
     private string? errorMsg;
     private bool isSubmitting;
     private Input? cashInputRef;
-    private bool shouldFocus;
+    private readonly PendingFocus focusCashInput = new();
     private bool wasShowing;
+    private PaymentSubmissionFailure? _appliedSubmissionFailure;
+
+    // The dialog is named by a step-specific sr-only heading (the surface has no
+    // visible title — the amount is the visual anchor).
+    private readonly string titleId = $"checkout-payment-title-{Guid.NewGuid():N}";
+    private string dialogTitle => Step == CheckoutModalStep.Cash
+        ? "Pago en efectivo"
+        : "Seleccionar método de pago";
 
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";
 
-    private decimal CashTendered => decimal.TryParse(cashInput, out var val) ? val : 0;
+    /// <summary>
+    /// The cash step owns its amount grammar instead of parsing with the current culture:
+    /// the text input takes "." or "," as the decimal separator ("10.5" and "10,5" are both
+    /// 10.5 under es-AR/es-MX), and never multiplies a typed amount by ten
+    /// (bug-checkout-payment-text-money-culture).
+    /// </summary>
+    private decimal CashTendered => Formatting.TryParseMoneyInput(cashInput, out var val) ? val : 0;
+
+    // Non-empty text that does not fit the grammar is flagged inline and blocks the sale;
+    // an untouched (empty) field stays neutral: 0 received, "Insuficiente", confirm disabled.
+    private bool cashInputInvalid => !string.IsNullOrWhiteSpace(cashInput) && !Formatting.TryParseMoneyInput(cashInput, out _);
+    private string? cashInputError => cashInputInvalid ? "Ingresá un monto válido (ej. 10,5 o 10.5)" : null;
+
     private decimal Change => CashTendered - Total;
-    private bool canComplete => CashTendered >= Total;
+    private bool canComplete => !cashInputInvalid && CashTendered >= Total;
 
     protected override void OnParametersSet()
     {
@@ -146,26 +198,35 @@
             cashInput = "";
             errorMsg = null;
             isSubmitting = false;
+            // Baseline the failure seen so far: the next rejected submission
+            // carries a new instance and is shown from the cash step.
+            _appliedSubmissionFailure = SubmissionFailure;
+        }
+        else if (!ReferenceEquals(SubmissionFailure, _appliedSubmissionFailure))
+        {
+            _appliedSubmissionFailure = SubmissionFailure;
+            if (SubmissionFailure is not null)
+            {
+                errorMsg = SubmissionFailure.Message;
+                // The rejection can only come from the cash confirmation step;
+                // keep the cashier there with the reason visible.
+                Step = CheckoutModalStep.Cash;
+            }
         }
         wasShowing = Show;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocus)
-        {
-            shouldFocus = false;
-            if (cashInputRef != null)
-            {
-                await cashInputRef.FocusAsync();
-            }
-        }
+        // Null-guard preserved: the Input component ref is only set once the
+        // cash step has rendered.
+        await focusCashInput.RunAsync(() => cashInputRef?.FocusAsync() ?? Task.CompletedTask);
     }
 
     private void SelectCash()
     {
         Step = CheckoutModalStep.Cash;
-        shouldFocus = true;
+        focusCashInput.Request();
     }
 
     private async Task SelectCard()
@@ -233,4 +294,7 @@
         if (_shortcutHandle != null)
             await _shortcutHandle.DisposeAsync();
     }
+
+    /// <summary>Failure reported by the page after a rejected cash submission.</summary>
+    public record PaymentSubmissionFailure(string Message);
 }

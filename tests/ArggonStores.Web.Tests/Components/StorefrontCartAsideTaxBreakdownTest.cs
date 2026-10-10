@@ -23,6 +23,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(true); _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_customerSession.Object);
@@ -41,6 +42,22 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     private IRenderedComponent<StorefrontCartAside> RenderAside()
         => Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
 
+    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
+    // every IVA row hides — the per-rate breakdown and the generic row alike —
+    // while subtotal and total keep rendering.
+    [Fact]
+    public void TaxesDisabled_HidesEveryIvaRow()
+    {
+        SetItems(MakeItem(name: "Vino", price: 10m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
+        _cartState.Setup(c => c.AreTaxesEnabled).Returns(false);
+
+        var cut = RenderAside();
+        var aside = cut.Find("aside").TextContent;
+
+        Assert.DoesNotContain("IVA", aside);
+        Assert.Empty(cut.FindAll("[data-testid='cart-tax-rate-']"));
+        Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
+    }
     // Mixed rates: one row per rate, ascending, formatted "IVA 13%" / "IVA 21%",
     // and the group amounts sum to the generic GetTaxTotal().
     [Fact]
@@ -118,5 +135,31 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         var rowSum = decimal.Parse(rows[0].TextContent.Split('$')[1]) +
                      decimal.Parse(rows[1].TextContent.Split('$')[1]);
         Assert.Equal(0.03m, rowSum);
+    }
+
+    // Legacy out-of-range rate (stored fraction 10 = 1000%): the tax line stays
+    // computed from the stored value (price × rate), and the summary flags the
+    // invalid rate instead of silently presenting $500.00 on a $50.00 line as a
+    // legitimate tax (bug-product-form-tax-rate-percent-trap).
+    [Fact]
+    public void OutOfRangeRate_FlagsTheTaxLine_WithTheStoredFractionAmount()
+    {
+        SetItems(MakeItem(name: "Producto", price: 50m, taxRate: 10m, quantity: 1m, unitType: "Unit"));
+
+        var cut = RenderAside();
+
+        Assert.NotNull(cut.Find("[data-testid='cart-invalid-tax-rate-warning']"));
+        Assert.Contains("$500.00", cut.Find("aside").TextContent);
+    }
+
+    [Fact]
+    public void ValidRates_DoNotShowTheInvalidTaxRateWarning()
+    {
+        SetItems(MakeItem(name: "Manzanas", price: 50m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
+
+        var cut = RenderAside();
+
+        Assert.Empty(cut.FindAll("[data-testid='cart-invalid-tax-rate-warning']"));
+        Assert.Contains("$10.50", cut.Find("aside").TextContent);
     }
 }

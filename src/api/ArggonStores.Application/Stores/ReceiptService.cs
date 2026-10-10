@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
@@ -6,6 +7,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Payment;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using QRCoder;
@@ -22,6 +24,7 @@ public class ReceiptService : IReceiptService
     private readonly IStoreRepository _storeRepository;
     private readonly IProductRepository _productRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly ITaxPolicy _taxPolicy;
     private readonly IMemoryCache _cache;
     private readonly string _currencySymbol;
 
@@ -30,6 +33,7 @@ public class ReceiptService : IReceiptService
         IStoreRepository storeRepository,
         IProductRepository productRepository,
         IStoreProductPriceResolver priceResolver,
+        ITaxPolicy taxPolicy,
         IMemoryCache cache,
         IOptions<PosSettings> posSettings)
     {
@@ -37,6 +41,7 @@ public class ReceiptService : IReceiptService
         _storeRepository = storeRepository;
         _productRepository = productRepository;
         _priceResolver = priceResolver;
+        _taxPolicy = taxPolicy;
         _cache = cache;
         _currencySymbol = posSettings.Value.CurrencySymbol;
     }
@@ -169,7 +174,7 @@ public class ReceiptService : IReceiptService
                     col.Item().Text(text =>
                     {
                         text.Span("Método de pago: ").Bold().FontSize(7);
-                        text.Span(sale.PaymentMethod.ToString()).FontSize(7);
+                        text.Span(PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod.ToString())).FontSize(7);
                     });
 
                     if (sale.PaymentMethod == PaymentMethod.Cash)
@@ -216,6 +221,12 @@ public class ReceiptService : IReceiptService
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
+        // Tax kill-switch (task-flag-disable-taxes): the preview recomputes the tax
+        // base from the LIVE product rate, so the same flag that zeroes new sales
+        // gates it here. The final PDF (GenerateReceiptPdfAsync) keeps printing the
+        // sale's stored TaxTotal and is deliberately untouched.
+        var taxesEnabled = _taxPolicy.TaxesEnabled;
+
         var saleItems = new List<SaleItem>();
         decimal subtotal = 0m;
         decimal taxBase = 0m;
@@ -236,7 +247,7 @@ public class ReceiptService : IReceiptService
                 : reqItem.Quantity;
             var lineTotal = Money.Round(unitPrice * qty);
             subtotal += lineTotal;
-            taxBase += lineTotal * product.TaxRate;
+            taxBase += lineTotal * (taxesEnabled ? product.TaxRate : 0m);
 
             saleItems.Add(new SaleItem(
                 Guid.NewGuid(),
@@ -245,7 +256,7 @@ public class ReceiptService : IReceiptService
                 product.Barcode,
                 unitPrice,
                 qty,
-                product.TaxRate,
+                taxesEnabled ? product.TaxRate : 0m,
                 product.UnitType == UnitType.Weight ? qty : null));
         }
 

@@ -6,6 +6,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -25,10 +26,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
     public StorefrontOrderTokenSweepTest()
     {
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -62,13 +59,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(
+            _marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
     private IRenderedComponent<Storefront> RenderStorefront()
@@ -183,6 +175,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
     // A corrupt envelope is neither a token nor a legacy entry: the status lookup
     // is skipped (and no removeItem happens — the sweep owns stale-entry removal).
+    // Without a resolvable token the return shows the neutral not-found state
+    // (bug-storefront-payment-return-fake-success).
     [Fact]
     public void PaymentReturnWithCorruptEnvelope_SkipsStatusLookup()
     {
@@ -192,7 +186,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
         _storefrontService.Verify(
             s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");

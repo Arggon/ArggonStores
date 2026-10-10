@@ -7,6 +7,7 @@ global using ArggonStores.Web.Components.UI;
 global using ArggonStores.Web.Models;
 global using ArggonStores.Web.Services;
 global using ArggonStores.Web.Services.Abstractions;
+global using ArggonStores.Web.Tests.Common;
 global using ArggonStores.Shared;
 global using ArggonStores.Shared.Cart;
 global using ArggonStores.Shared.Auth;

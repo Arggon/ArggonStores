@@ -74,6 +74,20 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return (items, totalCount);
     }
 
+    /// <summary>
+    /// Single customer-scoped order fetch with its items (order detail +
+    /// pay-now, spec-customer-order-detail-pay-145): the customer filter runs in
+    /// the query so an id that belongs to anyone else is indistinguishable from
+    /// an unknown id (no existence leak).
+    /// </summary>
+    public async Task<EcommerceOrder?> GetByCustomerAndIdAsync(
+        Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);
+    }
+
     public async Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders

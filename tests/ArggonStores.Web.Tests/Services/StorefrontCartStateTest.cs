@@ -78,7 +78,7 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, _fakeTime);
+        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, new TestFeatureFlags(), _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 
@@ -240,6 +240,189 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(validProductId, _cart.Items[0].ProductId);
         Assert.Equal("ValidItem", _cart.Items[0].ProductName);
         Assert.Equal(2m, _cart.Items[0].Quantity);
+    }
+
+    // ── Crafted-localStorage hydration clamp (bug-crafted-cart-hydration-cap) ──────
+
+    // A hand-edited localStorage quantity beyond the server's accepted per-line bound
+    // (CartLimits.MaxQuantityPerLine) must hydrate clamped to that bound, not verbatim —
+    // the crafted line used to render absurd totals (the $3.78B render) until the next
+    // mutation's server sync corrected it.
+    [Fact]
+    public async Task InitializeAsync_CraftedUnitQuantityBeyondServerCap_ClampsToServerCap()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "CraftedItem", 9_999_999m, "Unit") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+    }
+
+    // A line at the server cap exactly is inside the accepted bound: it hydrates
+    // unchanged (the clamp's upper boundary).
+    [Fact]
+    public async Task InitializeAsync_QuantityAtServerCap_HydratesUnchanged()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "AtCapItem", CartLimits.MaxQuantityPerLine, "Unit") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+    }
+
+    // A crafted near-decimal.MaxValue quantity must neither throw nor abort the whole
+    // cart load: the clamp is a plain decimal Min, so the line survives at the cap and
+    // valid co-lines still load.
+    [Fact]
+    public async Task InitializeAsync_CraftedNearMaxValueQuantity_ClampsWithoutAbortingCartLoad()
+    {
+        var craftedId = Guid.NewGuid();
+        var validId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = craftedId.ToString(),
+                    ProductName = "Crafted",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 7.9e26m
+                },
+                new
+                {
+                    ProductId = validId.ToString(),
+                    ProductName = "Valid",
+                    Barcode = "112",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 2m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cart.Items.Single(i => i.ProductId == craftedId).Quantity);
+        Assert.Equal(2m, _cart.Items.Single(i => i.ProductId == validId).Quantity);
+    }
+
+    // A crafted weight quantity beyond the cap clamps to the cap too — the server
+    // applies the same per-line cap to weight lines. Quantities within the cap keep
+    // the restore-exactly-as-saved contract (the off-grid rule stays owned by the
+    // sync-boundary snap, not by hydration).
+    [Fact]
+    public async Task InitializeAsync_CraftedWeightQuantityBeyondCap_ClampsToServerCap()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "CraftedWeight", 99_999.995m, "Weight") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+        Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
+    }
+
+    // The persisted Stock snapshot is untrusted too and feeds the editing cap
+    // (StorefrontCartLines' GetCartLineMax): a crafted snapshot clamps into int range,
+    // a negative one floors at 0.
+    [Fact]
+    public async Task InitializeAsync_CraftedStockSnapshot_ClampsIntoIntRange()
+    {
+        var craftedStockId = Guid.NewGuid();
+        var negativeStockId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = craftedStockId.ToString(),
+                    ProductName = "HugeStock",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 2m,
+                    Stock = 5_000_000_000m
+                },
+                new
+                {
+                    ProductId = negativeStockId.ToString(),
+                    ProductName = "NegativeStock",
+                    Barcode = "112",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 1m,
+                    Stock = -50m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(int.MaxValue, _cart.Items.Single(i => i.ProductId == craftedStockId).Stock);
+        Assert.Equal(0m, _cart.Items.Single(i => i.ProductId == negativeStockId).Stock);
+    }
+
+    // Legit carts hydrate unchanged through the clamp: an on-grid quantity within the
+    // cap and a real stock snapshot pass untouched (the two existing load pins above —
+    // unit 2m, weight 0.5m — cover the quantity path; this one pins the stock
+    // passthrough too).
+    [Fact]
+    public async Task InitializeAsync_LegitLine_KeepsQuantityGridAndStock()
+    {
+        var productId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = productId.ToString(),
+                    ProductName = "RealItem",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Weight",
+                    Quantity = 1.5m,
+                    Stock = 40m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(1.5m, line.Quantity);
+        Assert.Equal(40m, line.Stock);
     }
 
     [Fact]
@@ -659,8 +842,12 @@ public class StorefrontCartStateTest : IDisposable
     {
         var product = MakeStorefrontProduct(inStock: false);
 
-        await _cart.AddItem(product);
+        // The gate is owned by the state container (spec storefront-cart-quantity-115,
+        // bug-storefront-cart-additem-has-no-stock-gate): the old silent no-op reports
+        // the typed refusal so callers can render it instead of guessing from the cart.
+        var outcome = await _cart.AddItem(product);
 
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Empty(_cart.Items);
     }
 
@@ -2550,6 +2737,85 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
     }
 
+    // Spec (task-back-off-client-cart-delete-on-429): the empty-cart delete also honors
+    // the HTTP-date form of Retry-After (the limiter may emit either wire form) — the
+    // window arms to retryAt - now, the paced message surfaces, the retained-identity
+    // retry is suppressed inside the window and fires against the SAME cart after it.
+    [Fact]
+    public async Task EmptyCartDelete_429WithHttpDateRetryAfter_ArmsWindowAndSuppressesDeleteRetryUntilDate()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        // Align to whole seconds: the RFC1123 ("R") wire form has one-second granularity.
+        var retryAt = _fakeTime.GetUtcNow().AddSeconds(90);
+        retryAt = retryAt.AddTicks(-(retryAt.Ticks % TimeSpan.TicksPerSecond));
+
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(RateLimitError(retryAt.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+        await _cart.RemoveItem(productId); // empty cart; the delete hits the 429 HTTP-date
+
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-rate-limited", _cart.CartError!.Code);
+        Assert.Contains("90", _cart.CartError.DisplayMessage);
+        Assert.Equal(retryAt, _cart.RateLimitedUntil); // window = retryAt - now
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId); // retry handle retained
+
+        // Inside the window: the retry is suppressed entirely.
+        _mockStorefrontService.Invocations.Clear();
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // After the window: the pending delete retries against the SAME identity.
+        _fakeTime.Advance(TimeSpan.FromSeconds(90));
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Null(_cart.CurrentCartId);
+        Assert.Null(_cart.CartError);
+        Assert.Null(_cart.RateLimitedUntil);
+    }
+
+    // Spec (task-back-off-client-cart-delete-on-429): a 429 on the empty-cart delete
+    // WITHOUT a usable Retry-After never arms the backoff window — it keeps the generic
+    // pending-delete path (cart-level sync-failed error, retained identity), and the very
+    // next sync retries the delete ungated.
+    [Fact]
+    public async Task EmptyCartDelete_429WithoutRetryAfter_KeepsGenericPendingDeletePath()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(RateLimitError(retryAfter: null));
+        await _cart.RemoveItem(productId); // empty cart; the delete hits a 429 with no header
+
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-sync-failed", _cart.CartError!.Code); // generic, not the paced one
+        Assert.Null(_cart.RateLimitedUntil); // no window armed
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId); // retry handle retained
+
+        // No window armed: the very next sync retries the delete immediately.
+        _mockStorefrontService.Invocations.Clear();
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Null(_cart.CurrentCartId);
+        Assert.Null(_cart.CartError);
+    }
+
     // Spec (task-intercept-429-in-cart-conflict-retry-path): a 429 on the CONFLICT-RETRY
     // upsert (conflict → refresh → retry hits the CartPolicy limiter with Retry-After)
     // routes through the same gate as the ordinary upsert path: the backoff window arms,
@@ -2843,7 +3109,8 @@ public class StorefrontCartStateTest : IDisposable
 
         ArmSyncGate();
         var notifications = 0;
-        _cart.OnChange += () => notifications++;
+        Action onCartChange = () => notifications++;
+        _cart.OnChange += onCartChange;
 
         var removeTask = _cart.RemoveItem(productId);
 
@@ -2855,7 +3122,7 @@ public class StorefrontCartStateTest : IDisposable
 
         _syncGate!.SetResult();
         await removeTask;
-        _cart.OnChange -= () => notifications++;
+        _cart.OnChange -= onCartChange;
     }
 
     // The post-restore re-price reconciles only real changes: an unchanged product must
@@ -2887,10 +3154,11 @@ public class StorefrontCartStateTest : IDisposable
         // sync gate: the whole reconcile window must produce zero notifications, so no
         // spurious post-undo refresh is observed even though a sync is about to run.
         var notifications = 0;
-        _cart.OnChange += () => notifications++;
+        Action onCartChange = () => notifications++;
+        _cart.OnChange += onCartChange;
         lookupGate.SetResult();
         await _syncStarted.Task;
-        _cart.OnChange -= () => notifications++;
+        _cart.OnChange -= onCartChange;
 
         Assert.Equal(0, notifications);
         _syncGate!.SetResult();

@@ -6,8 +6,9 @@
 //
 // Members and their consumers:
 // - Login: PosLayout.razor, ManagerLayout.razor, ApiClient.cs, AuthState.cs,
-//          RoleProtectedRoute.razor.cs, RedirectToLogin.razor
-// - Home:  Login.razor (after login), ManagerLayout.razor, MarketplaceRouteGuard.razor
+//          RoleProtectedRoute.razor.cs, RedirectToLogin.razor, Pages/Account/AccountLogin.razor
+// - Home:  Login.razor (after staff login), ManagerLayout.razor, MarketplaceRouteGuard.razor
+// - Marketplace: Login.razor (after customer login)
 // - MarketplaceStores + MarketplaceStoresSearch: Pages/Marketplace/Homepage.razor
 // - MarketplaceStore: Pages/Storefront.razor.cs, Pages/Marketplace/CreateStore.razor
 
@@ -20,6 +21,9 @@ public static class AppRoutes
 
     /// <summary>POS home page.</summary>
     public const string Home = "./";
+
+    /// <summary>Marketplace home page (consumers: Login.razor post-customer-signin target).</summary>
+    public const string Marketplace = "marketplace";
 
     /// <summary>Cash reconciliation page.</summary>
     public const string CashReconciliation = "inventory/cash-reconciliation";
@@ -35,9 +39,6 @@ public static class AppRoutes
     public static string MarketplaceStore(string subdomain) =>
         $"{MarketplaceStores}/{subdomain}";
 
-    /// <summary>Accounts-host sign-in page (customer/shopper accounts, task 3.4). Consumers: Pages/Account/AccountLogin.razor route.</summary>
-    public const string AccountLogin = "account/login";
-
     /// <summary>Customer registration page (issue #57). Consumers: Pages/Account/AccountRegister.razor route, CustomerAuthGate sign-in panel.</summary>
     public const string AccountRegister = "account/register";
 
@@ -46,4 +47,7 @@ public static class AppRoutes
 
     /// <summary>"My orders" page (customer/shopper accounts, task 3.3).</summary>
     public const string AccountOrders = "account/orders";
+
+    /// <summary>"My order" detail page (spec-customer-order-detail-pay-145). Consumers: Pages/Account/MyOrders.razor rows, MyOrderDetail.razor back link.</summary>
+    public static string AccountOrderDetail(Guid orderId) => $"{AccountOrders}/{orderId}";
 }

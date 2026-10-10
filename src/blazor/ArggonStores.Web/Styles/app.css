@@ -13,6 +13,19 @@
   }
 }
 
+/* FocusOnNavigate (App.razor) focuses the page <h1> after every navigation: the
+   framework's focusBySelector sets tabindex="-1" and calls focus({preventScroll:true}).
+   Chromium treats that programmatic focus as :focus-visible, so the user-agent outline
+   painted a ring over the heading right after navigating
+   (bug-manager-focus-ring-visible-sobre-h1-al-navegar). The focus must stay — assistive
+   tech announces the heading it lands on — only the visual ring is dropped. Scoped to
+   headings that received the programmatic tabindex, i.e. never keyboard-reachable. */
+@layer base {
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+}
+
 /* Self-hosted fonts (woff2 in wwwroot/fonts/); replaced Google Fonts CDN links removed from index.html */
 @font-face {
   font-family: 'Material Symbols Outlined';
@@ -69,13 +82,27 @@ input[type="number"] {
 }
 
 @theme {
-  --color-primary: #1a6fff;
+  /* WCAG AA on-primary (white) text: ≥4.5:1 on primary (4.82:1) and on
+     primary-container (4.66:1); primary as text/links on white is the same
+     4.82:1 (bug-contrast-failures; was #1a6fff at 4.41:1) */
+  --color-primary: #1a6ce8;
   --color-on-primary: #ffffff;
-  --color-primary-container: #3d85ff;
+  /* Hover/pressed primary surfaces (and the gradient CTA's far stop): white
+     text ≥4.5:1 (4.66:1) while staying lighter than primary (bug-contrast-failures) */
+  --color-primary-container: #3471d9;
   --color-on-primary-container: #ffffff;
   --color-secondary: #b6171e;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #da3433;
+  /* Companion of secondary-container (warning toasts, danger hover surfaces):
+     white passes AA on it at 4.65:1 and on the hover:bg-secondary swap at
+     6.71:1 (bug-toast-missing-token; same tone as on-secondary) */
+  --color-on-secondary-container: #ffffff;
+  /* Destructive text on dark surfaces (inverse-surface cart footer, dark chrome
+     hovers): ≥4.5:1 on inverse-surface (5.18:1). --color-secondary itself cannot
+     lighten: it is the background of filled danger buttons under white text
+     (bug-contrast-failures; the dark red measured 1.96:1 on inverse-surface) */
+  --color-secondary-on-dark: #ff7a74;
   --color-tertiary: #565e74;
   --color-tertiary-container: #6f768d;
   --color-surface: #f7f9fb;
@@ -95,6 +122,11 @@ input[type="number"] {
   --color-on-error: #ffffff;
   --color-primary-fixed: #d8e2ff;
   --color-primary-fixed-dim: #adc7ff;
+  /* M3 on-primary-fixed (tone 10 of the same blue family): text on BOTH
+     primary-fixed and primary-fixed-dim backgrounds — primary itself cannot
+     serve there (3.73:1 / 2.85:1 on the pending-orders detail modal,
+     bug-pendingorders-contrast). 13.27:1 and 10.12:1 after the fix. */
+  --color-on-primary-fixed: #001a41;
   --color-inverse-surface: #2d3133;
   --color-inverse-primary: #adc7ff;
   --color-background: #f7f9fb;
@@ -129,6 +161,10 @@ input[type="number"] {
   --shadow-card-hover: 0px 24px 60px color-mix(in srgb, var(--color-primary) 12%, transparent);
   --shadow-hero: 0px 24px 60px color-mix(in srgb, var(--color-primary) 16%, transparent);
   --shadow-modal: 0px 30px 60px color-mix(in srgb, var(--color-primary) 15%, transparent);
+  /* Dark-surface elevation — two layers (primary-tinted ambient + neutral dark occlusion);
+     the tinted scale alone is invisible on chrome-dark, this restores the login card depth
+     lost when the pre-#323 two-layer shadow was collapsed to shadow-md */
+  --shadow-dark: 0px 8px 32px color-mix(in srgb, var(--color-primary) 8%, transparent), 0px 2px 8px rgba(0, 0, 0, 0.2);
   /* Button glow — preserves the original 0.3-alpha inline glows (Storefront, Login, NotFound) */
   --shadow-glow: 0 8px 24px color-mix(in srgb, var(--color-primary) 30%, transparent);
   /* Hero/ambient brand-blue radial gradients (tint derived from --color-primary; geometry from original razor gradients) */
@@ -162,6 +198,10 @@ body::before {
 
 h1, h2, h3, .font-headline {
   font-family: var(--font-family-headline);
+}
+
+.font-label {
+  font-family: var(--font-family-label);
 }
 
 .material-symbols-outlined {

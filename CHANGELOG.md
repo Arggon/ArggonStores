@@ -1,4 +1,5 @@
 <!-- arggon:generated template="CHANGELOG.md" -->
+
 # Changelog
 
 All notable changes to ArggonStores-am are documented in this file.
@@ -10,13 +11,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Governance migrated from OpenSpec to ArggonManager: capability specs moved
-  to `docs/specs/`, GitHub issues imported into the in-tree `tasks/` tracker
+  to `ArggonManager/docs/specs/`, GitHub issues imported into the in-tree `ArggonManager/` tracker
   (with issue round-trip), agent workflow docs regenerated. The former
   `openspec/` and `.opencode/` trees are archived under `backup/2026-09-16/`.
+- Tracker and product docs moved to the `ArggonManager/` v5 layout
+  (`arggon migrate --layout`); path references swept across docs, templates and
+  contributor guides. Bundled skills refreshed from ArggonManager 0.4.0
+  (umbrella + references).
+- Vendored OpenCode V2 plugin committed (`.opencode/plugins/arggon/`, ~339 KB):
+  clones and worktrees load it without a local `arggon init`; that command
+  still refreshes it after ArggonManager CLI upgrades.
 
 ### Added
 
-- <!-- for new features -->
+- Native OpenCode V2 integration (`arggon init`): vendored plugin (native
+  `arggon` tools + TUI board), coordinator/worker/reviewer agents, `/arggon-*`
+  commands, and the `.github/workflows/arggon.yml` validation gate.
 
 ### Changed
 

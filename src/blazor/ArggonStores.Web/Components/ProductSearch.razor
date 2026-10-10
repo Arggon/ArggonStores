@@ -1,11 +1,20 @@
+@implements IDisposable
 <div id="pos-product-search-root" class="relative w-full">
     <div class="glass-search w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
-             <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" class="w-full rounded-full bg-transparent border-none pl-12 p-4 lg:p-8 lg:pl-14 text-sm md:text-base text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
+             <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown"
+                    role="combobox"
+                    aria-label="Buscar productos"
+                    aria-autocomplete="list"
+                    aria-haspopup="listbox"
+                    aria-expanded="@(IsPopupOpen ? "true" : "false")"
+                    aria-controls="@(IsPopupOpen ? "pos-product-search-listbox" : null)"
+                    aria-activedescendant="@ActiveDescendantId"
+                    class="w-full rounded-full bg-transparent border-none pl-12 p-4 lg:pl-14 text-sm md:text-base text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
         </div>
         <div class="lg:mt-2 flex gap-2">
-            <select class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
+            <select aria-label="Filtrar por categoría" class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
                     @bind="_selectedCategoryId" @bind:after="OnCategoryChanged">
                 <option value="">Todas las categorías</option>
                 @foreach (var cat in _categories)
@@ -19,18 +28,24 @@
     @if (!string.IsNullOrWhiteSpace(searchTerm))
     {
         <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-card animate-fade-in">
-            @if (isLoading)
-            {
-                <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
-            }
-            else if (products.Count > 0)
-            {
-                <ul class="flex flex-col gap-1 p-1">
+            @* ARIA APG combobox popup (task-pos-search-combobox-semantics): the listbox must exist
+               whenever the combobox is expanded (aria-controls target), so it renders hidden while
+               loading and on zero results. The class is dropped when hidden because Tailwind's
+               `flex` (author stylesheet) would override the UA `[hidden] { display: none }`. *@
+            <ul id="pos-product-search-listbox" role="listbox" aria-label="Resultados de búsqueda"
+                class="@(products.Count > 0 && !isLoading ? "flex flex-col gap-1 p-1" : "")"
+                hidden="@(isLoading || products.Count == 0 ? "hidden" : null)">
+                @if (!isLoading)
+                {
                     @foreach (var product in products)
                     {
-                        <li>
+                        <li role="presentation">
                              <button type="button"
+                                 role="option"
+                                 id="pos-product-search-option-@product.Id"
+                                 aria-selected="@(_selectedResultIndex == products.IndexOf(product) ? "true" : "false")"
                                  aria-disabled="@(product.Stock <= 0 ? "true" : "false")"
+                                 tabindex="-1"
                                  data-testid="product-result-@product.Id"
                                  class="flex w-full items-center justify-between p-4 text-left transition-colors @(product.Stock <= 0 ? "opacity-40 cursor-not-allowed hover:bg-transparent" : "") @(_selectedResultIndex == products.IndexOf(product) ? "bg-primary/10 ring-1 ring-primary" : (product.Stock <= 0 ? "" : "hover:bg-surface-container-low"))"
                                  @onclick="() => SelectProduct(product)">
@@ -48,9 +63,28 @@
                             </button>
                         </li>
                     }
-                </ul>
+                }
+            </ul>
+            @if (isLoading)
+            {
+                <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
             }
-            else
+            else if (searchFailed)
+            {
+                @* Search load failure (bug-misleading-failure-states): honest
+                   recoverable error with "Reintentar" re-running the live term's
+                   fetch — never "No se encontraron productos", which is reserved
+                   for a successful query with no matches. *@
+                <div data-testid="pos-search-load-error" class="p-4 flex flex-col items-center gap-3 text-center">
+                    <p class="text-sm text-error">No se pudieron cargar los productos. Intenta de nuevo más tarde.</p>
+                    <button type="button" data-testid="pos-search-retry"
+                            class="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                            @onclick="RetrySearchAsync">
+                        Reintentar
+                    </button>
+                </div>
+            }
+            else if (products.Count == 0)
             {
                 <div class="p-4 text-center text-on-surface-variant">No se encontraron productos</div>
             }
@@ -76,6 +110,16 @@
     [Parameter]
     public EventCallback<ProductDto> OnWeightRequired { get; set; }
 
+    /// <summary>
+    /// Raised when a result row is refused because the product's store stock is zero
+    /// or lower. This component shows its own stock toast (one message per path);
+    /// consumers use the fresh product data to converge the cart line's recorded
+    /// stock snapshot (task-snapshot-refresh-upfront-paths). Optional — the refusal
+    /// stays purely local when no consumer is bound.
+    /// </summary>
+    [Parameter]
+    public EventCallback<ProductDto> OnOutOfStock { get; set; }
+
     [Inject]
     private IProductService ProductService { get; set; } = default!;
 
@@ -85,8 +129,28 @@
     [Inject]
     private ILogger<ProductSearch> Logger { get; set; } = default!;
 
+    [Inject]
+    private IBarcodeScanService BarcodeScanService { get; set; } = default!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = default!;
+
+    // Optional resolve (nullable [Inject] is not optional under bUnit's property
+    // injector — POS page tests render this component transitively without a clock
+    // registration): production DI registers TimeProvider.System (Program.cs), tests
+    // may substitute a FakeTimeProvider, and contexts that register nothing keep the
+    // system clock — identical to the pre-seam behavior.
+    private TimeProvider? _resolvedTimeProvider;
+    private TimeProvider TimeProvider =>
+        _resolvedTimeProvider ??= Services.GetService<TimeProvider>() ?? TimeProvider.System;
+
     private string searchTerm = string.Empty;
     private bool isLoading;
+    // Search load-failure channel (bug-misleading-failure-states): a QueryResult
+    // failure or a thrown fetch must never read as "No se encontraron productos"
+    // (that copy is reserved for a successful query with no matches), and the
+    // previous search's rows must never linger behind a failed new query.
+    private bool searchFailed;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
     private bool showStockToast;
@@ -96,7 +160,42 @@
     private List<CategoryListDto> _categories = new();
     private string? _selectedCategoryId;
     private int _searchVersion;
-    private Timer? _debounceTimer;
+    private int _pendingSearchVersion;
+
+    // bug-webtests-full-suite-flakes-under-load — the debounced search ran on a raw
+    // System.Threading.Timer (300 ms wall clock), the last timer-based search debounce
+    // in the product (task-replace-remaining-systemtimerstimer-debounces): under
+    // full-suite parallel load the timer could fire before the test's very next
+    // statement ran, so tests raced the machine instead of the behavior. It now uses
+    // the shared TimeProvider-driven SearchDebounceScheduler (same seam as the
+    // storefront catalog, Inventory and SalesHistory pages), keeping the 300 ms
+    // quiet period and the stale-response version guard exactly as before.
+    private SearchDebounceScheduler? searchDebounce;
+    private readonly CancellationTokenSource _disposeCts = new();
+
+    // Test seam — awaiting SearchDebounceTaskForTests (through the bounded
+    // DebounceSeamAwait.AwaitSeam helper) drives the debounce and its fetch to
+    // quiescence deterministically, with no wall-clock polling. Production never
+    // awaits it (Schedule is fire-and-forget).
+    internal Task? SearchDebounceTaskForTests => searchDebounce?.PendingLoad;
+
+    // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the input is a
+    // combobox whose popup is the results listbox. aria-expanded tracks the popup surface,
+    // and aria-activedescendant mirrors the arrow-key selection while DOM focus stays on
+    // the input, so assistive tech announces the highlighted result without focus moving
+    // into the list. Keyboard behavior itself is unchanged (spec keyboard-navigation-060).
+    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm);
+
+    private string? ActiveDescendantId =>
+        IsPopupOpen && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count
+            ? $"pos-product-search-option-{products[_selectedResultIndex].Id}"
+            : null;
+
+    protected override void OnInitialized()
+    {
+        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _categoriesLoading = true;
@@ -115,51 +214,115 @@
         _ = _categoriesLoading;
     }
 
-    private async Task OnSearchChanged(ChangeEventArgs e)
+    private void OnBarcodeScanned(object? sender, string barcode)
+    {
+        // A scan can land while this input has focus: barcode.js classifies the
+        // burst and reverts the leaked characters in the DOM, but the bound term
+        // and the results fetched for that prefix would stay stale and keep the
+        // dropdown covering the cart. The scan already added the product, so the
+        // search surface resets — exactly like after selecting a result.
+        ResetSearch();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ResetSearch()
+    {
+        // Cancel the debounce so the leaked prefix can never issue a query, and
+        // invalidate any in-flight response for it, so the dropdown cannot
+        // reappear after the scan.
+        searchDebounce?.CancelPendingLoad();
+        _searchVersion++;
+        searchTerm = string.Empty;
+        products.Clear();
+        isLoading = false;
+        searchFailed = false;
+        _selectedResultIndex = -1;
+    }
+
+    private Task OnSearchChanged(ChangeEventArgs e)
     {
         searchTerm = e.Value?.ToString() ?? "";
         _selectedResultIndex = -1;
 
-        _debounceTimer?.Dispose();
-        _debounceTimer = null;
-
         if (string.IsNullOrWhiteSpace(searchTerm))
         {
+            searchDebounce?.CancelPendingLoad();
             products.Clear();
             isLoading = false;
+            searchFailed = false;
+            return Task.CompletedTask;
+        }
+
+        isLoading = true;
+        _pendingSearchVersion = ++_searchVersion;
+        searchDebounce ??= SearchDebounceScheduler.LinkedTo(
+            _disposeCts,
+            TimeSpan.FromMilliseconds(300),
+            () => InvokeAsync(RunDebouncedSearchAsync));
+        searchDebounce.Schedule(TimeProvider);
+        return Task.CompletedTask;
+    }
+
+    // Runs on the component dispatcher (the scheduler's load closure invokes it
+    // through InvokeAsync), so state writes render like any other handler. The
+    // version captured at keystroke time (_pendingSearchVersion) must still be the
+    // current one when the response lands — identical guard to the previous raw
+    // timer callback, just without the wall clock.
+    private async Task RunDebouncedSearchAsync()
+    {
+        var capturedVersion = _pendingSearchVersion;
+        try
+        {
+            var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
+            if (capturedVersion != _searchVersion) return;
+            if (result.IsError || result.Data is null)
+            {
+                // Failure (bug-misleading-failure-states): record it instead of
+                // letting a failed query read as zero results — and drop the
+                // previous search's rows, which otherwise linger behind a
+                // failed new query (the old code left them in place).
+                products.Clear();
+                searchFailed = true;
+            }
+            else
+            {
+                products = result.Data.Items.ToList();
+                searchFailed = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log while keeping the stale-request guard behavior unchanged.
+            Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
+            if (capturedVersion == _searchVersion)
+            {
+                products.Clear();
+                searchFailed = true;
+            }
+        }
+        finally
+        {
+            if (capturedVersion == _searchVersion)
+            {
+                isLoading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    // The failure state's "Reintentar": re-run the fetch for the live term
+    // immediately — no debounce, the user explicitly asked — through the same
+    // load path (and version guard) as the debounced search.
+    private async Task RetrySearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
             return;
         }
 
         isLoading = true;
-        var capturedVersion = ++_searchVersion;
-        _debounceTimer = new Timer(async _ =>
-        {
-            _debounceTimer?.Dispose();
-            _debounceTimer = null;
-
-            try
-            {
-                var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
-                if (capturedVersion != _searchVersion) return;
-                if (result.Data != null)
-                    products = result.Data.Items.ToList();
-            }
-            catch (Exception ex)
-            {
-                // Log while keeping the stale-request guard behavior unchanged.
-                Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
-                if (capturedVersion == _searchVersion)
-                    products.Clear();
-            }
-            finally
-            {
-                if (capturedVersion == _searchVersion)
-                {
-                    isLoading = false;
-                    await InvokeAsync(StateHasChanged);
-                }
-            }
-        }, null, 300, Timeout.Infinite);
+        _pendingSearchVersion = ++_searchVersion;
+        await RunDebouncedSearchAsync();
     }
 
     private async Task OnCategoryChanged()
@@ -169,6 +332,18 @@
 
     private void HandleSearchKeyDown(KeyboardEventArgs e)
     {
+        // bug-pos-escape-zero-result-search (spec keyboard-navigation-060):
+        // Escape must clear the term and hide the results no matter the result
+        // count or loading state. ResetSearch (the same seam a barcode scan
+        // uses) also cancels the pending debounce and invalidates any in-flight
+        // response, so a zero-result or still-loading search cannot resurrect
+        // the dropdown afterwards.
+        if (e.Key == "Escape")
+        {
+            ResetSearch();
+            return;
+        }
+
         if (products.Count == 0) return;
 
         if (e.Key == "ArrowDown")
@@ -182,13 +357,6 @@
         else if (e.Key == "Enter" && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count)
         {
             _ = SelectProduct(products[_selectedResultIndex]);
-            return;
-        }
-        else if (e.Key == "Escape")
-        {
-            searchTerm = "";
-            products.Clear();
-            _selectedResultIndex = -1;
         }
     }
 
@@ -198,6 +366,9 @@
         {
             _stockToastVersion++;
             showStockToast = true;
+            // The refusal carries the freshest stock data for the product; let the
+            // consumer (Checkout) converge the cart line's snapshot before returning.
+            await OnOutOfStock.InvokeAsync(product);
             return;
         }
 
@@ -211,6 +382,14 @@
         {
             await OnProductSelect.InvokeAsync(product);
         }
+    }
+
+    public void Dispose()
+    {
+        _disposeCts.Cancel();
+        searchDebounce?.Dispose();
+        _disposeCts.Dispose();
+        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 
 }

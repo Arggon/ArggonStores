@@ -87,18 +87,24 @@ public class OnChangeSubscriberIsolationTest
     public async Task AuthState_OnRefreshNeeded_ThrowingHandler_DoesNotPreventCoSubscribersOrBreakInvoker()
     {
         var broadcast = new Mock<IBroadcastChannelService>();
-        var auth = CreateAuthState(broadcast.Object);
-        // Silent-refresh relay precondition: not authenticated, but a refresh token exists
-        // (the internal token mutator seam exists exactly for this).
-        ((IAuthStateTokenMutator)auth).SetTokens(accessToken: null, refreshToken: "pending-refresh");
+        var localStorage = new FakeLocalStorageModule();
+        var jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
+        jsRuntime
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .ReturnsAsync(localStorage.Object);
+        var auth = CreateAuthState(broadcast.Object, jsRuntime.Object);
+
+        // InitializeAsync attaches the broadcast handler; with nothing stored the
+        // storage read misses and no HTTP refresh runs.
+        await auth.InitializeAsync();
+
+        // Silent-refresh relay precondition: not authenticated, but another tab
+        // persisted a refresh head (the cross-tab single source of truth).
+        _ = localStorage.HandleSetItem(new object?[] { AuthState.RefreshTokenStorageKey, "pending-refresh" });
 
         var notified = 0;
         auth.OnRefreshNeeded += () => throw new InvalidOperationException("refresh subscriber boom");
         auth.OnRefreshNeeded += () => notified++;
-
-        // InitializeAsync attaches the broadcast handler; with no stored refresh token
-        // the storage read misses and no HTTP refresh runs.
-        await auth.InitializeAsync();
 
         // Another tab broadcasts "logged-in": the relay fires OnRefreshNeeded. The
         // throwing handler must be isolated and the co-subscriber still notified.
@@ -186,19 +192,17 @@ public class OnChangeSubscriberIsolationTest
 
     // --- construction helpers ---
 
-    private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null) => new(
-        new LocalStorage(new FakeJsRuntime()),
-        new HttpClient(),
+    private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null, IJSRuntime? jsRuntime = null) => new(
+        new LocalStorage(jsRuntime ?? new FakeJsRuntime()),
         Mock.Of<ITokenManager>(),
         broadcast ?? Mock.Of<IBroadcastChannelService>(),
-        Mock.Of<NavigationManager>(),
         Mock.Of<IQueryCacheService>(),
         NullLogger<AuthState>.Instance);
 
     // FakeTimeProvider keeps the debounce timer inert (it never advances, so it never
     // fires) — the notification under test is synchronous inside AddItem.
     private static PosCartState CreatePosCartState(ILogger<PosCartState>? logger = null) =>
-        new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new FakeTimeProvider());
+        new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new TestFeatureFlags(), new FakeTimeProvider());
 
     private static CustomerSessionState CreateCustomerSessionState()
     {
@@ -206,7 +210,9 @@ public class OnChangeSubscriberIsolationTest
         return new CustomerSessionState(
             httpClient,
             new JsonSerializerOptions(JsonSerializerDefaults.Web),
-            NullLogger<CustomerSessionState>.Instance);
+            NullLogger<CustomerSessionState>.Instance,
+            new FakeSessionHint(hasHint: false),
+            new FakeCrossTabLock());
     }
 
     /// <summary>

@@ -24,7 +24,9 @@ public class StorefrontCartUndoTest : BunitContext
 
     public StorefrontCartUndoTest()
     {
-        _cartState = CreateCartState(_trackedItems);
+        // Bare mock: both mutation setups below capture undo snapshots instead of the
+        // factory's raise-OnChange semantics.
+        _cartState = CreateCartState(_trackedItems, CartStateMockOptions.None);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         _cartState.Setup(c => c.PendingUndo).Returns(() => _pendingUndo);
 
@@ -123,7 +125,7 @@ public class StorefrontCartUndoTest : BunitContext
         var item = MakeItem(name: "Pan", quantity: 0.1m);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Disminuir cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {

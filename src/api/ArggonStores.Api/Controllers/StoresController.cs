@@ -9,7 +9,6 @@ using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -59,6 +58,7 @@ public class StoresController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
         var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
@@ -171,16 +171,18 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<StoreDto>> Create([FromBody] CreateStoreDto request)
     {
-        try
+        // Typed result errors only (task-migrate-storescontroller-to-typed-result-errors):
+        // no catch-and-echo of exception messages — coded errors are mapped by
+        // ErrorHttpMapper and unexpected exceptions fall to the global handler's
+        // generic 500.
+        var result = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var created = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            _logger.LogWarning("Error creating store: {Error}", result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error creating store");
-            return BadRequest(ex.Message);
-        }
+
+        return CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value);
     }
 
     [HttpPost("register")]
@@ -208,19 +210,14 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)
     {
-        try
+        var result = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var updated = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
-            if (updated is null)
-                return NotFound();
+            _logger.LogWarning("Error updating store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
 
-            return Ok(updated);
-        }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error updating store {StoreId}", id);
-            return BadRequest(ex.Message);
-        }
+        return Ok(result.Value);
     }
 
     [HttpDelete("{id:guid}")]
@@ -245,32 +242,28 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/products")]
     public async Task<ActionResult<List<ProductDto>>> GetProducts(Guid storeId)
     {
-        try
+        var result = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var products = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
-            return Ok(products);
+            _logger.LogWarning("Error getting products for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error getting products for store {StoreId}", storeId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpPost("{storeId:guid}/products")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<ProductDto>>> SelectProducts(Guid storeId, [FromBody] SelectProductsRequest request)
     {
-        try
+        var result = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var products = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
-            return Ok(products);
+            _logger.LogWarning("Error selecting products for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error selecting products for store {StoreId}", storeId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpDelete("{storeId:guid}/products/{productId:guid}")]
@@ -305,41 +298,38 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<InventoryDto>> UpdateInventory(Guid storeId, Guid productId, [FromBody] UpdateInventoryDto request)
     {
-        try
+        var result = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
-            return Ok(updated);
+            _logger.LogWarning("Error updating inventory for store {StoreId} product {ProductId}: {Error}", storeId, productId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error updating inventory for store {StoreId} product {ProductId}", storeId, productId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpPut("{storeId:guid}/products/{productId:guid}/price")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<StoreProductPriceDto>> UpdateStoreProductPrice(Guid storeId, Guid productId, [FromBody] UpdateStoreProductPriceRequest request)
     {
-        try
-        {
-            var userId = User.GetUserId();
+        var userId = User.GetUserId();
 
-            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
-            return Ok(new StoreProductPriceDto
-            {
-                Id = updated.Id,
-                StoreId = updated.StoreId,
-                ProductId = updated.ProductId,
-                Price = updated.Price,
-                UpdatedAt = updated.UpdatedAt
-            });
-        }
-        catch (DomainValidationException ex)
+        var result = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            _logger.LogWarning(ex, "Error updating price for store {StoreId} product {ProductId}", storeId, productId);
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error updating price for store {StoreId} product {ProductId}: {Error}", storeId, productId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
+
+        var updated = result.Value;
+        return Ok(new StoreProductPriceDto
+        {
+            Id = updated.Id,
+            StoreId = updated.StoreId,
+            ProductId = updated.ProductId,
+            Price = updated.Price,
+            UpdatedAt = updated.UpdatedAt
+        });
     }
 
     [HttpGet("{storeId:guid}/products/{productId:guid}/price-history")]

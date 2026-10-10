@@ -38,6 +38,7 @@ public class StorefrontController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IPaymentService _paymentService;
     private readonly IStoreService _storeService;
+    private readonly IStoreSettingsService _storeSettingsService;
     private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
     private readonly ILogger<StorefrontController> _logger;
 
@@ -47,6 +48,7 @@ public class StorefrontController : ControllerBase
         IOrderService orderService,
         IPaymentService paymentService,
         IStoreService storeService,
+        IStoreSettingsService storeSettingsService,
         IStoreMercadoPagoResolver mercadoPagoResolver,
         ILogger<StorefrontController> logger)
     {
@@ -55,6 +57,7 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _storeService = storeService;
+        _storeSettingsService = storeSettingsService;
         _mercadoPagoResolver = mercadoPagoResolver;
         _logger = logger;
     }
@@ -150,6 +153,10 @@ public class StorefrontController : ControllerBase
     [HttpPost("carts")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Cart)]
+    // Deliberately no failed-bearer guard (task-storefront-bearer-stamp-reject): the
+    // upsert ignores claims — it stamps nothing and carts are id-keyed and anonymous —
+    // so a presented-but-invalid bearer cannot silently mis-attribute anything here;
+    // rejecting it would only degrade a signed-in shopper's cart sync resilience.
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -232,6 +239,34 @@ public class StorefrontController : ControllerBase
             : null;
     }
 
+    /// <summary>
+    /// True when the request PRESENTS a bearer credential that fails authentication
+    /// (expired, tampered, unparseable — <c>User</c> left unauthenticated). Guest
+    /// checkout (no Authorization header, or a non-bearer scheme) is never failed:
+    /// those are the legitimate anonymous paths. Belt-and-braces server hardening for
+    /// the customer stamp (task-storefront-bearer-stamp-reject, PR #583 follow-up):
+    /// on an [AllowAnonymous] endpoint a failed bearer must reject the request — 401 —
+    /// instead of silently creating a guest order while the client believes it is
+    /// signed in (bug-storefront-signed-in-orders-saved-as-guest's server-side twin;
+    /// the #583 client already refreshes proactively and never sends a stale bearer).
+    /// </summary>
+    private bool IsFailedBearerAuthentication()
+    {
+        var authorization = Request.Headers.Authorization.ToString();
+        if (string.IsNullOrWhiteSpace(authorization))
+        {
+            return false;
+        }
+
+        var scheme = authorization.Split(' ', 2)[0];
+        if (!string.Equals(scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return User.Identity?.IsAuthenticated != true;
+    }
+
     private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
     {
         if (string.IsNullOrWhiteSpace(subdomain))
@@ -257,10 +292,36 @@ public class StorefrontController : ControllerBase
     {
         try
         {
+            // Failed-bearer hardening runs before anything else: a presented bearer
+            // that fails authentication must never reach the guest fallback below.
+            if (IsFailedBearerAuthentication())
+            {
+                _logger.LogInformation(
+                    "Rejected storefront order for subdomain {Subdomain}: the presented bearer failed authentication",
+                    subdomain);
+                return Unauthorized();
+            }
+
             var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
             if (error is not null)
             {
                 return error;
+            }
+
+            // Delivery capability gating (spec store-commerce-capabilities-140):
+            // the storefront hides the option, but the API keeps the final say —
+            // a Delivery order for a delivery-disabled store is rejected. A store
+            // with no settings row keeps delivery (default true).
+            if (string.Equals(request.FulfillmentMethod, FulfillmentMethod.Delivery.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                var settings = await _storeSettingsService.GetAsync(storeId!.Value, HttpContext.RequestAborted);
+                if (settings is { DeliveryEnabled: false })
+                {
+                    _logger.LogInformation(
+                        "Rejected Delivery order for delivery-disabled store {StoreId}",
+                        storeId);
+                    return BadRequest(AnonymousOrderError);
+                }
             }
 
             var order = await _orderService.CreateOrderAsync(
@@ -276,7 +337,8 @@ public class StorefrontController : ControllerBase
                 Status = order.Status,
                 PaymentStatus = order.PaymentStatus,
                 Total = order.Total,
-                CreatedAt = order.CreatedAt
+                CreatedAt = order.CreatedAt,
+                PaymentMethod = order.PaymentMethod.ToString()
             };
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);

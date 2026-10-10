@@ -2,7 +2,7 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -83,10 +83,10 @@ public class StoreProductServiceUnitTests
             .ReturnsAsync([product.Id]);
     }
 
-    // ── SelectProductsAsync: validation ──────────────────────────────
+    // ── SelectProductsAsync: validation (typed ErrorOr errors) ───────
 
     [Fact]
-    public async Task SelectProducts_StoreNotFound_Throws()
+    public async Task SelectProducts_StoreNotFound_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
@@ -94,13 +94,16 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Store?)null);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] }));
-        Assert.Equal("Store not found.", ex.Message);
+        var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.NotFound", result.FirstError.Code);
+        Assert.Equal("Store not found.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task SelectProducts_NoProductIds_Throws()
+    public async Task SelectProducts_NoProductIds_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
@@ -108,13 +111,16 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildStore());
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [] }));
-        Assert.Equal("At least one product must be selected.", ex.Message);
+        var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [] });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.ProductIds", result.FirstError.Code);
+        Assert.Equal("At least one product must be selected.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task SelectProducts_InvalidProductIds_Throws()
+    public async Task SelectProducts_InvalidProductIds_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out var storeRepository, out var productRepository, out _, out _);
 
@@ -125,9 +131,12 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((List<Guid> ids, CancellationToken _) => ids.Contains(ProductId) ? [BuildProduct(ProductId)] : []);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId, OtherProductId] }));
-        Assert.Equal($"Products not found: {OtherProductId}", ex.Message);
+        var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId, OtherProductId] });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.ProductIds", result.FirstError.Code);
+        Assert.Equal($"Products not found: {OtherProductId}", result.FirstError.Description);
     }
 
     // ── SelectProductsAsync: linking new products ────────────────────
@@ -167,9 +176,11 @@ public class StoreProductServiceUnitTests
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
 
-        Assert.Single(result);
-        Assert.Equal(ProductId, result[0].Id);
-        Assert.Equal(9.99m, result[0].Price);
+        Assert.False(result.IsError);
+        var products = result.Value;
+        Assert.Single(products);
+        Assert.Equal(ProductId, products[0].Id);
+        Assert.Equal(9.99m, products[0].Price);
 
         storeProductRepository.Verify(r => r.AddAsync(It.Is<StoreProduct>(sp =>
             sp.StoreId == StoreId && sp.ProductId == ProductId && sp.IsActive), It.IsAny<CancellationToken>()), Times.Once);
@@ -200,8 +211,10 @@ public class StoreProductServiceUnitTests
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
 
-        Assert.Single(result);
-        Assert.Equal(5m, result[0].Price);
+        Assert.False(result.IsError);
+        var products = result.Value;
+        Assert.Single(products);
+        Assert.Equal(5m, products[0].Price);
 
         storeProductRepository.Verify(r => r.AddAsync(It.IsAny<StoreProduct>(), It.IsAny<CancellationToken>()), Times.Never);
         inventoryRepository.Verify(r => r.AddAsync(It.IsAny<StoreInventory>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -243,7 +256,8 @@ public class StoreProductServiceUnitTests
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
 
-        Assert.Single(result);
+        Assert.False(result.IsError);
+        Assert.Single(result.Value);
         Assert.True(inactiveLink.IsActive);
         storeProductRepository.Verify(r => r.Update(inactiveLink), Times.Once);
         storeProductRepository.Verify(r => r.AddAsync(It.IsAny<StoreProduct>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -254,7 +268,7 @@ public class StoreProductServiceUnitTests
     // ── GetProductsAsync ─────────────────────────────────────────────
 
     [Fact]
-    public async Task GetProducts_StoreNotFound_Throws()
+    public async Task GetProducts_StoreNotFound_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
@@ -262,8 +276,12 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Store?)null);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.GetProductsAsync(StoreId));
-        Assert.Equal("Store not found.", ex.Message);
+        var result = await service.GetProductsAsync(StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.NotFound", result.FirstError.Code);
+        Assert.Equal("Store not found.", result.FirstError.Description);
     }
 
     [Fact]
@@ -284,7 +302,8 @@ public class StoreProductServiceUnitTests
 
         var result = await service.GetProductsAsync(StoreId);
 
-        var item = Assert.Single(result);
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value);
         Assert.Equal(ProductId, item.Id);
         Assert.Equal("Milk", item.Name);
         Assert.Equal(7.50m, item.Price);

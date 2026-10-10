@@ -198,6 +198,84 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // ── Delivery capability gating (spec store-commerce-capabilities-140) ──
+
+    [Fact]
+    public async Task CreateOrder_DeliveryEnabled_CreatesDeliveryOrder()
+    {
+        // The seeded store has no settings row: delivery defaults to enabled.
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = "Delivery",
+            ShippingAddressLine1 = "Calle 1",
+            City = "Quito",
+            StateOrProvince = "Pichincha"
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
+        Assert.NotNull(order);
+    }
+
+    [Fact]
+    public async Task CreateOrder_DeliveryDisabled_RejectsDeliveryOrder()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+            settings.UpdateDeliveryEnabled(false);
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = "Delivery",
+            ShippingAddressLine1 = "Calle 1",
+            City = "Quito",
+            StateOrProvince = "Pichincha"
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await using var verifyContext = _fixture.CreateContext();
+        Assert.False(await verifyContext.EcommerceOrders.AnyAsync(o => o.SourceCartId == CartWithItemsId));
+    }
+
+    [Fact]
+    public async Task CreateOrder_DeliveryDisabled_StillAllowsPickupOrder()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+            settings.UpdateDeliveryEnabled(false);
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = "Pickup"
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     [Fact]
     public async Task CreateOrder_WithMissingCustomerEmail_Returns400()
     {
@@ -245,7 +323,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
 
         await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
 
-        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
+        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
         await context.EcommerceOrders.AddAsync(otherOrder);
         await context.SaveChangesAsync();
 
@@ -346,7 +424,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
 
         await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
 
-        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
+        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
         await context.EcommerceOrders.AddAsync(otherOrder);
         await context.SaveChangesAsync();
 
@@ -485,7 +563,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
 
         await context.EcommerceCarts.AddRangeAsync(cartWithItems, cartEmpty);
 
-        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, SeededOrderSourceCartId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, SeededOrderSourceCartId, null!, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), ProductMilkId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, 3.99m, 0.40m, 4.39m)

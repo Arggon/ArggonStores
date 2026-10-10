@@ -12,8 +12,10 @@ namespace ArggonStores.Web.Tests.Pages;
 // store subdomain traveling as ?store= (every storefront call is subdomain-scoped,
 // issue #27). Covers: product data rendering, add-to-cart through the SAME
 // IStorefrontCartState the catalog uses, the unknown-product EmptyState path, the
-// weight/unit quantity semantics, and the already-in-cart hint
-// (task-add-already-in-cart-hint-on-product-detail-page).
+// weight/unit quantity semantics, the already-in-cart hint
+// (task-add-already-in-cart-hint-on-product-detail-page), and the store-required
+// state when the ?store= context is missing entirely
+// (task-product-detail-without-store-context).
 public class ProductDetailPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -104,8 +106,9 @@ public class ProductDetailPageTest : BunitContext
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 0.5m), Times.Once);
 
-        // One button step adds another 0.5 kg (ButtonStep contract, same as storefront).
-        cut.Find("button[aria-label='Increment']").Click();
+        // One button step adds another 0.5 kg (ButtonStep contract: 0.5 on the
+        // product-detail page by product decision — storefront surfaces use 0.1).
+        cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 1m), Times.Once);
     }
@@ -138,6 +141,40 @@ public class ProductDetailPageTest : BunitContext
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Producto no encontrado", cut.Markup));
         Assert.Contains("El producto que buscas no existe o ya no está disponible", cut.Markup);
+    }
+
+    // task-product-detail-without-store-context: the detail's GET-by-id is
+    // store-scoped (issue #27), so without ?store= (shared link, stale bookmark)
+    // the page cannot resolve any product. It must render the explicit
+    // store-required state — message + link to the stores listing — never the
+    // generic failure copy, and it must not fire the doomed empty-subdomain
+    // request (nor scope the cart to an empty subdomain).
+    [Fact]
+    public async Task NoStoreParam_RendersStoreRequiredState_NotGenericError()
+    {
+        var id = Guid.NewGuid();
+
+        Nav.NavigateTo($"/product/{id}", forceLoad: false);
+        var cut = Render<ProductDetail>(p => p.Add(c => c.Id, id));
+
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Tienda no especificada", cut.Markup));
+        Assert.Contains("No se puede mostrar este producto sin la tienda a la que pertenece", cut.Markup);
+        // The natural path back: the stores listing (same target as StoreDetail's
+        // "Volver a Tiendas").
+        Assert.Contains("href=\"/marketplace/stores\"", cut.Markup);
+        Assert.NotNull(cut.Find("[data-testid='product-detail-back-to-stores']"));
+
+        // Not the generic load failure, and no product view either.
+        Assert.DoesNotContain("No se pudo cargar el producto", cut.Markup);
+        Assert.DoesNotContain("Producto no encontrado", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='product-detail-name']"));
+
+        // Short-circuit: no fetch with an empty subdomain, no cart scoping.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _cartState.Verify(c => c.SetSubdomain(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
@@ -176,7 +213,7 @@ public class ProductDetailPageTest : BunitContext
         Assert.True(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
         // The stepper stays within a valid range: the ceiling is 0, so no further
         // increment is offered (and AddItem is never reached).
-        Assert.True(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+        Assert.True(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
     }
 
@@ -195,11 +232,110 @@ public class ProductDetailPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("[data-testid='product-detail-in-cart-hint']"));
         Assert.False(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
-        Assert.False(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+        Assert.False(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
 
         // From the seed of 1, one button step reaches 2 and the add carries it.
-        cut.Find("button[aria-label='Increment']").Click();
+        cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 2m), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddToCart_RefusedByGate_ShowsRefusalNotice_NotSuccess()
+    {
+        // CanAdd is the page's affordance pre-gate; the cart state owns the gate
+        // (spec storefront-cart-quantity-115). A typed OutOfStock here (stock shrank
+        // between render and commit) must surface the refusal notice, not the success
+        // one — same copy as the catalog's refusal. The page renders inside
+        // PublicLayout, which has no toast host; the assertion pins the service call
+        // the layout-level host would render (missing-host gap reported separately).
+        var toastService = new Mock<IToastService>();
+        Services.AddSingleton(toastService.Object); // last registration wins
+
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), It.IsAny<decimal>()))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Pan", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        cut.Find("button[data-testid='product-detail-add']").Click();
+
+        _cartState.Verify(c => c.AddItem(product, 1m), Times.Once);
+        toastService.Verify(s => s.Show("Producto sin stock", ToastType.Error), Times.Once);
+        toastService.Verify(s => s.Show("Producto agregado al carrito", ToastType.Success), Times.Never);
+    }
+
+    // ── Up-front refusal convergence (task-storefront-snapshot-upfront-paths) ──
+    // A load landing blocked by stock — the Agotado branch (no add row at all), or
+    // MaxQuantity pinned at 0 (Agregar disabled, the cart reserves everything) —
+    // refuses BEFORE AddItem, so the page converges the cart line's recorded
+    // snapshot with the product it just fetched (the freshest stock the storefront
+    // holds). A load with a live remainder converges nothing: its adds funnel into
+    // AddItem, whose refusal owns the correction.
+
+    [Fact]
+    public async Task Load_OutOfStockProduct_ConvergesLineSnapshot()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(
+            name: "Manzanas", price: 3m, unitType: "Unit", inStock: false, availableStock: 0);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 5m, unitType: "Unit"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Agotado", cut.Find("[data-testid='product-detail-out-of-stock']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(product), Times.Once);
+        // The blocked load is not an add: the cart is never asked to mutate.
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_FullyInCart_ConvergesLineSnapshot()
+    {
+        // Available 10 kg, all 10 kg already reserved: MaxQuantity pins at 0 and
+        // Agregar disables — the second up-front refusal moment on this page.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 3m, unitType: "Weight", availableStock: 10);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 10m, unitType: "Weight"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Ya está en tu carrito", cut.Find("[data-testid='product-detail-in-cart-hint']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(product), Times.Once);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_WithLiveRemainder_DoesNotConverge()
+    {
+        // A load the shopper can act on proceeds through AddItem (whose refusal
+        // corrects): the page holds no up-front refusal, so it converges nothing.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 2m, unitType: "Unit"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Pan", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_ProductNotFound_DoesNotConverge()
+    {
+        // No product DTO — nothing to converge the line with.
+        var id = Guid.NewGuid();
+        SetupProductNotFound(id);
+
+        var cut = RenderDetail(id);
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Producto no encontrado", cut.Markup));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
     }
 }
