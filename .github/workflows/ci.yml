@@ -179,9 +179,20 @@ jobs:
       - name: Pre-pull Postgres image
         run: docker pull postgres:18.3
 
+      # Transient-flake safety net (spec-ci-test-retry-033, same pattern as the
+      # unit/integration step): retries the suite once on a clean stack. The
+      # marathon tail (rate-budget pressure after ~35 tests) and cold-boot
+      # transients fail differently per run while 37/40 pass every time —
+      # mitigation only; root causes are tracked separately and every attempt
+      # stays visible in the step log. 2 x 20 min fits the 45-min job budget.
       - name: Run E2E tests
-        timeout-minutes: 30
-        run: dotnet test tests/ArggonStores.E2E.Tests --no-build
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        with:
+          max_attempts: 2
+          timeout_minutes: 20
+          command: |
+            find tests -type d -name TestResults -prune -exec rm -rf {} +
+            dotnet test tests/ArggonStores.E2E.Tests --no-build
 
       - name: Upload Playwright traces
         if: failure()
