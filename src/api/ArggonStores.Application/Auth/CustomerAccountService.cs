@@ -1,8 +1,10 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Application.Payments;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ErrorOr;
 
@@ -36,6 +38,7 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly ITokenGenerator _tokenGenerator;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPaymentService _paymentService;
 
     public CustomerAccountService(
         ICustomerRepository customerRepository,
@@ -44,7 +47,8 @@ public class CustomerAccountService : ICustomerAccountService
         IPasswordHasher passwordHasher,
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IPaymentService paymentService)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
@@ -53,6 +57,7 @@ public class CustomerAccountService : ICustomerAccountService
         _tokenGenerator = tokenGenerator;
         _refreshTokenService = refreshTokenService;
         _unitOfWork = unitOfWork;
+        _paymentService = paymentService;
     }
 
     public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
@@ -417,6 +422,89 @@ public class CustomerAccountService : ICustomerAccountService
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
+        };
+    }
+
+    public async Task<ErrorOr<CustomerOrderDetailDto>> GetOrderDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        if (order is null)
+            return Error.NotFound("Order.NotFound", "Order not found.");
+
+        var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
+        return ToDetailDto(order, store);
+    }
+
+    public async Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        if (order is null)
+            return Error.NotFound("Order.NotFound", "Order not found.");
+
+        try
+        {
+            // IPaymentService owns the payment rules server-side: cash orders and
+            // already-paid orders never open a preference, and the gateway call +
+            // transaction row are the single source for the storefront flow too.
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(order.Id, order, storefrontBaseUrl: null, cancellationToken);
+            return new PaymentPreferenceResponse
+            {
+                InitPoint = initPoint,
+                PreferenceId = preferenceId,
+                // PublicKey serves the embedded-checkout flow only; the account
+                // detail page navigates to InitPoint, so it stays empty here.
+                PublicKey = string.Empty
+            };
+        }
+        catch (DomainValidationException ex)
+        {
+            // User-appropriate rule messages (cash pickup copy) travel as-is;
+            // everything else collapses to one generic line (task-issue-40).
+            return Error.Validation("Order.PaymentPreference", ex.Message);
+        }
+        catch (InvalidOperationException)
+        {
+            return Error.Validation("Order.PaymentPreference", "No se pudo iniciar el pago de este pedido.");
+        }
+    }
+
+    private static CustomerOrderDetailDto ToDetailDto(EcommerceOrder order, Store? store)
+    {
+        return new CustomerOrderDetailDto
+        {
+            Id = order.Id,
+            StoreId = order.StoreId,
+            StoreName = store?.Name ?? string.Empty,
+            StoreSubdomain = store?.Subdomain ?? string.Empty,
+            Status = order.Status.ToString(),
+            PaymentStatus = order.PaymentStatus.ToString(),
+            PaymentMethod = order.PaymentMethod.ToString(),
+            FulfillmentMethod = order.FulfillmentMethod.ToString(),
+            ShippingAddressLine1 = order.ShippingAddressLine1,
+            ShippingAddressLine2 = order.ShippingAddressLine2,
+            City = order.City,
+            StateOrProvince = order.StateOrProvince,
+            PostalCode = order.PostalCode,
+            SubTotal = order.SubTotal,
+            TaxTotal = order.TaxTotal,
+            Total = order.Total,
+            CreatedAt = order.CreatedAt,
+            PaidAt = order.PaidAt,
+            Items = order.Items
+                .OrderBy(i => i.ProductName)
+                .Select(i => new EcommerceOrderItemDto
+                {
+                    ProductId = i.ProductId,
+                    ProductName = i.ProductName,
+                    Barcode = i.Barcode,
+                    UnitPrice = i.UnitPrice,
+                    Quantity = i.Quantity,
+                    TaxRate = i.TaxRate,
+                    LineSubTotal = i.LineSubTotal,
+                    LineTaxTotal = i.LineTaxTotal,
+                    LineTotal = i.LineTotal
+                })
+                .ToList()
         };
     }
 

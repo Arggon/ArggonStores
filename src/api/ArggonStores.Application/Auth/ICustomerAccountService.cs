@@ -1,5 +1,6 @@
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ErrorOr;
 
@@ -66,4 +67,20 @@ public interface ICustomerAccountService
     /// guest orders claimed at registration.
     /// </summary>
     Task<ErrorOr<PaginatedResponse<CustomerOrderDto>>> GetOrdersAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns the full detail of one of the customer's own orders (items, totals,
+    /// fulfillment, payment state). Any id that is not one of the customer's orders
+    /// is a NotFound — foreign and unknown ids are indistinguishable.
+    /// </summary>
+    Task<ErrorOr<CustomerOrderDetailDto>> GetOrderDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates the MercadoPago payment preference for one of the customer's own
+    /// orders (order detail pay-now, spec-customer-order-detail-pay-145). Cash and
+    /// already-paid orders are refused by the payment service; the caller proves
+    /// ownership through the session customer id. PublicKey is left empty — the
+    /// redirect flow consumes only InitPoint.
+    /// </summary>
+    Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
 }

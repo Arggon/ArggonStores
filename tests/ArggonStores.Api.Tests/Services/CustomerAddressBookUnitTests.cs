@@ -36,7 +36,8 @@ public class CustomerAddressBookUnitTests
             Mock.Of<IPasswordHasher>(),
             Mock.Of<ITokenGenerator>(),
             Mock.Of<IRefreshTokenService>(),
-            _unitOfWork.Object);
+            _unitOfWork.Object,
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
     }
 
     private void SetupTransactionPassthrough<T>()

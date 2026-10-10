@@ -1,0 +1,274 @@
+@page "/account/orders/{OrderId:guid}"
+@layout Layouts.PublicLayout
+@using ArggonStores.Web.Helpers
+@using ArggonStores.Shared.Account
+@using ArggonStores.Web.Services.Abstractions
+@inject ICustomerAccountClient AccountClient
+@inject ICustomerSessionState CustomerSession
+@inject NavigationManager Navigation
+
+@implements IDisposable
+
+<CustomerAuthGate>
+    <div class="mx-auto flex max-w-3xl flex-col gap-4 p-6" data-testid="order-detail-page">
+        <a href="@AppRoutes.AccountOrders"
+           class="self-start rounded-lg px-1 text-sm font-medium text-primary transition-colors hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-primary">
+            &larr; Volver a Mis pedidos
+        </a>
+
+        @if (isLoading)
+        {
+            <p data-testid="order-detail-loading" class="text-sm text-on-surface-variant">Cargando pedido...</p>
+        }
+        else if (order is null)
+        {
+            // A 404 renders the not-found card; a transport/unknown failure renders the
+            // error card instead (loadError branch below) — never a fabricated "not found".
+            if (loadError is null)
+            {
+                <div data-testid="order-detail-notfound" class="rounded-2xl bg-surface-container-low px-4 py-6">
+                    <p class="text-sm font-semibold text-on-surface">No encontramos este pedido.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">Puede que el enlace esté incompleto o que el pedido pertenezca a otra cuenta.</p>
+                </div>
+            }
+        }
+        else
+        {
+            <header class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 class="font-headline text-3xl font-bold tracking-tight text-on-surface">
+                        Pedido @order.Id.ToString("N")[..8].ToUpperInvariant()
+                    </h1>
+                    <p class="mt-1 text-sm text-on-surface-variant">
+                        @order.StoreName @StoreSuffix(order) · @order.CreatedAt.ToString("dd MMM yyyy")
+                    </p>
+                </div>
+                <span data-testid="order-detail-status"
+                      class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">@OrderStatusDisplay.GetOrderStatusLabel(order.Status)</span>
+            </header>
+
+            <section aria-label="Productos" data-testid="order-detail-items"
+                     class="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 shadow-sm">
+                <ul class="flex flex-col divide-y divide-outline-variant/40">
+                    @foreach (var item in order.Items)
+                    {
+                        <li class="flex flex-wrap items-center gap-3 py-3">
+                            <div class="min-w-0 flex-1">
+                                <span class="block text-sm font-medium text-on-surface">@item.ProductName</span>
+                                <span class="block text-xs text-on-surface-variant">@FormatItemQuantity(item) × @FormatMoney(item.UnitPrice)</span>
+                            </div>
+                            <span class="text-sm font-semibold text-on-surface">@FormatMoney(item.LineTotal)</span>
+                        </li>
+                    }
+                </ul>
+                <dl class="mt-3 flex flex-col gap-1 border-t border-outline-variant/40 pt-3 text-sm">
+                    <div class="flex items-center justify-between text-on-surface-variant">
+                        <dt>Subtotal</dt>
+                        <dd>@FormatMoney(order.SubTotal)</dd>
+                    </div>
+                    <div class="flex items-center justify-between text-on-surface-variant">
+                        <dt>Impuestos</dt>
+                        <dd>@FormatMoney(order.TaxTotal)</dd>
+                    </div>
+                    <div class="flex items-center justify-between font-bold text-on-surface">
+                        <dt>Total</dt>
+                        <dd data-testid="order-detail-total">@FormatMoney(order.Total)</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <section aria-label="Entrega y pago" class="grid gap-3 sm:grid-cols-2">
+                <div class="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 shadow-sm">
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Entrega</p>
+                    <p class="mt-1 text-sm font-semibold">@FulfillmentLabel</p>
+                    @if (IsDelivery && HasShippingAddress)
+                    {
+                        <p class="mt-1 text-xs text-on-surface-variant">@FormatShippingAddress()</p>
+                    }
+                </div>
+                <div class="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 shadow-sm">
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
+                    <p class="mt-1 text-sm font-semibold">@PaymentMethodLabel · @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)</p>
+                    @if (order.PaidAt is { } paidAt)
+                    {
+                        <p class="mt-1 text-xs text-on-surface-variant">Pagado el @paidAt.ToString("dd MMM yyyy")</p>
+                    }
+                </div>
+            </section>
+
+            @if (IsPendingCardOrder)
+            {
+                <div class="flex flex-col gap-2">
+                    <button type="button" data-testid="order-pay-now" @onclick="PayNowAsync" disabled="@isRedirecting"
+                            class="self-start rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
+                            style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                        @(isRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar ahora")
+                    </button>
+                    <p class="text-xs text-on-surface-variant">Serás redirigido a Mercado Pago para completar el pago.</p>
+                </div>
+            }
+            else if (IsPendingCashOrder)
+            {
+                <p data-testid="order-detail-cash-copy" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+                    Este pedido se paga en efectivo al retirar. Te esperamos en la tienda para completarlo.
+                </p>
+            }
+
+            @if (!string.IsNullOrEmpty(payError))
+            {
+                <p data-testid="order-pay-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@payError</p>
+            }
+        }
+
+        @if (!string.IsNullOrEmpty(loadError))
+        {
+            <p data-testid="order-detail-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@loadError</p>
+        }
+    </div>
+</CustomerAuthGate>
+
+@code {
+    // Order detail pay-now (spec-customer-order-detail-pay-145). The card payment
+    // rules enforced here mirror the server: IPaymentService refuses cash and paid
+    // orders, so this gate is an affordance, not the guard.
+    private static readonly HashSet<string> PendingPaymentStates = new(StringComparer.OrdinalIgnoreCase) { "pending", "pendingpayment" };
+
+    [Parameter] public Guid OrderId { get; set; }
+
+    private CustomerOrderDetailDto? order;
+    private bool isLoading = true;
+    private bool hasLoadedOnce;
+    private bool isRedirecting;
+    private string? loadError;
+    private string? payError;
+
+    private bool IsPendingPayment =>
+        order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
+        && PendingPaymentStates.Contains(order.Status);
+
+    private bool IsPendingCardOrder => IsPendingPayment && IsCardOrder;
+
+    private bool IsPendingCashOrder =>
+        IsPendingPayment && !IsCardOrder;
+
+    private bool IsCardOrder =>
+        string.Equals(order?.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsDelivery =>
+        string.Equals(order?.FulfillmentMethod, "Delivery", StringComparison.OrdinalIgnoreCase);
+
+    private bool HasShippingAddress => !string.IsNullOrWhiteSpace(order?.ShippingAddressLine1);
+
+    private string FulfillmentLabel => IsDelivery ? "Envío a domicilio" : "Retiro en tienda";
+
+    private string PaymentMethodLabel => IsCardOrder ? "Tarjeta (Mercado Pago)" : "Efectivo al retirar";
+
+    private static string StoreSuffix(CustomerOrderDetailDto detail)
+        => string.IsNullOrEmpty(detail.StoreSubdomain) ? "" : $"({detail.StoreSubdomain})";
+
+    private static string FormatItemQuantity(EcommerceOrderItemDto item)
+        => item.Quantity == Math.Floor(item.Quantity)
+            ? ((int)item.Quantity).ToString()
+            : item.Quantity.ToString("0.##");
+
+    private string FormatShippingAddress()
+    {
+        var parts = new[]
+        {
+            order?.ShippingAddressLine1,
+            order?.ShippingAddressLine2,
+            string.Join(", ", new[] { order?.City, order?.StateOrProvince }.Where(p => !string.IsNullOrWhiteSpace(p))),
+            order?.PostalCode
+        }.Where(p => !string.IsNullOrWhiteSpace(p));
+        return string.Join(" · ", parts);
+    }
+
+    protected override void OnInitialized()
+    {
+        // Same session-restoration race as MyOrders (bug-issue-59): on a hard load the
+        // session can become ready after this page initialized, so the load is driven
+        // through the OnChange notification with a single-load guard.
+        CustomerSession.OnChange += OnSessionChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Guests only ever see the auth gate; do not hit the API on their behalf.
+        if (!CustomerSession.IsAuthenticated)
+            return;
+
+        hasLoadedOnce = true;
+        await LoadOrderAsync();
+    }
+
+    public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        if (hasLoadedOnce || !CustomerSession.IsAuthenticated)
+            return;
+
+        hasLoadedOnce = true;
+        _ = InvokeAsync(LoadOrderAsync);
+    }
+
+    private async Task LoadOrderAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            order = await AccountClient.GetOrderDetailAsync(OrderId);
+        }
+        catch (CustomerApiException ex) when (ex.StatusCode == 404)
+        {
+            // Foreign/unknown ids read as a friendly not-found, not an error.
+            order = null;
+        }
+        catch (Exception)
+        {
+            loadError = "No se pudo cargar el pedido.";
+        }
+        finally
+        {
+            isLoading = false;
+            // Same InvokeAsync render gap as MyOrders (bug-myorders-hard-load-still-stuck):
+            // an explicit render clears the loader on every path.
+            StateHasChanged();
+        }
+    }
+
+    private async Task PayNowAsync()
+    {
+        if (order is null || isRedirecting)
+            return;
+
+        isRedirecting = true;
+        payError = null;
+        try
+        {
+            var response = await AccountClient.CreateOrderPaymentPreferenceAsync(OrderId);
+
+            // Defense in depth (task-issue-42): never navigate to an init_point whose
+            // host is not an allowlisted MercadoPago checkout host.
+            if (!PaymentRedirectValidator.IsAllowedInitPoint(response.InitPoint))
+            {
+                payError = "El link de pago recibido no es válido. Intenta nuevamente.";
+                isRedirecting = false;
+                return;
+            }
+
+            Navigation.NavigateTo(response.InitPoint, forceLoad: true);
+        }
+        catch (CustomerApiException ex)
+        {
+            payError = ex.Message;
+            isRedirecting = false;
+        }
+        catch (Exception)
+        {
+            payError = "No se pudo iniciar el pago del pedido.";
+            isRedirecting = false;
+        }
+    }
+}

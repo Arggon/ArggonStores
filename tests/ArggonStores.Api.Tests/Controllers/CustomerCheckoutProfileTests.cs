@@ -5,11 +5,13 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Domain.Configuration;
+using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -539,6 +541,225 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             .ToListAsync());
     }
 
+    // ── 1.4 order detail + pay-now (spec-customer-order-detail-pay-145) ──
+
+    [Fact]
+    public async Task OrderDetail_ReturnsOwnedOrderWithItems_AndHidesForeignAndUnknownIds()
+    {
+        var email = $"detail_{Guid.NewGuid():N}@test.com";
+        var now = DateTime.UtcNow;
+
+        var auth = await RegisterAsync(email);
+
+        Guid ownedOrderId;
+        Guid strangerOrderId;
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoresAsync(context);
+            var customerId = await context.Customers.AsNoTracking()
+                .Where(c => c.Email == email)
+                .Select(c => c.Id)
+                .SingleAsync();
+
+            var owned = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Detail Customer", email, null,
+                FulfillmentMethod.Delivery, "Line1", "Line2", "City", "State", "1234", null, 22m, 3.5m, 25.5m, now);
+            owned.Items =
+            [
+                new EcommerceOrderItem(Guid.NewGuid(), Guid.NewGuid(), "Manzanas", "7770102", 10m, 2m, 0.175m, 20m, 3.5m, 23.5m),
+                new EcommerceOrderItem(Guid.NewGuid(), Guid.NewGuid(), "Pan", "7770103", 2m, 1m, 0m, 2m, 0m, 2m)
+            ];
+            owned.SetCustomer(customerId);
+            await context.EcommerceOrders.AddAsync(owned);
+
+            var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Stranger", "stranger-detail@test.com", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null, 3m, 0.3m, 3.3m, now);
+            await context.EcommerceOrders.AddAsync(stranger);
+
+            await context.SaveChangesAsync();
+            ownedOrderId = owned.Id;
+            strangerOrderId = stranger.Id;
+        }
+
+        var response = await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{ownedOrderId}", auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadAsStringAsync();
+        var detail = JsonSerializer.Deserialize<CustomerOrderDetailDto>(payload, JsonOptions);
+        Assert.NotNull(detail);
+        Assert.Equal(ownedOrderId, detail.Id);
+        Assert.Equal("Checkout Store", detail.StoreName);
+        Assert.Equal(StoreSubdomain, detail.StoreSubdomain);
+        Assert.Equal("PendingPayment", detail.Status);
+        Assert.Equal("Pending", detail.PaymentStatus);
+        Assert.Equal("Card", detail.PaymentMethod);
+        Assert.Equal("Delivery", detail.FulfillmentMethod);
+        Assert.Equal(22m, detail.SubTotal);
+        Assert.Equal(3.5m, detail.TaxTotal);
+        Assert.Equal(25.5m, detail.Total);
+        Assert.Null(detail.PaidAt);
+        Assert.Equal(2, detail.Items.Count);
+        Assert.Contains(detail.Items, i => i.ProductName == "Manzanas" && i.UnitPrice == 10m && i.Quantity == 2m);
+        // The anonymous OrderToken is an access credential for the guest flow — it must
+        // never leave the account surface (the session IS the credential here).
+        Assert.DoesNotContain("orderToken", payload, StringComparison.OrdinalIgnoreCase);
+
+        // Ownership is proven server-side: foreign and unknown ids are a plain 404.
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{strangerOrderId}", auth.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{Guid.NewGuid()}", auth.AccessToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OrderDetail_RequiresCustomerSession()
+    {
+        // anonymous → 401
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _client.GetAsync($"/api/account/orders/{Guid.NewGuid()}")).StatusCode);
+
+        var staffToken = await LoginStaffAsync();
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{Guid.NewGuid()}", staffToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OrderPaymentPreference_PendingCardOrder_ReturnsInitPoint_AndPersistsTransaction()
+    {
+        var auth = await RegisterAsync($"paynow_{Guid.NewGuid():N}@test.com");
+        var orderId = await SeedPendingCardOrderAsync(auth);
+
+        // Same stub-gateway pattern as CardPaymentControllerTests: the gateway is the
+        // only external dependency; everything else is the real request pipeline.
+        using var factory = CreateFactory().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddScoped<IMercadoPagoGateway>(_ => new StubPreferenceGateway())));
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
+        Authorize(request, auth.AccessToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(client, request, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var preference = await response.Content.ReadFromJsonAsync<PaymentPreferenceResponse>(JsonOptions);
+        Assert.NotNull(preference);
+        Assert.Equal(StubPreferenceGateway.DefaultInitPoint, preference.InitPoint);
+        Assert.Equal(StubPreferenceGateway.DefaultPreferenceId, preference.PreferenceId);
+
+        await using var verification = _fixture.CreateContext();
+        var transaction = await verification.PaymentTransactions.AsNoTracking()
+            .SingleAsync(t => t.EcommerceOrderId == orderId);
+        Assert.Equal(PaymentStatus.Pending, transaction.Status);
+        Assert.Equal(StubPreferenceGateway.DefaultPreferenceId, transaction.ProviderReference);
+    }
+
+    [Fact]
+    public async Task OrderPaymentPreference_RequiresAntiforgery()
+    {
+        var auth = await RegisterAsync($"paynoaf_{Guid.NewGuid():N}@test.com");
+        var orderId = await SeedPendingCardOrderAsync(auth);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
+        request.Headers.Authorization = new("Bearer", auth.AccessToken);
+        // No X-CSRF-TOKEN → the mutation never reaches the payment flow.
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OrderPaymentPreference_CashOrder_Returns400_WithPickupCopy()
+    {
+        var auth = await RegisterAsync($"cashpay_{Guid.NewGuid():N}@test.com");
+        var orderId = await SeedPendingCardOrderAsync(auth, PaymentMethod.Cash);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
+        Authorize(request, auth.AccessToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("efectivo", body);
+    }
+
+    [Fact]
+    public async Task OrderPaymentPreference_AlreadyPaidOrder_Returns400()
+    {
+        var auth = await RegisterAsync($"paidpay_{Guid.NewGuid():N}@test.com");
+        var orderId = await SeedPendingCardOrderAsync(auth);
+
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.PaymentTransactions.AddAsync(new PaymentTransaction(
+                Guid.NewGuid(), orderId, "MercadoPago", 25.5m, PaymentStatus.Paid, DateTime.UtcNow,
+                providerReference: "settled-pref"));
+            await context.SaveChangesAsync();
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
+        Authorize(request, auth.AccessToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OrderPaymentPreference_ForeignOrUnknownOrder_Returns404()
+    {
+        var auth = await RegisterAsync($"payforeign_{Guid.NewGuid():N}@test.com");
+
+        Guid strangerOrderId;
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoresAsync(context);
+            var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Stranger", $"stranger-pay_{Guid.NewGuid():N}@test.com", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null, 3m, 0.3m, 3.3m, DateTime.UtcNow);
+            await context.EcommerceOrders.AddAsync(stranger);
+            await context.SaveChangesAsync();
+            strangerOrderId = stranger.Id;
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{strangerOrderId}/payment-preference");
+        Authorize(request, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(request, auth.AccessToken)).StatusCode);
+
+        var unknown = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{Guid.NewGuid()}/payment-preference");
+        Authorize(unknown, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(unknown, auth.AccessToken)).StatusCode);
+    }
+
+    /// <summary>Seeds a pending order owned by the session customer; returns its id.</summary>
+    private async Task<Guid> SeedPendingCardOrderAsync(CustomerAuthResponse auth, PaymentMethod paymentMethod = PaymentMethod.Card)
+    {
+        await using var context = _fixture.CreateContext();
+        await SeedStoresAsync(context);
+        var customerId = await context.Customers.AsNoTracking()
+            .Where(c => c.Email == auth.Customer.Email)
+            .Select(c => c.Id)
+            .SingleAsync();
+
+        var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Pay Now Customer", auth.Customer.Email, null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null, 22m, 3.5m, 25.5m, DateTime.UtcNow,
+            paymentMethod: paymentMethod);
+        order.SetCustomer(customerId);
+        await context.EcommerceOrders.AddAsync(order);
+        await context.SaveChangesAsync();
+        return order.Id;
+    }
+
+    private sealed class StubPreferenceGateway : IMercadoPagoGateway
+    {
+        public const string DefaultInitPoint = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=account-pref";
+        public const string DefaultPreferenceId = "account-pref-id";
+
+        public string GetPublicKey() => "TEST_PUBLIC_KEY";
+
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(new MercadoPagoPreferenceResult
+            {
+                InitPoint = DefaultInitPoint,
+                PreferenceId = DefaultPreferenceId
+            });
+
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException("Card payments are not exercised by the account pay-now tests.");
+    }
+
     // ── helpers ──
 
     // Minted with the same test secret/issuer/audience and the customer claims the API
@@ -609,14 +830,22 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpRequestMessage request, string? bearerToken = null)
+        => await SendWithFreshAntiforgeryTokenAsync(_client, request, bearerToken);
+
+    // Client-parameterized variant for per-test factories (stubbed gateway etc.) —
+    // same antiforgery exchange, different HTTP pipeline.
+    private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpClient client, HttpRequestMessage request, string? bearerToken = null)
     {
-        var token = await GetAntiforgeryTokenAsync(bearerToken);
+        var token = await GetAntiforgeryTokenAsync(client, bearerToken);
         request.Headers.Remove(AntiforgeryHeader);
         request.Headers.Add(AntiforgeryHeader, token);
-        return await _client.SendAsync(request);
+        return await client.SendAsync(request);
     }
 
     private async Task<string> GetAntiforgeryTokenAsync(string? bearerToken = null)
+        => await GetAntiforgeryTokenAsync(_client, bearerToken);
+
+    private async Task<string> GetAntiforgeryTokenAsync(HttpClient client, string? bearerToken = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
         if (!string.IsNullOrEmpty(bearerToken))
@@ -626,7 +855,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             request.Headers.Authorization = new("Bearer", bearerToken);
         }
 
-        var response = await _client.SendAsync(request);
+        var response = await client.SendAsync(request);
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<AntiforgeryTokenResponse>();
         Assert.NotNull(body);

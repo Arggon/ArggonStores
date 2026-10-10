@@ -3,6 +3,7 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Payment;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -286,6 +287,43 @@ public class AccountController : ControllerBase
     }
 
     /// <summary>
+    /// Full detail of one of the session customer's own orders (order detail page,
+    /// spec-customer-order-detail-pay-145). Ownership is enforced in the service —
+    /// another customer's (or unknown) order id is a plain 404.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [HttpGet("orders/{orderId:guid}")]
+    public async Task<IActionResult> GetOrderDetail(Guid orderId)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.GetOrderDetailAsync(customerId, orderId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
+    /// Pay-now for one of the session customer's own pending orders
+    /// (spec-customer-order-detail-pay-145): returns the MercadoPago init_point the
+    /// client must allowlist and navigate to. Unlike the anonymous storefront
+    /// endpoint this needs no device-local order token — the session customer id
+    /// proves ownership. Antiforgery applies like every account mutation.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("orders/{orderId:guid}/payment-preference")]
+    public async Task<IActionResult> CreateOrderPaymentPreference(Guid orderId)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.CreateOrderPaymentPreferenceAsync(customerId, orderId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
     /// Resolves the customer id from the bearer token. Returns null (→ 401) when the
     /// UserId claim is missing or malformed instead of throwing.
     /// </summary>
@@ -359,6 +397,22 @@ public class AccountController : ControllerBase
     }
 
     private IActionResult ToResult(ErrorOr<PaginatedResponse<CustomerOrderDto>> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<CustomerOrderDetailDto> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<PaymentPreferenceResponse> result)
     {
         if (result.IsError)
             return MapError(result.FirstError);

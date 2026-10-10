@@ -65,6 +65,64 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
             .ToBeVisibleAsync(new() { Timeout = timeout });
     }
 
+    [Fact]
+    public async Task SignedInCustomer_OrderRow_OpensDetail_AndPayNowSurfacesServerOutcome()
+    {
+        // spec-customer-order-detail-pay-145: the "Mis pedidos" row opens the order
+        // detail; a pending Card order offers "Pagar ahora", and pressing it runs the
+        // real preference flow. The E2E host has no per-store MercadoPago credentials,
+        // so the payment-preference endpoint fails closed — the page must surface that
+        // outcome instead of navigating away or fabricating success.
+        await ConfigureApiBaseUrlAsync();
+        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var email = $"e2e-order-detail-{Guid.NewGuid():N}@example.com";
+
+        await RegisterCustomerAsync(email, timeout);
+
+        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
+        await WaitForBlazorInteractiveAsync();
+
+        var productCard = Page.Locator("article[data-testid^=\"storefront-product-\"]").First;
+        await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
+        var testId = await productCard.GetAttributeAsync("data-testid");
+        Assert.NotNull(testId);
+        var productId = testId["storefront-product-".Length..];
+
+        await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
+        await Page.GetByTestId("checkout-open").ClickAsync();
+        await Expect(Page.GetByTestId("checkout-form")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Page.GetByTestId("checkout-fulfillment").SelectOptionAsync("Pickup");
+
+        var orderPosted = Page.WaitForResponseAsync(
+            r => r.Url.Contains("/api/storefront/orders") && r.Request.Method == "POST",
+            new() { Timeout = timeout });
+        await Page.GetByTestId("checkout-confirm").ClickAsync();
+        var orderResponse = await orderPosted;
+        Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}");
+        var orderId = await ReadOrderIdAsync(orderResponse);
+
+        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");
+        await WaitForBlazorInteractiveAsync();
+
+        // The row is a link to the detail page (AppRoutes values carry no leading slash).
+        var row = Page.GetByTestId($"order-row-{orderId}");
+        await Expect(row).ToBeVisibleAsync(new() { Timeout = timeout });
+        Assert.Equal($"account/orders/{orderId}", await row.GetAttributeAsync("href"));
+
+        await row.ClickAsync();
+        await Expect(Page.GetByTestId("order-detail-page")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Expect(Page.GetByTestId("order-detail-status")).ToContainTextAsync("Pendiente de pago", new() { Timeout = timeout });
+        await Expect(Page.GetByTestId("order-detail-total")).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        // Pending + Card → the pay affordance is offered; pressing it hits the real
+        // endpoint, which fails closed without store credentials.
+        await Expect(Page.GetByTestId("order-pay-now")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Page.GetByTestId("order-pay-now").ClickAsync();
+
+        await Expect(Page.GetByTestId("order-pay-error")).ToBeVisibleAsync(new() { Timeout = timeout });
+        Assert.Contains($"/account/orders/{orderId}", Page.Url);
+    }
+
     private async Task RegisterCustomerAsync(string email, float timeout)
     {
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/register");
