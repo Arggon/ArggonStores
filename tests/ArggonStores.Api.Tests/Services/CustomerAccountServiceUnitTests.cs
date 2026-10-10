@@ -61,7 +61,8 @@ public class CustomerAccountServiceUnitTests
             _passwordHasher.Object,
             _tokenGenerator.Object,
             _refreshTokenService.Object,
-            _unitOfWork.Object);
+            _unitOfWork.Object,
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
     }
 
     private static CustomerRegisterRequest BuildRegisterRequest(

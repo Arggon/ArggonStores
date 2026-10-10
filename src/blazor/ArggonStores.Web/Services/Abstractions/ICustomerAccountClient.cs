@@ -39,4 +39,19 @@ public interface ICustomerAccountClient
 
     /// <summary>Loads one page of the customer's cross-store order history.</summary>
     Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default);
+
+    /// <summary>
+    /// Loads the full detail of one of the customer's own orders
+    /// (spec-customer-order-detail-pay-145). A 404 surfaces as
+    /// <see cref="CustomerApiException"/> with <see cref="CustomerApiException.StatusCode"/> 404 —
+    /// foreign and unknown ids are indistinguishable.
+    /// </summary>
+    Task<CustomerOrderDetailDto> GetOrderDetailAsync(Guid orderId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Starts the pay-now flow for one of the customer's own pending orders: returns
+    /// the MercadoPago init_point. The caller must pass it through
+    /// <see cref="Helpers.PaymentRedirectValidator.IsAllowedInitPoint"/> before navigating.
+    /// </summary>
+    Task<PaymentPreferenceResponse> CreateOrderPaymentPreferenceAsync(Guid orderId, CancellationToken ct = default);
 }

@@ -47,4 +47,7 @@ public static class AppRoutes
 
     /// <summary>"My orders" page (customer/shopper accounts, task 3.3).</summary>
     public const string AccountOrders = "account/orders";
+
+    /// <summary>"My order" detail page (spec-customer-order-detail-pay-145). Consumers: Pages/Account/MyOrders.razor rows, MyOrderDetail.razor back link.</summary>
+    public static string AccountOrderDetail(Guid orderId) => $"{AccountOrders}/{orderId}";
 }

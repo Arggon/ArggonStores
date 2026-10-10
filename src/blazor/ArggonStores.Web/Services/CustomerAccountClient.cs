@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -61,6 +62,14 @@ public class CustomerAccountClient(
 
     public Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default)
         => SendAndReadOkAsync<PaginatedResponse<CustomerOrderDto>>(HttpMethod.Get, $"api/account/orders?page={page}&pageSize={pageSize}", content: null, "No se pudo cargar el historial de pedidos.", ct);
+
+    // Detail 404s read as "not found" on the page (CustomerApiException.StatusCode),
+    // so the fallback message only covers transport/unexpected failures.
+    public Task<CustomerOrderDetailDto> GetOrderDetailAsync(Guid orderId, CancellationToken ct = default)
+        => SendAndReadOkAsync<CustomerOrderDetailDto>(HttpMethod.Get, $"api/account/orders/{orderId}", content: null, "No se pudo cargar el pedido.", ct);
+
+    public Task<PaymentPreferenceResponse> CreateOrderPaymentPreferenceAsync(Guid orderId, CancellationToken ct = default)
+        => SendAndReadOkAsync<PaymentPreferenceResponse>(HttpMethod.Post, $"api/account/orders/{orderId}/payment-preference", content: null, "No se pudo iniciar el pago del pedido.", ct);
 
     private async Task<T> SendAndReadOkAsync<T>(HttpMethod method, string endpoint, HttpContent? content, string fallbackError, CancellationToken ct)
     {

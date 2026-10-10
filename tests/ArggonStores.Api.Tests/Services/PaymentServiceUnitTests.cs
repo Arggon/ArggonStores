@@ -126,7 +126,7 @@ public class PaymentServiceUnitTests
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreatePaymentPreferenceAsync(OrderId, BuildOrder()));
-        Assert.Equal("Cannot create payment preference for a paid order.", ex.Message);
+        Assert.Equal("Este pedido ya fue pagado.", ex.Message);
     }
 
     [Fact]
