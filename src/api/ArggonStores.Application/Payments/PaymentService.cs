@@ -52,7 +52,9 @@ public class PaymentService : IPaymentService
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
         {
-            throw new DomainValidationException("Cannot create payment preference for a paid order.");
+            // User-facing: this message travels to shoppers through the account
+            // pay-now endpoint, so it stays in Spanish like the cash copy above.
+            throw new DomainValidationException("Este pedido ya fue pagado.");
         }
 
         var items = order.Items.Select(item =>

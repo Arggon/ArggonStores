@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Application.Payments;
 using ArggonStores.Shared.Account;
@@ -440,6 +441,16 @@ public class CustomerAccountService : ICustomerAccountService
         var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
+
+        // Review P1 (task-order-detail-pay-now-from-my-orders): only an order still
+        // awaiting payment is payable. PaymentService refuses cash and paid
+        // transactions, but a Cancelled order keeps PaymentStatus == Pending with no
+        // paid transaction — it would open a preference the webhook can never
+        // reconcile (ApplyPaymentStatus throws for Cancelled). The storefront's
+        // abandoned-payment retry is still PendingPayment, so this is exactly the
+        // payable set. Fulfilled/Paid statuses fall here too, before PaymentService.
+        if (order.Status != EcommerceOrderStatus.PendingPayment)
+            return Error.Validation("Order.PaymentPreference", "Este pedido ya no se puede pagar en línea.");
 
         try
         {

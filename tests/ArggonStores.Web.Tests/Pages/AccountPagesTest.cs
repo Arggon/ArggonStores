@@ -1094,20 +1094,44 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
-    public async Task OrderDetail_PayNow_ServerRejection_ShowsServerMessage()
+    public async Task OrderDetail_CashOrder_ShowsCashCopy_NoPayButton()
     {
-        // Cash orders are refused server-side with the pickup copy; the page surfaces
-        // the server's message verbatim.
+        // A cash order never offers the pay button (affordance matches the server rule);
+        // the pay-at-pickup copy explains the flow instead.
         SetupDetail(SampleDetail(paymentMethod: "Cash"));
-        _accountClient
-            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new CustomerApiException("Esta orden se paga en efectivo al retirar."));
 
         var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
-        // A cash order never offers the pay button (affordance matches the server rule).
+
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
         Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
         Assert.NotNull(cut.Find("[data-testid='order-detail-cash-copy']"));
+        // The client is never asked for a preference on a cash order.
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task OrderDetail_PayNow_ServerRejection_ShowsServerMessage_NoNavigation()
+    {
+        // The server refuses (e.g. the order stopped being payable between render and
+        // click); the page surfaces the server's message verbatim and stays put.
+        SetupDetail(SampleDetail());
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("Este pedido ya no se puede pagar en línea."));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Este pedido ya no se puede pagar en línea.",
+            cut.Find("[data-testid='order-pay-error']").TextContent.Trim()));
+        // The button is re-enabled after the failure so the shopper can retry once the
+        // blocker is gone.
+        Assert.Null(cut.Find("[data-testid='order-pay-now']").GetAttribute("disabled"));
+        Assert.DoesNotContain("mercadopago", Nav.Uri, StringComparison.OrdinalIgnoreCase);
         await Task.CompletedTask;
     }
 

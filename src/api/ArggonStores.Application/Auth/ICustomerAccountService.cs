@@ -77,8 +77,9 @@ public interface ICustomerAccountService
 
     /// <summary>
     /// Creates the MercadoPago payment preference for one of the customer's own
-    /// orders (order detail pay-now, spec-customer-order-detail-pay-145). Cash and
-    /// already-paid orders are refused by the payment service; the caller proves
+    /// orders (order detail pay-now, spec-customer-order-detail-pay-145). Only orders
+    /// still PendingPayment are payable: cash and already-paid orders are refused by
+    /// the payment service, and cancelled/fulfilled orders here; the caller proves
     /// ownership through the session customer id. PublicKey is left empty — the
     /// redirect flow consumes only InitPoint.
     /// </summary>

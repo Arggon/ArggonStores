@@ -699,6 +699,34 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
     [Fact]
+    public async Task OrderPaymentPreference_CancelledOrder_Returns400_AndPersistsNoPreference()
+    {
+        // Review P1 (task-order-detail-pay-now-from-my-orders): a Cancelled order keeps
+        // PaymentStatus Pending with no paid transaction, so the cash/paid refusals in
+        // IPaymentService never fire — only the PendingPayment gate stops the shopper
+        // from paying an order that can never be fulfilled.
+        var auth = await RegisterAsync($"cancelpay_{Guid.NewGuid():N}@test.com");
+        var orderId = await SeedPendingCardOrderAsync(auth);
+
+        await using (var context = _fixture.CreateContext())
+        {
+            var order = await context.EcommerceOrders.SingleAsync(o => o.Id == orderId);
+            order.TransitionTo(EcommerceOrderStatus.Cancelled);
+            await context.SaveChangesAsync();
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
+        Authorize(request, auth.AccessToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await using var verification = _fixture.CreateContext();
+        Assert.Empty(await verification.PaymentTransactions.AsNoTracking()
+            .Where(t => t.EcommerceOrderId == orderId)
+            .ToListAsync());
+    }
+
+    [Fact]
     public async Task OrderPaymentPreference_ForeignOrUnknownOrder_Returns404()
     {
         var auth = await RegisterAsync($"payforeign_{Guid.NewGuid():N}@test.com");
