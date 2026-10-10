@@ -114,9 +114,15 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         await Expect(Page.GetByTestId("order-detail-status")).ToContainTextAsync("Pendiente de pago", new() { Timeout = timeout });
         await Expect(Page.GetByTestId("order-detail-total")).ToBeVisibleAsync(new() { Timeout = timeout });
 
-        // Pending + Card → the pay affordance is offered; pressing it hits the real
-        // endpoint, which fails closed without store credentials.
+        // Pending + Card → the pay affordance is offered. The failure path under the
+        // click must be hermetic (bug: the first version assumed the host had no
+        // MercadoPago credentials — true on CI, false on dev machines whose AppHost
+        // user-secrets configure the gateway, where the preference succeeds and the
+        // browser really navigates to the sandbox). So arm a transport abort on the
+        // preference endpoint: the page must surface the failure inline and never
+        // navigate away — the UX contract the detail page owns.
         await Expect(Page.GetByTestId("order-pay-now")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await ArmRouteAbortAsync("**/api/account/orders/*/payment-preference**");
         await Page.GetByTestId("order-pay-now").ClickAsync();
 
         await Expect(Page.GetByTestId("order-pay-error")).ToBeVisibleAsync(new() { Timeout = timeout });
