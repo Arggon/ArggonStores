@@ -518,22 +518,42 @@ public class ProductSearchTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
     }
 
+    // bug-productsearch-escape-test-flakes-under-full-suite-load: this Escape path
+    // typed and pressed Escape with no debounce-seam delivery, and its single
+    // assertion was also vacuous — it never advanced the fake clock, so no results
+    // were ever fetched and "Test Product" was absent no matter what Escape did.
+    // Under full-suite load the posted @oninput/@onkeydown handlers could land
+    // after the test's own statements (engineering.md §"Debounce tests and the
+    // fake clock"). Now it follows the file's delivery idiom: the keystroke's
+    // handler is observed through the debounce seam before the clock moves, the
+    // fetch is driven to quiescence and asserted on screen, and the Escape
+    // keydown's queued reset render is awaited through the load-tolerant wait
+    // floor instead of raced.
     [Fact]
     public async Task KeyboardNavigation_Escape_ClearsSearch()
     {
-        var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
-        _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+        SetupSearchResults(MakeProduct());
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        Assert.DoesNotContain("Test Product", cut.Markup);
+        cut.WaitForAssertion(
+            () => Assert.DoesNotContain("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "Escape must clear the search term");
     }
 
     // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
@@ -559,7 +579,14 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        // bug-productsearch-escape-test-flakes-under-full-suite-load: the keydown
+        // handler and its reset render are posted through the renderer's sync
+        // context — under load they can land after the test's next statement, so
+        // observe the queued render through the wait floor instead of racing it.
+        cut.WaitForAssertion(
+            () => Assert.DoesNotContain("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.True(
             string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
@@ -589,7 +616,13 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        Assert.DoesNotContain("Buscando", cut.Markup);
+        // bug-productsearch-escape-test-flakes-under-full-suite-load: same posted-
+        // handler delivery as the other Escape paths — the reset render lands on
+        // the renderer's sync context, so observe it through the wait floor before
+        // asserting the cleared surface.
+        cut.WaitForAssertion(
+            () => Assert.DoesNotContain("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
         Assert.True(
             string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
             "Escape must clear the search term while the search is still loading");
@@ -874,11 +907,20 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
-        Assert.NotNull(input.GetAttribute("aria-activedescendant"));
+        // bug-productsearch-escape-test-flakes-under-full-suite-load: the ArrowDown
+        // handler's render is posted through the renderer's sync context too — the
+        // active descendant must be observable before Escape is pressed at all.
+        cut.WaitForAssertion(
+            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")),
+            timeout: TimeSpan.FromMilliseconds(2000));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        // Same posted-handler delivery for the Escape collapse render: observe it
+        // through the wait floor, then assert the collapsed combobox structure.
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")),
+            timeout: TimeSpan.FromMilliseconds(2000));
         Assert.False(input.HasAttribute("aria-controls"));
         Assert.False(input.HasAttribute("aria-activedescendant"));
         Assert.Empty(cut.FindAll("[role='listbox']"));
