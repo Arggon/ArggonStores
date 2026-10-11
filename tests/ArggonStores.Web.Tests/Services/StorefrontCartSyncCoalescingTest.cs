@@ -130,6 +130,14 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
     // waits behind it on the mutation gate and then needs no second upsert — the
     // order POST leaves with nothing in flight. This is the shape of the observed
     // 4-upserts-per-add race, pinned at the seam.
+    //
+    // Release discipline (do NOT revert to await-then-release): the bare sync is
+    // started but NOT awaited until after _syncGate.SetResult(). The in-flight
+    // upsert parks on the test's gate seam, so awaiting the bare sync first is a
+    // circular wait — the bare sync queues on the mutation gate, the gate owner
+    // waits on the test's release, and the release sits behind the bare-sync
+    // await. The solo repro stalled exactly there (4/9 pass, run suspended on the
+    // SemaphoreSlim) and stalled full-suite runs at this test.
     [Fact]
     public async Task BareSync_WaitsForInFlightMutationSync_ThenSkips()
     {
@@ -138,14 +146,19 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         await _syncStarted.Task;
         Assert.True(_cart.IsSyncing);
 
-        // The "submit": gates behind the in-flight add sync.
-        await _cart.SyncCartWithServer();
+        // The "submit": gates behind the in-flight add sync (queued, not awaited —
+        // the gate release below must not sit behind this await).
+        var submit = _cart.SyncCartWithServer();
 
         _syncGate!.SetResult();
         await add;
+        await submit;
 
+        // The bare sync ran under the gate after the add's upsert fully completed
+        // (flag already cleared by the successful upsert) and added nothing.
         Assert.Equal(1, UpsertCount);
         Assert.False(_cart.SyncPendingForTests);
+        Assert.False(_cart.IsSyncing);
     }
 
     // A failed sync never clears the unsynced state: the next bare sync retries the
