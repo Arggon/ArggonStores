@@ -98,8 +98,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
     }
 
     // task-pos-input-edge-polish (I2): fast typing must never be swallowed by the
@@ -151,8 +150,15 @@ public class ProductSearchTest : BunitContext
             () => Assert.DoesNotContain("Buscando", cut.Markup));
     }
 
+    // bug-productsearchtest-sync-asserts-still-race-posted-handlers: the @oninput
+    // handler and the debounce quiet period both live behind the renderer's sync
+    // context — under full-suite load the synchronous assert could run before the
+    // handler even fired the fetch, so "Buscando" was asserted against a surface
+    // that had not started loading yet. Same fix family as the Escape paths
+    // (PR #635): drive the debounce seam, then observe the loading render through
+    // the load-tolerant wait floor (same idiom as the WhileLoading sibling).
     [Fact]
-    public void SearchLoading_ShowsBuscando()
+    public async Task SearchLoading_ShowsBuscando()
     {
         var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
         _productService
@@ -163,8 +169,10 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
-        Assert.Contains("Buscando", cut.Markup);
+        cut.WaitForAssertion(
+            () => Assert.Contains("Buscando", cut.Markup));
     }
 
     [Fact]
@@ -189,8 +197,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Apple", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Apple", cut.Markup));
     }
 
     [Fact]
@@ -211,8 +218,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("$1.99 / Unidad", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("$1.99 / Unidad", cut.Markup));
     }
 
     [Fact]
@@ -233,8 +239,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("$3.50 / KG", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("$3.50 / KG", cut.Markup));
     }
 
     [Fact]
@@ -256,8 +261,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         var result = cut.Find($"[data-testid='product-result-{outOfStockId}']");
 
@@ -285,15 +289,13 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Producto sin stock", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Producto sin stock", cut.Markup));
 
         Assert.Contains("Test Product", cut.Markup);
         Assert.Null(selectedProduct);
@@ -322,14 +324,12 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         cut.Find($"[data-testid='product-result-{outOfStockId}']").Click();
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Producto sin stock", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Producto sin stock", cut.Markup));
 
         Assert.Contains("Test Product", cut.Markup);
         Assert.Null(selectedProduct);
@@ -357,23 +357,20 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         var result = cut.Find($"[data-testid='product-result-{outOfStockId}']");
 
         result.Click();
         cut.WaitForAssertion(
-            () => Assert.Contains("Producto sin stock", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Producto sin stock", cut.Markup));
 
         var firstToastInstance = cut.FindComponents<Toast>().Single().Instance;
 
         result.Click();
 
         cut.WaitForAssertion(
-            () => Assert.NotSame(firstToastInstance, cut.FindComponents<Toast>().Single().Instance),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotSame(firstToastInstance, cut.FindComponents<Toast>().Single().Instance));
 
         Assert.Null(selectedProduct);
     }
@@ -405,14 +402,12 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         cut.Find($"[data-testid='product-result-{outOfStockId}']").Click();
 
         cut.WaitForAssertion(
-            () => Assert.NotNull(refused),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotNull(refused));
         Assert.Equal(outOfStockId, refused!.Id);
         Assert.Null(selectedProduct);
         Assert.Contains("Producto sin stock", cut.Markup);
@@ -433,8 +428,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("No se encontraron productos", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("No se encontraron productos", cut.Markup));
     }
 
     // bug-pos-scan-stale-search-dropdown: the scanner's first two keystrokes
@@ -461,14 +455,12 @@ public class ProductSearchTest : BunitContext
         input.Input("60");
         await FireDebounceAsync(cut);
         cut.WaitForAssertion(
-            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
 
         cut.WaitForAssertion(
-            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.DoesNotContain("Buscando", cut.Markup);
@@ -497,17 +489,34 @@ public class ProductSearchTest : BunitContext
             });
 
         var cut = Render<ProductSearch>();
-        cut.Find("#pos-product-search").Input("60");
+        var input = cut.Find("#pos-product-search");
+
+        // bug-productsearchtest-sync-asserts-still-race-posted-handlers: the scan
+        // Raise below runs synchronously on the test thread while the keystroke's
+        // @oninput handler is posted through the renderer's sync context — under
+        // full-suite load the Raise could beat the handler and schedule the "60"
+        // debounce AFTER the cancellation, flipping the very ordering this test
+        // pins. Observe the keystroke's delivery (the debounce seam reassigned)
+        // before the scan arrives (same family fix as the Escape paths, PR #635).
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("60"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
 
         // Drive the fake clock past the 300 ms quiet period: the scan cancelled the
-        // pending debounce, so the leaked prefix never issued a query. Awaiting the
-        // seam (bounded by DebounceSeamAwait) proves the cancelled debounce reached
-        // quiescence — no wall clock (bug-webtests-full-suite-flakes-under-load; the
-        // previous fixed 500 ms wait raced a starved test thread against the old raw
-        // timer, which could fire mid-starvation and fetch for "60").
-        await FireDebounceAsync(cut);
+        // pending debounce (CancelPendingLoad keeps the cancelled task visible
+        // through the seam, so FireDebounceAsync's changed-reference observation is
+        // not applicable here — the advance is a plain clock move), the leaked
+        // prefix never issues a query, and a regression dropping the cancellation
+        // would fire it on this advance and fail the query-count assert below.
+        // Awaiting the seam (bounded by DebounceSeamAwait) proves the cancelled
+        // debounce reached quiescence — no wall clock
+        // (bug-webtests-full-suite-flakes-under-load; the previous fixed 500 ms
+        // wait raced a starved test thread against the old raw timer, which could
+        // fire mid-starvation and fetch for "60").
+        _time.Advance(TimeSpan.FromMilliseconds(300));
         await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
         // The scan handler's StateHasChanged is fire-and-forget: wait for the queued
@@ -541,14 +550,12 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.DoesNotContain("Test Product", cut.Markup));
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.True(
@@ -574,8 +581,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("No se encontraron productos", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("No se encontraron productos", cut.Markup));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
@@ -584,8 +590,7 @@ public class ProductSearchTest : BunitContext
         // context — under load they can land after the test's next statement, so
         // observe the queued render through the wait floor instead of racing it.
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("No se encontraron productos", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.DoesNotContain("No se encontraron productos", cut.Markup));
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.True(
@@ -611,8 +616,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Buscando", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Buscando", cut.Markup));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
@@ -621,8 +625,7 @@ public class ProductSearchTest : BunitContext
         // the renderer's sync context, so observe it through the wait floor before
         // asserting the cleared surface.
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("Buscando", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.DoesNotContain("Buscando", cut.Markup));
         Assert.True(
             string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
             "Escape must clear the search term while the search is still loading");
@@ -660,12 +663,11 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
-        cut.WaitForElement("button[data-testid^=\"product-result-\"]", TimeSpan.FromMilliseconds(2000)).Click();
+        cut.WaitForElement("button[data-testid^=\"product-result-\"]").Click();
 
-        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct), timeout: TimeSpan.FromMilliseconds(2000));
+        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct));
     }
 
     [Fact]
@@ -686,12 +688,11 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
-        cut.WaitForElement("button[data-testid^=\"product-result-\"]", TimeSpan.FromMilliseconds(2000)).Click();
+        cut.WaitForElement("button[data-testid^=\"product-result-\"]").Click();
 
-        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct), timeout: TimeSpan.FromMilliseconds(2000));
+        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct));
     }
 
     [Fact]
@@ -708,8 +709,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("Buscando", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.DoesNotContain("Buscando", cut.Markup));
     }
 
     private void SetupSearchResults(params ProductDto[] items)
@@ -757,8 +757,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Apple", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Apple", cut.Markup));
 
         Assert.Equal("true", input.GetAttribute("aria-expanded"));
         Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
@@ -791,8 +790,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Buscando", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Buscando", cut.Markup));
 
         // While loading the popup is visible ("Buscando..."), so the combobox stays
         // expanded and the aria-controls target (an empty, hidden listbox) exists.
@@ -814,8 +812,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("No se encontraron productos", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("No se encontraron productos", cut.Markup));
 
         Assert.Equal("true", input.GetAttribute("aria-expanded"));
         Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
@@ -839,20 +836,32 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Apple", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Apple", cut.Markup));
+
+        // bug-productsearchtest-sync-asserts-still-race-posted-handlers: each
+        // keydown handler's render is posted through the renderer's sync context —
+        // under full-suite load it can land after the test's next statement, so
+        // observe every keystroke's combobox state through the wait floor (same
+        // idiom as the Combobox_Escape sibling).
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+                Assert.Equal("true", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+                Assert.Equal("false", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+            });
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
-        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
-        Assert.Equal("true", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
-        Assert.Equal("false", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
-
-        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
-
-        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
-        Assert.Equal("false", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
-        Assert.Equal("true", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+                Assert.Equal("false", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+                Assert.Equal("true", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+            });
     }
 
     [Fact]
@@ -869,25 +878,35 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Apple", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Apple", cut.Markup));
 
         // Existing clamping behavior: ArrowDown past the last option stays on it.
+        // bug-productsearchtest-sync-asserts-still-race-posted-handlers: the keydown
+        // handlers run in posted order on the renderer's sync context, but their
+        // renders land asynchronously — under load the last posted render can land
+        // after the test's next statement, so observe each settled state through
+        // the wait floor instead of racing it (same idiom as the Escape sibling).
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
-        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+        cut.WaitForAssertion(
+            () => Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant")));
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
 
-        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+        cut.WaitForAssertion(
+            () => Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant")));
 
         // Back above the first option: no active option, nothing announced as selected.
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
 
-        Assert.False(input.HasAttribute("aria-activedescendant"));
-        Assert.All(cut.FindAll("[role='option']"), option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.False(input.HasAttribute("aria-activedescendant"));
+                Assert.All(cut.FindAll("[role='option']"), option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+            });
     }
 
     [Fact]
@@ -902,8 +921,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
@@ -911,16 +929,14 @@ public class ProductSearchTest : BunitContext
         // handler's render is posted through the renderer's sync context too — the
         // active descendant must be observable before Escape is pressed at all.
         cut.WaitForAssertion(
-            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         // Same posted-handler delivery for the Escape collapse render: observe it
         // through the wait floor, then assert the collapsed combobox structure.
         cut.WaitForAssertion(
-            () => Assert.Equal("false", input.GetAttribute("aria-expanded")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
         Assert.False(input.HasAttribute("aria-controls"));
         Assert.False(input.HasAttribute("aria-activedescendant"));
         Assert.Empty(cut.FindAll("[role='listbox']"));
@@ -960,8 +976,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")));
         Assert.DoesNotContain("No se encontraron productos", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
 
@@ -971,8 +986,7 @@ public class ProductSearchTest : BunitContext
         cut.Find("[data-testid='pos-search-retry']").Click();
 
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='pos-search-load-error']"));
         // Exactly the explicit retry through the load path.
         _productService.Verify(
@@ -994,8 +1008,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")));
         Assert.Contains("Reintentar", cut.Markup);
         Assert.DoesNotContain("No se encontraron productos", cut.Markup);
     }
@@ -1013,8 +1026,7 @@ public class ProductSearchTest : BunitContext
         input.Input("test");
         await FireDebounceAsync(cut);
         cut.WaitForAssertion(
-            () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.Contains("Test Product", cut.Markup));
 
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -1024,8 +1036,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
-            timeout: TimeSpan.FromMilliseconds(2000));
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")));
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.DoesNotContain("Test Product", cut.Markup);
         Assert.DoesNotContain("No se encontraron productos", cut.Markup);
