@@ -348,6 +348,15 @@ public class StorefrontController : ControllerBase
             _logger.LogWarning(ex, "Cart not found creating order for subdomain {Subdomain}", subdomain);
             return NotFound();
         }
+        catch (CartConcurrencyException ex)
+        {
+            // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: the
+            // order path retries a cart conflict once and only surfaces here
+            // when the retry budget is exhausted — the shopper gets a
+            // recoverable review-your-cart answer, never a 500.
+            _logger.LogWarning(ex, "Cart changed concurrently while creating order for subdomain {Subdomain}", subdomain);
+            return Conflict(AnonymousOrderError);
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating order for subdomain {Subdomain}", subdomain);

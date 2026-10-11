@@ -6,6 +6,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Products;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -409,6 +410,124 @@ public class OrderServiceUnitTests
             o.PaymentTransactions.Single().Provider == "MercadoPago"), It.IsAny<CancellationToken>()), Times.Once);
         cartRepository.Verify(r => r.Remove(cart), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // ── CreateOrderAsync: cart concurrency race ──────────────────────
+    // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: a concurrent
+    // cart re-upsert committing between the order path's cart read and its
+    // guarded cart DELETE bumps the xmin the DELETE is guarded with
+    // (EcommerceCart.Version), the DELETE matches 0 rows and EF raises
+    // DbUpdateConcurrencyException — which used to escape CreateOrderAsync and
+    // surface as a 500 from POST /api/storefront/orders. The contract: absorb
+    // one conflict with a fresh cart re-read (the re-read re-runs every
+    // invariant, so a cart that can no longer support an order surfaces through
+    // its usual typed exception, never a masked success); a conflict that
+    // survives the retry budget maps to a typed conflict (HTTP 409), never a 500.
+
+    private static CreateOrderRequest BuildValidOrderRequest() => new()
+    {
+        CartId = CartId,
+        CustomerName = "Jane Doe",
+        CustomerEmail = "jane@example.com",
+        FulfillmentMethod = "Pickup"
+    };
+
+    private static void SetupAvailableStock(Mock<IStoreInventoryRepository> inventoryRepository)
+    {
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 50m, 0, DateTime.UtcNow)]);
+    }
+
+    [Fact]
+    public async Task CreateOrder_CartUpsertRacesDelete_RetriesOnceWithFreshReadAndCompletes()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(
+            out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
+
+        var staleCart = BuildCart(BuildOrderItem());
+        var freshCart = BuildCart(BuildOrderItem());
+        cartRepository
+            .SetupSequence(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(staleCart)
+            .ReturnsAsync(freshCart);
+
+        SetupAvailableStock(inventoryRepository);
+
+        unitOfWork
+            .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."))
+            .ReturnsAsync(1);
+
+        var result = await service.CreateOrderAsync(BuildValidOrderRequest(), StoreId);
+
+        Assert.Equal("PendingPayment", result.Status);
+        Assert.Equal(CartId, result.SourceCartId);
+
+        // The retry re-read the cart from scratch and rebuilt the order graph
+        // against it — same recovery shape as CartService's own conflict path.
+        cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
+        orderRepository.Verify(r => r.AddAsync(It.IsAny<EcommerceOrder>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        cartRepository.Verify(r => r.Remove(It.IsAny<EcommerceCart>()), Times.Exactly(2));
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        orderChangedPublisher.Verify(
+            p => p.PublishAsync(StoreId, result.Id, "PendingPayment", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateOrder_RetryReReadFindsCartGone_ThrowsCartNotFoundInsteadOfConcurrencyError()
+    {
+        var service = CreateService(out _, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
+
+        cartRepository
+            .SetupSequence(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildCart(BuildOrderItem()))
+            .ReturnsAsync((EcommerceCart?)null);
+
+        SetupAvailableStock(inventoryRepository);
+
+        unitOfWork
+            .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
+
+        // A retry is only sound while the re-read cart still satisfies the order
+        // invariants; a cart consumed by another order surfaces through its
+        // usual typed contract (HTTP 404) — never the raw EF concurrency
+        // exception (a 500 today).
+        await Assert.ThrowsAsync<CartNotFoundException>(() =>
+            service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
+
+        cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CreateOrder_CartConflictPersistsAfterRetry_ThrowsTypedConflict()
+    {
+        var service = CreateService(out _, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
+
+        // The cart itself stays orderable — the conflict is a writer that keeps
+        // bumping the row version (e.g. the client's in-flight upsert series).
+        cartRepository
+            .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildCart(BuildOrderItem()));
+
+        SetupAvailableStock(inventoryRepository);
+
+        unitOfWork
+            .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
+
+        // Retry budget exhausted: a typed conflict the controller maps to
+        // HTTP 409 with a review-your-cart body — never a 500, and never a
+        // third attempt.
+        await Assert.ThrowsAsync<CartConcurrencyException>(() =>
+            service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
+
+        cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
     }
 
     // ── UpdateOrderStatusAsync: not found & validation ───────────────

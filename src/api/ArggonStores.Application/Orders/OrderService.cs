@@ -14,6 +14,11 @@ public class OrderService : IOrderService
 {
     private const int MaxReceiptNumberingAttempts = 3;
 
+    // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
+    // is absorbed with a fresh re-read; a conflict that survives the retry
+    // budget is a typed conflict, never a 500.
+    private const int MaxCartSaveAttempts = 2;
+
     private readonly IOrderRepository _orderRepository;
     private readonly ISaleRepository _saleRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
@@ -63,6 +68,40 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
+        // The cart re-upsert path can commit between this method's cart read and
+        // its guarded cart DELETE: the DELETE is guarded by the cart row's xmin
+        // (EcommerceCart.Version), so a committed upsert makes it match 0 rows
+        // and EF raises DbUpdateConcurrencyException
+        // (bug-storefront-order-post-500-races-cart-upsert-xmin-delete). The
+        // retry re-reads the cart from scratch, which re-runs every invariant —
+        // a cart that no longer supports an order surfaces through its usual
+        // typed exception (not-found, empty, out of stock) instead of a masked
+        // success. A conflict that survives the retry budget is a typed
+        // conflict (HTTP 409), never a 500.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await CreateOrderFromCartAsync(request, storeId, customerId, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxCartSaveAttempts)
+            {
+                // The failed save left the staged order graph and cart delete in
+                // the change tracker; drop them so the retry inserts a clean
+                // graph (same recovery as the receipt-number collision retries).
+                _unitOfWork.ClearChangeTracker();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new CartConcurrencyException(
+                    "The cart was modified while creating the order. Please review your cart and try again.",
+                    ex);
+            }
+        }
+    }
+
+    private async Task<EcommerceOrderDto> CreateOrderFromCartAsync(CreateOrderRequest request, Guid storeId, Guid? customerId, CancellationToken cancellationToken)
+    {
         var cart = await _cartRepository.GetWithItemsAsync(request.CartId, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
