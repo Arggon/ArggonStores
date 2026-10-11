@@ -11,11 +11,16 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
     private const string MilkBarcode = "7891234567890";
     private const string MilkName = "Whole Milk 1L";
 
+    // Transport note (bug-firefox-pos-boot-killed-by-wasm-websocket-assert-err18):
+    // the hub client deliberately excludes the WebSockets transport — the WASM
+    // WebSocket path asserts "ERR18: expected ws instance" on Firefox and aborts
+    // the whole .NET runtime. The client negotiates Server-Sent Events, so the
+    // journey asserts the observable push contract instead of ws frames: the hub
+    // reaches Connected ("En vivo" chip), the sidebar settles, and a storefront
+    // order created over the API appears IN PLACE (no reload) via the push.
     [Fact]
-    public async Task NewStorefrontOrder_AppearsInPendingOrdersSidebar_OverWebSocket()
+    public async Task NewStorefrontOrder_AppearsInPendingOrdersSidebar_OverHubPush()
     {
-        var hubWebSocket = CaptureOrdersHubWebSocket();
-
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
 
@@ -23,12 +28,12 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
         await Expect(sidebar).ToBeVisibleAsync();
         await Expect(sidebar.GetByText("Cargando...")).ToHaveCountAsync(0);
 
-        // The sidebar connects to /hubs/orders over a real WebSocket once it mounts. Wait for
-        // that connection AND for the initial list to settle (stable across polls) so a brand
-        // new order can only appear via the orderChanged push, never a page reload.
-        await WaitUntilAsync(
-            () => hubWebSocket.IsConnected,
-            "The POS pending-orders sidebar did not establish its /hubs/orders WebSocket connection.");
+        // The sidebar connects to /hubs/orders once it mounts. Wait for the hub to
+        // reach Connected (the "En vivo" chip) AND for the initial list to settle
+        // (stable across polls) so a brand new order can only appear via the
+        // orderChanged push, never a page reload.
+        var liveChip = Page.GetByRole(AriaRole.Status, new() { Name = "Actualizaciones de pedidos en vivo activas" });
+        await Expect(liveChip).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
         await WaitForStableSidebarAsync(sidebar, "The pending-orders list did not settle after the hub connected.");
 
         // Marker proves the sidebar updates in place: a reload would destroy it.
@@ -37,30 +42,13 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
 
         var order = await CreateStorefrontOrderAsync();
 
-        await WaitUntilAsync(
-            () => hubWebSocket.ReceivedOrderChangedFrame,
-            "No OrderChanged frame was received on the /hubs/orders WebSocket after creating the order.");
-
         var orderIdPrefix = $"#{order.Id.ToString()[..8]}";
         await Expect(sidebar.GetByText(orderIdPrefix, new() { Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
 
         Assert.DoesNotContain(orderIdPrefix, orderIdsBefore);
         var noReload = await Page.EvaluateAsync<bool>("window.__e2eSidebarNoReload === true");
-        Assert.True(noReload, "The page reloaded; the sidebar update must arrive over the live WebSocket.");
-    }
-
-    private WebSocketCapture CaptureOrdersHubWebSocket()
-    {
-        var capture = new WebSocketCapture();
-        Page.WebSocket += (_, webSocket) =>
-        {
-            if (webSocket.Url.Contains("/hubs/orders"))
-            {
-                capture.Attach(webSocket);
-            }
-        };
-        return capture;
+        Assert.True(noReload, "The page reloaded; the sidebar update must arrive over the live hub push.");
     }
 
     private async Task<CreatedOrder> CreateStorefrontOrderAsync()
@@ -163,28 +151,6 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
         }
 
         throw new TimeoutException(failureMessage);
-    }
-
-    private sealed class WebSocketCapture
-    {
-        private readonly List<string> _frames = [];
-        private IWebSocket? _webSocket;
-
-        public void Attach(IWebSocket webSocket)
-        {
-            _webSocket = webSocket;
-            webSocket.FrameReceived += (_, frame) =>
-            {
-                if (frame.Text is not null)
-                {
-                    _frames.Add(frame.Text);
-                }
-            };
-        }
-
-        public bool IsConnected => _webSocket is { IsClosed: false };
-
-        public bool ReceivedOrderChangedFrame => _frames.Any(f => f.Contains("OrderChanged"));
     }
 
     private sealed record CreatedOrder(
