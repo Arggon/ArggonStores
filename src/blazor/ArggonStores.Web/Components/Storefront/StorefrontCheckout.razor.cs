@@ -427,6 +427,12 @@ public partial class StorefrontCheckout : ComponentBase
                 return;
             }
 
+            // Submit barrier (task-coalesce-storefront-cart-sync-upserts-on-add): the
+            // gated sync awaits any queued/in-flight synchronization before it returns,
+            // and issues a real upsert ONLY when the cart holds unsynced changes — the
+            // common case (the add's own sync already succeeded) skips the redundant
+            // re-upsert, so the order POST below leaves with no cart request in flight
+            // and CurrentCartId is the identity that upsert established.
             await CartState.SyncCartWithServer();
             if (!CartState.CurrentCartId.HasValue)
             {
