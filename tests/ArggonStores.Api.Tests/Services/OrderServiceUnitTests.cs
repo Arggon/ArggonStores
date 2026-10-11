@@ -502,6 +502,34 @@ public class OrderServiceUnitTests
         cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
+    [Fact]
+    public async Task CreateOrder_CartConflictPersistsAfterRetry_ThrowsTypedConflict()
+    {
+        var service = CreateService(out _, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
+
+        // The cart itself stays orderable — the conflict is a writer that keeps
+        // bumping the row version (e.g. the client's in-flight upsert series).
+        cartRepository
+            .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildCart(BuildOrderItem()));
+
+        SetupAvailableStock(inventoryRepository);
+
+        unitOfWork
+            .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."))
+            .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
+
+        // Retry budget exhausted: a typed conflict the controller maps to
+        // HTTP 409 with a review-your-cart body — never a 500, and never a
+        // third attempt.
+        await Assert.ThrowsAsync<CartConcurrencyException>(() =>
+            service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
+
+        cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
+    }
+
     // ── UpdateOrderStatusAsync: not found & validation ───────────────
 
     [Fact]
