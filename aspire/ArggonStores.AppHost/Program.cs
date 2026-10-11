@@ -48,7 +48,7 @@ var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configurati
 // would collapse ALL anonymous visitors into one partition. Optional by the
 // same pattern as Data Protection: only injected when configured, so local dev
 // never prompts. Value: one IP or CIDR network (e.g. the ingress VNet CIDR)
-// via Parameters__forwarded_headers_known_networks at deploy time.
+// via Parameters__forwarded-headers-known-networks at deploy time.
 var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
     ? builder.AddParameter("forwarded-headers-known-networks")
     : null;
