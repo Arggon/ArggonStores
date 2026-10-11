@@ -136,7 +136,12 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
 
         var row = Page.Locator("table tbody tr").First;
-        await Expect(row).ToBeVisibleAsync(new() { Timeout = Timeout });
+        // Fail fast on the page's honest error states instead of burning the full
+        // timeout when the sales list cannot load (CI runs 38087962180/38090532182:
+        // the load failed on a date-query 400 and both tests waited 300 s on rows
+        // that could never render).
+        await ExpectVisibleOrFailFastOnErrorStateAsync(
+            row, "sales-history-load-error", "sales-history-load-failed");
         await row.FocusAsync();
         await Expect(row).ToBeFocusedAsync(new() { Timeout = Timeout });
 
@@ -159,7 +164,9 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
 
         var card = Page.Locator("[role='button']").First;
-        await Expect(card).ToBeVisibleAsync(new() { Timeout = Timeout });
+        // Same fail-fast contract as the desktop row test above.
+        await ExpectVisibleOrFailFastOnErrorStateAsync(
+            card, "sales-history-load-error", "sales-history-load-failed");
         await card.FocusAsync();
         await Expect(card).ToBeFocusedAsync(new() { Timeout = Timeout });
 
@@ -222,7 +229,10 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/orders");
 
         var row = Page.Locator("table[data-testid='orders-table-desktop'] tbody tr").First;
-        await Expect(row).ToBeVisibleAsync(new() { Timeout = Timeout });
+        // Same fail-fast contract as the sales-history pair: an orders-load failure
+        // renders "orders-load-error"/"orders-load-failed" instead of rows.
+        await ExpectVisibleOrFailFastOnErrorStateAsync(
+            row, "orders-load-error", "orders-load-failed");
         await row.FocusAsync();
         await Expect(row).ToBeFocusedAsync(new() { Timeout = Timeout });
 
@@ -245,7 +255,10 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/orders");
 
         var card = Page.Locator("[data-testid^='order-card-']").First;
-        await Expect(card).ToBeVisibleAsync(new() { Timeout = Timeout });
+        // Same fail-fast contract as the sales-history pair: an orders-load failure
+        // renders "orders-load-error"/"orders-load-failed" instead of cards.
+        await ExpectVisibleOrFailFastOnErrorStateAsync(
+            card, "orders-load-error", "orders-load-failed");
         await card.FocusAsync();
         await Expect(card).ToBeFocusedAsync(new() { Timeout = Timeout });
 
