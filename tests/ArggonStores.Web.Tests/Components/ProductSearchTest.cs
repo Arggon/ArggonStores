@@ -70,6 +70,18 @@ public class ProductSearchTest : BunitContext
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // Initial-lifecycle failure (a fetch at component init, not a posted-user
+    // event): the component deliberately swallows the category failure, and the
+    // placeholder-only dropdown is the surface of a failure, a successful-empty
+    // load and an unconfigured default stub alike — the old bare children count
+    // never positively observed the failure path (the old shape passed with the
+    // method-level failing setup dropped; the constructor's default successful-
+    // empty stub still served the fetch). Delivery is the lifecycle-queued
+    // render, not keystroke machinery: observe the settled surface through the
+    // load-tolerant wait floor (TestSuiteTiming-backed WaitForAssertion), pin
+    // that the single option is the placeholder itself, and prove the fetch ran
+    // exactly once — a dropped OnInitializedAsync fetch would leave the same
+    // placeholder-only surface and otherwise pass.
     [Fact]
     public void CategoryLoadFailure_ShowsEmptyDropdown()
     {
@@ -79,8 +91,17 @@ public class ProductSearchTest : BunitContext
 
         var cut = Render<ProductSearch>();
 
-        var select = cut.Find("select");
-        Assert.Single(select.Children);
+        cut.WaitForAssertion(
+            () =>
+            {
+                var select = cut.Find("select");
+                var only = Assert.Single(select.Children);
+                Assert.Equal("", only.GetAttribute("value"));
+            });
+
+        _categoryService.Verify(
+            s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -695,6 +716,15 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(selectedProduct));
     }
 
+    // The maker sweep flagged the old shape as vacuous-pass (PR #641 finding,
+    // task-harden-vacuous-pass-asserts-in-productsearchtest): its only assert was
+    // DoesNotContain("Buscando"), but the initial markup lacks that copy before
+    // the debounce even fires — the test passed even with the mock succeeding and
+    // the error path never running (recorded on the item). A bare Exception (the
+    // HttpRequestException channel has its own sibling above) must take the same
+    // honest recoverable-error path — the fetch catch is total, not type-specific.
+    // Posted-render observation per the file idiom: FireDebounceAsync delivery,
+    // then the settled surface through the wait floor.
     [Fact]
     public async Task SearchError_HandlesGracefully()
     {
@@ -708,8 +738,17 @@ public class ProductSearchTest : BunitContext
         input.Input("test");
         await FireDebounceAsync(cut);
 
+        // Positive observation of the settled failure surface — the error state
+        // can only render after the fetch ran and failed, so this cannot pass
+        // against a surface that never started loading. Only then pin the rest:
+        // loading exited, the recoverable error offers Reintentar, and the
+        // failure never reads as the successful-empty copy.
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("Buscando", cut.Markup));
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")));
+
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
     }
 
     private void SetupSearchResults(params ProductDto[] items)
