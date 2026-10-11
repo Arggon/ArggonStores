@@ -53,7 +53,12 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
             new() { Timeout = timeout });
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
-        Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}");
+        // The response body travels with the failure: the API's global exception
+        // handler answers unhandled 500s with {error, statusCode, traceId}, which is
+        // the fastest path back to the server-side stack (CI 2026-10-10: a 500 from
+        // the order creation racing a cart re-upsert, DbUpdateConcurrencyException
+        // on the cart's xmin-guarded delete).
+        Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
 
         var orderId = await ReadOrderIdAsync(orderResponse);
         await Expect(Page.GetByText("Pedido Creado")).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -98,7 +103,8 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
             new() { Timeout = timeout });
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
-        Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}");
+        // Response body travels with the failure — see the sibling test's assert.
+        Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
         var orderId = await ReadOrderIdAsync(orderResponse);
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");
