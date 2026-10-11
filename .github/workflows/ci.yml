@@ -268,6 +268,15 @@ jobs:
           Parameters__seed_default_password: ${{ secrets.ADMIN_PASSWORD }}
           Parameters__seed_default_role: ${{ vars.ADMIN_ROLE }}
           Parameters__pos_origin: ${{ env.POS_ORIGIN }}
+          # Trusted proxies for Forwarded Headers
+          # (bug-prod-api-revision-activationfailed-trusted-proxies): the API fails
+          # fast outside Development when no trusted proxy is configured
+          # (task-issue-39) and the revision never activates — ACA then keeps
+          # serving the stale revision. ACA ingress terminates external TLS and
+          # re-originates requests from the environment's private space (and
+          # overwrites client X-Forwarded-* itself), so trusting the private range
+          # is safe; public sources cannot spoof it.
+          Parameters__forwarded_headers_known_networks: "10.0.0.0/8"
           Parameters__db_automigrate: "true"
           Parameters__db_seeddata: "false"
 
