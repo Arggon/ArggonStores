@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -167,8 +168,15 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     private static HubConnection BuildConnection(IAuthState authState, string hubUrl)
     {
+        // WebSockets are excluded deliberately (bug-firefox-pos-boot-killed-by-wasm-
+        // websocket-assert-err18): the WASM WebSocket transport runs through the
+        // mono-wasm ws interop, which asserts "ERR18: expected ws instance" on
+        // Firefox and aborts the whole .NET runtime — the POS dies at boot before
+        // any page renders (an assert is an uncatchable runtime exit). SSE keeps
+        // the same server-push semantics for the orders feed on every browser;
+        // long-polling is the negotiated fallback.
         return new HubConnectionBuilder()
-            .WithUrl(hubUrl, options =>
+            .WithUrl(hubUrl, HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling, options =>
             {
                 options.AccessTokenProvider = () => Task.FromResult(authState.AccessToken);
             })
