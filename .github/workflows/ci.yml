@@ -276,7 +276,7 @@ jobs:
           # re-originates requests from the environment's private space (and
           # overwrites client X-Forwarded-* itself), so trusting the private range
           # is safe; public sources cannot spoof it.
-          Parameters__forwarded_headers_known_networks: "10.0.0.0/8"
+          Parameters__forwarded-headers-known-networks: "10.0.0.0/8"
           Parameters__db_automigrate: "true"
           Parameters__db_seeddata: "false"
 
