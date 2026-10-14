@@ -1,21 +1,21 @@
-## Related issue
-<!-- Reference the GitHub issue this PR resolves: #123 or https://github.com/Arggon/ArggonStores/issues/123 -->
+<!-- arggon:generated template="github/PULL_REQUEST_TEMPLATE.md" -->
+<!--
+  Pull request template for ArggonStores-am.
+  Work items live under ArggonManager/ — reference the item id (e.g. task-<slug>) below.
+-->
 
-Closes #<issue-number>
+## Summary
 
-## Description
-<!-- What does this PR change and why? Keep it focused: one PR implements one issue. -->
+<!-- What does this PR change and why? One or two sentences. -->
 
-## Testing performed
-<!-- How was this verified? Include commands run (dotnet build, dotnet test, ...) and any manual testing. -->
+## Work item
 
-## Breaking changes
-<!-- None, or describe API/DB/frontend breaking changes and migration steps. -->
+- Item id: `<!-- task-<slug> / bug-<slug> / story-<slug> -->`
+- Status: <!-- claimed / in_progress; move to done only when this PR fully finishes it -->
 
 ## Checklist
-- [ ] Branch follows the `{devName}/issue-<N>-<slug>` convention
-- [ ] Related issue is referenced above
-- [ ] `dotnet build` passes
-- [ ] `dotnet test` passes
-- [ ] `dotnet format --verify-no-changes` passes
-- [ ] Breaking changes are documented (or "none")
+
+- [ ] Acceptance checklist in the work item body is complete
+- [ ] The verification this project declares passes locally (software worked example: `npm test` or the project's equivalent)
+- [ ] Docs updated in the same PR where behavior changed
+- [ ] PR title or body references the work item id
