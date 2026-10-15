@@ -9,7 +9,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
 {
     private const string StoreSubdomain = "principal";
     private const string MilkBarcode = "7891234567890";
-    private const string MilkName = "Whole Milk 1L";
+    private const string MilkName = "Leche Entera 1L";
 
     // Transport note (bug-firefox-pos-boot-killed-by-wasm-websocket-assert-err18):
     // the hub client deliberately excludes the WebSockets transport — the WASM

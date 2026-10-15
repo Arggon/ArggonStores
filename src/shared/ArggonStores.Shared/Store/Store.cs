@@ -15,6 +15,11 @@ public record StoreDto
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public string Subdomain { get; init; } = string.Empty;
+    public string? Cuit { get; init; }
+    public string? LegalName { get; init; }
+    public string? IvaCondition { get; init; }
+    public string? GrossIncomeNumber { get; init; }
+    public DateOnly? ActivityStartDate { get; init; }
     public bool IsActive { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
@@ -94,6 +99,14 @@ public record UpdateStoreDto
     public double? Longitude { get; set; }
     public string? Subdomain { get; set; }
     public bool? IsActive { get; set; }
+
+    // Fiscal data: null = unchanged, "" = clear (IvaCondition/ActivityStartDate use the Clear flags).
+    public string? Cuit { get; set; }
+    public string? LegalName { get; set; }
+    public string? IvaCondition { get; set; }
+    public string? GrossIncomeNumber { get; set; }
+    public DateOnly? ActivityStartDate { get; set; }
+    public bool ClearActivityStartDate { get; set; }
 }
 
 public record RegisterStoreResponseDto

@@ -1,0 +1,274 @@
+@page "/inventory/customers"
+@layout Layouts.ManagerLayout
+@using ArggonStores.Shared.Customers
+@using ArggonStores.Web.Components.UI
+@using ArggonStores.Web.Models
+@inject IStoreCustomerService CustomerService
+
+<PageTitle>Clientes - ArggonStores Manager</PageTitle>
+
+@if (toast != null)
+{
+    <Toast Message="@toast" Type="@toastType" OnClose="() => toast = null" />
+}
+
+<div class="p-2 lg:p-6 animate-fade-in">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-6">
+        <div>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Clientes</h1>
+            <p class="text-on-surface-variant">Tu lista de clientes. Si cargás el email, ves sus pedidos online pagados en esta tienda.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3">
+            <input type="search" data-testid="customers-search" @bind="search" @bind:event="oninput" @bind:after="OnSearchChanged"
+                   placeholder="Buscar por nombre, DNI/CUIT, email o teléfono"
+                   aria-label="Buscar clientes"
+                   class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5 sm:w-80" />
+            <button data-testid="customers-new" @onclick="OpenCreate"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-on-primary text-sm font-semibold rounded-xl hover:bg-primary-container transition-colors">
+                <span class="material-symbols-outlined text-[20px]">person_add</span> Nuevo cliente
+            </button>
+        </div>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div data-testid="customers-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
+        </div>
+    }
+    else if (customers == null)
+    {
+        <div class="flex justify-center items-center py-12"><LoadingSpinner /></div>
+    }
+    else if (customers.Count == 0)
+    {
+        <div data-testid="customers-empty">
+            <EmptyState Icon="group" Title="@(string.IsNullOrWhiteSpace(search) ? "Todavía no tenés clientes" : "Sin resultados")"
+                        Description="@(string.IsNullOrWhiteSpace(search) ? "Agregá tu primer cliente con «Nuevo cliente»." : "Probá con otra búsqueda.")" />
+        </div>
+    }
+    else
+    {
+        <Card Hover="false" Class="overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full" data-testid="customers-table">
+                    <thead>
+                        <tr class="border-b border-outline-variant/20">
+                            <th class="text-start px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cliente</th>
+                            <th class="text-start px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider hidden md:table-cell">DNI/CUIT</th>
+                            <th class="text-start px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider hidden lg:table-cell">Contacto</th>
+                            <th class="text-end px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Pedidos</th>
+                            <th class="text-end px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Total gastado</th>
+                            <th class="text-start px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider hidden xl:table-cell">Último pedido</th>
+                            <th class="text-end px-4 py-3 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in customers)
+                        {
+                            <tr class="border-b border-outline-variant/10 hover:bg-surface-container-low/50 transition-colors" data-testid="customer-row">
+                                <td class="px-4 py-3">
+                                    <div class="text-sm font-medium text-on-surface">@c.FullName</div>
+                                    @if (!string.IsNullOrWhiteSpace(c.Notes))
+                                    {
+                                        <div class="text-xs text-on-surface-variant truncate max-w-[16rem]">@c.Notes</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-3 text-sm text-on-surface hidden md:table-cell whitespace-nowrap">@(c.DocumentNumber ?? "-")</td>
+                                <td class="px-4 py-3 text-sm text-on-surface hidden lg:table-cell">
+                                    <div>@(c.Email ?? "-")</div>
+                                    @if (c.Phone != null) { <div class="text-xs text-on-surface-variant">@c.Phone</div> }
+                                </td>
+                                <td class="px-4 py-3 text-sm text-on-surface text-end">@c.OrderCount.ToString("N0", MoneyFormat.NumberFormat)</td>
+                                <td class="px-4 py-3 text-sm text-on-surface text-end font-medium whitespace-nowrap">@MoneyFormat.Format(c.TotalSpent)</td>
+                                <td class="px-4 py-3 text-sm text-on-surface hidden xl:table-cell">@(c.LastOrderAt is { } d ? d.ToLocalTime().ToString("dd'/'MM'/'yyyy") : "-")</td>
+                                <td class="px-4 py-3 text-end whitespace-nowrap">
+                                    <button @onclick="() => OpenEdit(c)" class="p-2 hover:bg-surface-container-high rounded-lg" title="Editar" aria-label="@($"Editar {c.FullName}")">
+                                        <span class="material-symbols-outlined text-on-surface-variant text-[20px]">edit</span>
+                                    </button>
+                                    <button @onclick="() => deleting = c" class="p-2 hover:bg-surface-container-high rounded-lg" title="Eliminar" aria-label="@($"Eliminar {c.FullName}")">
+                                        <span class="material-symbols-outlined text-error text-[20px]">delete</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </Card>
+        <p class="mt-3 text-xs text-on-surface-variant">Pedidos y total gastado cuentan los pedidos online pagados hechos con el mismo email. Las ventas de mostrador no se asocian a un cliente.</p>
+    }
+</div>
+
+<ModalSheet Show="editing != null" Title="@(editingId == null ? "Nuevo cliente" : "Editar cliente")" OnClose="CloseForm">
+    @if (editing != null)
+    {
+        <div class="space-y-4" data-testid="customer-form">
+            <div>
+                <label for="cust-name" class="block text-sm font-medium text-on-surface/70 mb-1">Nombre y apellido *</label>
+                <input id="cust-name" data-testid="customer-name" @bind="editing.FullName" maxlength="120" class="@InputClass" />
+            </div>
+            <div>
+                <label for="cust-doc" class="block text-sm font-medium text-on-surface/70 mb-1">DNI o CUIT</label>
+                <input id="cust-doc" data-testid="customer-document" @bind="editing.DocumentNumber" maxlength="20" inputmode="numeric" class="@InputClass" />
+            </div>
+            <div>
+                <label for="cust-email" class="block text-sm font-medium text-on-surface/70 mb-1">Email</label>
+                <input id="cust-email" type="email" data-testid="customer-email" @bind="editing.Email" maxlength="254" class="@InputClass" />
+            </div>
+            <div>
+                <label for="cust-phone" class="block text-sm font-medium text-on-surface/70 mb-1">Teléfono</label>
+                <input id="cust-phone" type="tel" data-testid="customer-phone" @bind="editing.Phone" maxlength="40" class="@InputClass" />
+            </div>
+            <div>
+                <label for="cust-notes" class="block text-sm font-medium text-on-surface/70 mb-1">Notas</label>
+                <textarea id="cust-notes" @bind="editing.Notes" rows="2" maxlength="500" class="@InputClass resize-none"></textarea>
+            </div>
+            @if (formError != null)
+            {
+                <p role="alert" data-testid="customer-form-error" class="text-sm text-error">@formError</p>
+            }
+        </div>
+        <div class="flex gap-4 mt-6">
+            <button @onclick="CloseForm" class="flex-1 px-5 py-3 bg-surface-container-high text-on-surface font-medium rounded-xl">Cancelar</button>
+            <button data-testid="customer-save" @onclick="Save" disabled="@saving"
+                    class="flex-1 px-5 py-3 bg-primary text-on-primary font-medium rounded-xl disabled:opacity-50">Guardar</button>
+        </div>
+    }
+</ModalSheet>
+
+<ModalSheet Show="deleting != null" Title="Eliminar cliente" OnClose="() => deleting = null">
+    @if (deleting != null)
+    {
+        <p class="text-on-surface">¿Querés eliminar a <strong>@deleting.FullName</strong>? No se borran sus pedidos.</p>
+        <div class="flex gap-4 mt-6">
+            <button @onclick="() => deleting = null" class="flex-1 px-5 py-3 bg-surface-container-high text-on-surface font-medium rounded-xl">Cancelar</button>
+            <button data-testid="customer-delete-confirm" @onclick="ConfirmDelete" disabled="@saving"
+                    class="flex-1 px-5 py-3 bg-error text-white font-medium rounded-xl disabled:opacity-50">Eliminar</button>
+        </div>
+    }
+</ModalSheet>
+
+@code {
+    private const string InputClass = "w-full px-4 py-3 bg-surface-container-high border border-transparent rounded-xl text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/50";
+
+    private List<StoreCustomerDto>? customers;
+    private string? loadError;
+    private string search = "";
+    private SaveStoreCustomerRequest? editing;
+    private Guid? editingId;
+    private StoreCustomerDto? deleting;
+    private string? formError;
+    private bool saving;
+    private string? toast;
+    private ToastType toastType = ToastType.Success;
+    private CancellationTokenSource? searchCts;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load(CancellationToken ct = default)
+    {
+        try
+        {
+            loadError = null;
+            customers = await CustomerService.ListAsync(search, ct);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            loadError = "No pudimos cargar los clientes. Probá de nuevo en unos segundos.";
+        }
+    }
+
+    private async Task OnSearchChanged()
+    {
+        searchCts?.Cancel();
+        searchCts = new CancellationTokenSource();
+        var token = searchCts.Token;
+        try { await Task.Delay(250, token); } catch (TaskCanceledException) { return; }
+        await Load(token);
+    }
+
+    private void OpenCreate()
+    {
+        editingId = null;
+        formError = null;
+        editing = new SaveStoreCustomerRequest();
+    }
+
+    private void OpenEdit(StoreCustomerDto c)
+    {
+        editingId = c.Id;
+        formError = null;
+        editing = new SaveStoreCustomerRequest { FullName = c.FullName, DocumentNumber = c.DocumentNumber, Email = c.Email, Phone = c.Phone, Notes = c.Notes };
+    }
+
+    private void CloseForm()
+    {
+        editing = null;
+        editingId = null;
+    }
+
+    private async Task Save()
+    {
+        if (editing == null) return;
+        if (string.IsNullOrWhiteSpace(editing.FullName))
+        {
+            formError = "Ingresá el nombre del cliente.";
+            return;
+        }
+        saving = true;
+        formError = null;
+        try
+        {
+            if (editingId is { } id)
+                await CustomerService.UpdateAsync(id, editing);
+            else
+                await CustomerService.CreateAsync(editing);
+            var created = editingId == null;
+            CloseForm();
+            Show(created ? "Cliente agregado." : "Cliente actualizado.", ToastType.Success);
+            await Load();
+        }
+        catch (ApiException ex) when (ex.StatusCode is 400 or 409)
+        {
+            formError = ex.TryGetProblemDetails(out var pd) && !string.IsNullOrWhiteSpace(pd?.Detail) ? pd.Detail : "Revisá los datos e intentá de nuevo.";
+        }
+        catch (Exception)
+        {
+            formError = "No pudimos guardar el cliente. Probá de nuevo.";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (deleting == null) return;
+        saving = true;
+        try
+        {
+            await CustomerService.DeleteAsync(deleting.Id);
+            deleting = null;
+            Show("Cliente eliminado.", ToastType.Success);
+            await Load();
+        }
+        catch (Exception)
+        {
+            deleting = null;
+            Show("No pudimos eliminar el cliente.", ToastType.Error);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void Show(string message, ToastType type)
+    {
+        toast = message;
+        toastType = type;
+    }
+}

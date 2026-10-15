@@ -92,7 +92,7 @@
                         @GetUserInitials()
                     </div>
                     <div class="min-w-0">
-                        <p class="text-sm font-semibold text-white truncate">@(AuthState.User?.Username ?? "")</p>
+                        <p class="text-sm font-semibold text-white truncate">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
                         <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary-fixed bg-primary/15 rounded-full">Gerente</span>
                     </div>
                 </div>
@@ -179,7 +179,7 @@
         new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation" },
         new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details" },
         new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings" },
-        new() { Icon = "group", Label = "Clientes", Disabled = true },
+        new() { Icon = "group", Label = "Clientes", To = "/inventory/customers" },
         new() { Icon = "bar_chart", Label = "Reportes", Disabled = true },
     };
 

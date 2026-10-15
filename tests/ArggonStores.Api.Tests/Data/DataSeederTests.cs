@@ -72,7 +72,7 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
         var product = await _context.Products
             .FirstOrDefaultAsync(p => p.Barcode == "7891234567890");
         Assert.NotNull(product);
-        Assert.Equal("Whole Milk 1L", product.Name);
+        Assert.Equal("Leche Entera 1L", product.Name);
         Assert.Equal(UnitType.Unit, product.UnitType);
 
         var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
@@ -84,7 +84,7 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
         var storePrice = await _context.StoreProductPrices
             .FirstOrDefaultAsync(sp => sp.StoreId == store!.Id && sp.ProductId == product!.Id);
         Assert.NotNull(storePrice);
-        Assert.Equal(3.99m, storePrice!.Price);
+        Assert.Equal(1290m, storePrice!.Price);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .FirstOrDefaultAsync(p => p.Barcode == "7891234567890");
         Assert.NotNull(product);
         Assert.NotNull(product.Category);
-        Assert.Equal("Milk", product.Category.Name);
+        Assert.Equal("Leches", product.Category.Name);
     }
 
     [Fact]
@@ -118,19 +118,19 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .Select(c => c.Name)
             .ToListAsync();
 
-        Assert.Contains("Dairy", rootCategories);
-        Assert.Contains("Produce", rootCategories);
-        Assert.Contains("Beverages", rootCategories);
-        Assert.Contains("Bakery", rootCategories);
+        Assert.Contains("Lácteos", rootCategories);
+        Assert.Contains("Frutas y Verduras", rootCategories);
+        Assert.Contains("Bebidas", rootCategories);
+        Assert.Contains("Panadería", rootCategories);
         Assert.Contains("Snacks", rootCategories);
-        Assert.Contains("Meat & Seafood", rootCategories);
+        Assert.Contains("Carnes y Pescados", rootCategories);
     }
 
     [Fact]
     public async Task SeedAsync_Creates_SubCategories_Under_Dairy()
     {
         var dairy = await _context.Categories
-            .FirstOrDefaultAsync(c => c.Name == "Dairy" && c.ParentCategoryId == null);
+            .FirstOrDefaultAsync(c => c.Name == "Lácteos" && c.ParentCategoryId == null);
         Assert.NotNull(dairy);
 
         var dairySubCategories = await _context.Categories
@@ -138,16 +138,16 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .Select(c => c.Name)
             .ToListAsync();
 
-        Assert.Contains("Milk", dairySubCategories);
-        Assert.Contains("Cheese", dairySubCategories);
-        Assert.Contains("Yogurt", dairySubCategories);
+        Assert.Contains("Leches", dairySubCategories);
+        Assert.Contains("Quesos", dairySubCategories);
+        Assert.Contains("Yogures", dairySubCategories);
     }
 
     [Fact]
     public async Task SeedAsync_Creates_SubCategories_Under_Produce()
     {
         var produce = await _context.Categories
-            .FirstOrDefaultAsync(c => c.Name == "Produce" && c.ParentCategoryId == null);
+            .FirstOrDefaultAsync(c => c.Name == "Frutas y Verduras" && c.ParentCategoryId == null);
         Assert.NotNull(produce);
 
         var subCategories = await _context.Categories
@@ -155,15 +155,15 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .Select(c => c.Name)
             .ToListAsync();
 
-        Assert.Contains("Fruits", subCategories);
-        Assert.Contains("Vegetables", subCategories);
+        Assert.Contains("Frutas", subCategories);
+        Assert.Contains("Verduras", subCategories);
     }
 
     [Fact]
     public async Task SeedAsync_Creates_SubCategories_Under_Beverages()
     {
         var beverages = await _context.Categories
-            .FirstOrDefaultAsync(c => c.Name == "Beverages" && c.ParentCategoryId == null);
+            .FirstOrDefaultAsync(c => c.Name == "Bebidas" && c.ParentCategoryId == null);
         Assert.NotNull(beverages);
 
         var subCategories = await _context.Categories
@@ -171,9 +171,9 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .Select(c => c.Name)
             .ToListAsync();
 
-        Assert.Contains("Juices", subCategories);
-        Assert.Contains("Water", subCategories);
-        Assert.Contains("Soda", subCategories);
+        Assert.Contains("Jugos", subCategories);
+        Assert.Contains("Aguas", subCategories);
+        Assert.Contains("Gaseosas", subCategories);
     }
 
     [Fact]
@@ -222,10 +222,10 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
             .ToListAsync();
 
         Assert.Contains("Bananas", weighableNames);
-        Assert.Contains("Red Apples", weighableNames);
-        Assert.Contains("Tomatoes", weighableNames);
-        Assert.Contains("Chicken Breast", weighableNames);
-        Assert.Contains("Ground Beef", weighableNames);
+        Assert.Contains("Manzanas Rojas", weighableNames);
+        Assert.Contains("Tomates", weighableNames);
+        Assert.Contains("Pechuga de Pollo", weighableNames);
+        Assert.Contains("Carne Picada Común", weighableNames);
     }
 
     [Fact]

@@ -57,6 +57,8 @@ public class ReceiptPrintService : IReceiptPrintService
                 storeName = store.Name,
                 storeAddress = store.Address,
                 storePhone = store.Phone,
+                fiscalLines = ReceiptFiscalLines.Build(store),
+                nonFiscalLegend = ReceiptFiscalLines.NonFiscalLegend,
                 receiptNumber = sale.ReceiptNumber,
                 date = FormatReceiptDate(sale.CreatedAt, displayZone),
                 cashierName = sale.CashierName,

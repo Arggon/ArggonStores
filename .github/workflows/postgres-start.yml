@@ -1,9 +1,26 @@
 name: postgres-start
 
+# Nightly cost schedule for the production PostgreSQL flexible server.
+# Target: stopped ~00:00-08:00 ART (UTC-3) -> UTC crons below.
+#
+# GitHub does not guarantee schedule timing: the old single "0 2 * * *" /
+# "0 11 * * *" triggers fired 4-9 h late (Sept-Oct 2026 run history), which
+# left the DB stopped until ~12:00-17:00 ART. Mitigations here:
+#   * crons off the top of the hour (less queue contention) and repeated
+#     several times; every run is idempotent, so extra runs are no-ops;
+#   * start runs are always allowed (a late start is still better than none);
+#   * transitional states (Starting/Stopping/Updating) are waited out.
+# Scheduled workflows only run from the default branch (master): this file
+# has no effect until it is merged to master.
+# Azure auto-starts a flexible server after 7 days stopped; the daily cycle
+# never reaches that limit, and the nightly stop re-stops it if it happens.
+
 on:
   schedule:
-    # 11:00 UTC = 08:00 ART (UTC-3) — start before business hours
-    - cron: "0 11 * * *"
+    - cron: "13 10 * * *"  # 07:13 ART
+    - cron: "43 10 * * *"  # 07:43 ART (retry)
+    - cron: "13 11 * * *"  # 08:13 ART (retry)
+    - cron: "13 12 * * *"  # 09:13 ART (retry)
   workflow_dispatch:
     inputs:
       server:
@@ -16,29 +33,50 @@ permissions:
   id-token: write
 
 concurrency:
-  group: postgres-start
+  group: postgres-${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
   start:
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 30
+    env:
+      SERVER: ${{ inputs.server || 'postgres-zte5gyclyjcfe' }}
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
     steps:
+      - name: No-op window marker
+        id: window
+        run: echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Azure login (OIDC)
+        if: steps.window.outputs.skip != 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Start PostgreSQL flexible server
+      - name: Start PostgreSQL flexible server (idempotent)
+        if: steps.window.outputs.skip != 'true'
         run: |
-          server="${{ inputs.server || 'postgres-zte5gyclyjcfe' }}"
-          state="$(az postgres flexible-server show \
-            -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "$server" --query state -o tsv)"
+          if [ -z "$RG" ]; then echo "::error::vars.AZURE_RESOURCE_GROUP is empty"; exit 1; fi
+          get_state() { az postgres flexible-server show -g "$RG" -n "$SERVER" --query state -o tsv; }
+          state="$(get_state)"
+          # Wait out transitional states (max ~15 min).
+          for i in $(seq 1 30); do
+            case "$state" in Ready|Stopped) break ;; esac
+            echo "Server $SERVER is '$state'; waiting..."
+            sleep 30
+            state="$(get_state)"
+          done
+          echo "Current state: $state"
           if [ "$state" = "Ready" ]; then
-            echo "Server $server is already running"
-          else
-            az postgres flexible-server start -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "$server"
-            echo "Server $server started"
+            echo "Server $SERVER is already Ready; nothing to do."
+            exit 0
           fi
+          if [ "$state" != "Stopped" ]; then
+            echo "::error::Unexpected state '$state' for $SERVER"; exit 1
+          fi
+          az postgres flexible-server start -g "$RG" -n "$SERVER"
+          echo "Server $SERVER -> $(get_state)"
