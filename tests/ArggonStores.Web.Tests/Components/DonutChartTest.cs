@@ -45,7 +45,7 @@ public class DonutChartTest : BunitContext
             .Add(p => p.Data, MakeData()));
 
         Assert.Equal("80", cut.Find(".text-2xl").TextContent.Trim());
-        Assert.Contains("Units", cut.Markup);
+        Assert.Contains("Unidades", cut.Markup);
     }
 
     [Fact]

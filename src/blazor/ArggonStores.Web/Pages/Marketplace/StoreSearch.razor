@@ -177,7 +177,7 @@
                                     <div class="flex items-center justify-between gap-4 rounded-xl bg-surface-container-low px-4 py-3 hover:bg-surface-container-high transition-colors">
                                         <div>
                                             <div class="font-medium text-on-surface text-sm">@store.StoreName</div>
-                                            <div class="text-xs text-on-surface-variant mt-0.5">@store.Price.ToString("C") · Stock: @Formatting.FormatQuantityValue(store.Stock)</div>
+                                            <div class="text-xs text-on-surface-variant mt-0.5">@MoneyFormat.Format(store.Price) · Stock: @Formatting.FormatQuantityValue(store.Stock)</div>
                                         </div>
                                         <a href="/marketplace/stores/@store.Subdomain"
                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition-colors group">
@@ -223,7 +223,7 @@
             : stores.Where(s => s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || (s.Address?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
 
     private string GetProductPrice(SearchResult product)
-        => (product.Stores.FirstOrDefault()?.Price ?? product.Price).ToString("C");
+        => MoneyFormat.Format(product.Stores.FirstOrDefault()?.Price ?? product.Price);
 
     protected override async Task OnInitializedAsync()
     {

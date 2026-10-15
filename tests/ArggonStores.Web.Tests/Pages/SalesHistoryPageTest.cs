@@ -665,14 +665,14 @@ public class SalesHistoryPageTest : BunitContext
 
         var totals = cut.FindAll("[data-testid='sale-detail-item-total']")
             .Select(e => e.TextContent.Trim()).ToList();
-        Assert.Equal(new[] { "$30.00", "$100.00" }, totals);
+        Assert.Equal(new[] { "$30,00", "$100,00" }, totals);
 
         var products = cut.FindAll("[data-testid='sale-detail-item-product']")
             .Select(e => e.TextContent).ToList();
         Assert.Contains("Manzana", products[0]);
-        Assert.Contains("$15.00 c/u", products[0]);
+        Assert.Contains("$15,00 c/u", products[0]);
         Assert.Contains("Queso", products[1]);
-        Assert.Contains("$200.00 c/u", products[1]);
+        Assert.Contains("$200,00 c/u", products[1]);
     }
 
     [Fact]

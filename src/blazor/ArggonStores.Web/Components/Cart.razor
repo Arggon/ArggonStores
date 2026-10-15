@@ -20,7 +20,7 @@
         @if (CartState.Items.Count == 0)
         {
             <div class="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
-                Escanea un producto para comenzar
+                Escaneá un producto para empezar
             </div>
         }
         else
@@ -38,7 +38,7 @@
                                 </span>
                             </div>
                             <div class="min-w-0 flex flex-col gap-1">
-                                <p class="truncate text-base font-bold text-on-surface">@item.ProductName</p>
+                                <p class="line-clamp-2 break-words text-base font-bold leading-snug text-on-surface" title="@item.ProductName">@item.ProductName</p>
                                 <div class="flex items-center gap-1 bg-surface-container-high rounded-lg px-1 w-fit">
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
@@ -58,18 +58,18 @@
                             </button>
                         </div>
                         <div class="hidden lg:flex items-start justify-between gap-4">
-                            <div class="w-64 h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
-                                <span class="text-5xl font-black text-primary/20 uppercase">
+                            <div class="w-20 h-20 xl:w-24 xl:h-24 shrink-0 rounded-xl bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
+                                <span class="text-4xl font-black text-primary/20 uppercase">
                                     @(item.ProductName.Length > 0 ? item.ProductName[0] : "?")
                                 </span>
                             </div>
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-lg font-bold text-on-surface">@item.ProductName</p>
+                                <p class="line-clamp-2 break-words text-lg font-bold leading-snug text-on-surface" title="@item.ProductName">@item.ProductName</p>
                                 <p class="mt-1 text-sm font-medium text-on-surface-variant">
                                     @GetItemSummary(item)
                                 </p>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex shrink-0 items-center gap-2">
                                 <div class="flex items-center gap-1 bg-surface-container-high rounded-lg px-1">
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
@@ -79,7 +79,7 @@
                                         <span class="text-lg font-bold">+</span>
                                     </button>
                                 </div>
-                                <p class="text-right text-lg font-black text-on-surface w-20">@FormatMoney(item.LineTotal)</p>
+                                <p class="min-w-24 whitespace-nowrap text-right text-lg font-black text-on-surface">@FormatMoney(item.LineTotal)</p>
                                 <button type="button" class="rounded-full px-2 text-on-surface-variant hover:text-error transition-colors" aria-label="Eliminar producto" @onclick="() => CartState.RemoveItem(index)">
                                     ×
                                 </button>
@@ -88,7 +88,7 @@
                         @if (HasInvalidQuantity(item))
                         {
                             <p id="cart-qty-error-@index" data-testid="cart-qty-error" role="alert" class="mt-1 text-xs font-bold text-error">
-                                Cantidad inválida: usa el punto decimal (ej. 2.5)
+                                Cantidad inválida: usá el punto decimal (ej.: 2.5)
                             </p>
                         }
                     </li>

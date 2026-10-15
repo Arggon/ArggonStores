@@ -1,12 +1,12 @@
 using System.Globalization;
 using ArggonStores.Domain.Configuration;
+using ArggonStores.Shared.Formatting;
 
 namespace ArggonStores.Application.Stores;
 
 /// <summary>
-/// Locale-independent money formatting for receipts. Amounts are always rendered
-/// with the invariant culture ("N2") regardless of the host/server culture, so a
-/// comma-decimal environment can never change "$1,234.56" into "$1.234,56".
+/// Receipt money formatting. Delegates to the app-wide <see cref="MoneyFormat"/>
+/// (Argentine style "$1.234,56"), with explicit separators so the host culture never changes it.
 /// </summary>
 public static class ReceiptFormatting
 {
@@ -15,6 +15,6 @@ public static class ReceiptFormatting
         var symbol = string.IsNullOrWhiteSpace(currencySymbol)
             ? PosSettings.DefaultCurrencySymbol
             : currencySymbol;
-        return $"{symbol}{amount.ToString("N2", CultureInfo.InvariantCulture)}";
+        return MoneyFormat.Format(amount, symbol);
     }
 }

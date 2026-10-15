@@ -29,10 +29,10 @@ public class CartItemsGridTest : BunitContext
         var cartPanel = Render<Cart>();
         var grid = Render<CartItemsGrid>();
 
-        Assert.Contains("0.5 kg × $20.00/kg", cartPanel.Markup);
-        Assert.Contains("0.5 kg × $20.00/kg", grid.Markup);
-        Assert.Contains("×3 @ $10.00", cartPanel.Markup);
-        Assert.Contains("×3 @ $10.00", grid.Markup);
+        Assert.Contains("0.5 kg × $20,00/kg", cartPanel.Markup);
+        Assert.Contains("0.5 kg × $20,00/kg", grid.Markup);
+        Assert.Contains("×3 @ $10,00", cartPanel.Markup);
+        Assert.Contains("×3 @ $10,00", grid.Markup);
     }
 
     [Fact]

@@ -62,7 +62,7 @@ public class StorefrontMobileCartBarTest : BunitContext
 
         var bar = cut.Find("[data-testid='storefront-mobile-cart-bar']");
         Assert.Contains("2 artículos", bar.QuerySelector("[data-testid='storefront-mobile-cart-bar-count']")!.TextContent);
-        Assert.Contains("$12.50", bar.QuerySelector("[data-testid='storefront-mobile-cart-bar-total']")!.TextContent);
+        Assert.Contains("$12,50", bar.QuerySelector("[data-testid='storefront-mobile-cart-bar-total']")!.TextContent);
     }
 
     [Fact]

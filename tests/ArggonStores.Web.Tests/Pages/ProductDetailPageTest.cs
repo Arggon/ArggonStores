@@ -71,7 +71,7 @@ public class ProductDetailPageTest : BunitContext
         // OnParametersSetAsync does the fetch; wait for the loading skeleton to clear.
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Manzanas Fuji", cut.Find("[data-testid='product-detail-name']").TextContent));
-        Assert.Contains("$3.25/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
+        Assert.Contains("$3,25/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
         Assert.Contains("Dulces y crocantes", cut.Find("[data-testid='product-detail-description']").TextContent);
         var stock = cut.Find("[data-testid='product-detail-stock']").TextContent;
         Assert.Contains("Disponible", stock);

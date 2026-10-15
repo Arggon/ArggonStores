@@ -17,7 +17,7 @@
             <span class="text-xs text-on-surface/60">@FormatOpenedAt(Shift.OpenedAt)</span>
         </div>
         <div class="text-sm text-on-surface/60">
-            Esperado: $@Shift.ExpectedBalance.ToString("N2")
+            Esperado: @MoneyFormat.Format(Shift.ExpectedBalance)
         </div>
     }
     else

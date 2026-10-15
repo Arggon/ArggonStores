@@ -57,7 +57,7 @@ public class CheckoutShiftStatusTest : BunitContext
         // 03:00 UTC → 00:00 in Buenos Aires (same as the page rendered before extraction).
         Assert.Contains("00:00", cut.Markup);
         Assert.DoesNotContain("03:00", cut.Markup);
-        Assert.Contains("Esperado: $1,500.50", cut.Markup);
+        Assert.Contains("Esperado: $1.500,50", cut.Markup);
 
         _dateTimeZone.Verify(
             s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),

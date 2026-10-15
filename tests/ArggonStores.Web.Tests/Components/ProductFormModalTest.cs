@@ -551,4 +551,16 @@ public class ProductFormModalTest : BunitContext
         Cut.Render(p => p.Add(c => c.StoreId, Guid.Parse(StoreId)));
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
+
+    [Fact]
+    public void BarcodePlaceholder_IsSpanish()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, MakeProduct())
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        Assert.Equal("Ej.: 7891234567890", Cut.Find("#pfm-barcode").GetAttribute("placeholder"));
+    }
 }

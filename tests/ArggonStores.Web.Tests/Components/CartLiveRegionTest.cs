@@ -85,7 +85,7 @@ public class CartLiveRegionTest : BunitContext
             new List<CartItem> { UnitItem(), UnitItem(id: Guid.NewGuid()) },
             total: 7.98m);
 
-        Assert.Equal("Carrito: 2 artículos. Total: $7.98.", StatusText(cut));
+        Assert.Equal("Carrito: 2 artículos. Total: $7,98.", StatusText(cut));
         Assert.Equal(string.Empty, AlertText(cut));
     }
 
@@ -98,7 +98,7 @@ public class CartLiveRegionTest : BunitContext
 
         await TransitionToAsync(cut, new List<CartItem> { UnitItem() }, total: 3.99m);
 
-        Assert.Equal("Artículo eliminado del carrito. Total: $3.99.", StatusText(cut));
+        Assert.Equal("Artículo eliminado del carrito. Total: $3,99.", StatusText(cut));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class CartLiveRegionTest : BunitContext
 
         await TransitionToAsync(cut, new List<CartItem> { UnitItem(qty: 3) }, total: 11.97m);
 
-        Assert.Equal("Cantidad actualizada. Total: $11.97.", StatusText(cut));
+        Assert.Equal("Cantidad actualizada. Total: $11,97.", StatusText(cut));
     }
 
     [Fact]
@@ -208,6 +208,6 @@ public class CartLiveRegionTest : BunitContext
         await TransitionToAsync(cut, new List<CartItem> { UnitItem(qty: 4) }, total: 15.96m);
 
         Assert.Equal(string.Empty, AlertText(cut));
-        Assert.Equal("Cantidad actualizada. Total: $15.96.", StatusText(cut));
+        Assert.Equal("Cantidad actualizada. Total: $15,96.", StatusText(cut));
     }
 }

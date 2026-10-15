@@ -460,12 +460,12 @@ public class OrdersPageTest : BunitContext
         Assert.Equal("82", cut.Find("[data-testid='orders-kpi-total']").TextContent.Trim());
 
         // The page-scoped breakdown never claims totals: the labels name the
-        // page, and the money card shows the page sum only ($200.00), not a
+        // page, and the money card shows the page sum only ($200,00), not a
         // store-wide figure.
         Assert.Contains("Pendientes en esta página", cut.Markup);
         Assert.Contains("Completados en esta página", cut.Markup);
         Assert.Contains("Ingresos en esta página", cut.Markup);
-        Assert.Contains("$200.00", cut.Markup);
+        Assert.Contains("$200,00", cut.Markup);
     }
 
     // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)

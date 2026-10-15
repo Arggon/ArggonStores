@@ -22,18 +22,18 @@
         </div>
         <div class="flex justify-between text-sm">
             <span class="text-on-surface-variant">Saldo Esperado</span>
-            <span class="font-medium text-on-surface">$@shift.ExpectedBalance.ToString("N2")</span>
+            <span class="font-medium text-on-surface">@MoneyFormat.Format(shift.ExpectedBalance)</span>
         </div>
         <div class="flex justify-between text-sm">
             <span class="text-on-surface-variant">Declarado Actual</span>
-            <span class="font-medium text-on-surface">@(shift.ClosingBalance?.ToString("N2") ?? "-")</span>
+            <span class="font-medium text-on-surface">@(shift.ClosingBalance is decimal __v ? MoneyFormat.Format(__v) : "-")</span>
         </div>
         @if (shift.Difference.HasValue)
         {
             <div class="flex justify-between text-sm">
                 <span class="text-on-surface-variant">Diferencia</span>
                 <span class="font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
-                    @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                    @MoneyFormat.FormatSigned(shift.Difference.Value)
                 </span>
             </div>
         }
