@@ -19,12 +19,12 @@ namespace ArggonStores.E2E.Tests;
 [Trait("Category", "E2E")]
 public sealed class PosAddItemModalCloseTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
-    // Seeded demo catalog (DataSeeder): "Whole Milk 1L" unit product at $3.99,
-    // stock 150; "Bananas" weight product at $1.29/kg, stock 100 kg.
+    // Seeded demo catalog (DataSeeder): "Whole Milk 1L" unit product at $3,99 (es-AR format),
+    // stock 150; "Bananas" weight product at $1,29/kg, stock 100 kg.
     private const string UnitProductName = "Whole Milk 1L";
-    private const string UnitProductCartSummary = "×1 @ $3.99";
+    private const string UnitProductCartSummary = "×1 @ $3,99";
     private const string WeightProductName = "Bananas";
-    private const string WeightProductCartSummary = "0.5 kg × $1.29/kg";
+    private const string WeightProductCartSummary = "0.5 kg × $1,29/kg";
 
     private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
 
