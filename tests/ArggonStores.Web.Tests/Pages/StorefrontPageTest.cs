@@ -146,9 +146,9 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        Assert.Contains("$15.50/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
-        Assert.Contains("$8.00/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
-        Assert.Contains("$4.90/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
+        Assert.Contains("$15,50/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+        Assert.Contains("$8,00/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+        Assert.Contains("$4,90/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class StorefrontPageTest : BunitContext
 
         Assert.Contains("Plátanos", cut.Markup);
         Assert.Contains("Mi Tienda", cut.Markup);
-        Assert.Contains("$2.50", cut.Markup);
+        Assert.Contains("$2,50", cut.Markup);
         Assert.Equal(2, cut.FindAll("article").Count);
     }
 
@@ -181,7 +181,7 @@ public class StorefrontPageTest : BunitContext
             _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
-        Assert.Contains("$2.83", cut.Find("aside").TextContent);
+        Assert.Contains("$2,83", cut.Find("aside").TextContent);
     }
 
     [Fact]
@@ -418,8 +418,8 @@ public class StorefrontPageTest : BunitContext
         var summary = cut.Find("aside").TextContent;
         Assert.Contains("IVA 13%", summary);
         Assert.Contains("IVA 21%", summary);
-        Assert.Contains("$1.30", summary);
-        Assert.Contains("$2.10", summary);
+        Assert.Contains("$1,30", summary);
+        Assert.Contains("$2,10", summary);
 
         var rateRows = cut.FindAll("[data-testid^='cart-tax-rate-']");
         Assert.Equal(2, rateRows.Count);

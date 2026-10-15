@@ -259,7 +259,7 @@ public class StorefrontCartStateTest : IDisposable
 
     // A hand-edited localStorage quantity beyond the server's accepted per-line bound
     // (CartLimits.MaxQuantityPerLine) must hydrate clamped to that bound, not verbatim —
-    // the crafted line used to render absurd totals (the $3.78B render) until the next
+    // the crafted line used to render absurd totals (the $3,78B render) until the next
     // mutation's server sync corrected it.
     [Fact]
     public async Task InitializeAsync_CraftedUnitQuantityBeyondServerCap_ClampsToServerCap()

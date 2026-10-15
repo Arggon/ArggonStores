@@ -7,14 +7,14 @@ namespace ArggonStores.Web.Tests.Services;
 public class FormattingLocaleTest : BunitContext
 {
     [Fact]
-    public void FormatMoney_UnderEsArCulture_RendersInvariantFormat()
+    public void FormatMoney_UnderEsArCulture_RendersArgentineFormat()
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("es-AR");
 
-            Assert.Equal("$1,234.50", Formatting.FormatMoney(1234.5m));
+            Assert.Equal("$1.234,50", Formatting.FormatMoney(1234.5m));
         }
         finally
         {
@@ -23,7 +23,7 @@ public class FormattingLocaleTest : BunitContext
     }
 
     [Fact]
-    public void CartWeightItem_UnderEsArCulture_RendersInvariantMoneyInMarkup()
+    public void CartWeightItem_UnderEsArCulture_RendersArgentineMoneyInMarkup()
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
@@ -51,7 +51,7 @@ public class FormattingLocaleTest : BunitContext
 
             var cut = Render<Cart>();
 
-            Assert.Contains("0.5 kg × $1,234.50/kg", cut.Markup);
+            Assert.Contains("0.5 kg × $1.234,50/kg", cut.Markup);
         }
         finally
         {

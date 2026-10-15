@@ -167,7 +167,9 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         Assert.Contains("Plátanos", cut.Markup);
-        Assert.Contains("$2.50", cut.Markup);
+        Assert.Contains("$2,50", cut.Markup);
+        Assert.Contains(">Editar</th>", cut.Markup);
+        Assert.DoesNotContain(">Edit</th>", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
         Assert.Contains("Total de Productos", cut.Markup);
     }
@@ -468,7 +470,7 @@ public class InventoryPageTest : BunitContext
 
         Assert.DoesNotContain("Editar Precio:", cut.Markup);
         Assert.Contains("Precio actualizado", cut.Markup);
-        Assert.Contains("$12.50", cut.FindAll("tbody tr")[0].TextContent);
+        Assert.Contains("$12,50", cut.FindAll("tbody tr")[0].TextContent);
     }
 
     [Fact]

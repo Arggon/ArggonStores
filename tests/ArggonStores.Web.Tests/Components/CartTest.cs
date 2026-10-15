@@ -17,7 +17,7 @@ public class CartTest : BunitContext
 
         var cut = Render<Cart>();
 
-        Assert.Contains("Escanea un producto para comenzar", cut.Markup);
+        Assert.Contains("Escaneá un producto para empezar", cut.Markup);
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public class CartTest : BunitContext
 
         var cut = Render<Cart>();
 
-        Assert.Contains("$10.00", cut.Markup);
-        Assert.Contains("$30.00", cut.Markup);
+        Assert.Contains("$10,00", cut.Markup);
+        Assert.Contains("$30,00", cut.Markup);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class CartTest : BunitContext
 
         var cut = Render<Cart>();
 
-        Assert.Contains("$12.50", cut.Markup);
+        Assert.Contains("$12,50", cut.Markup);
     }
 
     [Fact]
@@ -523,5 +523,27 @@ public class CartTest : BunitContext
         // working even though + stays capped at its current quantity.
         Inputs()[0].Change("2");
         Assert.Equal(2, cartState.Items[0].Quantity);
+    }
+
+    [Fact]
+    public void LongProductName_WrapsToTwoLines_InsteadOfSingleLineTruncation()
+    {
+        // task-pos-cart-layout-1280: at 1280px the desktop row cut names to "L…".
+        const string longName = "Yogur Bebible Frutilla Sachet Familiar 1L";
+        var items = new List<CartItem> { MakePosItem(name: longName) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
+
+        var names = cut.FindAll("p[title]").Where(p => p.TextContent == longName).ToList();
+        Assert.Equal(2, names.Count); // mobile + desktop rows
+        Assert.All(names, p =>
+        {
+            Assert.Contains("line-clamp-2", p.ClassName);
+            Assert.DoesNotContain("truncate", p.ClassName);
+        });
     }
 }

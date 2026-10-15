@@ -497,7 +497,7 @@ public class PendingOrdersSidebarTest : BunitContext
         // The modal does NOT close on the action click: it switches to the
         // confirmation section in place.
         Assert.Contains("Detalle del Pedido", cut.Markup);
-        Assert.Contains("¿Confirmar pago de $100.00 — Cliente Pendiente?", cut.Markup);
+        Assert.Contains("¿Confirmar pago de $100,00 — Cliente Pendiente?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar pago");
 
@@ -523,7 +523,7 @@ public class PendingOrdersSidebarTest : BunitContext
         ClickDetailButton(cut, "Entregar");
 
         Assert.Contains("Detalle del Pedido", cut.Markup);
-        Assert.Contains("¿Confirmar entrega de $150.00 — Cliente Pagado?", cut.Markup);
+        Assert.Contains("¿Confirmar entrega de $150,00 — Cliente Pagado?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar entrega");
 
@@ -549,7 +549,7 @@ public class PendingOrdersSidebarTest : BunitContext
         ClickDetailButton(cut, "Cancelar");
 
         Assert.Contains("Detalle del Pedido", cut.Markup);
-        Assert.Contains("¿Confirmar cancelación de $150.00 — Cliente Pagado?", cut.Markup);
+        Assert.Contains("¿Confirmar cancelación de $150,00 — Cliente Pagado?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar cancelación");
 
@@ -702,7 +702,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Single(cut.Find("[role='dialog']").QuerySelectorAll("[data-testid='order-cash-badge']"));
 
         ClickDetailButton(cut, "Pagar");
-        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago de $100.00 — Cliente Efectivo?", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago de $100,00 — Cliente Efectivo?", cut.Markup));
 
         // Cash collection wording; the prompt itself stays the pago prompt.
         Assert.Contains("Cobrar efectivo", cut.Markup);
