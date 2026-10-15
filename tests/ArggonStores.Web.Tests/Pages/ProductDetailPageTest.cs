@@ -74,7 +74,8 @@ public class ProductDetailPageTest : BunitContext
         Assert.Contains("$3,25/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
         Assert.Contains("Dulces y crocantes", cut.Find("[data-testid='product-detail-description']").TextContent);
         var stock = cut.Find("[data-testid='product-detail-stock']").TextContent;
-        Assert.Contains("Disponible", stock);
+        // Real stock copy (task-storefront-stock-reservation), not a generic "Disponible".
+        Assert.Contains("Quedan 12 kg", stock);
     }
 
     [Fact]

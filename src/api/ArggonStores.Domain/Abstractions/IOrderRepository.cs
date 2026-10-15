@@ -8,6 +8,16 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetOrdersPaginatedAsync(string? status, int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically clears <see cref="EcommerceOrder.StockReserved"/> (guarded UPDATE ... WHERE
+    /// StockReserved). Returns true for exactly one caller per reservation; that caller owns
+    /// the reserved stock (Paid keeps it, a release restores it).
+    /// </summary>
+    Task<bool> TryConsumeStockReservationAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
+    Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);

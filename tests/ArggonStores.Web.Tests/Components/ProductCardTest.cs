@@ -86,6 +86,39 @@ public class ProductCardTest : BunitContext
     }
 
     [Fact]
+    public void StockLine_ShowsRealRemainingUnits_InsteadOfDisponiblePlaceholder()
+    {
+        // task-storefront-stock-reservation: no description used to render "Disponible".
+        var product = Product("Pan", 4.9m, "Unit") with { AvailableStock = 3 };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Equal("Quedan 3 unidades", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+        Assert.DoesNotContain("Disponible", cut.Markup);
+    }
+
+    [Fact]
+    public void StockLine_OutOfStock_ShowsAgotado()
+    {
+        var product = Product("Pan", 4.9m, "Unit", inStock: false);
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Equal("Agotado", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Description_WhenPresent_IsShownAlongsideStock()
+    {
+        var product = Product("Pan", 4.9m, "Unit") with { Description = "Pan casero", AvailableStock = 1 };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Contains("Pan casero", cut.Markup);
+        Assert.Equal("Queda 1 unidad", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+    }
+
+    [Fact]
     public void AddButton_InvokesOnAddToCartWithProduct()
     {
         var product = Product("Pan", 4.9m, "Unit");

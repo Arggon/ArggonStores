@@ -435,6 +435,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("StockReserved")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 

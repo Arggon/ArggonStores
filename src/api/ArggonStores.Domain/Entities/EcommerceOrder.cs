@@ -110,6 +110,22 @@ public class EcommerceOrder
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
 
+    /// <summary>
+    /// True while this order holds a stock reservation (task-storefront-stock-reservation):
+    /// the order's quantities were atomically deducted from StoreInventories when the
+    /// order was placed. The flag is consumed exactly once — by the Paid transition (no
+    /// second deduction) or by a release (cancel, payment failure, expiry) — through
+    /// IOrderRepository.TryConsumeStockReservationAsync, a guarded UPDATE, so concurrent
+    /// consumers can never double-restore or double-deduct. Orders created before this
+    /// change carry false and keep the legacy "deduct on Paid" behavior.
+    /// </summary>
+    public bool StockReserved { get; private set; }
+
+    public void MarkStockReserved()
+    {
+        StockReserved = true;
+    }
+
     public void TransitionTo(EcommerceOrderStatus newStatus)
     {
         if (!IsValidOrderStatusTransition(Status, newStatus))
