@@ -80,7 +80,7 @@
                     }
                     <h1 class="font-headline text-3xl md:text-4xl font-extrabold tracking-tight text-on-surface" data-testid="product-detail-name">@product.Name</h1>
                     <p class="font-headline text-2xl font-bold text-primary" data-testid="product-detail-price">
-                        @FormatMoney(product.Price, CurrencySymbol)/@GetUnitLabel(product.UnitType)
+                        @FormatMoney(StorefrontPricing.FinalPrice(product.Price, product.TaxRate, CartState.AreTaxesEnabled), CurrencySymbol)/@GetUnitLabel(product.UnitType)
                     </p>
 
                     @if (!string.IsNullOrWhiteSpace(product.Description))

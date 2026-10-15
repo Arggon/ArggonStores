@@ -155,7 +155,7 @@
                                 @* Card → detail navigation (task-issue-20, opción B of #297):
                                    the card itself becomes the anchor; subdomain travels as
                                    ?store= because the detail page's GET-by-id is store-scoped. *@
-                                <ProductCard Product="product" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
+                                <ProductCard Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
                             }
                         }
                     </div>
@@ -210,6 +210,7 @@
                            Product="@weightModalProduct"
                            MaxWeight="@(weightModalProduct is null ? 0 : GetWeightMax(weightModalProduct))"
                            CurrencySymbol="@CurrencySymbol"
+                           TaxesEnabled="@CartState.AreTaxesEnabled"
                            OnConfirm="HandleWeightConfirmed"
                            OnCancel="CloseWeightModal" />
 
