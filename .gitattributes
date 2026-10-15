@@ -34,6 +34,3 @@ ArggonManager/docs/engineering.md text eol=lf
 ArggonManager/docs/runbooks/README.md text eol=lf
 ArggonManager/docs/tracking.md text eol=lf
 templates/** text eol=lf
-
-# Pasted/run on Linux hosts (cloud-init write_files must not carry CR).
-infra/runner/* text eol=lf

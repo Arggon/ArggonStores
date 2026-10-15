@@ -186,6 +186,16 @@ else
 fi
 echo
 
+# A gated check is found by job name. GitHub Actions reports the bare job name
+# (`css-bundle`); the Azure Pipelines GitHub App (task-ci-trim-free-tier, see
+# ArggonManager/docs/runbooks/azure-pipelines.md) reports check runs as
+# `<pipeline> (<job>)` or `<pipeline> (<stage> <job>)`, e.g.
+# `ArggonStores (css-bundle)`. All three forms match; the first hit wins.
+check_bucket() {
+  echo "$checks_json" | jq -r --arg n "$1" \
+    '[.[] | select(.name == $n or (.name | endswith("(" + $n + ")")) or (.name | endswith(" " + $n + ")")))][0].bucket // empty'
+}
+
 not_passing="$(echo "$checks_json" | jq -r '[.[] | select(.bucket != "pass")] | .[] | "\(.bucket) \(.name)"')"
 # `skipping` is a job's own condition (ci.yml's `deploy` never runs on a pull
 # request), not a failure: it is reported separately instead of blocking.
@@ -216,17 +226,16 @@ fi
 # package-lock.json — verified: no tracked .razor/.html outside that directory).
 # So a web change must always carry a css-bundle run: if it does not, the gate
 # never ran and nothing else would catch a stale bundle.
-css_bucket="$(echo "$checks_json" | jq -r --arg n "$CSS_BUNDLE_CHECK" \
-  '[.[] | select(.name == $n)][0].bucket // empty')"
+css_bucket="$(check_bucket "$CSS_BUNDLE_CHECK")"
 if [ "$touches_web" = "true" ]; then
   if [ -z "$css_bucket" ]; then
     blocked "this PR changes ${WEB_PATH_PREFIX}** but no '${CSS_BUNDLE_CHECK}' check ran —
 the drift gate never ran, so a stale Tailwind bundle would merge undetected.
-Check the workflow path filter and re-run it (gh workflow run checks.yml --ref <branch>)."
+Check the workflow path filter and re-run it (Azure Pipelines: re-run the PR build, or mark the PR ready for review)."
   fi
   if [ "$css_bucket" != "pass" ]; then
     blocked "the '${CSS_BUNDLE_CHECK}' drift gate is '${css_bucket}' on this head —
-regenerate the bundle and push it (see .github/workflows/checks.yml):
+regenerate the bundle and push it (see azure-pipelines.yml):
   cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
   fi
   echo "drift gate: ${CSS_BUNDLE_CHECK} passed for a web change."
@@ -237,17 +246,16 @@ fi
 # The gate must not merge the PR that broke it. Any change to
 # scripts/merge-pr.sh has to ride with a green `merge-pr-harness` run on the
 # same head — the gate's behaviour suite (scripts/tests/merge-pr.test.sh),
-# re-run in CI by the merge-pr-harness job of .github/workflows/checks.yml. Presence is required,
+# re-run in CI by the merge-pr-harness job of azure-pipelines.yml. Presence is required,
 # not just greenness: the workflow is path-filtered, so a missing check on a
 # gate change means the harness never ran and nothing else would catch a
 # broken gate — not even this same merge.
-harness_bucket="$(echo "$checks_json" | jq -r --arg n "$HARNESS_CHECK" \
-  '[.[] | select(.name == $n)][0].bucket // empty')"
+harness_bucket="$(check_bucket "$HARNESS_CHECK")"
 if [ "$touches_merge_gate" = "true" ]; then
   if [ -z "$harness_bucket" ]; then
     blocked "this PR changes ${MERGE_PR_SCRIPT} but no '${HARNESS_CHECK}' check ran on this head —
 the gate's behaviour harness never ran, so this very change would merge unverified.
-Check the workflow path filter and re-run it (gh workflow run checks.yml --ref <branch>)."
+Check the workflow path filter and re-run it (Azure Pipelines: re-run the PR build, or mark the PR ready for review)."
   fi
   if [ "$harness_bucket" != "pass" ]; then
     blocked "the '${HARNESS_CHECK}' behaviour harness is '${harness_bucket}' on this head —
@@ -272,5 +280,5 @@ if [ "$delete_branch" = "true" ]; then
   merge_flags+=("--delete-branch")
 fi
 gh pr merge "$number" "${merge_flags[@]}" ${repo:+--repo "$repo"}
-echo "merge-pr: merged. (checks.yml is pull_request-only since task-ci-trim-free-tier;"
-echo "  the PR-head run above is the verification — there is no base-branch rerun.)"
+echo "merge-pr: merged. (PR CI runs on Azure Pipelines for the PR head only since"
+echo "  task-ci-trim-free-tier — there is no base-branch rerun; a master merge triggers deploy.)"
