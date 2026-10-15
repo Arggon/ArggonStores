@@ -18,20 +18,17 @@ proposed voseo version. Strings without a verb in tú form stay the same.
 | 10 | 79 | Gestiona Productos | Gestioná tus productos |
 | 11 | 81 | Administra tu inventario, precios y stock fácilmente. Todo desde un panel intuitivo y rápido. | Administrá tu inventario, precios y stock fácilmente. Todo desde un panel intuitivo y rápido. |
 | 12 | 89 | Vende Online | Vendé online |
-| 13 | 91 | Recibe pedidos online con pagos integrados. Entrega rápida y seguimiento en tiempo real. | Recibí pedidos online con pagos integrados. Entrega rápida y seguimiento en tiempo real. |
+| 13 | 91 | Recibe pedidos online con pagos integrados y sigue el estado de cada pedido. | Recibí pedidos online con pagos integrados y seguí el estado de cada pedido. |
 | 14 | 106 | Ventajas | Ventajas |
 | 15 | 107 | ¿Por qué ArggonStores? | ¿Por qué ArggonStores? |
 | 16 | 115 | Suscripción mensual | Suscripción mensual |
 | 17 | 116 | Planes mensuales en ARS según tu volumen de ventas, desde un precio de entrada muy accesible. Sin comisión por venta. | Planes mensuales en ARS según tu volumen de ventas, desde un precio de entrada muy accesible. Sin comisión por venta. |
 | 18 | 123 | Pago seguro | Pago seguro |
-| 19 | 124 | Transacciones protegidas con encriptación de nivel bancario. | Transacciones protegidas con encriptación de nivel bancario. |
-| 20 | 131 | Entrega rápida | Entrega rápida |
-| 21 | 132 | Logística optimizada para entrega el mismo día. | Logística optimizada para entrega el mismo día. |
-| 22 | 139 | Soporte 24/7 | Soporte 24/7 |
-| 23 | 140 | Estamos contigo en cada paso, a cualquier hora. | Estamos con vos en cada paso, a cualquier hora. |
-| 24 | 152 | ¿Listo para empezar? | ¿Listo para empezar? |
-| 25 | 155 | Empieza con 3 meses gratis y luego elige el plan mensual que se ajuste a tus ventas. | Empezá con 3 meses gratis y después elegí el plan mensual que se ajuste a tus ventas. |
-| 26 | 159 | Crear Mi Tienda: 3 meses gratis | Crear mi tienda: 3 meses gratis |
+| 19 | 124 | Conexión cifrada (HTTPS) y pagos procesados por Mercado Pago; no guardamos datos de tarjetas. | Conexión cifrada (HTTPS) y pagos procesados por Mercado Pago; no guardamos datos de tarjetas. |
+| 20 | 131 | Entregas de cada tienda | Entregas de cada tienda |
+| 21 | 132 | Cada tienda define sus tiempos y zonas de entrega. | Cada tienda define sus tiempos y zonas de entrega. |
+| 22 | 144 | ¿Listo para empezar? | ¿Listo para empezar? |
+| 23 | 147 | Empieza con 3 meses gratis y luego elige el plan mensual que se ajuste a tus ventas. | Empezá con 3 meses gratis y después elegí el plan mensual que se ajuste a tus ventas. |
+| 24 | 151 | Crear Mi Tienda: 3 meses gratis | Crear mi tienda: 3 meses gratis |
 
-Claims for Gonzalo to confirm (not changed): "Soporte 24/7" / "a cualquier hora" (#22-23), "entrega el mismo día" (#21),
-"encriptación de nivel bancario" (#19), "Ver demo" (#5, the link goes to /marketplace, not a demo).
+Claims still to confirm (not changed): "Ver demo" (#5) links to /marketplace, not to a demo.

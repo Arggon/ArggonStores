@@ -33,6 +33,15 @@ public class StartSellingCopyTest : BunitContext
         Assert.Equal(trial, gratis);
     }
 
+    [Fact]
+    public void SecurityAndDelivery_UseOnlyVerifiableClaims()
+    {
+        var cut = Render<StartSelling>();
+
+        Assert.Contains("Conexión cifrada (HTTPS) y pagos procesados por Mercado Pago; no guardamos datos de tarjetas.", cut.Markup);
+        Assert.Contains("Cada tienda define sus tiempos y zonas de entrega.", cut.Markup);
+    }
+
     [Theory]
     [InlineData("Sin comisión mensual")]
     [InlineData("por lo que vend")]
@@ -42,6 +51,11 @@ public class StartSellingCopyTest : BunitContext
     [InlineData("testimonio")]
     [InlineData("los mejores")]
     [InlineData("★")]
+    [InlineData("24/7")]
+    [InlineData("a cualquier hora")]
+    [InlineData("mismo día")]
+    [InlineData("nivel bancario")]
+    [InlineData("Entrega rápida")]
     public void RemovedClaims_DoNotComeBack(string claim)
     {
         var cut = Render<StartSelling>();
