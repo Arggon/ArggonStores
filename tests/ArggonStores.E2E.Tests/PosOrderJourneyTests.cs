@@ -16,7 +16,7 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         await SignInViaApiAsync();
         await ScanBarcodeAsync("7891234567890");
 
-        var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Whole Milk 1L" });
+        var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(cartItem).ToBeVisibleAsync();
     }
 

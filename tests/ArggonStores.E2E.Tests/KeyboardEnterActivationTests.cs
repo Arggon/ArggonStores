@@ -18,9 +18,9 @@ namespace ArggonStores.E2E.Tests;
 public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private const string MilkBarcode = "7891234567890";
-    private const string MilkName = "Whole Milk 1L";
+    private const string MilkName = "Leche Entera 1L";
     private const string SkimmedMilkBarcode = "4001234567890";
-    private const string SkimmedMilkName = "Skimmed Milk 1L";
+    private const string SkimmedMilkName = "Leche Descremada 1L";
 
     // barcode.js classifies a burst by real inter-key timing (< 50 ms gaps): a stalled
     // keystroke under load splits it and only the tail is dispatched (observed: a 73 ms

@@ -146,8 +146,8 @@ public class DashboardPageTest : BunitContext
 
         Assert.Contains("42", cut.Markup);
         Assert.Contains("$12,345.67", cut.Markup);
-        Assert.Contains("3.5", cut.Markup);
-        Assert.Contains("+2.5%", cut.Markup);
+        Assert.Contains("3,5", cut.Markup);
+        Assert.Contains("+2,5%", cut.Markup);
         Assert.Contains("Manzanas", cut.Markup);
         Assert.Contains("Leche", cut.Markup);
         Assert.Contains("Sin Stock", cut.Markup);
@@ -371,9 +371,9 @@ public class DashboardPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
 
-        Assert.Contains("2.3", cut.Markup);
+        Assert.Contains("2,3", cut.Markup);
         Assert.Contains("trending_flat", cut.Markup);
-        Assert.DoesNotContain("+0.04%", cut.Markup);
+        Assert.DoesNotContain("+0,04%", cut.Markup);
         Assert.DoesNotContain("arrow_upward", cut.Markup);
     }
 
@@ -389,7 +389,7 @@ public class DashboardPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
 
-        Assert.Contains("-2.3%", cut.Markup);
+        Assert.Contains("-2,3%", cut.Markup);
         Assert.Contains("arrow_downward", cut.Markup);
     }
 
@@ -406,7 +406,7 @@ public class DashboardPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
 
         // A zero change claims no direction: unsigned text, neutral badge.
-        Assert.DoesNotContain("+0.0%", cut.Markup);
+        Assert.DoesNotContain("+0,0%", cut.Markup);
         Assert.Contains("trending_flat", cut.Markup);
         Assert.DoesNotContain("arrow_upward", cut.Markup);
         Assert.DoesNotContain("arrow_downward", cut.Markup);

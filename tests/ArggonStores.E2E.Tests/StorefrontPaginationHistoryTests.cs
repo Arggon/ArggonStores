@@ -27,7 +27,7 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
     // Unique seeded product name for the search-reset scenario (matches a small
     // subset of the catalog, never a full page, so the filtered grid is clearly
     // distinguishable from any paginated one).
-    private const string SearchTerm = "Whole Milk 1L";
+    private const string SearchTerm = "Leche Entera 1L";
 
     // After a popstate that must NOT trigger a reload (replace-semantics Back),
     // wait this long before asserting nothing changed, so a regressed late load
