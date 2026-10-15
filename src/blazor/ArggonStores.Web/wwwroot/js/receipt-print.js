@@ -105,6 +105,8 @@ export function buildReceiptCommands(data) {
   chunks.push(buildDoubleHeight(false));
   chunks.push(buildText(data.storeAddress || ''));
   if (data.storePhone) chunks.push(buildText(`Tel: ${data.storePhone}`));
+  (data.fiscalLines || []).forEach((line) => chunks.push(buildText(line)));
+  if (data.nonFiscalLegend) chunks.push(buildText(data.nonFiscalLegend));
   chunks.push(buildSeparator('='));
 
   // Sale info

@@ -96,10 +96,9 @@ public class ReceiptService : IReceiptService
                     }
 
                     col.Item().AlignCenter().Text(store.Name).Bold().FontSize(12);
-                    col.Item().AlignCenter().Text(store.Address).FontSize(7);
-                    if (!string.IsNullOrWhiteSpace(store.Phone))
-                        col.Item().AlignCenter().Text($"Tel: {store.Phone}").FontSize(7);
-                    col.Item().AlignCenter().Text($"RNC: {store.Subdomain}").FontSize(7);
+                    foreach (var line in ReceiptIssuerLines.Build(store))
+                        col.Item().AlignCenter().Text(line).FontSize(7);
+                    col.Item().AlignCenter().Text(ReceiptIssuerLines.NonFiscalLegend).FontSize(7).Bold();
                     col.Item().LineHorizontal(0.5f);
 
                     col.Item().Text(text =>

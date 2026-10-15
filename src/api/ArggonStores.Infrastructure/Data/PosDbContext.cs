@@ -704,6 +704,19 @@ public class PosDbContext : DbContext
             entity.Property(s => s.FooterMessage)
                 .HasMaxLength(500);
 
+            entity.Property(s => s.Cuit)
+                .HasMaxLength(11);
+
+            entity.Property(s => s.LegalName)
+                .HasMaxLength(200);
+
+            entity.Property(s => s.IvaCondition)
+                .HasConversion<string>()
+                .HasMaxLength(30);
+
+            entity.Property(s => s.GrossIncomeNumber)
+                .HasMaxLength(50);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);
