@@ -359,7 +359,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
             {
                 externalId = Guid.NewGuid(),
                 items = new[] { new { productId = product.Id, quantity = 1m } },
-                cashTendered = 100m,
+                cashTendered = 5000m, // seeded "Leche entera 1L" costs $1.290 ARS (+21% IVA)
                 paymentMethod = "Cash",
             }, options: JsonWeb),
         };
