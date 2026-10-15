@@ -20,8 +20,11 @@ pr:
   drafts: false
   autoCancel: true
 
+# Self-hosted agent (Docker container 'ado-agent-arggon' on the box, pool Default):
+# the org has no billing, so Microsoft-hosted jobs get no parallelism; the free tier
+# includes 1 self-hosted parallel job.
 pool:
-  vmImage: ubuntu-latest
+  name: Default
 
 variables:
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
