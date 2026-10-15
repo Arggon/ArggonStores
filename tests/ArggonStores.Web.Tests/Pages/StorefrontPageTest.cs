@@ -138,17 +138,19 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
-        var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
-        var volume = StorefrontTestFixtures.MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
-        var unit = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 4.9m);
+        // Prices are stored net; the catalog shows the final price incl. 21% IVA
+        // (bug-storefront-prices-exclude-iva): 15.50→18.755→18,76; 8→9,68; 4.90→5.929→5,93.
+        var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight", taxRate: 0.21m);
+        var volume = StorefrontTestFixtures.MakeProduct(name: "Agua", price: 8m, unitType: "Volume", taxRate: 0.21m);
+        var unit = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 4.9m, taxRate: 0.21m);
         _storefrontService.SetupProducts(weight, volume, unit);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        Assert.Contains("$15,50/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
-        Assert.Contains("$8,00/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
-        Assert.Contains("$4,90/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
+        Assert.Contains("$18,76/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+        Assert.Contains("$9,68/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+        Assert.Contains("$5,93/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
     }
 
     [Fact]
@@ -162,7 +164,8 @@ public class StorefrontPageTest : BunitContext
 
         Assert.Contains("Plátanos", cut.Markup);
         Assert.Contains("Mi Tienda", cut.Markup);
-        Assert.Contains("$2,50", cut.Markup);
+        // Final price incl. IVA (fixture rate 13%): 2.50 * 1.13 = 2.825 → $2,83.
+        Assert.Contains("$2,83", cut.Markup);
         Assert.Equal(2, cut.FindAll("article").Count);
     }
 

@@ -49,7 +49,7 @@ else
                price + button inline wherever they fit (md 2-column cards) and drops the
                button onto its own line where they don't. *@
             <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
+                <span class="text-xl font-bold font-headline text-primary">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
                     @* preventDefault is required alongside stopPropagation: the anchor's

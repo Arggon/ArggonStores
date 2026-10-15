@@ -26,4 +26,9 @@ public partial class ProductCard
     /// </summary>
     [Parameter]
     public string? Href { get; set; }
+
+    // Storefront shows final prices incl. IVA (bug-storefront-prices-exclude-iva);
+    // the host passes the tax kill-switch state (IStorefrontCartState.AreTaxesEnabled).
+    [Parameter]
+    public bool TaxesEnabled { get; set; }
 }

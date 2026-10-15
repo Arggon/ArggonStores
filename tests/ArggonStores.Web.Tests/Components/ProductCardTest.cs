@@ -119,6 +119,36 @@ public class ProductCardTest : BunitContext
     }
 
     [Fact]
+    public void PriceLabel_WithTaxesEnabled_ShowsFinalPriceIncludingIva()
+    {
+        // Reported case (bug-storefront-prices-exclude-iva): net $4.850 at 21% IVA was
+        // shown as $4.850 on the card but charged $5.868,50 in the cart.
+        var product = Product("Yerba", 4850m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.TaxesEnabled, true)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        var text = cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent;
+        Assert.Contains("$5.868,50/und", text);
+        Assert.DoesNotContain("$4.850,00", text);
+    }
+
+    [Fact]
+    public void PriceLabel_WithTaxesDisabled_ShowsNetPrice()
+    {
+        var product = Product("Yerba", 4850m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.TaxesEnabled, false)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Contains("$4.850,00/und", cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
+    [Fact]
     public void AddButton_InvokesOnAddToCartWithProduct()
     {
         var product = Product("Pan", 4.9m, "Unit");
