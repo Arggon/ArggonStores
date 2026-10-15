@@ -389,6 +389,20 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPag
     period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
     refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
 
+// Storefront stock reservations (task-storefront-stock-reservation): pending orders
+// release their reserved stock after a TTL. Orders:Reservation:* is optional.
+var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
+if (reservationSection.GetValue("ExpiryEnabled", true))
+{
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OrderReservationExpiryService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OrderReservationExpiryService>>(),
+        cardTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", 60)),
+        cashTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CashPickupTtlMinutes", 1440)),
+        period: TimeSpan.FromMinutes(reservationSection.GetValue("SweepIntervalMinutes", 5)),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+}
+
 var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
 builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     sp.GetRequiredService<IServiceScopeFactory>(),

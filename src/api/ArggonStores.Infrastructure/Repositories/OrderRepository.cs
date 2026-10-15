@@ -13,6 +13,28 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     {
     }
 
+    public async Task<bool> TryConsumeStockReservationAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var affected = await _context.EcommerceOrders
+            .Where(o => o.Id == orderId && o.StockReserved)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(o => o.StockReserved, false), cancellationToken);
+
+        return affected == 1;
+    }
+
+    public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.StockReserved && o.Status == EcommerceOrderStatus.PendingPayment)
+            .Where(o => (o.PaymentMethod == PaymentMethod.Cash && o.CreatedAt < cashCutoffUtc)
+                || (o.PaymentMethod != PaymentMethod.Cash && o.CreatedAt < cardCutoffUtc))
+            .OrderBy(o => o.CreatedAt)
+            .Select(o => o.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders

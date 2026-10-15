@@ -72,6 +72,15 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
     {
+        // task-storefront-stock-reservation: the unit is reserved (deducted) when the
+        // order is placed; the Paid transition must not deduct it a second time.
+        decimal stockBeforeOrder;
+        using (var scopeInitial = _factory.Services.CreateScope())
+        {
+            var ctxInitial = scopeInitial.ServiceProvider.GetRequiredService<PosDbContext>();
+            stockBeforeOrder = (await ctxInitial.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        }
+
         var createRequest = new CreateOrderRequest
         {
             CartId = CartWithItemsId,
@@ -88,6 +97,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var ctxBefore = scopeBefore.ServiceProvider.GetRequiredService<PosDbContext>();
         var inventoryBefore = await ctxBefore.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
         var stockBefore = inventoryBefore.Stock;
+        Assert.Equal(stockBeforeOrder - 1m, stockBefore);
 
         SetAuthorization(ManagerUserId);
         var updateResponse = await _client.PutAsJsonAsync(
@@ -106,7 +116,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var ctxAfter = scopeAfter.ServiceProvider.GetRequiredService<PosDbContext>();
         var inventoryAfter = await ctxAfter.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
         var stockAfter = inventoryAfter.Stock;
-        Assert.Equal(stockBefore - 1m, stockAfter);
+        Assert.Equal(stockBefore, stockAfter);
+        Assert.Equal(stockBeforeOrder - 1m, stockAfter);
         Assert.True(stockAfter >= 0m);
     }
 
@@ -224,7 +235,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
         Assert.Equal(0, await db.Sales.CountAsync());
         Assert.Equal(0, await db.SaleItems.CountAsync());
-        Assert.Equal(0, await db.StockMovements.CountAsync());
+        // Only the placement reservation movement exists; the failed Paid added nothing.
+        Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
         var storedOrder = await db.EcommerceOrders.SingleAsync(o => o.Id == order.Id);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, storedOrder.Status);
     }
