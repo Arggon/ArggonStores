@@ -33,6 +33,7 @@ public class PosDbContext : DbContext
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
+    public DbSet<StoreCustomer> StoreCustomers => Set<StoreCustomer>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -796,6 +797,19 @@ public class PosDbContext : DbContext
         });
 
         // ── StoreSettings ────────────────────────────────────────────────────
+        modelBuilder.Entity<StoreCustomer>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).IsRequired().HasMaxLength(StoreCustomer.FullNameMaxLength);
+            entity.Property(x => x.DocumentNumber).HasMaxLength(StoreCustomer.DocumentMaxLength);
+            entity.Property(x => x.Email).HasMaxLength(StoreCustomer.EmailMaxLength);
+            entity.Property(x => x.Phone).HasMaxLength(StoreCustomer.PhoneMaxLength);
+            entity.Property(x => x.Notes).HasMaxLength(StoreCustomer.NotesMaxLength);
+            entity.HasIndex(x => new { x.StoreId, x.FullName });
+            entity.HasIndex(x => new { x.StoreId, x.Email }).IsUnique().HasFilter("\"Email\" IS NOT NULL");
+            entity.HasOne<Store>().WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<StoreSettings>(entity =>
         {
             entity.HasKey(x => x.Id);
