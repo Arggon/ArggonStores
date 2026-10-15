@@ -73,6 +73,50 @@
                 </div>
             </div>
 
+            <div id="store-fiscal-data" class="px-6 pb-4 border-t border-outline-variant/20 pt-4">
+                <h2 class="text-base font-bold text-on-surface">Datos fiscales del ticket</h2>
+                <p class="text-xs text-on-surface-variant mb-3">
+                    Se imprimen en el ticket solo si los completás. El ticket del POS no es una factura:
+                    la factura electrónica (CAE) o el controlador fiscal se emiten por separado.
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input Label="CUIT (11 dígitos)"
+                           Value="@cuit"
+                           ValueChanged="OnCuitChanged"
+                           Error="@GetFieldError(nameof(cuit))"
+                           id="store-cuit"
+                           inputmode="numeric" />
+                    <Input Label="Razón social"
+                           Value="@legalName"
+                           ValueChanged="OnLegalNameChanged"
+                           Error="@GetFieldError(nameof(legalName))"
+                           id="store-legal-name" />
+                    <div class="flex flex-col gap-1">
+                        <label for="store-iva-condition" class="text-sm text-on-surface-variant">Condición frente al IVA</label>
+                        <select id="store-iva-condition"
+                                class="rounded-xl bg-surface-container-low px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                                value="@ivaCondition"
+                                @onchange="OnIvaConditionChanged">
+                            <option value="">Sin especificar</option>
+                            @foreach (var (value, label) in IvaConditions.All)
+                            {
+                                <option value="@value">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <Input Label="Ingresos Brutos (n.º o condición)"
+                           Value="@grossIncomeNumber"
+                           ValueChanged="OnGrossIncomeChanged"
+                           Error="@GetFieldError(nameof(grossIncomeNumber))"
+                           id="store-gross-income" />
+                    <Input Label="Inicio de actividades"
+                           Type="date"
+                           Value="@activityStartDate"
+                           ValueChanged="OnActivityStartChanged"
+                           id="store-activity-start" />
+                </div>
+            </div>
+
             <p class="px-6 pb-2 text-xs text-on-surface-variant">
                 <span class="text-error" aria-hidden="true">*</span>
                 Campo obligatorio.
