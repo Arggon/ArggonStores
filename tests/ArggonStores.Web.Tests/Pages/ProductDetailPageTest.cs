@@ -62,7 +62,7 @@ public class ProductDetailPageTest : BunitContext
     public async Task RendersProductNamePriceDescriptionAndStock()
     {
         var product = StorefrontTestFixtures.MakeProduct(
-            name: "Manzanas Fuji", price: 3.25m, unitType: "Weight", availableStock: 12);
+            name: "Manzanas Fuji", price: 3.25m, unitType: "Weight", availableStock: 12, taxRate: 0.21m);
         product = product with { Description = "Dulces y crocantes" };
         SetupProduct(product);
 
@@ -71,7 +71,8 @@ public class ProductDetailPageTest : BunitContext
         // OnParametersSetAsync does the fetch; wait for the loading skeleton to clear.
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Manzanas Fuji", cut.Find("[data-testid='product-detail-name']").TextContent));
-        Assert.Contains("$3,25/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
+        // Final price incl. 21% IVA (bug-storefront-prices-exclude-iva): 3.25 * 1.21 = 3.9325 → $3,93.
+        Assert.Contains("$3,93/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
         Assert.Contains("Dulces y crocantes", cut.Find("[data-testid='product-detail-description']").TextContent);
         var stock = cut.Find("[data-testid='product-detail-stock']").TextContent;
         Assert.Contains("Disponible", stock);
