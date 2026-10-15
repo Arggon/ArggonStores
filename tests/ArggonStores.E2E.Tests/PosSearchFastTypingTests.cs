@@ -8,7 +8,7 @@ namespace ArggonStores.E2E.Tests;
 // by cadence (inter-key gap < 50 ms) and used to preventDefault every burst character
 // from the third one on — the keydowns kept arriving, but no input event fired, so the
 // field (and the debounced query behind it) kept only the prefix typed before the run
-// of sub-50 ms gaps ("who" out of "whole milk"). bUnit cannot see this: the classifier
+// of sub-50 ms gaps ("who" out of "leche entera"). bUnit cannot see this: the classifier
 // is browser JS. The fix never suppresses burst characters; a valid scan instead
 // reverts the WHOLE burst on its terminating Enter, so a scan into a focused field
 // still adds the product and leaves no scan text behind (spec barcode-scanning-010).
@@ -38,18 +38,18 @@ public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : Playwr
             }
         };
 
-        await search.PressSequentiallyAsync("whole milk", new() { Delay = 40 });
+        await search.PressSequentiallyAsync("leche entera", new() { Delay = 40 });
         await Page.WaitForTimeoutAsync(1500); // 300 ms quiet period + fetch + render
 
         // Every keystroke landed: the field holds the full term, not a truncated prefix.
-        await Expect(search).ToHaveValueAsync("whole milk", new() { Timeout = Timeout });
+        await Expect(search).ToHaveValueAsync("leche entera", new() { Timeout = Timeout });
 
         // Exactly one debounced query ran, and it carried the LAST typed value.
         Assert.Single(searches);
-        Assert.Equal("whole milk", searches[0]);
+        Assert.Equal("leche entera", searches[0]);
 
         var result = Page.Locator("button[data-testid^='product-result-']")
-            .Filter(new() { HasText = "Whole Milk 1L" });
+            .Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(result).ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -69,7 +69,7 @@ public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : Playwr
         await Page.Keyboard.TypeAsync("7891234567890");
         await Page.Keyboard.PressAsync("Enter");
 
-        var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Whole Milk 1L" });
+        var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(cartItem).ToBeVisibleAsync(new() { Timeout = Timeout });
 
         // The burst never stays in the field: the terminating Enter dispatched the
