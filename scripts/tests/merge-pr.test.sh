@@ -133,6 +133,10 @@ RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","lin
 HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-pr-harness","state":"SUCCESS","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-pr-harness","state":"FAILURE","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-pr-harness","state":"","workflow":"merge-pr-harness","link":"l"}]'
+AZP_PASS_WEB='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (tasks-validate)","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (css-bundle)","state":"SUCCESS","workflow":"","link":"l"}]'
+AZP_FAIL_WEB='[{"bucket":"fail","name":"ArggonStores","state":"FAILURE","workflow":"","link":"l"},{"bucket":"fail","name":"ArggonStores (Checks css-bundle)","state":"FAILURE","workflow":"","link":"l"}]'
+AZP_SKIP_HARNESS='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"skipping","name":"ArggonStores (merge-pr-harness)","state":"SKIPPED","workflow":"","link":"l"}]'
+AZP_PASS_HARNESS='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (merge-pr-harness)","state":"SUCCESS","workflow":"","link":"l"}]'
 
 pr_open_web() {
   printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}'
@@ -165,6 +169,16 @@ run green-web 0 --check-only
 run red-tracker-only 2 --check-only
 run release-with-skips 0 --check-only
 run draft 2 --check-only
+
+# --- Azure Pipelines GitHub App check-run names: `<pipeline> (<job>)` ------
+mk_case azp-green-web "$(pr_open_web)" "$AZP_PASS_WEB" 0 ""
+mk_case azp-red-css-staged "$(pr_open_web)" "$AZP_FAIL_WEB" 0 ""
+mk_case azp-skipped-harness-on-script "$(pr_open_script)" "$AZP_SKIP_HARNESS" 0 ""
+mk_case azp-green-harness-on-script "$(pr_open_script)" "$AZP_PASS_HARNESS" 0 ""
+run azp-green-web 0 --check-only
+run azp-red-css-staged 2 --check-only
+run azp-skipped-harness-on-script 2 --check-only # skipped is not a pass for a gated check
+run azp-green-harness-on-script 0 --check-only
 
 # --- the legitimate empty rollup: gh exits 1, stderr says "no checks" -----
 mk_case no-checks-tracker "$(pr_open_tracker)" "" 1 "no checks reported on the 'chore/y' branch"

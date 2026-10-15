@@ -37,6 +37,12 @@ concurrency:
 
 jobs:
   stop:
+    # Cut-over switch (task-ci-trim-free-tier): once the Azure Automation schedule
+    # is live (ArggonManager/docs/runbooks/postgres-schedule-azure-automation.md),
+    # set repo variable PG_SCHEDULE_OWNER=azure-automation and the cron runs skip
+    # (a skipped job bills 0 minutes). workflow_dispatch still works as a manual
+    # fallback. Unset/any other value = GitHub crons stay in charge (default).
+    if: github.event_name != 'schedule' || vars.PG_SCHEDULE_OWNER != 'azure-automation'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
