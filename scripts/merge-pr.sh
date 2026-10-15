@@ -222,11 +222,11 @@ if [ "$touches_web" = "true" ]; then
   if [ -z "$css_bucket" ]; then
     blocked "this PR changes ${WEB_PATH_PREFIX}** but no '${CSS_BUNDLE_CHECK}' check ran —
 the drift gate never ran, so a stale Tailwind bundle would merge undetected.
-Check the workflow path filter and re-run it (gh workflow run css-bundle.yml)."
+Check the workflow path filter and re-run it (gh workflow run checks.yml --ref <branch>)."
   fi
   if [ "$css_bucket" != "pass" ]; then
     blocked "the '${CSS_BUNDLE_CHECK}' drift gate is '${css_bucket}' on this head —
-regenerate the bundle and push it (see .github/workflows/css-bundle.yml):
+regenerate the bundle and push it (see .github/workflows/checks.yml):
   cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
   fi
   echo "drift gate: ${CSS_BUNDLE_CHECK} passed for a web change."
@@ -237,7 +237,7 @@ fi
 # The gate must not merge the PR that broke it. Any change to
 # scripts/merge-pr.sh has to ride with a green `merge-pr-harness` run on the
 # same head — the gate's behaviour suite (scripts/tests/merge-pr.test.sh),
-# re-run in CI by .github/workflows/merge-pr-harness.yml. Presence is required,
+# re-run in CI by the merge-pr-harness job of .github/workflows/checks.yml. Presence is required,
 # not just greenness: the workflow is path-filtered, so a missing check on a
 # gate change means the harness never ran and nothing else would catch a
 # broken gate — not even this same merge.
@@ -247,7 +247,7 @@ if [ "$touches_merge_gate" = "true" ]; then
   if [ -z "$harness_bucket" ]; then
     blocked "this PR changes ${MERGE_PR_SCRIPT} but no '${HARNESS_CHECK}' check ran on this head —
 the gate's behaviour harness never ran, so this very change would merge unverified.
-Check the workflow path filter and re-run it (gh workflow run merge-pr-harness.yml)."
+Check the workflow path filter and re-run it (gh workflow run checks.yml --ref <branch>)."
   fi
   if [ "$harness_bucket" != "pass" ]; then
     blocked "the '${HARNESS_CHECK}' behaviour harness is '${harness_bucket}' on this head —
@@ -272,5 +272,5 @@ if [ "$delete_branch" = "true" ]; then
   merge_flags+=("--delete-branch")
 fi
 gh pr merge "$number" "${merge_flags[@]}" ${repo:+--repo "$repo"}
-echo "merge-pr: merged. Confirm the base branch picked it up:"
-echo "  gh run list --workflow css-bundle.yml --branch ${base} --limit 3"
+echo "merge-pr: merged. (checks.yml is pull_request-only since task-ci-trim-free-tier;"
+echo "  the PR-head run above is the verification — there is no base-branch rerun.)"

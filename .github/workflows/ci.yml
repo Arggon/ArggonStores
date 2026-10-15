@@ -1,8 +1,22 @@
 name: ci
 
+# task-ci-trim-free-tier (GitHub Actions minutes are capped at the free 2,000/month):
+# * PRs to master: ci + e2e on every push (drafts included), as before.
+# * PRs to dev: ci + e2e only once the PR is ready for review (the
+#   `ready_for_review` event and later pushes to a ready PR); drafts run nothing.
+#   This replaces the manual per-branch `gh workflow run ci.yml` full runs.
+# * push to master: ci + deploy only (unchanged deploy behaviour); e2e already ran
+#   on the release PR head, so it is not repeated on the merge commit.
+# * workflow_dispatch: ci + e2e (manual full run), as before.
+# Runner: ci/e2e use `vars.CI_RUNNER_LABELS` (JSON) when set, e.g.
+#   ["self-hosted","linux","arm64"]  -> the Oracle A1 runner (ArggonManager/docs/runbooks/self-hosted-runner.md)
+# and fall back to GitHub-hosted ubuntu-latest when the variable is unset/empty
+# (delete the variable to switch back). deploy always stays GitHub-hosted (OIDC).
+
 on:
   pull_request:
-    branches: [master]
+    branches: [master, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
   workflow_dispatch:
@@ -16,13 +30,26 @@ concurrency:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Skip draft PRs to dev (see header); PRs to master always run.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.base.ref == 'master'
+      || !github.event.pull_request.draft
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'nuget.config', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build
         run: dotnet build
@@ -154,7 +181,9 @@ jobs:
 
   e2e:
     needs: ci
-    runs-on: ubuntu-latest
+    # Not on push to master (the release PR head already ran it); see header.
+    if: github.event_name != 'push'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '"ubuntu-latest"') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -162,6 +191,14 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'nuget.config', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build
         run: dotnet build
@@ -171,10 +208,15 @@ jobs:
         continue-on-error: true
         with:
           path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+          key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Directory.Packages.props') }}
 
       - name: Install Playwright browsers
-        run: pwsh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+        # GitHub-hosted: install OS deps too (passwordless sudo). Self-hosted: the
+        # OS deps are pre-installed by infra/runner/cloud-init.yaml and the
+        # runner user has no sudo, so only the browser is downloaded.
+        env:
+          WITH_DEPS: ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }}
+        run: pwsh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install $WITH_DEPS chromium
 
       - name: Pre-pull Postgres image
         run: docker pull postgres:18.3

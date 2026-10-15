@@ -1,0 +1,113 @@
+name: checks
+
+# Cheap PR checks consolidated from css-bundle.yml + merge-pr-harness.yml
+# (task-ci-trim-free-tier). pull_request ONLY: every change reaches dev/master
+# through a PR, so the old extra `push` runs on dev/master just re-billed the
+# 1-minute minimum for an identical result. Path filters are per job (computed
+# by `changes`), so a skipped job bills nothing and the merge gate
+# (scripts/merge-pr.sh) still finds the `css-bundle` / `merge-pr-harness`
+# check names it requires. The tracker gate stays in arggon.yml (an
+# arggon-managed file: deleting it would make `arggon init`/doctor recreate it).
+# Fork PR workflows are disabled for this private repo (repo setting).
+
+on:
+  pull_request:
+    paths:
+      - "src/blazor/ArggonStores.Web/**"
+      - "scripts/merge-pr.sh"
+      - "scripts/tests/**"
+      - ".github/workflows/checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      gate: ${{ steps.diff.outputs.gate }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            # Manual run: execute everything.
+            echo "web=true" >> "$GITHUB_OUTPUT"; echo "gate=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          printf '%s\n' "$files"
+          web=false; gate=false
+          if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|\.github/workflows/checks\.yml$)'; then web=true; fi
+          if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|\.github/workflows/checks\.yml$)'; then gate=true; fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "gate=$gate" >> "$GITHUB_OUTPUT"
+
+  css-bundle:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
+
+      - name: Install Blazor web dependencies
+        working-directory: src/blazor/ArggonStores.Web
+        run: npm ci
+
+      - name: Rebuild the Tailwind bundle
+        working-directory: src/blazor/ArggonStores.Web
+        run: npm run build:css
+
+      - name: Committed bundle matches its sources
+        run: |
+          bundle="src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+          if ! git diff --quiet -- "$bundle"; then
+            echo "::error file=${bundle},title=Stale Tailwind bundle::${bundle} does not match the sources it is built from."
+            echo "The committed Tailwind bundle is stale: rebuilding it changed the file."
+            echo "Regenerate and commit it:"
+            echo
+            echo "  cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
+            echo
+            echo "This check is NOT merge-blocking on this repository (private repo, plan"
+            echo "without branch protection/rulesets), but the merge gate refuses a red"
+            echo "run: fix it and merge through scripts/merge-pr.sh"
+            echo "(ArggonManager/docs/runbooks/merge-pr.md)."
+            echo
+            git diff --stat -- "$bundle"
+            exit 1
+          fi
+          echo "Tailwind bundle is current with its sources."
+
+  merge-pr-harness:
+    # Check name must stay `merge-pr-harness`: scripts/merge-pr.sh requires it
+    # by name for any change to scripts/merge-pr.sh.
+    name: merge-pr-harness
+    needs: changes
+    if: needs.changes.outputs.gate == 'true'
+    runs-on: ubuntu-latest
+    # The harness takes ~2s; this only caps a hang.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+        run: ./scripts/tests/merge-pr.test.sh
