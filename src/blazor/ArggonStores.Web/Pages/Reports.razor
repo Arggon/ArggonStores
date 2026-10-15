@@ -1,0 +1,242 @@
+@page "/inventory/reports"
+@layout Layouts.ManagerLayout
+@using System.Globalization
+@using ArggonStores.Shared.Reports
+@using ArggonStores.Web.Components.UI
+@using ArggonStores.Web.Models
+@inject IReportService ReportService
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
+
+<PageTitle>Reportes - ArggonStores Manager</PageTitle>
+
+<div class="p-2 lg:p-6 animate-fade-in space-y-6">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Reportes</h1>
+            <p class="text-on-surface-variant">Ventas, caja y stock de tu tienda en el período que elijas.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach (var (label, days) in Presets)
+            {
+                <button data-testid="@($"reports-preset-{days}")" @onclick="() => ApplyPreset(days)"
+                        class="px-3 py-2 text-sm rounded-xl border border-outline-variant/30 hover:bg-surface-container-high text-on-surface">@label</button>
+            }
+            <label class="text-sm text-on-surface-variant ms-2" for="rep-from">Desde</label>
+            <input id="rep-from" data-testid="reports-from" type="date" @bind="from" @bind:after="Load"
+                   class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-3 py-2" />
+            <label class="text-sm text-on-surface-variant" for="rep-to">Hasta</label>
+            <input id="rep-to" data-testid="reports-to" type="date" @bind="to" @bind:after="Load"
+                   class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-3 py-2" />
+        </div>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div data-testid="reports-load-error"><EmptyState Icon="error" Title="No pudimos armar el reporte" Description="@loadError" /></div>
+    }
+    else if (report == null)
+    {
+        <div class="flex justify-center items-center py-12"><LoadingSpinner /></div>
+    }
+    else
+    {
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-4" data-testid="reports-kpis">
+            @Kpi("Ventas totales", MoneyFormat.Format(report.TotalSales), "payments")
+            @Kpi("Cantidad de ventas", report.SaleCount.ToString("N0", MoneyFormat.NumberFormat), "receipt")
+            @Kpi("Ticket promedio", MoneyFormat.Format(report.AverageTicket), "shopping_basket")
+            @Kpi("Efectivo / tarjeta", $"{MoneyFormat.Format(report.CashSales)} / {MoneyFormat.Format(report.CardSales)}", "account_balance_wallet")
+        </div>
+
+        <Card Hover="false" Class="p-5">
+            <h2 class="text-lg font-bold text-on-surface mb-4">Ventas por día</h2>
+            @if (report.SaleCount == 0)
+            {
+                <p class="text-sm text-on-surface-variant" data-testid="reports-no-sales">No hubo ventas en este período.</p>
+            }
+            else
+            {
+                var max = report.SalesByDay.Max(d => d.Total);
+                <div class="space-y-1.5" data-testid="reports-by-day">
+                    @foreach (var d in report.SalesByDay)
+                    {
+                        <div class="grid grid-cols-[5.5rem_1fr_8.5rem_4rem] items-center gap-3 text-sm" data-testid="reports-day-row">
+                            <span class="text-on-surface-variant">@d.Date.ToString("ddd dd'/'MM", EsAr)</span>
+                            <div class="h-3 rounded-full bg-surface-container-high overflow-hidden">
+                                <div class="h-full bg-primary rounded-full" style="width:@(Pct(d.Total, max))%"></div>
+                            </div>
+                            <span class="text-end font-medium text-on-surface whitespace-nowrap">@MoneyFormat.Format(d.Total)</span>
+                            <span class="text-end text-on-surface-variant whitespace-nowrap">@d.SaleCount.ToString("N0", MoneyFormat.NumberFormat) vtas.</span>
+                        </div>
+                    }
+                </div>
+            }
+        </Card>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <Card Hover="false" Class="p-5">
+                <h2 class="text-lg font-bold text-on-surface mb-4">Productos más vendidos</h2>
+                @if (report.TopProducts.Count == 0)
+                {
+                    <p class="text-sm text-on-surface-variant">Sin ventas de productos en este período.</p>
+                }
+                else
+                {
+                    <table class="w-full text-sm" data-testid="reports-top-products">
+                        <thead><tr class="border-b border-outline-variant/20 text-xs uppercase text-on-surface-variant">
+                            <th class="text-start py-2">Producto</th><th class="text-end py-2">Cantidad</th><th class="text-end py-2">Facturado</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in report.TopProducts)
+                            {
+                                <tr class="border-b border-outline-variant/10">
+                                    <td class="py-2 text-on-surface">@p.ProductName</td>
+                                    <td class="py-2 text-end text-on-surface">@p.Quantity.ToString("#,##0.###", MoneyFormat.NumberFormat)</td>
+                                    <td class="py-2 text-end font-medium text-on-surface whitespace-nowrap">@MoneyFormat.Format(p.Revenue)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </Card>
+
+            <Card Hover="false" Class="p-5">
+                <div class="flex items-baseline justify-between mb-4">
+                    <h2 class="text-lg font-bold text-on-surface">Stock</h2>
+                    <span class="text-sm text-on-surface-variant">Estado actual, no depende del período</span>
+                </div>
+                <div class="grid grid-cols-3 gap-3 mb-4 text-center" data-testid="reports-stock-counts">
+                    <div><div class="text-2xl font-bold text-on-surface">@report.Stock.ActiveProducts</div><div class="text-xs text-on-surface-variant">Productos activos</div></div>
+                    <div><div class="text-2xl font-bold text-error">@report.Stock.OutOfStock</div><div class="text-xs text-on-surface-variant">Sin stock</div></div>
+                    <div><div class="text-2xl font-bold text-tertiary">@report.Stock.LowStock</div><div class="text-xs text-on-surface-variant">Stock bajo</div></div>
+                </div>
+                @if (report.Stock.LowStockItems.Count == 0)
+                {
+                    <p class="text-sm text-on-surface-variant">No tenés productos con stock bajo.</p>
+                }
+                else
+                {
+                    <table class="w-full text-sm" data-testid="reports-low-stock">
+                        <thead><tr class="border-b border-outline-variant/20 text-xs uppercase text-on-surface-variant">
+                            <th class="text-start py-2">Producto</th><th class="text-end py-2">Stock</th><th class="text-end py-2">Mínimo</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in report.Stock.LowStockItems)
+                            {
+                                <tr class="border-b border-outline-variant/10">
+                                    <td class="py-2 text-on-surface">@s.ProductName</td>
+                                    <td class="py-2 text-end font-medium @(s.Stock <= 0 ? "text-error" : "text-on-surface")">@s.Stock.ToString("#,##0.###", MoneyFormat.NumberFormat)</td>
+                                    <td class="py-2 text-end text-on-surface-variant">@s.MinStock</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </Card>
+        </div>
+
+        <Card Hover="false" Class="p-5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+                <h2 class="text-lg font-bold text-on-surface">Turnos de caja</h2>
+                <span class="text-sm text-on-surface-variant" data-testid="reports-shift-summary">
+                    @report.CashShifts.ShiftCount turnos · @report.CashShifts.OpenCount abiertos · diferencia acumulada
+                    <strong class="@(report.CashShifts.TotalDifference < 0 ? "text-error" : "text-on-surface")">@MoneyFormat.FormatSigned(report.CashShifts.TotalDifference)</strong>
+                </span>
+            </div>
+            @if (report.CashShifts.Shifts.Count == 0)
+            {
+                <p class="text-sm text-on-surface-variant">No se abrieron turnos en este período.</p>
+            }
+            else
+            {
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm" data-testid="reports-shifts">
+                        <thead><tr class="border-b border-outline-variant/20 text-xs uppercase text-on-surface-variant">
+                            <th class="text-start py-2">Cajero</th><th class="text-start py-2">Apertura</th><th class="text-start py-2">Cierre</th>
+                            <th class="text-end py-2">Esperado</th><th class="text-end py-2">Contado</th><th class="text-end py-2">Diferencia</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in report.CashShifts.Shifts)
+                            {
+                                <tr class="border-b border-outline-variant/10">
+                                    <td class="py-2 text-on-surface">@s.CashierName</td>
+                                    <td class="py-2 text-on-surface whitespace-nowrap">@FormatTime(s.OpenedAt)</td>
+                                    <td class="py-2 text-on-surface whitespace-nowrap">@(s.IsOpen ? "Abierto" : s.ClosedAt is { } c ? FormatTime(c) : "-")</td>
+                                    <td class="py-2 text-end text-on-surface whitespace-nowrap">@MoneyFormat.Format(s.ExpectedBalance)</td>
+                                    <td class="py-2 text-end text-on-surface whitespace-nowrap">@(s.ClosingBalance is { } cb ? MoneyFormat.Format(cb) : "-")</td>
+                                    <td class="py-2 text-end font-medium whitespace-nowrap @(s.Difference < 0 ? "text-error" : "text-on-surface")">@(s.Difference is { } df ? MoneyFormat.FormatSigned(df) : "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </Card>
+        <p class="text-xs text-on-surface-variant">Se cuentan las ventas completadas (no anuladas). Días según la zona horaria de la tienda (@report.TimeZone).</p>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo EsAr = CultureInfo.GetCultureInfo("es-AR");
+    private static readonly (string Label, int Days)[] Presets = [("Hoy", 1), ("7 días", 7), ("30 días", 30)];
+
+    private DateTime? from;
+    private DateTime? to;
+    private StoreReportResponse? report;
+    private string? loadError;
+    private TimeZoneInfo? displayZone;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Falls back to the service default zone.
+        }
+        await Load();
+        if (report != null)
+        {
+            from = report.From.ToDateTime(TimeOnly.MinValue);
+            to = report.To.ToDateTime(TimeOnly.MinValue);
+        }
+    }
+
+    private async Task ApplyPreset(int days)
+    {
+        to = DateTime.Today;
+        from = DateTime.Today.AddDays(-(days - 1));
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loadError = null;
+        try
+        {
+            report = await ReportService.GetAsync(from is { } f ? DateOnly.FromDateTime(f) : null, to is { } t ? DateOnly.FromDateTime(t) : null);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 400)
+        {
+            loadError = ex.TryGetProblemDetails(out var pd) && !string.IsNullOrWhiteSpace(pd?.Detail) ? pd.Detail : "Revisá el rango de fechas.";
+        }
+        catch (Exception)
+        {
+            loadError = "Probá de nuevo en unos segundos.";
+        }
+    }
+
+    private string FormatTime(DateTime utc)
+        => DateTimeZone.Format(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), DateTimeFormats.ListDateTime, displayZone);
+
+    private static string Pct(decimal value, decimal max)
+        => (max <= 0 ? 0 : Math.Round(value / max * 100m, 1)).ToString(CultureInfo.InvariantCulture);
+
+    private static RenderFragment Kpi(string label, string value, string icon) => __builder =>
+    {
+        <Card Hover="false" Class="p-4">
+            <div class="flex items-center gap-2 text-on-surface-variant text-sm"><span class="material-symbols-outlined text-[18px]">@icon</span>@label</div>
+            <div class="mt-1 text-xl font-extrabold text-on-surface whitespace-nowrap">@value</div>
+        </Card>
+    };
+}
