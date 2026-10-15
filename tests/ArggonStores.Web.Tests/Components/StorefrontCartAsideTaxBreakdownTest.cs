@@ -76,8 +76,8 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
 
         var rows = cut.FindAll("[data-testid^='cart-tax-rate-']");
         Assert.Equal(2, rows.Count);
-        Assert.Contains("$1.30", rows[0].TextContent);
-        Assert.Contains("$2.10", rows[1].TextContent);
+        Assert.Contains("$1,30", rows[0].TextContent);
+        Assert.Contains("$2,10", rows[1].TextContent);
         Assert.Equal(3.40m, 1.30m + 2.10m);
     }
 
@@ -97,7 +97,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
-    // Zero tax (single 0 rate): the simple row stays with the $0.00 amount.
+    // Zero tax (single 0 rate): the simple row stays with the $0,00 amount.
     [Fact]
     public void ZeroTax_KeepsSimpleIvaRow_WithZeroAmount()
     {
@@ -108,7 +108,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
 
         Assert.Contains("IVA", aside);
         Assert.DoesNotContain("IVA 0%", aside);
-        Assert.Contains("$0.00", aside);
+        Assert.Contains("$0,00", aside);
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
@@ -130,16 +130,16 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         var rows = cut.FindAll("[data-testid^='cart-tax-rate-']");
 
         Assert.Equal(2, rows.Count);
-        Assert.Contains("$0.01", rows[0].TextContent);
-        Assert.Contains("$0.02", rows[1].TextContent);
-        var rowSum = decimal.Parse(rows[0].TextContent.Split('$')[1]) +
-                     decimal.Parse(rows[1].TextContent.Split('$')[1]);
+        Assert.Contains("$0,01", rows[0].TextContent);
+        Assert.Contains("$0,02", rows[1].TextContent);
+        var rowSum = decimal.Parse(rows[0].TextContent.Split('$')[1], ArggonStores.Shared.Formatting.MoneyFormat.NumberFormat) +
+                     decimal.Parse(rows[1].TextContent.Split('$')[1], ArggonStores.Shared.Formatting.MoneyFormat.NumberFormat);
         Assert.Equal(0.03m, rowSum);
     }
 
     // Legacy out-of-range rate (stored fraction 10 = 1000%): the tax line stays
     // computed from the stored value (price × rate), and the summary flags the
-    // invalid rate instead of silently presenting $500.00 on a $50.00 line as a
+    // invalid rate instead of silently presenting $500,00 on a $50,00 line as a
     // legitimate tax (bug-product-form-tax-rate-percent-trap).
     [Fact]
     public void OutOfRangeRate_FlagsTheTaxLine_WithTheStoredFractionAmount()
@@ -149,7 +149,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         var cut = RenderAside();
 
         Assert.NotNull(cut.Find("[data-testid='cart-invalid-tax-rate-warning']"));
-        Assert.Contains("$500.00", cut.Find("aside").TextContent);
+        Assert.Contains("$500,00", cut.Find("aside").TextContent);
     }
 
     [Fact]
@@ -160,6 +160,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         var cut = RenderAside();
 
         Assert.Empty(cut.FindAll("[data-testid='cart-invalid-tax-rate-warning']"));
-        Assert.Contains("$10.50", cut.Find("aside").TextContent);
+        Assert.Contains("$10,50", cut.Find("aside").TextContent);
     }
 }

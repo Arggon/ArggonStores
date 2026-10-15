@@ -15,9 +15,9 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 1, previousTotal: 3.99m,
             newCount: 2, newTotal: 7.98m,
-            newTotalDisplay: "$7.98");
+            newTotalDisplay: "$7,98");
 
-        Assert.Equal("Carrito: 2 artículos. Total: $7.98.", message);
+        Assert.Equal("Carrito: 2 artículos. Total: $7,98.", message);
     }
 
     [Fact]
@@ -26,9 +26,9 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 0, previousTotal: 0m,
             newCount: 1, newTotal: 3.99m,
-            newTotalDisplay: "$3.99");
+            newTotalDisplay: "$3,99");
 
-        Assert.Equal("Carrito: 1 artículo. Total: $3.99.", message);
+        Assert.Equal("Carrito: 1 artículo. Total: $3,99.", message);
     }
 
     [Fact]
@@ -37,9 +37,9 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 3, previousTotal: 20m,
             newCount: 2, newTotal: 15m,
-            newTotalDisplay: "$15.00");
+            newTotalDisplay: "$15,00");
 
-        Assert.Equal("Artículo eliminado del carrito. Total: $15.00.", message);
+        Assert.Equal("Artículo eliminado del carrito. Total: $15,00.", message);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 10m,
             newCount: 0, newTotal: 0m,
-            newTotalDisplay: "$0.00");
+            newTotalDisplay: "$0,00");
 
         Assert.Equal(PosCartLiveRegionAnnouncer.CartEmptyMessage, message);
     }
@@ -61,9 +61,9 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 6m,
             newCount: 2, newTotal: 9m,
-            newTotalDisplay: "$9.00");
+            newTotalDisplay: "$9,00");
 
-        Assert.Equal("Cantidad actualizada. Total: $9.00.", message);
+        Assert.Equal("Cantidad actualizada. Total: $9,00.", message);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 6m,
             newCount: 2, newTotal: 6m,
-            newTotalDisplay: "$6.00");
+            newTotalDisplay: "$6,00");
 
         Assert.Equal(string.Empty, message);
     }
@@ -85,7 +85,7 @@ public class PosCartLiveRegionAnnouncerTest
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 0, previousTotal: 0m,
             newCount: 0, newTotal: 0m,
-            newTotalDisplay: "$0.00");
+            newTotalDisplay: "$0,00");
 
         Assert.Equal(string.Empty, message);
     }

@@ -66,7 +66,7 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             CashInput(cut).Input(typed);
 
             // 10.5 received against an 8.00 total: 2.50 change and confirm enabled — never 105.
-            Assert.Contains("$2.50", cut.Markup);
+            Assert.Contains("$2,50", cut.Markup);
             Assert.False(CompleteButton(cut).HasAttribute("disabled"));
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
             Assert.Equal(typed, CashInput(cut).GetAttribute("value"));
@@ -90,7 +90,7 @@ public class CheckoutPaymentModalCultureTest : BunitContext
 
             CashInput(cut).Input("10,5");
 
-            Assert.Contains("$2.50", cut.Markup);
+            Assert.Contains("$2,50", cut.Markup);
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
         });
     }
@@ -124,7 +124,7 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             var cut = RenderCashStep(8m);
 
             CashInput(cut).Input("10,5");
-            Assert.Contains("$2.50", cut.Markup);
+            Assert.Contains("$2,50", cut.Markup);
             Assert.False(CompleteButton(cut).HasAttribute("disabled"));
 
             CashInput(cut).Input("5");
@@ -197,7 +197,7 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             CashInput(cut).Input("10,");
 
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
-            Assert.Contains("$2.00", cut.Markup);   // 10 - 8, recomputed live
+            Assert.Contains("$2,00", cut.Markup);   // 10 - 8, recomputed live
         });
     }
 

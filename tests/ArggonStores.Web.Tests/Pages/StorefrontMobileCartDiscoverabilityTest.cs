@@ -109,7 +109,7 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Single(cut.FindAll("[data-testid='storefront-mobile-cart-bar']")));
         Assert.Contains("1 artículo", cut.Find("[data-testid='storefront-mobile-cart-bar-count']").TextContent);
-        Assert.Contains("$10.00", cut.Find("[data-testid='storefront-mobile-cart-bar-total']").TextContent);
+        Assert.Contains("$10,00", cut.Find("[data-testid='storefront-mobile-cart-bar-total']").TextContent);
     }
 
     [Fact]

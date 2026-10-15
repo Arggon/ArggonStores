@@ -99,7 +99,6 @@ public class ReceiptService : IReceiptService
                     col.Item().AlignCenter().Text(store.Address).FontSize(7);
                     if (!string.IsNullOrWhiteSpace(store.Phone))
                         col.Item().AlignCenter().Text($"Tel: {store.Phone}").FontSize(7);
-                    col.Item().AlignCenter().Text($"RNC: {store.Subdomain}").FontSize(7);
                     col.Item().LineHorizontal(0.5f);
 
                     col.Item().Text(text =>

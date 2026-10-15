@@ -14,12 +14,12 @@
         <div class="bg-surface-container rounded-xl p-4">
             <p class="text-sm text-on-surface-variant mb-1">Apertura</p>
             <p class="text-lg font-bold text-on-surface">@FormatShiftTime(shift.OpenedAt, DateTimeFormats.TimeOnly)</p>
-            <p class="text-sm text-on-surface-variant">Monto: $@shift.OpeningBalance.ToString("N2")</p>
+            <p class="text-sm text-on-surface-variant">Monto: @MoneyFormat.Format(shift.OpeningBalance)</p>
         </div>
         <div class="bg-surface-container rounded-xl p-4">
             <p class="text-sm text-on-surface-variant mb-1">Cierre</p>
             <p class="text-lg font-bold text-on-surface">@(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.TimeOnly) : "En curso")</p>
-            <p class="text-sm text-on-surface-variant">Final: @(shift.ClosingBalance?.ToString("N2") ?? "-")</p>
+            <p class="text-sm text-on-surface-variant">Final: @(shift.ClosingBalance is decimal __v ? MoneyFormat.Format(__v) : "-")</p>
         </div>
     </div>
 
@@ -31,28 +31,28 @@
                     <span class="material-symbols-outlined text-primary text-[20px]">point_of_sale</span>
                     <span class="text-sm text-on-surface">Ventas en Efectivo</span>
                 </div>
-                <span class="text-sm font-bold text-on-surface">$@report.Summary.TotalCashPayments.ToString("N2")</span>
+                <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(report.Summary.TotalCashPayments)</span>
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
                     <span class="material-symbols-outlined text-green-500 text-[20px]">add_circle</span>
                     <span class="text-sm text-on-surface">Ingresos (Pay In)</span>
                 </div>
-                <span class="text-sm font-bold text-green-500">$@report.Summary.TotalPayIns.ToString("N2")</span>
+                <span class="text-sm font-bold text-green-500">@MoneyFormat.Format(report.Summary.TotalPayIns)</span>
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
                     <span class="material-symbols-outlined text-red-500 text-[20px]">remove_circle</span>
                     <span class="text-sm text-on-surface">Retiros (Pay Out)</span>
                 </div>
-                <span class="text-sm font-bold text-red-500">$@report.Summary.TotalPayOuts.ToString("N2")</span>
+                <span class="text-sm font-bold text-red-500">@MoneyFormat.Format(report.Summary.TotalPayOuts)</span>
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
                     <span class="material-symbols-outlined text-orange-500 text-[20px]">cancel</span>
                     <span class="text-sm text-on-surface">Anulaciones (Void)</span>
                 </div>
-                <span class="text-sm font-bold text-orange-500">$@report.Summary.TotalVoids.ToString("N2")</span>
+                <span class="text-sm font-bold text-orange-500">@MoneyFormat.Format(report.Summary.TotalVoids)</span>
             </div>
         </div>
     </div>
@@ -60,18 +60,18 @@
     <div class="border-t border-outline-variant/20 pt-4">
         <div class="flex justify-between items-center mb-2">
             <span class="text-sm text-on-surface-variant">Balance Esperado</span>
-            <span class="text-sm font-bold text-on-surface">$@shift.ExpectedBalance.ToString("N2")</span>
+            <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(shift.ExpectedBalance)</span>
         </div>
         @if (shift.ClosingBalance.HasValue)
         {
             <div class="flex justify-between items-center mb-2">
                 <span class="text-sm text-on-surface-variant">Balance Final Declarado</span>
-                <span class="text-sm font-bold text-on-surface">$@shift.ClosingBalance.Value.ToString("N2")</span>
+                <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(shift.ClosingBalance.Value)</span>
             </div>
             <div class="flex justify-between items-center">
                 <span class="text-sm font-semibold text-on-surface">Diferencia</span>
                 <span class="text-lg font-bold @(shift.Difference > 0 ? "text-primary" : shift.Difference < 0 ? "text-error" : "text-on-surface")">
-                    @(shift.Difference > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                    @MoneyFormat.FormatSigned(shift.Difference.Value)
                 </span>
             </div>
         }

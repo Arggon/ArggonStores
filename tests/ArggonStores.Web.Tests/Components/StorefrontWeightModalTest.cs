@@ -54,13 +54,13 @@ public class StorefrontWeightModalTest : BunitContext
     {
         var cut = RenderModal(maxWeight: 5m, price: 10m);
 
-        Assert.Contains("$10.00/kg", cut.Markup);
+        Assert.Contains("$10,00/kg", cut.Markup);
         Assert.Contains("Disponible: 5 kg", cut.Markup);
 
         EnterWeight(cut, "1.5");
 
         Assert.Contains("value=\"1.5\"", cut.Markup);
-        Assert.Contains("$15.00", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent);
+        Assert.Contains("$15,00", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent);
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class StorefrontWeightModalTest : BunitContext
         plusButton.Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Contains("$1.10", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent));
+            Assert.Contains("$1,10", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent));
         Assert.False(cancelled);
         Assert.Null(confirmed);
     }

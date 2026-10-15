@@ -23,7 +23,7 @@
             <span class="relative flex h-2.5 w-2.5">
                 <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
             </span>
-            <span class="text-xs text-white/90 font-medium hidden sm:inline">$@currentShift.ExpectedBalance.ToString("N2")</span>
+            <span class="text-xs text-white/90 font-medium hidden sm:inline">@MoneyFormat.Format(currentShift.ExpectedBalance)</span>
             <span class="material-symbols-outlined text-white/60 text-[16px]">point_of_sale</span>
         }
     </button>
@@ -46,7 +46,7 @@
             {
                 <div class="px-4 py-3 border-b border-surface-container-high">
                     <p class="text-xs text-on-surface/50">Turno abierto</p>
-                    <p class="text-sm font-semibold text-on-surface">$@currentShift.ExpectedBalance.ToString("N2")</p>
+                    <p class="text-sm font-semibold text-on-surface">@MoneyFormat.Format(currentShift.ExpectedBalance)</p>
                 </div>
                 <div class="py-1">
                     <button @onclick="HandlePayIn" role="menuitem"

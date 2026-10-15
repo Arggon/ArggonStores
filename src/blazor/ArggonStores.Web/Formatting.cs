@@ -257,7 +257,7 @@ public static class Formatting
     // delivered by PublicStoreDto.CurrencySymbol; falls back to "$" when the
     // symbol is missing (cached payloads, empty server config).
     public static string FormatMoney(decimal value, string? symbol)
-        => (string.IsNullOrWhiteSpace(symbol) ? DefaultCurrencySymbol : symbol) + value.ToString("N2", CultureInfo.InvariantCulture);
+        => ArggonStores.Shared.Formatting.MoneyFormat.Format(value, symbol);
 
     public static string GetItemSummary(CartItem item)
     {

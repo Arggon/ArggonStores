@@ -239,7 +239,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("$1.99 / Unidad", cut.Markup));
+            () => Assert.Contains("$1,99 / Unidad", cut.Markup));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public class ProductSearchTest : BunitContext
         await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
-            () => Assert.Contains("$3.50 / KG", cut.Markup));
+            () => Assert.Contains("$3,50 / KG", cut.Markup));
     }
 
     [Fact]

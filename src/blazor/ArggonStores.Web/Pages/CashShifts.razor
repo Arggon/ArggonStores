@@ -78,16 +78,16 @@
                                 <td class="px-6 py-4 text-sm text-on-surface">
                                     @(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.ListDateTime) : "-")
                                 </td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">$@shift.OpeningBalance.ToString("N2")</td>
-                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">@MoneyFormat.Format(shift.OpeningBalance)</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">@MoneyFormat.Format(shift.ExpectedBalance)</td>
                                 <td class="px-6 py-4 text-sm text-on-surface text-start font-medium">
-                                    @(shift.ClosingBalance?.ToString("N2") ?? "-")
+                                    @(shift.ClosingBalance is decimal __v ? MoneyFormat.Format(__v) : "-")
                                 </td>
                                 <td class="px-6 py-4 text-start">
                                     @if (shift.Difference.HasValue)
                                     {
                                         <span class="text-sm font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
-                                            @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                                            @MoneyFormat.FormatSigned(shift.Difference.Value)
                                         </span>
                                     }
                                     else
@@ -156,15 +156,15 @@
                         <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-outline-variant/20">
                             <div class="text-center">
                                 <p class="text-[10px] text-on-surface-variant uppercase">Inicial</p>
-                                <p class="text-xs font-medium text-on-surface">$@shift.OpeningBalance.ToString("N2")</p>
+                                <p class="text-xs font-medium text-on-surface">@MoneyFormat.Format(shift.OpeningBalance)</p>
                             </div>
                             <div class="text-center">
                                 <p class="text-[10px] text-on-surface-variant uppercase">Esperado</p>
-                                <p class="text-xs font-medium text-on-surface">$@shift.ExpectedBalance.ToString("N2")</p>
+                                <p class="text-xs font-medium text-on-surface">@MoneyFormat.Format(shift.ExpectedBalance)</p>
                             </div>
                             <div class="text-center">
                                 <p class="text-[10px] text-on-surface-variant uppercase">Final</p>
-                                <p class="text-xs font-medium text-on-surface">@(shift.ClosingBalance?.ToString("N2") ?? "-")</p>
+                                <p class="text-xs font-medium text-on-surface">@(shift.ClosingBalance is decimal __v ? MoneyFormat.Format(__v) : "-")</p>
                             </div>
                         </div>
                         <div class="flex items-center justify-between mt-1">
@@ -173,7 +173,7 @@
                                 @if (shift.Difference.HasValue)
                                 {
                                     <span class="text-xs font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
-                                        @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                                        @MoneyFormat.FormatSigned(shift.Difference.Value)
                                     </span>
                                 }
                                 else

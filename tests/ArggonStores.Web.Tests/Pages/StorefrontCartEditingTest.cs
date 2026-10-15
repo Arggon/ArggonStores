@@ -47,7 +47,7 @@ public class StorefrontCartEditingTest : BunitContext
 
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0.6m), Times.Once));
-        cut.WaitForAssertion(() => Assert.Contains("$6.78", cut.Find("aside").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("$6,78", cut.Find("aside").TextContent));
         Assert.Equal(0.6m, _trackedItems.Single(i => i.ProductId == item.ProductId).Quantity);
     }
 
