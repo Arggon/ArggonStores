@@ -414,6 +414,7 @@ builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();
