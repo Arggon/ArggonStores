@@ -26,9 +26,9 @@ public class CheckoutPanelTest : BunitContext
 
         var cut = Render<CheckoutPanel>();
 
-        Assert.Contains("$20.00", cut.Markup);
-        Assert.Contains("$4.20", cut.Markup);
-        Assert.Contains("$24.20", cut.Markup);
+        Assert.Contains("$20,00", cut.Markup);
+        Assert.Contains("$4,20", cut.Markup);
+        Assert.Contains("$24,20", cut.Markup);
     }
 
     // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
@@ -59,7 +59,7 @@ public class CheckoutPanelTest : BunitContext
 
         var cut = Render<CheckoutPanel>();
 
-        Assert.Contains("$0.00", cut.Markup);
+        Assert.Contains("$0,00", cut.Markup);
     }
 
     [Fact]

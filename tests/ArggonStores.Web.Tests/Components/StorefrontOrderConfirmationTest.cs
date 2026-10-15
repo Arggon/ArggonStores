@@ -24,7 +24,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.OrderConfirmation, order));
 
         Assert.Contains(order.Id.ToString().Substring(0, 8), cut.Markup);
-        Assert.Contains("$150.00", cut.Markup);
+        Assert.Contains("$150,00", cut.Markup);
         Assert.Contains("Pendiente de pago", cut.Markup);
         Assert.DoesNotContain("PendingPayment", cut.Markup);
     }

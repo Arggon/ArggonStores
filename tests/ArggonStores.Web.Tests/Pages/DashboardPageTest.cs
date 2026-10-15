@@ -145,7 +145,7 @@ public class DashboardPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
 
         Assert.Contains("42", cut.Markup);
-        Assert.Contains("$12,345.67", cut.Markup);
+        Assert.Contains("$12.345,67", cut.Markup);
         Assert.Contains("3.5", cut.Markup);
         Assert.Contains("+2.5%", cut.Markup);
         Assert.Contains("Manzanas", cut.Markup);

@@ -64,8 +64,8 @@ public class StorefrontCartLinesLayoutTest : BunitContext
 
         // 3.77 * 3 = 11.31 without the 13% IVA term; the tax-inclusive 12.78
         // (the default-on rendering pinned by the layout tests) must not appear.
-        Assert.Contains("$11.31", cut.Markup);
-        Assert.DoesNotContain("$12.78", cut.Markup);
+        Assert.Contains("$11,31", cut.Markup);
+        Assert.DoesNotContain("$12,78", cut.Markup);
     }
 
     private static AngleSharp.Dom.IElement RowOf(IRenderedComponent<StorefrontCartLines> cut)

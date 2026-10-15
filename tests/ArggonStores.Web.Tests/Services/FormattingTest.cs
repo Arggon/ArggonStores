@@ -48,17 +48,17 @@ public class FormattingTest
     }
 
     [Theory]
-    [InlineData(0, "$0.00")]
-    [InlineData(1234.5, "$1,234.50")]
-    [InlineData(12345.67, "$12,345.67")]
-    [InlineData(10, "$10.00")]
+    [InlineData(0, "$0,00")]
+    [InlineData(1234.5, "$1.234,50")]
+    [InlineData(12345.67, "$12.345,67")]
+    [InlineData(10, "$10,00")]
     public void FormatMoney_RendersDollarSignWithGroupedDecimals(decimal value, string expected)
     {
         Assert.Equal(expected, Formatting.FormatMoney(value));
     }
 
     [Theory]
-    [InlineData(0.5, 20, "0.5 kg × $20.00/kg")]
+    [InlineData(0.5, 20, "0.5 kg × $20,00/kg")]
     public void GetItemSummary_WeightItem_ShowsKilogramsAndPricePerKg(decimal weight, decimal price, string expected)
     {
         var item = new CartItem
@@ -76,7 +76,7 @@ public class FormattingTest
     }
 
     [Theory]
-    [InlineData(3, 10, "×3 @ $10.00")]
+    [InlineData(3, 10, "×3 @ $10,00")]
     public void GetItemSummary_UnitItem_ShowsQuantityMarkerAndPrice(int quantity, decimal price, string expected)
     {
         var item = new CartItem

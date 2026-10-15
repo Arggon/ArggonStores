@@ -9,7 +9,7 @@ namespace ArggonStores.Tests.Services;
 public class ReceiptFormattingTests
 {
     [Fact]
-    public void FormatMoney_UnderEsArCulture_RendersInvariantFormat()
+    public void FormatMoney_UnderEsArCulture_RendersArgentineFormat()
     {
         var original = CultureInfo.CurrentCulture;
         try
@@ -18,7 +18,7 @@ public class ReceiptFormattingTests
 
             var result = ReceiptFormatting.FormatMoney(1234.5m, PosSettings.DefaultCurrencySymbol);
 
-            Assert.Equal("$1,234.50", result);
+            Assert.Equal("$1.234,50", result);
         }
         finally
         {
@@ -27,11 +27,11 @@ public class ReceiptFormattingTests
     }
 
     [Fact]
-    public void FormatMoney_Zero_RendersInvariantZero()
+    public void FormatMoney_Zero_RendersArgentineZero()
     {
         var result = ReceiptFormatting.FormatMoney(0m, "$");
 
-        Assert.Equal("$0.00", result);
+        Assert.Equal("$0,00", result);
     }
 
     [Fact]
@@ -39,13 +39,13 @@ public class ReceiptFormattingTests
     {
         var result = ReceiptFormatting.FormatMoney(1234.5m, "S/");
 
-        Assert.Equal("S/1,234.50", result);
+        Assert.Equal("S/1.234,50", result);
     }
 
     [Fact]
     public void FormatMoney_WithNullOrWhitespaceSymbol_FallsBackToDefault()
     {
-        Assert.Equal("$0.00", ReceiptFormatting.FormatMoney(0m, null!));
-        Assert.Equal("$0.00", ReceiptFormatting.FormatMoney(0m, "   "));
+        Assert.Equal("$0,00", ReceiptFormatting.FormatMoney(0m, null!));
+        Assert.Equal("$0,00", ReceiptFormatting.FormatMoney(0m, "   "));
     }
 }

@@ -44,7 +44,7 @@
                             </div>
                             <span data-testid="order-status-@order.Id"
                                   class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">@OrderStatusDisplay.GetOrderStatusLabel(order.Status)</span>
-                            <span class="text-sm font-bold text-on-surface">@order.Total.ToString("N2")</span>
+                            <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(order.Total)</span>
                         </a>
                     </li>
                 }

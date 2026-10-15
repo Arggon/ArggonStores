@@ -15,7 +15,7 @@ namespace ArggonStores.Web.Tests.Components;
 /// as the opening value, one stock/error copy — is asserted per mode through
 /// <c>[Theory]</c>. Only entry semantics stay mode-specific (0.01 kg grid and 0.1 kg
 /// buttons vs whole units, kg suffix, per-mode fixtures).
-/// Decimal assertions here ("1.0", "$1.00", "5.0") rely on the invariant culture
+/// Decimal assertions here ("1.0", "$1,00", "5.0") rely on the invariant culture
 /// fixed process-wide by <see cref="TestCulture.NormalizeToInvariantCulture"/>.
 /// </summary>
 public class PosAddItemModalTest : BunitContext
@@ -444,11 +444,11 @@ public class PosAddItemModalTest : BunitContext
         // still reflects the opening 1 kg draft, not the typed 15.
         Input(cut).Input("15");
         Assert.Contains("value=\"15\"", cut.Markup);
-        Assert.DoesNotContain("$150.00", cut.Markup);
+        Assert.DoesNotContain("$150,00", cut.Markup);
 
         // Commit (blur) snaps the draft and updates the subtotal.
         Input(cut).Blur();
-        Assert.Contains("$150.00", cut.Markup);
+        Assert.Contains("$150,00", cut.Markup);
 
         ClickAddToCart(cut);
 
@@ -468,7 +468,7 @@ public class PosAddItemModalTest : BunitContext
         Assert.Contains("value=\"81\"", cut.Markup);
 
         input.Blur();
-        Assert.Contains("$810.00", cut.Markup);
+        Assert.Contains("$810,00", cut.Markup);
 
         ClickAddToCart(cut);
 
@@ -484,7 +484,7 @@ public class PosAddItemModalTest : BunitContext
         Input(cut).Change("1.5");
 
         Assert.Contains("value=\"1.5\"", cut.Markup);
-        Assert.Contains("$15.00", cut.Markup);
+        Assert.Contains("$15,00", cut.Markup);
 
         ClickAddToCart(cut);
 
@@ -502,7 +502,7 @@ public class PosAddItemModalTest : BunitContext
         Input(cut).Change("1.75");
 
         Assert.Contains("value=\"1.75\"", cut.Markup);
-        Assert.Contains("$17.50", cut.Markup);
+        Assert.Contains("$17,50", cut.Markup);
 
         ClickAddToCart(cut);
 
@@ -520,7 +520,7 @@ public class PosAddItemModalTest : BunitContext
         Input(cut).Change("1.555");
 
         Assert.Contains("value=\"1.56\"", cut.Markup);
-        Assert.Contains("$15.60", cut.Markup);
+        Assert.Contains("$15,60", cut.Markup);
 
         ClickAddToCart(cut);
 
@@ -537,7 +537,7 @@ public class PosAddItemModalTest : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("value=\"1.1\"", cut.Markup);
-            Assert.Contains("$11.00", cut.Markup);
+            Assert.Contains("$11,00", cut.Markup);
         });
     }
 
@@ -551,7 +551,7 @@ public class PosAddItemModalTest : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("value=\"0.9\"", cut.Markup);
-            Assert.Contains("$9.00", cut.Markup);
+            Assert.Contains("$9,00", cut.Markup);
         });
     }
 
@@ -566,7 +566,7 @@ public class PosAddItemModalTest : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("value=\"2.1\"", cut.Markup);
-            Assert.Contains("$21.00", cut.Markup);
+            Assert.Contains("$21,00", cut.Markup);
         });
     }
 
