@@ -47,7 +47,8 @@ public class OpenShiftModalCultureTest : BunitContext
             var cut = RenderAndShow();
 
             var input = cut.Find("input[type='number']");
-            Assert.Equal("0", input.GetAttribute("value"));
+            Assert.True(string.IsNullOrEmpty(input.GetAttribute("value")));
+            Assert.Equal("Ej.: 20000", input.GetAttribute("placeholder"));
             Assert.Equal("0.01", input.GetAttribute("step"));
             Assert.Equal("0", input.GetAttribute("min"));
         });
