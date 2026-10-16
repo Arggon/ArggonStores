@@ -177,9 +177,9 @@ public class InventoryPageTest : BunitContext
     // ---- Summary-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
     // The "Total de Productos" summary card is display-only, so it renders the
     // plain Card class set (shadow-card + transition) — never the opt-in hover
-    // pop (lift + spring shadow) that signals interactivity. The search card
-    // right below it (Hover="false" already) shares the same class set, which
-    // the same assertion also pins.
+    // pop (lift + spring shadow) that signals interactivity. Each card is
+    // pinned by its own deterministic selector: the summary card by its
+    // flex-1 sizing Class, the search card below it by its p-4 spacing Class.
 
     [Fact]
     public void SummaryCard_RendersWithoutHoverPopAffordance()
@@ -196,6 +196,15 @@ public class InventoryPageTest : BunitContext
         Assert.DoesNotContain("card-spring", summaryCard.ClassName);
         Assert.DoesNotContain("hover:-translate-y-0.5", summaryCard.ClassName);
         Assert.DoesNotContain("hover:shadow-card-hover", summaryCard.ClassName);
+
+        // The search Card root is the page's only div with both the non-hover
+        // shadow and the p-4 spacing Class (the summary card uses p-5, the
+        // table container uses shadow-md).
+        var searchCard = cut.Find("div.p-4.shadow-card");
+        Assert.Contains("transition-all duration-200", searchCard.ClassName);
+        Assert.DoesNotContain("card-spring", searchCard.ClassName);
+        Assert.DoesNotContain("hover:-translate-y-0.5", searchCard.ClassName);
+        Assert.DoesNotContain("hover:shadow-card-hover", searchCard.ClassName);
     }
 
     [Fact]
