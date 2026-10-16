@@ -19,8 +19,11 @@ public static class AppRoutes
     /// <summary>Login page.</summary>
     public const string Login = "login";
 
-    /// <summary>POS home page.</summary>
-    public const string Home = "./";
+    /// <summary>
+    /// POS home page (the Checkout screen). Moved from the app root to <c>/pos</c>
+    /// (task-root-opens-marketplace): the root now opens the marketplace.
+    /// </summary>
+    public const string Home = "pos";
 
     /// <summary>Marketplace home page (consumers: Login.razor post-customer-signin target).</summary>
     public const string Marketplace = "marketplace";
