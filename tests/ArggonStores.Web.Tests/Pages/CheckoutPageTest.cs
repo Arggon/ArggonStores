@@ -66,6 +66,8 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(new Mock<ICashShiftService>().Object);
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
+        Services.AddSingleton<IPosCustomerState>(new PosCustomerState());
+        Services.AddSingleton(new Mock<IStoreCustomerService>().Object);
         Services.AddSingleton(new Mock<IStorefrontService>().Object);
 
         var shortcuts = new Mock<IKeyboardShortcutService>();

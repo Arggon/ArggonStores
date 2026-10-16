@@ -384,6 +384,16 @@ public class PosDbContext : DbContext
             entity.HasIndex(s => new { s.StoreId, s.ReceiptNumber })
                 .IsUnique();
 
+            // POS customer picker: null = Consumidor Final. Deleting a customer keeps
+            // the sale (FK set null); the name/document snapshot stays on the row.
+            entity.Property(s => s.CustomerName).HasMaxLength(StoreCustomer.FullNameMaxLength);
+            entity.Property(s => s.CustomerDocument).HasMaxLength(StoreCustomer.DocumentMaxLength);
+            entity.HasIndex(s => new { s.CustomerId, s.CreatedAt });
+            entity.HasOne<StoreCustomer>()
+                .WithMany()
+                .HasForeignKey(s => s.CustomerId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.Property(s => s.SubTotal)
                 .HasColumnType("decimal(18,2)");
 

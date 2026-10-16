@@ -61,4 +61,38 @@ public class CustomersPageTest : BunitContext
         Assert.Contains("Ingresá el nombre del cliente.", cut.Find("[data-testid=customer-form-error]").TextContent);
         _service.Verify(s => s.CreateAsync(It.IsAny<SaveStoreCustomerRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public void Purchases_CombineCounterAndOnline_AndHistoryShowsBothChannels()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreCustomerDto { Id = id, FullName = "Lucía", OrderCount = 1, CounterSaleCount = 2, TotalSpent = 3000m }]);
+        _service.Setup(s => s.GetHistoryAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(
+        [
+            new StoreCustomerHistoryItem { CreatedAt = DateTime.UtcNow, Channel = "Mostrador", Reference = "0001-000045", Total = 1500m, Status = "Completada" },
+            new StoreCustomerHistoryItem { CreatedAt = DateTime.UtcNow.AddDays(-1), Channel = "Online", Reference = "#AB12CD34", Total = 1500m, Status = "Pagado" },
+        ]);
+
+        var cut = Render<Customers>();
+        cut.WaitForAssertion(() => Assert.Equal("3", cut.Find("[data-testid=customer-purchases]").TextContent.Trim()));
+        Assert.DoesNotContain("no se asocian a un cliente", cut.Markup);
+
+        cut.Find("[data-testid=customer-history-open]").Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid=customer-history-row]").Count));
+        Assert.Contains("Mostrador", cut.Markup);
+        Assert.Contains("0001-000045", cut.Markup);
+        Assert.Contains("#AB12CD34", cut.Markup);
+    }
+
+    [Fact]
+    public void History_Empty_ShowsMessage()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([new StoreCustomerDto { Id = id, FullName = "Ana" }]);
+        _service.Setup(s => s.GetHistoryAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        var cut = Render<Customers>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=customer-history-open]").Click());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=customer-history-empty]")));
+    }
 }

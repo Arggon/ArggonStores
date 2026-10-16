@@ -56,6 +56,12 @@ public record SaleResponse
     public string PaymentMethod { get; init; } = "Cash";
     /// <summary>Identifier of the store where the sale occurred.</summary>
     public Guid? StoreId { get; init; }
+    /// <summary>Customer attached at the POS; null means "Consumidor Final".</summary>
+    public Guid? CustomerId { get; init; }
+    /// <summary>Customer name snapshot at sale time.</summary>
+    public string? CustomerName { get; init; }
+    /// <summary>Customer DNI/CUIT snapshot at sale time.</summary>
+    public string? CustomerDocument { get; init; }
 }
 
 /// <summary>Product and quantity pair for creating a sale.</summary>
@@ -83,6 +89,8 @@ public record CreateSaleRequest
     /// <summary>Payment method used ("Cash" or "Card").</summary>
     [Required]
     public string PaymentMethod { get; init; } = "Cash";
+    /// <summary>Customer from the store's Clientes list; null means "Consumidor Final".</summary>
+    public Guid? CustomerId { get; init; }
 }
 
 /// <summary>Response returned after a sale is successfully created.</summary>

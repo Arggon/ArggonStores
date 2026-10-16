@@ -264,6 +264,17 @@ public class SalesController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }
 
+        // Validate the POS-selected customer BEFORE charging the card, so a stale or
+        // foreign customer id never leaves a captured payment without a sale.
+        try
+        {
+            await _saleService.ResolveCustomerAsync(storeId.Value, request.CustomerId, HttpContext.RequestAborted);
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+
         var externalRef = request.ExternalId == Guid.Empty ? Guid.NewGuid().ToString() : request.ExternalId.ToString();
 
         var (success, paymentId, statusDetail, errorMessage) = await _paymentService.ProcessCardPaymentAsync(
@@ -289,7 +300,8 @@ public class SalesController : ControllerBase
                 ExternalId = request.ExternalId == Guid.Empty ? Guid.NewGuid() : request.ExternalId,
                 CashTendered = 0,
                 PaymentMethod = "card",
-                Items = request.Items
+                Items = request.Items,
+                CustomerId = request.CustomerId
             };
 
             var result = await _saleService.CreateSaleAsync(storeId.Value, saleRequest, cashierId.Value, HttpContext.RequestAborted);

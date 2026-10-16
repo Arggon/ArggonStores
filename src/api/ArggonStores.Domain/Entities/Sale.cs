@@ -64,6 +64,14 @@ public class Sale
     public DateTime CreatedAt { get; private set; }
     public string? Source { get; private set; }
     public PaymentMethod PaymentMethod { get; private set; }
+    /// <summary>
+    /// Customer from the store's Clientes list, or null for "Consumidor Final"
+    /// (anonymous counter sale). Name/document are snapshotted at sale time so the
+    /// receipt and history stay stable if the customer is later edited or deleted.
+    /// </summary>
+    public Guid? CustomerId { get; private set; }
+    public string? CustomerName { get; private set; }
+    public string? CustomerDocument { get; private set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public User? Cashier { get; set; }
 
@@ -101,6 +109,16 @@ public class Sale
         CashTendered = Money.Round(cashTendered);
         ChangeGiven = isCash ? Money.Round(cashTendered - Total) : 0;
         Status = SaleStatus.Completed;
+    }
+
+    public void AssignCustomer(StoreCustomer customer)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        if (StoreId is null || customer.StoreId != StoreId)
+            throw new ArggonStores.Domain.Exceptions.DomainValidationException("El cliente no pertenece a esta tienda.");
+        CustomerId = customer.Id;
+        CustomerName = customer.FullName;
+        CustomerDocument = customer.DocumentNumber;
     }
 
     public void Void()
