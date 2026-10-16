@@ -18,9 +18,11 @@ public class CheckoutFacade : ICheckoutFacade
     private readonly ISaleService saleService;
     private readonly ICashShiftService cashShiftService;
     private readonly IApiClient apiClient;
+    private readonly IPosCustomerState? customerState;
 
-    public CheckoutFacade(ICartState cartState, ISaleService saleService, ICashShiftService cashShiftService, IApiClient apiClient)
+    public CheckoutFacade(ICartState cartState, ISaleService saleService, ICashShiftService cashShiftService, IApiClient apiClient, IPosCustomerState? customerState = null)
     {
+        this.customerState = customerState;
         this.cartState = cartState;
         this.saleService = saleService;
         this.cashShiftService = cashShiftService;
@@ -35,6 +37,7 @@ public class CheckoutFacade : ICheckoutFacade
             ExternalId = Guid.NewGuid(),
             CashTendered = cashTendered,
             PaymentMethod = paymentMethod,
+            CustomerId = customerState?.Selected?.Id,
             Items = MapSaleItems(cartState.Items)
         };
 
@@ -50,6 +53,7 @@ public class CheckoutFacade : ICheckoutFacade
 
         // Clear the cart and refresh the shift only after a successful sale.
         await cartState.ClearCart();
+        customerState?.Reset();
         var shiftResult = await cashShiftService.GetCurrentShiftAsync(ct);
 
         return new CheckoutSaleResult
@@ -73,6 +77,7 @@ public class CheckoutFacade : ICheckoutFacade
             PayerEmail = input.PayerEmail,
             Amount = cartState.GetTotal(),
             ExternalId = Guid.NewGuid(),
+            CustomerId = customerState?.Selected?.Id,
             Items = MapSaleItems(cartState.Items)
         };
 
@@ -81,6 +86,7 @@ public class CheckoutFacade : ICheckoutFacade
         {
             // Clear the cart only after a successful payment (mirrors CompleteCashSaleAsync).
             await cartState.ClearCart();
+            customerState?.Reset();
             return new CardPaymentResult
             {
                 Success = true,

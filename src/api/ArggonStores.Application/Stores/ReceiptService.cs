@@ -116,6 +116,14 @@ public class ReceiptService : IReceiptService
                         text.Span("Cajero: ").Bold();
                         text.Span(sale.CashierName);
                     });
+                    foreach (var (label, value) in ReceiptCustomerLines.Build(sale.CustomerName, sale.CustomerDocument))
+                    {
+                        col.Item().Text(text =>
+                        {
+                            text.Span(label).Bold();
+                            text.Span(value);
+                        });
+                    }
 
                     col.Item().LineHorizontal(0.5f);
 

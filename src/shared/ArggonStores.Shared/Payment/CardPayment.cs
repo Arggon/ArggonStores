@@ -29,6 +29,8 @@ public record CardPaymentRequest
     [Required]
     [MinLength(1)]
     public List<SaleItemRequest> Items { get; init; } = [];
+    /// <summary>Customer from the store's Clientes list; null means "Consumidor Final".</summary>
+    public Guid? CustomerId { get; init; }
 }
 
 /// <summary>Response returned after processing a card payment.</summary>

@@ -9,6 +9,8 @@ public interface IStoreCustomerService
     Task<StoreCustomerDto> CreateAsync(SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task<StoreCustomerDto> UpdateAsync(Guid id, SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task DeleteAsync(Guid id, CancellationToken ct = default);
+    Task<List<StoreCustomerLookupDto>> LookupAsync(string query, CancellationToken ct = default);
+    Task<List<StoreCustomerHistoryItem>> GetHistoryAsync(Guid id, CancellationToken ct = default);
 }
 
 public class StoreCustomerService : IStoreCustomerService
@@ -29,4 +31,10 @@ public class StoreCustomerService : IStoreCustomerService
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)
         => _api.DeleteAsync($"/api/customers/{id}", ct);
+
+    public Task<List<StoreCustomerLookupDto>> LookupAsync(string query, CancellationToken ct = default)
+        => _api.GetAsync<List<StoreCustomerLookupDto>>($"/api/customers/lookup?q={Uri.EscapeDataString(query.Trim())}", ct);
+
+    public Task<List<StoreCustomerHistoryItem>> GetHistoryAsync(Guid id, CancellationToken ct = default)
+        => _api.GetAsync<List<StoreCustomerHistoryItem>>($"/api/customers/{id}/history", ct);
 }

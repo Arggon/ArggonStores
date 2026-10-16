@@ -28,6 +28,7 @@ public class SaleService : ISaleService
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy _taxPolicy;
     private readonly TimeProvider _timeProvider;
+    private readonly IStoreCustomerRepository? _storeCustomerRepository;
 
     /// <summary>
     /// Bounded retry budget for receipt-number collisions: concurrent same-store
@@ -50,7 +51,8 @@ public class SaleService : ISaleService
         IStoreSettingsRepository storeSettingsRepository,
         IDbExceptionInspector dbExceptionInspector,
         ITaxPolicy taxPolicy,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IStoreCustomerRepository? storeCustomerRepository = null)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -68,6 +70,7 @@ public class SaleService : ISaleService
         // DI resolve the wall clock; tests inject a FakeTimeProvider so
         // receipt-day bucketing is deterministic across DST transitions.
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _storeCustomerRepository = storeCustomerRepository;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
@@ -88,6 +91,8 @@ public class SaleService : ISaleService
                 throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
             }
         }
+
+        var customer = await ResolveCustomerAsync(storeId, request.CustomerId, cancellationToken);
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
@@ -274,6 +279,10 @@ public class SaleService : ISaleService
                         newSale.Items = saleItems;
                         newSale.CalculateTotals();
                         newSale.Complete(paymentMethod, request.CashTendered);
+                        if (customer is not null)
+                        {
+                            newSale.AssignCustomer(customer);
+                        }
 
                         await _saleRepository.AddAsync(newSale, ct);
 
@@ -816,8 +825,32 @@ public class SaleService : ISaleService
             CreatedAt = sale.CreatedAt,
             Source = sale.Source,
             PaymentMethod = sale.PaymentMethod.ToString(),
-            StoreId = sale.StoreId
+            StoreId = sale.StoreId,
+            CustomerId = sale.CustomerId,
+            CustomerName = sale.CustomerName,
+            CustomerDocument = sale.CustomerDocument
         };
+    }
+
+    /// <summary>
+    /// Resolves the POS-selected customer. Null id means "Consumidor Final" (no customer).
+    /// A customer from another store, or an unknown id, is rejected before anything is
+    /// persisted (and, on the card path, before the card is charged; see SalesController).
+    /// </summary>
+    public async Task<StoreCustomer?> ResolveCustomerAsync(Guid storeId, Guid? customerId, CancellationToken cancellationToken = default)
+    {
+        if (customerId is null || customerId == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (_storeCustomerRepository is null || storeId == Guid.Empty)
+        {
+            throw new DomainValidationException("No se puede asociar un cliente a esta venta.");
+        }
+
+        return await _storeCustomerRepository.GetForStoreAsync(storeId, customerId.Value, cancellationToken)
+            ?? throw new DomainValidationException("El cliente seleccionado no existe en esta tienda.");
     }
 }
 

@@ -78,6 +78,51 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         Assert.Equal("cash", persisted.PaymentMethod!, ignoreCase: true);
     }
 
+    [Fact]
+    public async Task CashCheckout_WithCustomerPickedByKeyboard_LinksSaleToCustomer()
+    {
+        // story-pos-customer-picker: Consumidor Final is preselected; the cashier
+        // can search by DNI, pick with Enter, and the sale carries the customer.
+        var accessToken = await LoginForAccessTokenAsync();
+        var dni = $"30{Random.Shared.Next(100000, 999999)}";
+        using var createCustomer = new HttpRequestMessage(HttpMethod.Post, "/api/customers")
+        {
+            Content = JsonContent.Create(new { fullName = "Cliente E2E", documentNumber = dni }),
+        };
+        createCustomer.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var created = await Fixture.ApiClient.SendAsync(createCustomer);
+        Assert.True(created.IsSuccessStatusCode, $"POST /api/customers returned HTTP {(int)created.StatusCode}");
+        var customerId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+        await ScanBarcodeAsync("7891234567890");
+
+        await Expect(Page.GetByTestId("pos-customer-current")).ToContainTextAsync("Consumidor Final");
+        await Page.GetByTestId("pos-customer-change").ClickAsync();
+        await Page.GetByTestId("pos-customer-search").PressSequentiallyAsync(dni);
+        await Expect(Page.GetByTestId("pos-customer-option").Filter(new() { HasText = "Cliente E2E" })).ToBeVisibleAsync();
+        await Page.GetByTestId("pos-customer-search").PressAsync("Enter");
+        await Expect(Page.GetByTestId("pos-customer-current")).ToContainTextAsync("Cliente E2E");
+
+        await Page.ClickAsync("#pos-pay-now");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Efectivo" }).ClickAsync();
+        var cashInput = Page.Locator("input[placeholder='0.00'][type='text']");
+        await Expect(cashInput).ToBeVisibleAsync();
+        var total = ParseMoney((await Page.Locator("p", new() { HasText = "Monto a Pagar" })
+            .Locator("xpath=following-sibling::p[1]").InnerTextAsync()).Trim());
+        await cashInput.FillAsync(total.ToString("0.00", CultureInfo.InvariantCulture));
+
+        var saleResponseTask = Page.WaitForResponseAsync(
+            response => response.Request.Method == "POST" && response.Url.Contains("/api/sales"));
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Completar Venta" }).ClickAsync();
+        await Expect(Page.Locator("#pos-receipt")).ToBeVisibleAsync();
+
+        var body = await (await saleResponseTask).JsonAsync();
+        Assert.Equal(customerId, body!.Value.GetProperty("customerId").GetGuid());
+        Assert.Equal("Cliente E2E", body.Value.GetProperty("customerName").GetString());
+    }
+
     private async Task ScanBarcodeAsync(string barcode)
     {
         // barcode.js only fires for keydowns outside editable fields, and the product-search
