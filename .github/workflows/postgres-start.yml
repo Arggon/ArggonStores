@@ -15,12 +15,10 @@ name: postgres-start
 # Azure auto-starts a flexible server after 7 days stopped; the daily cycle
 # never reaches that limit, and the nightly stop re-stops it if it happens.
 
+# task-deploy-azure-pipelines: the nightly schedule is owned by Azure Automation
+# (aa-arggonstores-ops, runbooks/postgres-schedule-azure-automation.md); the cron
+# triggers were removed. workflow_dispatch stays as a manual fallback.
 on:
-  schedule:
-    - cron: "13 10 * * *"  # 07:13 ART
-    - cron: "43 10 * * *"  # 07:43 ART (retry)
-    - cron: "13 11 * * *"  # 08:13 ART (retry)
-    - cron: "13 12 * * *"  # 09:13 ART (retry)
   workflow_dispatch:
     inputs:
       server:

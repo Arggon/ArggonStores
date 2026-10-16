@@ -7,9 +7,10 @@ name: ci
 # ~10 min/run. The release PR's Azure Pipelines checks + scripts/merge-pr.sh are
 # the gate before a master merge; the deploy itself still smoke-tests prod.
 
+# task-deploy-azure-pipelines: the production deploy moved to the Azure Pipelines
+# `deploy` stage (azure-pipelines.yml, master push + approval on the `production`
+# environment). This workflow is a MANUAL fallback only, so both can't deploy.
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
