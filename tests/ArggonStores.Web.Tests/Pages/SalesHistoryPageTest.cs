@@ -361,6 +361,36 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal(0, CountSalesCalls("rec"));
     }
 
+    // ---- KPI stat-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
+    // The stat cards are display-only, so they render the plain Card class set
+    // (shadow-card + transition) — never the opt-in hover pop (lift + spring
+    // shadow) that signals interactivity.
+
+    private static void AssertNoHoverPop(IElement card)
+    {
+        Assert.Contains("shadow-card", card.ClassName);
+        Assert.Contains("transition-all duration-200", card.ClassName);
+        Assert.DoesNotContain("card-spring", card.ClassName);
+        Assert.DoesNotContain("hover:-translate-y-0.5", card.ClassName);
+        Assert.DoesNotContain("hover:shadow-card-hover", card.ClassName);
+    }
+
+    [Fact]
+    public void StatCards_RenderWithoutHoverPopAffordance()
+    {
+        // The stats grid (the page's only xl:grid-cols-3 container) renders once
+        // the stats load settles; its three direct children are the stat cards.
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("div.grid.xl\\:grid-cols-3")));
+
+        var statGrid = cut.Find("div.grid.xl\\:grid-cols-3");
+        Assert.Equal(3, statGrid.Children.Count);
+        foreach (var card in statGrid.Children)
+        {
+            AssertNoHoverPop(card);
+        }
+    }
+
     // ---- Mobile layout (task-issue-16) ------------------------------------
     // The page renders BOTH variants in the markup and lets CSS pick per
     // viewport: the desktop table sits in a "hidden lg:block" wrapper and the
