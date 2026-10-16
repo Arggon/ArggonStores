@@ -91,6 +91,11 @@ jobs:
           Parameters__forwarded-headers-known-networks: "10.0.0.0/8"
           Parameters__db_automigrate: "true"
           Parameters__db_seeddata: "false"
+          # Tax kill-switch (bug-taxes-flag-stale-cart-order): repo variable TAXES_ENABLED
+          # ("false" = no IVA anywhere). Unset/empty = parameter not supplied, so the
+          # AppHost does not inject it and the API keeps its default (taxes ON).
+          # Dashed key on purpose: the AppHost presence guard reads Parameters:taxes-enabled.
+          Parameters__taxes-enabled: ${{ vars.TAXES_ENABLED }}
 
       - name: Run post-deploy database scripts
         run: |

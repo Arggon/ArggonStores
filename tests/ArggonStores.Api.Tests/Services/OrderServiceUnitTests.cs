@@ -47,7 +47,8 @@ public class OrderServiceUnitTests
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<ICartRepository> cartRepository,
         out Mock<ISaleService> saleService,
-        out Mock<IStockVersionService> stockVersionService)
+        out Mock<IStockVersionService> stockVersionService,
+        ITaxPolicy? taxPolicy = null)
     {
         orderRepository = new Mock<IOrderRepository>();
         saleRepository = new Mock<ISaleRepository>();
@@ -79,7 +80,8 @@ public class OrderServiceUnitTests
             saleService.Object,
             stockVersionService.Object,
             orderChangedPublisher.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            taxPolicy);
 
         return (service, orderChangedPublisher);
     }
@@ -999,5 +1001,74 @@ public class OrderServiceUnitTests
         var cancelled = await service.ExpireStaleReservationsAsync(TimeSpan.FromMinutes(60), TimeSpan.FromHours(24));
 
         Assert.Equal(0, cancelled);
+    }
+    // ── Tax kill-switch on stale carts (bug-taxes-flag-stale-cart-order) ──
+
+    private async Task<(EcommerceOrderDto Result, EcommerceOrder? Saved)> PlaceOrderFromTaxedCartAsync(ITaxPolicy? taxPolicy, string paymentMethod = "Card")
+    {
+        var (service, _) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _, taxPolicy);
+
+        // Cart persisted while taxes were ON: 2 x 4850 net + 21% IVA.
+        var cart = new EcommerceCart(CartId, StoreId, DateTime.UtcNow, "jane@example.com", 9700m, 2037m, 11737m);
+        cart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Yerba", "779", 4850m, 2m, 0.21m, 9700m, 2037m, 11737m)
+        ];
+        cartRepository.Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>())).ReturnsAsync(cart);
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 50m, 0, DateTime.UtcNow)]);
+
+        EcommerceOrder? saved = null;
+        orderRepository
+            .Setup(r => r.AddAsync(It.IsAny<EcommerceOrder>(), It.IsAny<CancellationToken>()))
+            .Callback<EcommerceOrder, CancellationToken>((o, _) => saved = o)
+            .Returns(Task.CompletedTask);
+
+        var result = await service.CreateOrderAsync(new CreateOrderRequest
+        {
+            CartId = CartId,
+            CustomerName = "Jane Doe",
+            CustomerEmail = "jane@example.com",
+            FulfillmentMethod = "Pickup",
+            PaymentMethod = paymentMethod
+        }, StoreId);
+        return (result, saved);
+    }
+
+    [Fact]
+    public async Task CreateOrder_TaxesDisabled_StaleTaxedCart_ChargesNoIva()
+    {
+        var (result, saved) = await PlaceOrderFromTaxedCartAsync(new ArggonStores.Tests.Common.EnabledTaxPolicyStub(false));
+
+        Assert.Equal(9700m, result.SubTotal);
+        Assert.Equal(0m, result.TaxTotal);
+        Assert.Equal(9700m, result.Total);
+        var line = Assert.Single(result.Items);
+        Assert.Equal(0m, line.TaxRate);
+        Assert.Equal(0m, line.LineTaxTotal);
+        Assert.Equal(9700m, line.LineTotal);
+        Assert.NotNull(saved);
+        Assert.Equal(9700m, Assert.Single(saved!.PaymentTransactions).Amount);
+    }
+
+    [Fact]
+    public async Task CreateOrder_TaxesEnabled_CopiesCartIva()
+    {
+        var (result, saved) = await PlaceOrderFromTaxedCartAsync(new ArggonStores.Tests.Common.EnabledTaxPolicyStub(true));
+
+        Assert.Equal(2037m, result.TaxTotal);
+        Assert.Equal(11737m, result.Total);
+        Assert.Equal(0.21m, Assert.Single(result.Items).TaxRate);
+        Assert.Equal(11737m, Assert.Single(saved!.PaymentTransactions).Amount);
+    }
+
+    [Fact]
+    public async Task CreateOrder_NoTaxPolicy_KeepsLegacyCopyBehaviour()
+    {
+        var (result, _) = await PlaceOrderFromTaxedCartAsync(null, "Cash");
+
+        Assert.Equal(2037m, result.TaxTotal);
+        Assert.Equal(11737m, result.Total);
     }
 }

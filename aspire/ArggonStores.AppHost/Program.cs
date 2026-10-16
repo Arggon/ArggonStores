@@ -52,7 +52,8 @@ var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configurati
 var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
     ? builder.AddParameter("forwarded-headers-known-networks")
     : null;
-// Tax kill-switch (task-flag-disable-taxes): set Parameters__taxes_enabled=false to
+// Tax kill-switch (task-flag-disable-taxes): set Parameters__taxes-enabled=false (DASHED:
+// the presence guard below reads the dashed key only; bug-taxes-flag-stale-cart-order) to
 // disable IVA on NEW sales/carts/orders and hide the tax UI in both apps. Optional by
 // the same pattern as Data Protection: only injected when configured, so local dev
 // never prompts and the appsettings defaults (true) apply. Boot-time handoff
