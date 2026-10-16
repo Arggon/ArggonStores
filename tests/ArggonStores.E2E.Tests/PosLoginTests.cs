@@ -43,7 +43,7 @@ public sealed class PosLoginTests(E2EAppHostFixture fixture) : PlaywrightPageTes
         await Page.GetByTestId("login-password").FillAsync("admin123");
         await Page.GetByTestId("login-submit").ClickAsync();
 
-        await Expect(Page).ToHaveURLAsync(new Regex("/$"));
+        await Expect(Page).ToHaveURLAsync(new Regex("/pos$"));
 
         await Page.WaitForSelectorAsync("#pos-cart", new()
         {
