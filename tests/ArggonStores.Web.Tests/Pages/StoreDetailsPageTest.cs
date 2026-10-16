@@ -222,6 +222,40 @@ public class StoreDetailsPageTest : BunitContext
     }
 
     [Fact]
+    public void Header_RendersPlainTitleBlock_WithoutLeadingIcon()
+    {
+        // Site convention (Dashboard, Pedidos, Reportes, Historial de Ventas,
+        // Clientes, Turnos de Caja): manager page headers are a plain
+        // title + subtitle block — no material icon to the left of the <h1>
+        // (bug-store-details-ui-inconsistencies).
+        var cut = RenderWithStore();
+
+        var h1 = cut.Find("h1");
+        Assert.Equal("Detalles de la Tienda", h1.TextContent.Trim());
+
+        // Neither inside the title block nor beside it: the pre-fix markup
+        // parked the `store` icon as a sibling of the block's wrapper div.
+        Assert.Empty(h1.ParentElement.QuerySelectorAll("span.material-symbols-outlined"));
+        Assert.Empty(h1.ParentElement.ParentElement.QuerySelectorAll("span.material-symbols-outlined"));
+    }
+
+    [Fact]
+    public void FooterTextarea_ResizeConstrainedToVertical_GridStaysIntact()
+    {
+        // The textarea spans both grid columns (md:col-span-2); the UA-default
+        // resize: both let it be dragged wider than its cell, deforming the
+        // md:grid-cols-2 layout. resize-y keeps vertical growth (usable for
+        // the 500-char message) while horizontal drag — the layout-breaking
+        // direction — is gone (bug-store-details-ui-inconsistencies).
+        var cut = RenderWithStore();
+
+        var textarea = cut.Find("#store-footer-message");
+        Assert.Contains("resize-y", textarea.ClassName);
+        Assert.Equal("3", textarea.GetAttribute("rows"));
+        Assert.Equal("500", textarea.GetAttribute("maxlength"));
+    }
+
+    [Fact]
     public void LoadFailure_ShowsErrorState()
     {
         _storeCrud

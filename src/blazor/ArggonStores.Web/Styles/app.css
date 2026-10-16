@@ -376,10 +376,21 @@ h1, h2, h3, .font-headline {
   to   { width: 0%; }
 }
 
-/* Floating input label support */
+/* Floating input label support — the single source of truth for the floated
+   label position (filled OR focused). Deliberately uses the Tailwind v4
+   individual `translate`/`scale` properties instead of the `transform`
+   shorthand: the label's `peer-focus:*` utilities set `translate`/`scale`,
+   and those compose with a separate `transform` (double-shifting and
+   over-shrinking the label on focus), while as same-property declarations
+   this unlayered rule wins the cascade wherever both match.
+   Offset: the filled value's text line starts 12px below the input top
+   (py-3) with glyph caps around 19px; the scaled label box is 18px tall, so
+   `0 -17px` parks it at 0..18px — above the value glyphs, inside the input
+   (bug-store-details-ui-inconsistencies). */
 .floating-input:not(:placeholder-shown) + label,
 .floating-input:focus + label {
-  transform: translateY(-10px) scale(0.75);
+  translate: 0 -17px;
+  scale: 0.75;
   color: var(--color-primary);
   transition: all 0.2s var(--spring-bezier-enter);
 }
