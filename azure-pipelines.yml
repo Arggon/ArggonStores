@@ -460,3 +460,8 @@ stages:
                     ADMIN_USERNAME: $(ADMIN_USERNAME)
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
                     DRY_RUN: $(DEPLOY_DRY_RUN)
+                    # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
+                    # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
+                    # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
+                    # ignores anything but true/false, so prod keeps its current value.
+                    TAXES_ENABLED: $(TAXES_ENABLED)

@@ -29,6 +29,7 @@ public class OrderService : IOrderService
     private readonly IStockVersionService _stockVersionService;
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
+    private readonly ITaxPolicy? _taxPolicy;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -42,7 +43,8 @@ public class OrderService : IOrderService
         ISaleService saleService,
         IStockVersionService stockVersionService,
         IOrderChangedPublisher orderChangedPublisher,
-        IDbExceptionInspector dbExceptionInspector)
+        IDbExceptionInspector dbExceptionInspector,
+        ITaxPolicy? taxPolicy = null)
     {
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
@@ -54,6 +56,7 @@ public class OrderService : IOrderService
         _stockVersionService = stockVersionService;
         _orderChangedPublisher = orderChangedPublisher;
         _dbExceptionInspector = dbExceptionInspector;
+        _taxPolicy = taxPolicy;
     }
 
     public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, Guid? customerId = null, CancellationToken cancellationToken = default)
@@ -146,6 +149,15 @@ public class OrderService : IOrderService
             throw new DomainValidationException("El pago en efectivo solo está disponible para retiro en tienda.");
         }
 
+        // Tax kill-switch (bug-taxes-flag-stale-cart-order): CartService zeroes the
+        // tax only when a cart is (re)written. A cart saved while taxes were on and
+        // checked out after Features:Taxes:Enabled was turned off still carries its
+        // old IVA, and copying it verbatim would charge it. With taxes off the order
+        // is stamped tax-free here, whatever the cart snapshot says.
+        var taxesOff = _taxPolicy is { TaxesEnabled: false };
+        var orderTaxTotal = taxesOff ? 0m : cart.TaxTotal;
+        var orderTotal = taxesOff ? cart.SubTotal : cart.Total;
+
         var order = new EcommerceOrder(
             Guid.NewGuid(),
             cart.StoreId,
@@ -162,8 +174,8 @@ public class OrderService : IOrderService
             request.PostalCode,
             request.Notes,
             cart.SubTotal,
-            cart.TaxTotal,
-            cart.Total,
+            orderTaxTotal,
+            orderTotal,
             now,
             paymentMethod: paymentMethod);
 
@@ -182,10 +194,10 @@ public class OrderService : IOrderService
             item.Barcode,
             item.UnitPrice,
             item.Quantity,
-            item.TaxRate,
+            taxesOff ? 0m : item.TaxRate,
             item.LineSubTotal,
-            item.LineTaxTotal,
-            item.LineTotal)).ToList();
+            taxesOff ? 0m : item.LineTaxTotal,
+            taxesOff ? item.LineSubTotal : item.LineTotal)).ToList();
         // task-pickup-cash-payment: cash orders are collected at the store
         // counter through the POS — they carry no MercadoPago transaction, so
         // no payment preference can ever exist for them. Card orders keep the
@@ -198,7 +210,7 @@ public class OrderService : IOrderService
                     Guid.NewGuid(),
                     order.Id,
                     "MercadoPago",
-                    cart.Total,
+                    orderTotal,
                     PaymentStatus.Pending,
                     now)
             ];

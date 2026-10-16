@@ -23,7 +23,8 @@ public class CartServiceUnitTests
         out Mock<IStoreInventoryRepository> inventoryRepository,
         out Mock<IProductRepository> productRepository,
         out Mock<IStoreProductPriceRepository> priceRepository,
-        out Mock<IUnitOfWork> unitOfWork)
+        out Mock<IUnitOfWork> unitOfWork,
+        ArggonStores.Application.Common.ITaxPolicy? taxPolicy = null)
     {
         cartRepository = new Mock<ICartRepository>();
         inventoryRepository = new Mock<IStoreInventoryRepository>();
@@ -37,7 +38,7 @@ public class CartServiceUnitTests
             productRepository.Object,
             priceRepository.Object,
             unitOfWork.Object,
-            new NoopCartUpsertBarrier(), EnabledTaxPolicyStub.Instance,
+            new NoopCartUpsertBarrier(), taxPolicy ?? EnabledTaxPolicyStub.Instance,
             NullLogger<CartService>.Instance);
     }
 
@@ -1063,5 +1064,41 @@ public class CartServiceUnitTests
         Assert.True(result);
         cartRepo.Verify(r => r.Remove(cart), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+    // ── Tax kill-switch on stale carts (bug-taxes-flag-stale-cart-order) ──
+
+    private static EcommerceCart BuildTaxedCart()
+    {
+        // Persisted while taxes were ON: 2 x 4850 = 9700 net + 2037 IVA = 11737.
+        var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow, "jane@example.com", 9700m, 2037m, 11737m);
+        cart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Yerba", "779", 4850m, 2m, 0.21m, 9700m, 2037m, 11737m)
+        ];
+        return cart;
+    }
+
+    [Theory]
+    [InlineData(false, 0, 9700, 0, 9700)]
+    [InlineData(true, 2037, 11737, 0.21, 11737)]
+    public async Task GetCartById_StaleTaxedCart_FollowsTaxFlag(bool taxesEnabled, decimal expectedTax, decimal expectedTotal, decimal expectedRate, decimal expectedLineTotal)
+    {
+        var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _, new EnabledTaxPolicyStub(taxesEnabled));
+        var cart = BuildTaxedCart();
+        cartRepo.Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>())).ReturnsAsync(cart);
+        productRepo
+            .Setup(r => r.GetUnitTypesByProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var result = await service.GetCartByIdAsync(cart.Id, StoreId);
+
+        Assert.NotNull(result);
+        Assert.Equal(9700m, result.SubTotal);
+        Assert.Equal(expectedTax, result.TaxTotal);
+        Assert.Equal(expectedTotal, result.Total);
+        var line = Assert.Single(result.Items);
+        Assert.Equal(expectedRate, line.TaxRate);
+        Assert.Equal(expectedTax, line.LineTaxTotal);
+        Assert.Equal(expectedLineTotal, line.LineTotal);
     }
 }
