@@ -146,6 +146,8 @@ builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>(
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
 builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+builder.Services.AddScoped<IPosCustomerState, PosCustomerState>();
+
 builder.Services.AddScoped<ICheckoutFacade, CheckoutFacade>();
 builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();

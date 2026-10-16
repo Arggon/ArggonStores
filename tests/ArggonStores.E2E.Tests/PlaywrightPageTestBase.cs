@@ -136,7 +136,8 @@ public abstract class PlaywrightPageTestBase : PageTest
     {
         await SeedSessionViaApiAsync();
 
-        await Page.GotoAsync(PosBaseUrl);
+        // The POS moved from the root to /pos (task-root-opens-marketplace).
+        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
         await Page.WaitForSelectorAsync("#pos-cart", new()
         {

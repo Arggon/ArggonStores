@@ -1,0 +1,194 @@
+@using ArggonStores.Shared.Customers
+@inject IPosCustomerState CustomerState
+@inject IStoreCustomerService CustomerService
+@implements IDisposable
+
+@* POS customer picker (story-pos-customer-picker). Defaults to Consumidor
+   Final (no customer, null CustomerId) so a normal sale costs zero extra
+   clicks. Search is debounced and fully keyboard driven: type, arrows,
+   Enter to pick, Esc to close. *@
+<div class="mb-2 lg:mb-4" data-testid="pos-customer-picker">
+    @if (!isEditing)
+    {
+        <div class="flex items-center justify-between gap-2 rounded-xl bg-surface-container px-3 py-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">person</span>
+                <div class="min-w-0">
+                    <p class="text-xs uppercase tracking-widest text-on-surface-variant font-label">Cliente</p>
+                    <p data-testid="pos-customer-current" class="text-sm font-semibold text-on-surface truncate">
+                        @(CustomerState.Selected?.FullName ?? ConsumidorFinal)
+                        @if (!string.IsNullOrEmpty(CustomerState.Selected?.DocumentNumber))
+                        {
+                            <span class="font-normal text-on-surface-variant"> · @CustomerState.Selected!.DocumentNumber</span>
+                        }
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                @if (CustomerState.Selected is not null)
+                {
+                    <button type="button" data-testid="pos-customer-clear" class="min-h-[36px] px-2 rounded-lg text-sm text-on-surface-variant hover:bg-surface-container-high"
+                            title="Volver a Consumidor Final" @onclick="ClearCustomer">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                        <span class="sr-only">Volver a Consumidor Final</span>
+                    </button>
+                }
+                <button type="button" data-testid="pos-customer-change" class="min-h-[36px] px-3 rounded-lg text-sm font-semibold text-primary hover:bg-surface-container-high"
+                        @onclick="StartEditing">
+                    @(CustomerState.Selected is null ? "Elegir" : "Cambiar")
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="relative">
+            <label for="pos-customer-search" class="sr-only">Buscar cliente por nombre, DNI o teléfono</label>
+            <input id="pos-customer-search" data-testid="pos-customer-search" @ref="inputRef"
+                   type="search" autocomplete="off" role="combobox"
+                   aria-expanded="@(results.Count > 0 ? "true" : "false")" aria-controls="pos-customer-results"
+                   aria-activedescendant="@(highlighted >= 0 ? $"pos-customer-opt-{highlighted}" : null)"
+                   class="w-full rounded-xl bg-surface-container px-3 py-2 min-h-[44px] text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary"
+                   placeholder="Nombre, DNI o teléfono…"
+                   value="@query" @oninput="OnInput" @onkeydown="OnKeyDown" @onkeydown:preventDefault="preventKey" />
+            <ul id="pos-customer-results" role="listbox" class="absolute z-30 mt-1 w-full rounded-xl bg-surface shadow-lg overflow-hidden">
+                <li id="pos-customer-opt-0" role="option" aria-selected="@(highlighted == 0 ? "true" : "false")" data-testid="pos-customer-option-cf"
+                    class="px-3 py-2 cursor-pointer text-sm @(highlighted == 0 ? "bg-surface-container-high" : "")"
+                    @onmousedown="() => Pick(null)">
+                    <span class="font-semibold">@ConsumidorFinal</span>
+                </li>
+                @for (var i = 0; i < results.Count; i++)
+                {
+                    var c = results[i];
+                    var idx = i + 1;
+                    <li id="pos-customer-opt-@idx" role="option" aria-selected="@(highlighted == idx ? "true" : "false")" data-testid="pos-customer-option"
+                        class="px-3 py-2 cursor-pointer text-sm @(highlighted == idx ? "bg-surface-container-high" : "")"
+                        @onmousedown="() => Pick(c)">
+                        <span class="font-semibold">@c.FullName</span>
+                        <span class="text-on-surface-variant">@Describe(c)</span>
+                    </li>
+                }
+                @if (status is not null)
+                {
+                    <li data-testid="pos-customer-status" class="px-3 py-2 text-sm text-on-surface-variant">@status</li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    public const string ConsumidorFinal = "Consumidor Final";
+
+    /// <summary>Debounce before querying the API; overridable in tests.</summary>
+    [Parameter] public int DebounceMs { get; set; } = 250;
+
+    private bool isEditing;
+    private string query = string.Empty;
+    private List<StoreCustomerLookupDto> results = [];
+    private int highlighted;
+    private string? status;
+    private bool preventKey;
+    private ElementReference inputRef;
+    private CancellationTokenSource? cts;
+    private bool focusPending;
+
+    protected override void OnInitialized() => CustomerState.OnChange += OnStateChanged;
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void StartEditing()
+    {
+        isEditing = true;
+        query = string.Empty;
+        results = [];
+        status = "Escribí al menos 2 caracteres.";
+        highlighted = 0;
+        focusPending = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusPending && isEditing)
+        {
+            focusPending = false;
+            try { await inputRef.FocusAsync(); } catch (Exception) { /* prerender / test renderer */ }
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? string.Empty;
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        if (query.Trim().Length < 2)
+        {
+            results = [];
+            highlighted = 0;
+            status = "Escribí al menos 2 caracteres.";
+            return;
+        }
+        status = "Buscando…";
+        try
+        {
+            if (DebounceMs > 0) await Task.Delay(DebounceMs, token);
+            var found = await CustomerService.LookupAsync(query, token);
+            if (token.IsCancellationRequested) return;
+            results = found;
+            highlighted = found.Count > 0 ? 1 : 0;
+            status = found.Count == 0 ? "No encontramos clientes con ese dato." : null;
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception)
+        {
+            results = [];
+            highlighted = 0;
+            status = "No se pudo buscar. Probá de nuevo.";
+        }
+        StateHasChanged();
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        preventKey = e.Key is "ArrowDown" or "ArrowUp" or "Enter";
+        var max = results.Count; // option 0 = Consumidor Final
+        switch (e.Key)
+        {
+            case "ArrowDown": highlighted = Math.Min(highlighted + 1, max); break;
+            case "ArrowUp": highlighted = Math.Max(highlighted - 1, 0); break;
+            case "Enter": Pick(highlighted == 0 ? null : results[highlighted - 1]); break;
+            case "Escape": Close(); break;
+        }
+    }
+
+    private void Pick(StoreCustomerLookupDto? customer)
+    {
+        CustomerState.Select(customer);
+        Close();
+    }
+
+    private void ClearCustomer() => CustomerState.Reset();
+
+    private void Close()
+    {
+        cts?.Cancel();
+        isEditing = false;
+        results = [];
+        status = null;
+    }
+
+    private static string Describe(StoreCustomerLookupDto c)
+    {
+        var parts = new[] { c.DocumentNumber, c.Phone }.Where(p => !string.IsNullOrWhiteSpace(p));
+        var s = string.Join(" · ", parts);
+        return s.Length == 0 ? string.Empty : $" · {s}";
+    }
+
+    public void Dispose()
+    {
+        CustomerState.OnChange -= OnStateChanged;
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}

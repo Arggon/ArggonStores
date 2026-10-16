@@ -9,12 +9,9 @@
         <Toast Message="@toastMessage" Type="@toastType" OnClose="ClearToast" />
     }
     <div class="flex justify-between items-center mb-6">
-        <div class="flex items-center gap-3">
-            <span class="material-symbols-outlined text-on-surface-variant">store</span>
-            <div>
-                <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Detalles de la Tienda</h1>
-                <p class="text-on-surface-variant">Edita los datos generales de tu tienda, incluido el mensaje del pie de página de la tienda en línea.</p>
-            </div>
+        <div>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Detalles de la Tienda</h1>
+            <p class="text-on-surface-variant">Edita los datos generales de tu tienda, incluido el mensaje del pie de página de la tienda en línea.</p>
         </div>
     </div>
 
@@ -56,7 +53,7 @@
                     <textarea id="store-footer-message"
                               rows="3"
                               maxlength="500"
-                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
+                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full resize-y @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
                               value="@footerMessage"
                               @oninput="OnFooterMessageChanged">@footerMessage</textarea>
                     <div class="flex items-center justify-between gap-2">

@@ -339,7 +339,7 @@ public class PublicLayoutTest : BunitContext
         var cut = Render<PublicLayout>();
 
         var enterPos = cut.Find("[data-testid=\"header-enter-pos\"]");
-        Assert.Equal("/", enterPos.GetAttribute("href"));
+        Assert.Equal("/pos", enterPos.GetAttribute("href"));
         Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"header-sign-out\"]"));

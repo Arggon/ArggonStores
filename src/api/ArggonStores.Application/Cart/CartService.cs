@@ -90,7 +90,7 @@ public class CartService : ICartService
         if (cart is null || cart.StoreId != storeId)
             return null;
 
-        return MapCart(cart, await GetUnitTypesByProductIdAsync(cart, cancellationToken));
+        return MapCart(cart, !_taxPolicy.TaxesEnabled, await GetUnitTypesByProductIdAsync(cart, cancellationToken));
     }
 
     public async Task<bool> DeleteCartAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
@@ -286,7 +286,7 @@ public class CartService : ICartService
                 return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
             }
 
-            return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
+            return new UpsertCartResult(MapCart(cart, !_taxPolicy.TaxesEnabled, unitTypesByProductId), created, true);
         }
 
         // The barrier runs BEFORE the guarded write: a retry by the Npgsql
@@ -325,7 +325,7 @@ public class CartService : ICartService
             customerEmail,
             now);
 
-        return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
+        return new UpsertCartResult(MapCart(cart, !_taxPolicy.TaxesEnabled, unitTypesByProductId), created, true);
     }
 
     /// <summary>
@@ -386,15 +386,18 @@ public class CartService : ICartService
                 });
     }
 
-    private static EcommerceCartDto MapCart(EcommerceCart cart, IReadOnlyDictionary<Guid, string> unitTypesByProductId)
+    private static EcommerceCartDto MapCart(EcommerceCart cart, bool taxesOff, IReadOnlyDictionary<Guid, string> unitTypesByProductId)
     {
+        // Tax kill-switch (bug-taxes-flag-stale-cart-order): a cart persisted while
+        // taxes were on keeps its IVA snapshot until it is rewritten; with taxes off
+        // it is presented tax-free so the shopper never sees a tax the order won't charge.
         return new EcommerceCartDto
         {
             Id = cart.Id,
             CustomerEmail = cart.CustomerEmail,
             SubTotal = cart.SubTotal,
-            TaxTotal = cart.TaxTotal,
-            Total = cart.Total,
+            TaxTotal = taxesOff ? 0m : cart.TaxTotal,
+            Total = taxesOff ? cart.SubTotal : cart.Total,
             CreatedAt = cart.CreatedAt,
             UpdatedAt = cart.UpdatedAt,
             Items = cart.Items
@@ -407,10 +410,10 @@ public class CartService : ICartService
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
                     UnitType = unitTypesByProductId.GetValueOrDefault(i.ProductId, CartItem.UnitTypeUnit),
-                    TaxRate = i.TaxRate,
+                    TaxRate = taxesOff ? 0m : i.TaxRate,
                     LineSubTotal = i.LineSubTotal,
-                    LineTaxTotal = i.LineTaxTotal,
-                    LineTotal = i.LineTotal
+                    LineTaxTotal = taxesOff ? 0m : i.LineTaxTotal,
+                    LineTotal = taxesOff ? i.LineSubTotal : i.LineTotal
                 })
                 .ToList()
         };

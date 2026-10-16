@@ -5,6 +5,22 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class CheckoutPanelTest : BunitContext
 {
+    public CheckoutPanelTest()
+    {
+        // CheckoutPanel hosts the POS customer picker (story-pos-customer-picker).
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton<IPosCustomerState>(new PosCustomerState());
+        Services.AddSingleton(new Mock<IStoreCustomerService>().Object);
+    }
+
+    [Fact]
+    public void ShowsConsumidorFinal_ByDefault()
+    {
+        Services.AddSingleton(SetupCart([]).Object);
+        var cut = Render<CheckoutPanel>();
+        Assert.Contains("Consumidor Final", cut.Find("[data-testid=pos-customer-current]").TextContent);
+    }
+
     private static Mock<ICartState> SetupCart(List<CartItem> items)
     {
         var cartState = new Mock<ICartState>();

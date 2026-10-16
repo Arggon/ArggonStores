@@ -54,8 +54,20 @@ echo "== Deploy to Azure (aspire deploy)"
   # ACA ingress re-originates requests from the environment's private space, so
   # trusting 10.0.0.0/8 is safe (bug-prod-api-revision-activationfailed-trusted-proxies).
   # (Env names with '-' can't be exported in bash; pass them through env.)
+  # Tax kill-switch (bug-taxes-flag-stale-cart-order): only an explicit
+  # TAXES_ENABLED=true|false from the variable group is passed (dashed key: the
+  # AppHost presence guard reads Parameters:taxes-enabled). Unset, empty, or ADO's
+  # unexpanded "$(TAXES_ENABLED)" = not supplied, so the API keeps its default.
+  tax_param=()
+  case "${TAXES_ENABLED:-}" in
+    true|false|True|False|TRUE|FALSE)
+      tax_param=("Parameters__taxes-enabled=$(printf '%s' "$TAXES_ENABLED" | tr '[:upper:]' '[:lower:]')")
+      echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
+    *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
+  esac
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=true Parameters__db_seeddata=false \
+    "${tax_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 

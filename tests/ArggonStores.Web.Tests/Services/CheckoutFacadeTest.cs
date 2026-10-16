@@ -227,4 +227,42 @@ public class CheckoutFacadeTest
 
         Assert.Same(shiftResult, result);
     }
+
+    [Fact]
+    public async Task CompleteCashSaleAsync_SendsSelectedCustomer_AndResetsToConsumidorFinal()
+    {
+        SetupCart(MakePosItem(qty: 1, stock: 0m, lineTotal: 10m));
+        CreateSaleRequest? sent = null;
+        _saleService.Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateSaleRequest, CancellationToken>((r, _) => sent = r)
+            .ReturnsAsync(SuccessfulSale());
+        _cashShiftService.Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ArggonStores.Shared.CashShift.CashShiftResponse>(null, false, false, null, false));
+        var state = new PosCustomerState();
+        var customerId = Guid.NewGuid();
+        state.Select(new ArggonStores.Shared.Customers.StoreCustomerLookupDto { Id = customerId, FullName = "Lucía" });
+        var facade = new CheckoutFacade(_cartState.Object, _saleService.Object, _cashShiftService.Object, _apiClient.Object, state);
+
+        var result = await facade.CompleteCashSaleAsync(10m, "Cash");
+
+        Assert.True(result.Success);
+        Assert.Equal(customerId, sent!.CustomerId);
+        Assert.Null(state.Selected);
+    }
+
+    [Fact]
+    public async Task CompleteCashSaleAsync_Failure_KeepsSelectedCustomer()
+    {
+        SetupCart(MakePosItem(qty: 1, stock: 0m, lineTotal: 10m));
+        _saleService.Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, true, false, "boom", false));
+        var state = new PosCustomerState();
+        state.Select(new ArggonStores.Shared.Customers.StoreCustomerLookupDto { Id = Guid.NewGuid(), FullName = "Lucía" });
+        var facade = new CheckoutFacade(_cartState.Object, _saleService.Object, _cashShiftService.Object, _apiClient.Object, state);
+
+        var result = await facade.CompleteCashSaleAsync(10m, "Cash");
+
+        Assert.False(result.Success);
+        Assert.NotNull(state.Selected);
+    }
 }

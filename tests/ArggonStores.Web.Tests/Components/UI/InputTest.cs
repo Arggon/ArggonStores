@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -149,5 +150,62 @@ public class InputTest : BunitContext
         cut.Find("input").Input("25");
 
         Assert.Equal("25", value);
+    }
+
+    [Fact]
+    public void LabelledInput_RendersTheDomHooksTheFloatingLabelCssKeysOff()
+    {
+        // The floated label position lives entirely in Styles/app.css and keys
+        // off these three hooks: the `floating-input` class, a literal
+        // space placeholder (so :placeholder-shown flips on the first
+        // character), and the label as the input's immediate sibling for the
+        // `+ label` combinator (bug-store-details-ui-inconsistencies).
+        var cut = RenderInput();
+
+        var input = cut.Find("input");
+        Assert.Contains("floating-input", input.ClassName);
+        Assert.Equal(" ", input.GetAttribute("placeholder"));
+
+        var label = cut.Find("label");
+        // The label must be the input's IMMEDIATE next sibling (the `+` in
+        // `+ label`) — structurally: it is the only label and it is next.
+        Assert.Equal("label", input.NextElementSibling!.LocalName);
+        Assert.Contains("Monto", label.TextContent);
+    }
+
+    [Fact]
+    public void FloatingLabelRule_SingleSourcesFloatViaIndividualTranslateScale_NotTransformShorthand()
+    {
+        // Root-cause pin (bug-store-details-ui-inconsistencies): the label's
+        // Tailwind `peer-focus:*` utilities set the v4 individual
+        // `translate`/`scale` properties, which COMPOSE with a separate
+        // `transform` shorthand — on focus the label double-shifted and
+        // over-shrunk. The rule must therefore declare the float through the
+        // same individual properties (unlayered, so it wins the cascade
+        // wherever both match), with the offset that parks the scaled label
+        // (18px tall) above the value glyphs (value line starts at 12px,
+        // glyph caps ~19px): `0 -17px`.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var path = Path.Combine(dir!.FullName, "src", "blazor", "ArggonStores.Web", "Styles", "app.css");
+        Assert.True(File.Exists(path), $"Styles/app.css not found at {path}");
+
+        var match = Regex.Match(
+            File.ReadAllText(path),
+            @"\.floating-input:not\(:placeholder-shown\)\s*\+\s*label[\s\S]*?\{(?<body>[^}]+)\}");
+
+        Assert.True(match.Success,
+            "The .floating-input:not(:placeholder-shown) + label rule is missing from Styles/app.css " +
+            "(bug-store-details-ui-inconsistencies)");
+
+        var body = match.Groups["body"].Value;
+        Assert.Contains("translate: 0 -17px", body);
+        Assert.Contains("scale: 0.75", body);
+        Assert.DoesNotMatch(@"(^|[;\s])transform\s*:", body);
     }
 }

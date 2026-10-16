@@ -711,6 +711,17 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CustomerDocument")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<Guid>("ExternalId")
                         .HasColumnType("uuid");
 
@@ -750,6 +761,8 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("StoreId");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
 
                     b.HasIndex("StoreId", "CreatedAt");
 
@@ -1415,6 +1428,11 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CashierId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ArggonStores.Domain.Entities.StoreCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Cashier");
                 });

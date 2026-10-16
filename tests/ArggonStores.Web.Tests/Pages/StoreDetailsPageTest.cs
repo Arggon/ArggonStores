@@ -222,6 +222,49 @@ public class StoreDetailsPageTest : BunitContext
     }
 
     [Fact]
+    public void Header_RendersPlainTitleBlock_WithoutLeadingIcon()
+    {
+        // Site convention (Dashboard, Pedidos, Reportes, Historial de Ventas,
+        // Clientes, Turnos de Caja): manager page headers are a plain title +
+        // subtitle block. Structural assertion: the title block holds exactly
+        // <h1> + <p> and is the only child of the header row — the pre-fix markup
+        // parked a material-icon span beside the block, which made that child
+        // count 2 (so this fails pre-fix). The browser smoke evidence on the item
+        // covers the rendered page end-to-end (bug-store-details-ui-inconsistencies).
+        var cut = RenderWithStore();
+
+        var h1 = cut.Find("h1");
+        Assert.Equal("Detalles de la Tienda", h1.TextContent.Trim());
+
+        var titleBlock = h1.ParentElement;
+        Assert.Equal(2, titleBlock.Children.Length);
+        Assert.Equal("h1", titleBlock.Children[0].LocalName);
+        Assert.Equal("p", titleBlock.Children[1].LocalName);
+
+        var headerRow = titleBlock.ParentElement;
+        Assert.Single(headerRow.Children);
+    }
+
+    [Fact]
+    public void FooterTextarea_DeclaresVerticalResize_AndKeepsRowsMaxlengthContract()
+    {
+        // Pins only what bUnit can honestly assert here: the markup declares
+        // `resize-y` (explicit vertical-only contract) and the rows/maxlength
+        // contract of the footer message is untouched. Note: Tailwind preflight
+        // already forces textarea{resize:vertical} at current dev, so the class is
+        // a self-documenting declaration rather than a behavioral fix; layout
+        // intactness (md:grid-cols-2 while resizing/typing) is browser-smoke
+        // evidence on the item, not assertable in bUnit
+        // (bug-store-details-ui-inconsistencies).
+        var cut = RenderWithStore();
+
+        var textarea = cut.Find("#store-footer-message");
+        Assert.Contains("resize-y", textarea.ClassName);
+        Assert.Equal("3", textarea.GetAttribute("rows"));
+        Assert.Equal("500", textarea.GetAttribute("maxlength"));
+    }
+
+    [Fact]
     public void LoadFailure_ShowsErrorState()
     {
         _storeCrud

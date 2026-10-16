@@ -125,7 +125,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
 
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
-        Assert.NotEmpty(cut.FindAll("a[href=\"/\"]"));
+        Assert.NotEmpty(cut.FindAll("a[href=\"/pos\"]"));
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
