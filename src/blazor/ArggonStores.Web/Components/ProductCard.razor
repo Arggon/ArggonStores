@@ -32,7 +32,15 @@ else
                 @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
             </div>
             <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
-            <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
+            @if (!string.IsNullOrWhiteSpace(Product.Description))
+            {
+                <p class="text-sm text-on-surface-variant">@Product.Description</p>
+            }
+            @* Real stock (task-storefront-stock-reservation) instead of the old
+               Description ?? "Disponible" placeholder, which said nothing about stock. *@
+            <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
+                @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
+            </p>
             @* sm:flex-wrap: from lg up the catalog grid sits beside the 25rem cart aside,
                so a 2/3-column card's content box is ~176px — narrower than price + gap
                + Agregar. Without wrap the row (min-width:auto items) cannot shrink, the
@@ -41,7 +49,7 @@ else
                price + button inline wherever they fit (md 2-column cards) and drops the
                button onto its own line where they don't. *@
             <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
+                <span class="text-xl font-bold font-headline text-primary">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
                     @* preventDefault is required alongside stopPropagation: the anchor's

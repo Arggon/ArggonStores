@@ -167,9 +167,44 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         Assert.Contains("Plátanos", cut.Markup);
-        Assert.Contains("$2.50", cut.Markup);
+        Assert.Contains("$2,50", cut.Markup);
+        Assert.Contains(">Editar</th>", cut.Markup);
+        Assert.DoesNotContain(">Edit</th>", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
         Assert.Contains("Total de Productos", cut.Markup);
+    }
+
+    // ---- Summary-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
+    // The "Total de Productos" summary card is display-only, so it renders the
+    // plain Card class set (shadow-card + transition) — never the opt-in hover
+    // pop (lift + spring shadow) that signals interactivity. Each card is
+    // pinned by its own deterministic selector: the summary card by its
+    // flex-1 sizing Class, the search card below it by its p-4 spacing Class.
+
+    [Fact]
+    public void SummaryCard_RendersWithoutHoverPopAffordance()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // The summary Card root is the page's only div carrying both the
+        // non-hover shadow and the flex-1 sizing Class.
+        var summaryCard = cut.Find("div.flex-1.shadow-card");
+        Assert.Contains("transition-all duration-200", summaryCard.ClassName);
+        Assert.DoesNotContain("card-spring", summaryCard.ClassName);
+        Assert.DoesNotContain("hover:-translate-y-0.5", summaryCard.ClassName);
+        Assert.DoesNotContain("hover:shadow-card-hover", summaryCard.ClassName);
+
+        // The search Card root is the page's only div with both the non-hover
+        // shadow and the p-4 spacing Class (the summary card uses p-5, the
+        // table container uses shadow-md).
+        var searchCard = cut.Find("div.p-4.shadow-card");
+        Assert.Contains("transition-all duration-200", searchCard.ClassName);
+        Assert.DoesNotContain("card-spring", searchCard.ClassName);
+        Assert.DoesNotContain("hover:-translate-y-0.5", searchCard.ClassName);
+        Assert.DoesNotContain("hover:shadow-card-hover", searchCard.ClassName);
     }
 
     [Fact]
@@ -468,7 +503,7 @@ public class InventoryPageTest : BunitContext
 
         Assert.DoesNotContain("Editar Precio:", cut.Markup);
         Assert.Contains("Precio actualizado", cut.Markup);
-        Assert.Contains("$12.50", cut.FindAll("tbody tr")[0].TextContent);
+        Assert.Contains("$12,50", cut.FindAll("tbody tr")[0].TextContent);
     }
 
     [Fact]

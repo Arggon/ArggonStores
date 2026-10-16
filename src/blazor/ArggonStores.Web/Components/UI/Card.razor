@@ -6,7 +6,9 @@
 
 @code {
     [Parameter] public RenderFragment ChildContent { get; set; } = default!;
-    [Parameter] public bool Hover { get; set; } = true;
+    // Non-interactive is the safe default: the hover pop (lift + spring shadow)
+    // is an affordance for genuinely interactive cards, so it stays opt-in.
+    [Parameter] public bool Hover { get; set; }
     [Parameter] public bool Glass { get; set; }
     [Parameter] public string Radius { get; set; } = "xl";
     [Parameter] public string Class { get; set; } = "";

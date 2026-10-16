@@ -140,6 +140,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IReportsRepository, ReportsRepository>();
+        services.AddScoped<IStoreCustomerRepository, StoreCustomerRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();

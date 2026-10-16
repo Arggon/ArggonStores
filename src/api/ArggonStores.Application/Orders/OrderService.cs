@@ -14,6 +14,11 @@ public class OrderService : IOrderService
 {
     private const int MaxReceiptNumberingAttempts = 3;
 
+    // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
+    // is absorbed with a fresh re-read; a conflict that survives the retry
+    // budget is a typed conflict, never a 500.
+    private const int MaxCartSaveAttempts = 2;
+
     private readonly IOrderRepository _orderRepository;
     private readonly ISaleRepository _saleRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
@@ -63,6 +68,40 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
+        // The cart re-upsert path can commit between this method's cart read and
+        // its guarded cart DELETE: the DELETE is guarded by the cart row's xmin
+        // (EcommerceCart.Version), so a committed upsert makes it match 0 rows
+        // and EF raises DbUpdateConcurrencyException
+        // (bug-storefront-order-post-500-races-cart-upsert-xmin-delete). The
+        // retry re-reads the cart from scratch, which re-runs every invariant —
+        // a cart that no longer supports an order surfaces through its usual
+        // typed exception (not-found, empty, out of stock) instead of a masked
+        // success. A conflict that survives the retry budget is a typed
+        // conflict (HTTP 409), never a 500.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await CreateOrderFromCartAsync(request, storeId, customerId, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxCartSaveAttempts)
+            {
+                // The failed save left the staged order graph and cart delete in
+                // the change tracker; drop them so the retry inserts a clean
+                // graph (same recovery as the receipt-number collision retries).
+                _unitOfWork.ClearChangeTracker();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new CartConcurrencyException(
+                    "The cart was modified while creating the order. Please review your cart and try again.",
+                    ex);
+            }
+        }
+    }
+
+    private async Task<EcommerceOrderDto> CreateOrderFromCartAsync(CreateOrderRequest request, Guid storeId, Guid? customerId, CancellationToken cancellationToken)
+    {
         var cart = await _cartRepository.GetWithItemsAsync(request.CartId, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
@@ -165,9 +204,47 @@ public class OrderService : IOrderService
             ];
         }
 
-        await _orderRepository.AddAsync(order, cancellationToken);
-        _cartRepository.Remove(cart);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        // Stock reservation (task-storefront-stock-reservation): the order's quantities
+        // are deducted atomically when it is placed — the same guarded
+        // UPDATE ... WHERE Stock >= qty the POS uses — so the last unit can never be
+        // sold twice, whether the competitor is another online order or a POS sale.
+        // The reservation is consumed by the Paid transition (no second deduction) or
+        // released on cancellation, payment failure or expiry. Rows are locked in
+        // ProductId order (same as the POS) to avoid deadlocks. Any failure rolls the
+        // whole transaction back, including deductions already applied.
+        order.MarkStockReserved();
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            foreach (var item in order.Items.OrderBy(i => i.ProductId))
+            {
+                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(order.StoreId, item.ProductId, item.Quantity, ct);
+                if (!deducted)
+                {
+                    throw new DomainValidationException($"Product {item.ProductName} is no longer available in the requested quantity.");
+                }
+
+                await _stockMovementRepository.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = order.StoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = now,
+                    UserId = null,
+                    Notes = $"Order {order.OrderToken} reserved"
+                }, ct);
+            }
+
+            await _orderRepository.AddAsync(order, ct);
+            _cartRepository.Remove(cart);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return true;
+        }, cancellationToken);
+
+        await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
 
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
@@ -298,7 +375,9 @@ public class OrderService : IOrderService
 
         Dictionary<Guid, StoreInventory>? inventoryByProduct = null;
 
-        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
+        // A reserved order already holds its stock, so the free-stock pre-check would
+        // wrongly reject it (e.g. it reserved the last unit). Legacy orders keep it.
+        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid && !order.StockReserved)
         {
             var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
             var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(orderStoreId, productIds, cancellationToken);
@@ -337,14 +416,7 @@ public class OrderService : IOrderService
                             order.TransitionTo(newStatus);
                             order.SetProcessedBy(processedByUserId);
 
-                            foreach (var item in order.Items.OrderBy(i => i.ProductId))
-                            {
-                                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
-                                if (!deducted)
-                                {
-                                    throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
-                                }
-                            }
+                            await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
                             await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
 
@@ -414,7 +486,22 @@ public class OrderService : IOrderService
                 }
             }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            if (newStatus == EcommerceOrderStatus.Cancelled
+                && oldStatus == EcommerceOrderStatus.PendingPayment
+                && order.StockReserved)
+            {
+                // Release the reservation and persist the cancellation atomically.
+                stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                {
+                    var released = await ReleaseReservationAsync(order, parsedProcessedByUserId, now, "cancelled", ct);
+                    await _unitOfWork.SaveChangesAsync(ct);
+                    return released;
+                }, cancellationToken);
+            }
+            else
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
         }
 
         if (stockMutated)
@@ -483,14 +570,7 @@ public class OrderService : IOrderService
 
                             paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
 
-                            foreach (var item in order.Items.OrderBy(i => i.ProductId))
-                            {
-                                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
-                                if (!deducted)
-                                {
-                                    throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
-                                }
-                            }
+                            await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
                             await _saleService.CreateSaleFromOrderAsync(order, null, ct);
 
@@ -525,7 +605,22 @@ public class OrderService : IOrderService
 
             paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            if (mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved)
+            {
+                // Rejected payment: give the reserved stock back in the same
+                // transaction as the status change. A later approval (MercadoPago
+                // retry) finds no reservation and deducts atomically again.
+                stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                {
+                    var released = await ReleaseReservationAsync(order, null, now, "payment failed", ct);
+                    await _unitOfWork.SaveChangesAsync(ct);
+                    return released;
+                }, cancellationToken);
+            }
+            else
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
         }
 
         if (stockMutated)
@@ -536,6 +631,82 @@ public class OrderService : IOrderService
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
+    }
+
+    public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var expired = await _orderRepository.GetExpiredStockReservationsAsync(now - cardTtl, now - cashTtl, batchSize, cancellationToken);
+        var cancelled = 0;
+
+        foreach (var orderId in expired)
+        {
+            try
+            {
+                _unitOfWork.ClearChangeTracker();
+                await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, null, cancellationToken);
+                cancelled++;
+            }
+            catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or DbUpdateException)
+            {
+                // The order moved on concurrently (paid, failed, cancelled): its
+                // reservation was consumed by that path, nothing to expire.
+            }
+        }
+
+        return cancelled;
+    }
+
+    /// <summary>
+    /// Paid transition: a reserved order already holds its stock, so consuming the
+    /// reservation replaces the deduction. Legacy (or released) orders deduct atomically.
+    /// The consume is a guarded UPDATE, so a concurrent release cannot also restore it.
+    /// </summary>
+    private async Task DeductUnlessReservedAsync(EcommerceOrder order, Guid storeId, CancellationToken ct)
+    {
+        if (await _orderRepository.TryConsumeStockReservationAsync(order.Id, ct))
+        {
+            return;
+        }
+
+        foreach (var item in order.Items.OrderBy(i => i.ProductId))
+        {
+            var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(storeId, item.ProductId, item.Quantity, ct);
+            if (!deducted)
+            {
+                throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the reserved quantities to StoreInventories. Only the caller that wins the
+    /// guarded consume restores stock, so cancel/expiry/payment-failure races are safe.
+    /// </summary>
+    private async Task<bool> ReleaseReservationAsync(EcommerceOrder order, Guid? userId, DateTime now, string reason, CancellationToken ct)
+    {
+        if (!await _orderRepository.TryConsumeStockReservationAsync(order.Id, ct))
+        {
+            return false;
+        }
+
+        foreach (var item in order.Items.OrderBy(i => i.ProductId))
+        {
+            await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(order.StoreId, item.ProductId, item.Quantity, ct);
+            await _stockMovementRepository.AddAsync(new StockMovement
+            {
+                Id = Guid.NewGuid(),
+                ProductId = item.ProductId,
+                StoreId = order.StoreId,
+                Quantity = item.Quantity,
+                Type = MovementType.Inbound,
+                CreatedAt = now,
+                UserId = userId,
+                Notes = $"Order {order.OrderToken} reservation released ({reason})"
+            }, ct);
+        }
+
+        return true;
     }
 
     private static EcommerceOrderDto MapOrder(EcommerceOrder order)

@@ -1,5 +1,4 @@
 <!-- arggon:generated template="SUPPORT.md" -->
-
 # Support
 
 How to get help with ArggonStores-am.

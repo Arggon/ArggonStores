@@ -4,6 +4,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
@@ -237,6 +238,33 @@ public class StoreService : IStoreService
         if (request.FooterMessage is not null && request.FooterMessage.Length > 500)
             return Error.Validation("Store.FooterMessage", "Store footer message must be at most 500 characters long.");
 
+        IvaCondition? ivaCondition = null;
+        var clearIva = request.IvaCondition is not null && request.IvaCondition.Trim().Length == 0;
+        if (request.IvaCondition is { Length: > 0 } ivaText)
+        {
+            if (!Enum.TryParse<IvaCondition>(ivaText, ignoreCase: false, out var parsedIva) || !Enum.IsDefined(parsedIva))
+                return Error.Validation("Store.IvaCondition", "Unknown IVA condition.");
+            ivaCondition = parsedIva;
+        }
+
+        if (request.Cuit is { } cuitText && cuitText.Trim().Length > 0 && !Cuit.IsValid(cuitText))
+            return Error.Validation("Store.Cuit", "El CUIT debe tener 11 dígitos y un dígito verificador válido.");
+
+        if (request.LegalName is { Length: > 200 })
+            return Error.Validation("Store.LegalName", "La razón social debe tener como máximo 200 caracteres.");
+
+        if (request.GrossIncomeNumber is { Length: > 50 })
+            return Error.Validation("Store.GrossIncomeNumber", "El número de Ingresos Brutos debe tener como máximo 50 caracteres.");
+
+        store.UpdateFiscalData(
+            request.Cuit,
+            request.LegalName,
+            ivaCondition,
+            request.GrossIncomeNumber,
+            request.ActivityStartDate,
+            clearIvaCondition: clearIva,
+            clearActivityStartDate: request.ClearActivityStartDate);
+
         store.Update(
             request.Name,
             request.Address,
@@ -281,6 +309,11 @@ public class StoreService : IStoreService
         Latitude = store.Latitude,
         Longitude = store.Longitude,
         Subdomain = store.Subdomain,
+        Cuit = store.Cuit,
+        LegalName = store.LegalName,
+        IvaCondition = store.IvaCondition?.ToString(),
+        GrossIncomeNumber = store.GrossIncomeNumber,
+        ActivityStartDate = store.ActivityStartDate,
         IsActive = store.IsActive,
         CreatedAt = store.CreatedAt,
         UpdatedAt = store.UpdatedAt

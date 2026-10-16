@@ -167,6 +167,21 @@ public static class Formatting
         => FormatMoney(value, null);
 
     /// <summary>
+    /// Argentine display separators for dashboard numbers ("3,5", "+0,4%", "4,8k"):
+    /// "," decimal, "." grouping, pinned explicitly so the output never depends on the
+    /// host culture (WASM may run without ICU data). Display-only; inputs stay invariant.
+    /// </summary>
+    public static readonly NumberFormatInfo DisplayNumberFormat = CreateDisplayNumberFormat();
+
+    private static NumberFormatInfo CreateDisplayNumberFormat()
+    {
+        var nfi = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone();
+        nfi.NumberDecimalSeparator = ",";
+        nfi.NumberGroupSeparator = ".";
+        return NumberFormatInfo.ReadOnly(nfi);
+    }
+
+    /// <summary>
     /// Formats the dashboard rotation (turnover) value with the page's one
     /// documented rounding rule (task-dashboard-hardcoded-metric-badge):
     /// invariant culture, exactly one fraction digit ("0.0"), the same
@@ -174,7 +189,7 @@ public static class Formatting
     /// to a change reading "3.25%".
     /// </summary>
     public static string FormatTurnoverRate(decimal value)
-        => value.ToString("0.0", CultureInfo.InvariantCulture);
+        => value.ToString("0.0", DisplayNumberFormat);
 
     /// <summary>
     /// Formats the dashboard rotation change badge under the same rounding rule
@@ -192,7 +207,7 @@ public static class Formatting
     /// with the number next to it.
     /// </remarks>
     public static string FormatTurnoverChange(decimal change)
-        => change.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
+        => change.ToString("+0.0;-0.0;0.0", DisplayNumberFormat);
 
     /// <summary>
     /// Formats a chart legend percent share (DonutChart's per-category stock
@@ -203,7 +218,7 @@ public static class Formatting
     /// the page's invariant "3.5" under a comma-decimal locale.
     /// </summary>
     public static string FormatSharePercent(decimal share)
-        => share.ToString("0.0", CultureInfo.InvariantCulture);
+        => share.ToString("0.0", DisplayNumberFormat);
 
     /// <summary>
     /// Formats a stock-unit total for the donut chart's center label, compactly:
@@ -215,9 +230,9 @@ public static class Formatting
     /// </summary>
     public static string FormatCompactUnits(decimal value)
     {
-        if (value >= 1000000) return $"{(value / 1000000).ToString("0.#", CultureInfo.InvariantCulture)}m";
-        if (value >= 1000) return $"{(value / 1000).ToString("0.#", CultureInfo.InvariantCulture)}k";
-        return value.ToString("0.#", CultureInfo.InvariantCulture);
+        if (value >= 1000000) return $"{(value / 1000000).ToString("0.#", DisplayNumberFormat)}m";
+        if (value >= 1000) return $"{(value / 1000).ToString("0.#", DisplayNumberFormat)}k";
+        return value.ToString("0.#", DisplayNumberFormat);
     }
 
     /// <summary>
@@ -242,7 +257,7 @@ public static class Formatting
     // delivered by PublicStoreDto.CurrencySymbol; falls back to "$" when the
     // symbol is missing (cached payloads, empty server config).
     public static string FormatMoney(decimal value, string? symbol)
-        => (string.IsNullOrWhiteSpace(symbol) ? DefaultCurrencySymbol : symbol) + value.ToString("N2", CultureInfo.InvariantCulture);
+        => ArggonStores.Shared.Formatting.MoneyFormat.Format(value, symbol);
 
     public static string GetItemSummary(CartItem item)
     {

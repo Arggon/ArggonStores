@@ -1,4 +1,6 @@
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Domain.Entities;
 
@@ -47,6 +49,14 @@ public class Store
     public double? Latitude { get; private set; }
     public double? Longitude { get; private set; }
     public string Subdomain { get; private set; } = string.Empty;
+
+    // Fiscal identity printed on the receipt (RG 1415 Anexo II issuer data). All
+    // optional: the POS ticket is non-fiscal and stores fill these in when ready.
+    public string? Cuit { get; private set; }
+    public string? LegalName { get; private set; }
+    public IvaCondition? IvaCondition { get; private set; }
+    public string? GrossIncomeNumber { get; private set; }
+    public DateOnly? ActivityStartDate { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -117,6 +127,58 @@ public class Store
 
             FooterMessage = footerMessage;
         }
+
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Sets the fiscal identity. Each argument follows the Update convention:
+    /// null leaves the field unchanged, an empty string clears it.
+    /// </summary>
+    public void UpdateFiscalData(
+        string? cuit,
+        string? legalName,
+        IvaCondition? ivaCondition,
+        string? grossIncomeNumber,
+        DateOnly? activityStartDate,
+        bool clearIvaCondition = false,
+        bool clearActivityStartDate = false)
+    {
+        if (cuit is not null)
+        {
+            if (cuit.Trim().Length == 0)
+            {
+                Cuit = null;
+            }
+            else if (!ValueObjects.Cuit.IsValid(cuit))
+            {
+                throw new DomainValidationException("CUIT must have 11 digits and a valid check digit.");
+            }
+            else
+            {
+                Cuit = ValueObjects.Cuit.Normalize(cuit);
+            }
+        }
+
+        if (legalName is not null)
+        {
+            if (legalName.Length > 200)
+                throw new DomainValidationException("Legal name must be at most 200 characters long.");
+            LegalName = legalName.Trim().Length == 0 ? null : legalName.Trim();
+        }
+
+        if (grossIncomeNumber is not null)
+        {
+            if (grossIncomeNumber.Length > 50)
+                throw new DomainValidationException("Gross income number must be at most 50 characters long.");
+            GrossIncomeNumber = grossIncomeNumber.Trim().Length == 0 ? null : grossIncomeNumber.Trim();
+        }
+
+        if (clearIvaCondition) IvaCondition = null;
+        else if (ivaCondition.HasValue) IvaCondition = ivaCondition;
+
+        if (clearActivityStartDate) ActivityStartDate = null;
+        else if (activityStartDate.HasValue) ActivityStartDate = activityStartDate;
 
         UpdatedAt = DateTime.UtcNow;
     }

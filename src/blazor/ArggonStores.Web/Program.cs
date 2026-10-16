@@ -140,6 +140,8 @@ builder.Services.AddScoped<IAddressService, AddressService>();
 // CustomerSessionState/AddressService for the same credentials reasons.
 builder.Services.AddScoped<ICustomerAccountClient, CustomerAccountClient>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IStoreCustomerService, StoreCustomerService>();
 builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();

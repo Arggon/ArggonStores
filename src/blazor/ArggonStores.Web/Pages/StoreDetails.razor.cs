@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,11 @@ public partial class StoreDetails
     private string address = string.Empty;
     private string subdomain = string.Empty;
     private string? footerMessage;
+    private string cuit = string.Empty;
+    private string legalName = string.Empty;
+    private string ivaCondition = string.Empty;
+    private string grossIncomeNumber = string.Empty;
+    private string activityStartDate = string.Empty;
     private string? formError;
     private readonly Dictionary<string, string> validationErrors = new();
 
@@ -84,6 +90,11 @@ public partial class StoreDetails
         address = value.Address;
         subdomain = value.Subdomain;
         footerMessage = value.FooterMessage;
+        cuit = value.Cuit ?? string.Empty;
+        legalName = value.LegalName ?? string.Empty;
+        ivaCondition = value.IvaCondition ?? string.Empty;
+        grossIncomeNumber = value.GrossIncomeNumber ?? string.Empty;
+        activityStartDate = value.ActivityStartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
         validationErrors.Clear();
         formError = null;
     }
@@ -91,6 +102,12 @@ public partial class StoreDetails
     private void OnNameChanged(string value) { name = value; validationErrors.Remove(nameof(name)); }
     private void OnAddressChanged(string value) { address = value; validationErrors.Remove(nameof(address)); }
     private void OnSubdomainChanged(string value) { subdomain = value; validationErrors.Remove(nameof(subdomain)); }
+
+    private void OnCuitChanged(string value) { cuit = value; validationErrors.Remove(nameof(cuit)); }
+    private void OnLegalNameChanged(string value) { legalName = value; validationErrors.Remove(nameof(legalName)); }
+    private void OnIvaConditionChanged(ChangeEventArgs e) { ivaCondition = e.Value?.ToString() ?? string.Empty; }
+    private void OnGrossIncomeChanged(string value) { grossIncomeNumber = value; validationErrors.Remove(nameof(grossIncomeNumber)); }
+    private void OnActivityStartChanged(string value) { activityStartDate = value; }
 
     private void OnFooterMessageChanged(ChangeEventArgs e)
     {
@@ -120,7 +137,14 @@ public partial class StoreDetails
                 Name = name.Trim(),
                 Address = address.Trim(),
                 Subdomain = subdomain.Trim(),
-                FooterMessage = footerMessage
+                FooterMessage = footerMessage,
+                // Fiscal data: "" clears a field server-side.
+                Cuit = CuitRules.Normalize(cuit.Trim()),
+                LegalName = legalName.Trim(),
+                IvaCondition = ivaCondition,
+                GrossIncomeNumber = grossIncomeNumber.Trim(),
+                ActivityStartDate = ParseDate(activityStartDate),
+                ClearActivityStartDate = string.IsNullOrWhiteSpace(activityStartDate)
             };
 
             var updated = await StoreCrudService.UpdateStoreAsync(store.Id, request);
@@ -134,6 +158,11 @@ public partial class StoreDetails
             // conflict): mirror it onto the matching field, falling back to the banner.
             var footerError = ExtractValidationError(ex, "footer");
             var subdomainError = ExtractValidationError(ex, "subdomain");
+            var cuitError = ExtractValidationError(ex, "cuit");
+            if (cuitError != null)
+            {
+                validationErrors[nameof(cuit)] = cuitError;
+            }
 
             if (footerError != null)
             {
@@ -181,6 +210,21 @@ public partial class StoreDetails
             validationErrors[nameof(subdomain)] = "El subdominio es obligatorio.";
         }
 
+        if (!string.IsNullOrWhiteSpace(cuit) && !CuitRules.IsValid(cuit))
+        {
+            validationErrors[nameof(cuit)] = "El CUIT debe tener 11 dígitos y un dígito verificador válido.";
+        }
+
+        if (legalName.Length > 200)
+        {
+            validationErrors[nameof(legalName)] = "La razón social debe tener como máximo 200 caracteres.";
+        }
+
+        if (grossIncomeNumber.Length > 50)
+        {
+            validationErrors[nameof(grossIncomeNumber)] = "Ingresos Brutos debe tener como máximo 50 caracteres.";
+        }
+
         if (footerMessage is { Length: > 500 })
         {
             validationErrors[nameof(footerMessage)] = "El mensaje del pie de página debe tener como máximo 500 caracteres.";
@@ -188,6 +232,11 @@ public partial class StoreDetails
 
         return validationErrors.Count == 0;
     }
+
+    private static DateOnly? ParseDate(string value)
+        => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
 
     private string? GetFieldError(string field)
     {

@@ -80,7 +80,7 @@
                     }
                     <h1 class="font-headline text-3xl md:text-4xl font-extrabold tracking-tight text-on-surface" data-testid="product-detail-name">@product.Name</h1>
                     <p class="font-headline text-2xl font-bold text-primary" data-testid="product-detail-price">
-                        @FormatMoney(product.Price, CurrencySymbol)/@GetUnitLabel(product.UnitType)
+                        @FormatMoney(StorefrontPricing.FinalPrice(product.Price, product.TaxRate, CartState.AreTaxesEnabled), CurrencySymbol)/@GetUnitLabel(product.UnitType)
                     </p>
 
                     @if (!string.IsNullOrWhiteSpace(product.Description))
@@ -95,9 +95,7 @@
                     {
                         <p class="flex items-center gap-2 text-sm font-medium text-primary" data-testid="product-detail-stock">
                             <span class="material-symbols-outlined text-base">check_circle</span>
-                            @(product.UnitType == Shared.Cart.CartItem.UnitTypeWeight
-                                ? $"Disponible: {FormatQuantity(Math.Max(0, product.AvailableStock - InCartQuantity), product.UnitType)}"
-                                : "Disponible")
+                            @(product.AvailableStock - InCartQuantity > 0 ? StorefrontStockLabel.For(product.AvailableStock - InCartQuantity, product.UnitType) : "Ya tenés todo el stock disponible en el carrito")
                         </p>
 
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">

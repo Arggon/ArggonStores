@@ -30,11 +30,14 @@ public class StorefrontWeightModalTest : BunitContext
         decimal maxWeight = 5m,
         decimal price = 10m,
         Action<decimal>? onConfirm = null,
-        Action? onCancel = null)
+        Action? onCancel = null,
+        bool taxesEnabled = false,
+        decimal taxRate = 0.13m)
     {
         return Render<StorefrontWeightModal>(p => p
             .Add(c => c.Show, true)
-            .Add(c => c.Product, MakeProduct(price: price, unitType: "Weight", availableStock: 5m))
+            .Add(c => c.TaxesEnabled, taxesEnabled)
+            .Add(c => c.Product, MakeProduct(price: price, unitType: "Weight", availableStock: 5m, taxRate: taxRate))
             .Add(c => c.MaxWeight, maxWeight)
             .Add(c => c.OnConfirm, EventCallback.Factory.Create<decimal>(this, d => onConfirm?.Invoke(d)))
             .Add(c => c.OnCancel, EventCallback.Factory.Create(this, () => onCancel?.Invoke())));
@@ -50,17 +53,31 @@ public class StorefrontWeightModalTest : BunitContext
     }
 
     [Fact]
+    public void WithTaxesEnabled_PriceAndSubtotal_IncludeIva()
+    {
+        // bug-storefront-prices-exclude-iva: 10 net at 21% → $12,10/kg; 1.5 kg → 15 * 1.21 = $18,15,
+        // the same amount the cart line shows (net * qty * (1 + rate), rounded once).
+        var cut = RenderModal(maxWeight: 5m, price: 10m, taxesEnabled: true, taxRate: 0.21m);
+
+        Assert.Contains("$12,10/kg", cut.Markup);
+
+        EnterWeight(cut, "1.5");
+
+        Assert.Contains("$18,15", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent);
+    }
+
+    [Fact]
     public void Renders_Price_Stock_AndSubtotalForEnteredWeight()
     {
         var cut = RenderModal(maxWeight: 5m, price: 10m);
 
-        Assert.Contains("$10.00/kg", cut.Markup);
+        Assert.Contains("$10,00/kg", cut.Markup);
         Assert.Contains("Disponible: 5 kg", cut.Markup);
 
         EnterWeight(cut, "1.5");
 
         Assert.Contains("value=\"1.5\"", cut.Markup);
-        Assert.Contains("$15.00", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent);
+        Assert.Contains("$15,00", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent);
     }
 
     [Fact]
@@ -190,7 +207,7 @@ public class StorefrontWeightModalTest : BunitContext
         plusButton.Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Contains("$1.10", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent));
+            Assert.Contains("$1,10", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent));
         Assert.False(cancelled);
         Assert.Null(confirmed);
     }

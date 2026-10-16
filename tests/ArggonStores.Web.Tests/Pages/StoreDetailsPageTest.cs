@@ -233,4 +233,42 @@ public class StoreDetailsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("No se pudieron cargar los datos de la tienda.", cut.Markup));
         Assert.Contains("boom", cut.Markup);
     }
+
+    [Fact]
+    public void FiscalData_InvalidCuitCheckDigit_BlocksSave_WithFieldError()
+    {
+        var cut = RenderWithStore();
+
+        cut.Find("#store-cuit").Input("20-12345678-7");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("dígito verificador", cut.Markup));
+        _storeCrud.Verify(s => s.UpdateStoreAsync(It.IsAny<Guid>(), It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void FiscalData_ValidValues_AreSentNormalized()
+    {
+        _storeCrud
+            .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SampleStore() with { Cuit = "20123456786" });
+        var cut = RenderWithStore();
+
+        cut.Find("#store-cuit").Input("20-12345678-6");
+        cut.Find("#store-legal-name").Input("Almacén SRL");
+        cut.Find("#store-iva-condition").Change("Monotributo");
+        cut.Find("#store-activity-start").Input("2020-03-01");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalles de la tienda guardados", cut.Markup));
+        _storeCrud.Verify(s => s.UpdateStoreAsync(
+            StoreId,
+            It.Is<UpdateStoreDto>(r =>
+                r.Cuit == "20123456786" &&
+                r.LegalName == "Almacén SRL" &&
+                r.IvaCondition == "Monotributo" &&
+                r.ActivityStartDate == new DateOnly(2020, 3, 1) &&
+                !r.ClearActivityStartDate),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

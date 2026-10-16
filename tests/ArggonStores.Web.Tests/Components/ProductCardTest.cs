@@ -31,7 +31,7 @@ public class ProductCardTest : BunitContext
 
         var card = cut.Find($"article[data-testid='storefront-product-{product.Id}']");
         Assert.Contains("Manzanas", card.TextContent);
-        Assert.Contains("$15.50/kg", card.TextContent);
+        Assert.Contains("$15,50/kg", card.TextContent);
 
         var addBtn = cut.Find($"button[data-testid='storefront-add-{product.Id}']");
         Assert.Contains("Agregar", addBtn.TextContent);
@@ -45,18 +45,18 @@ public class ProductCardTest : BunitContext
         var unit = Product("Pan", 4.9m, "Unit");
 
         var weightCard = Render<ProductCard>(p => p.Add(c => c.Product, weight).Add(c => c.OnAddToCart, _ => { }));
-        Assert.Contains("$15.50/kg", weightCard.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+        Assert.Contains("$15,50/kg", weightCard.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
 
         var volumeCard = Render<ProductCard>(p => p.Add(c => c.Product, volume).Add(c => c.OnAddToCart, _ => { }));
-        Assert.Contains("$8.00/lt", volumeCard.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+        Assert.Contains("$8,00/lt", volumeCard.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
 
         var unitCard = Render<ProductCard>(p => p.Add(c => c.Product, unit).Add(c => c.OnAddToCart, _ => { }));
-        Assert.Contains("$4.90/und", unitCard.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
+        Assert.Contains("$4,90/und", unitCard.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
     }
 
     [Theory]
-    [InlineData("₡", "₡15.50/kg")]
-    [InlineData("S/", "S/15.50/kg")]
+    [InlineData("₡", "₡15,50/kg")]
+    [InlineData("S/", "S/15,50/kg")]
     public void PriceLabel_WithConfiguredCurrencySymbol_PrefixesSymbol(string symbol, string expected)
     {
         var product = Product("Manzanas", 15.5m, "Weight");
@@ -70,9 +70,9 @@ public class ProductCardTest : BunitContext
     }
 
     [Theory]
-    [InlineData(null, "$15.50/kg")]
-    [InlineData("", "$15.50/kg")]
-    [InlineData("   ", "$15.50/kg")]
+    [InlineData(null, "$15,50/kg")]
+    [InlineData("", "$15,50/kg")]
+    [InlineData("   ", "$15,50/kg")]
     public void PriceLabel_WithMissingOrBlankCurrencySymbol_FallsBackToDollar(string? symbol, string expected)
     {
         var product = Product("Manzanas", 15.5m, "Weight");
@@ -83,6 +83,69 @@ public class ProductCardTest : BunitContext
             .Add(c => c.CurrencySymbol, symbol));
 
         Assert.Contains(expected, cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
+    [Fact]
+    public void StockLine_ShowsRealRemainingUnits_InsteadOfDisponiblePlaceholder()
+    {
+        // task-storefront-stock-reservation: no description used to render "Disponible".
+        var product = Product("Pan", 4.9m, "Unit") with { AvailableStock = 3 };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Equal("Quedan 3 unidades", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+        Assert.DoesNotContain("Disponible", cut.Markup);
+    }
+
+    [Fact]
+    public void StockLine_OutOfStock_ShowsAgotado()
+    {
+        var product = Product("Pan", 4.9m, "Unit", inStock: false);
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Equal("Agotado", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Description_WhenPresent_IsShownAlongsideStock()
+    {
+        var product = Product("Pan", 4.9m, "Unit") with { Description = "Pan casero", AvailableStock = 1 };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Contains("Pan casero", cut.Markup);
+        Assert.Equal("Queda 1 unidad", cut.Find($"[data-testid='storefront-stock-{product.Id}']").TextContent.Trim());
+    }
+
+    [Fact]
+    public void PriceLabel_WithTaxesEnabled_ShowsFinalPriceIncludingIva()
+    {
+        // Reported case (bug-storefront-prices-exclude-iva): net $4.850 at 21% IVA was
+        // shown as $4.850 on the card but charged $5.868,50 in the cart.
+        var product = Product("Yerba", 4850m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.TaxesEnabled, true)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        var text = cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent;
+        Assert.Contains("$5.868,50/und", text);
+        Assert.DoesNotContain("$4.850,00", text);
+    }
+
+    [Fact]
+    public void PriceLabel_WithTaxesDisabled_ShowsNetPrice()
+    {
+        var product = Product("Yerba", 4850m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.TaxesEnabled, false)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Contains("$4.850,00/und", cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
     }
 
     [Fact]

@@ -1,0 +1,462 @@
+# ArggonStores PR CI on Azure Pipelines (free tier: 1 Microsoft-hosted parallel job,
+# 60 min per job, 1,800 min/month). task-ci-trim-free-tier.
+# Setup + check names: ArggonManager/docs/runbooks/azure-pipelines.md
+#
+# Ported from GitHub Actions (ci.yml ci/e2e jobs, css-bundle.yml, merge-pr-harness.yml,
+# arggon.yml tasks-validate). GitHub Actions keeps only `deploy` (master push, OIDC)
+# and the Postgres crons.
+#
+# Triggers: PRs to dev and master, plus master pushes (CI stage, then the deploy
+# stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
+# Pipelines exposes no documented draft variable for GitHub PRs, so the whole
+# pipeline waits until the PR is ready for review (incl. release PRs to master).
+# Every job keeps its check name (= job name) for scripts/merge-pr.sh.
+
+# master push: CI stage, then the production deploy stage (needs Gonzalo's approval
+# on the `production` environment). PRs never deploy.
+trigger:
+  branches:
+    include: [master]
+
+pr:
+  branches:
+    include: [dev, master]
+  drafts: false
+  autoCancel: true
+
+# Self-hosted agent (Docker container 'ado-agent-arggon' on the box, pool Default):
+# the org has no billing, so Microsoft-hosted jobs get no parallelism; the free tier
+# includes 1 self-hosted parallel job.
+pool:
+  name: Default
+
+variables:
+  NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
+  PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  ARGGON_VERSION: "0.10.0"
+
+stages:
+  - stage: ci
+    displayName: CI
+    jobs:
+    # Path detection for the path-filtered checks. A PR build checks out the merge
+    # commit, so HEAD^1 is the target branch and HEAD^1..HEAD is the PR's change set.
+    - job: changes
+      displayName: changes
+      timeoutInMinutes: 5
+      steps:
+        - checkout: self
+          fetchDepth: 0
+        - bash: |
+            set -euo pipefail
+            files="$(git diff --name-only HEAD^1 HEAD)"
+            printf '%s\n' "$files"
+            web=false; gate=false
+            if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)'; then web=true; fi
+            if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|azure-pipelines\.yml$)'; then gate=true; fi
+            echo "##vso[task.setvariable variable=web;isOutput=true]$web"
+            echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
+          name: diff
+          displayName: Changed paths
+
+    - job: tasks_validate
+      displayName: tasks-validate
+      timeoutInMinutes: 10
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - task: NodeTool@0
+          inputs:
+            versionSpec: 22.x
+        - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
+          displayName: Install the headless arggon bin (no model, no MCP)
+        - bash: |
+            # Bootstrap with the tool that OWNS this seam. When the checkout IS
+            # the seam's source (the arggon repo itself, or a fork of it), build
+            # it and bootstrap with the branch's own generator — that is what
+            # lets a feature PR that adds or edits generated content go green
+            # without waiting for a release. Every other repo has no arggon
+            # source to build, so the pinned install above IS its generator.
+            # Same predicate as the drift-gate step — a step cannot hand an env
+            # var to the next one on a GitHub runner without the per-step env
+            # file, and this recipe derives nothing at run time (the pin is a
+            # literal): package name + the CLI's own entry point.
+            if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm run build
+              node dist/cli.js init --no-commit
+            else
+              arggon init --no-commit
+            fi
+          displayName: Bootstrap the tracker (idempotent; never overwrites adopter files)
+        - bash: |
+            # The gate applies once an arggon-managed tree is committed: it keys
+            # off a committed provenance marker (any generated file), not the
+            # state file alone — so a repo that commits the generated docs
+            # without committing `*.convention.yml` still gets the check. A fresh
+            # clone has no committed marker, and this run's own untracked output
+            # must not fail CI.
+            if ! git grep -q --fixed-strings "arggon:generated" -- . 2>/dev/null; then
+              echo "no committed arggon seam yet — run 'arggon init' locally and commit the generated docs"
+              exit 0
+            fi
+            # Pinned-lag assertion, FIRST so the lag case gets its own message
+            # instead of surfacing as an unexplainable diff: every x-generated
+            # entry records the arggon version that last wrote it, so a stamp
+            # NEWER than ARGGON_VERSION means the pinned install would rewrite
+            # committed content (the #527 outage class). Read the COMMITTED
+            # state (`git show HEAD:…`) so this run's own `generatedAt` refresh
+            # cannot decide it; no committed state file means no stamps, and the
+            # assertion has nothing to compare.
+            state=""
+            for candidate in ArggonManager/.convention.yml tasks/.convention.yml; do
+              if git cat-file -e "HEAD:$candidate" 2>/dev/null; then
+                state="$candidate"
+                break
+              fi
+            done
+            if [ -n "$state" ]; then
+              newest=$(git show "HEAD:$state" \
+                | grep -oE 'arggonVersion: "[0-9]+\.[0-9]+\.[0-9]+"' \
+                | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' \
+                | sort -V | tail -1)
+              # `sort -V` is GNU (CI runners have coreutils): the larger of the
+              # two is ARGGON_VERSION itself unless the seam is newer than the pin.
+              if [ -n "$newest" ] \
+                && [ "$(printf '%s\n%s\n' "$newest" "$ARGGON_VERSION" | sort -V | tail -1)" != "$ARGGON_VERSION" ]; then
+                echo "ARGGON_VERSION ($ARGGON_VERSION) lags the committed arggon seam ($newest):"
+                echo "the pinned init would REWRITE committed content — bump ARGGON_VERSION to $newest"
+                echo "once that version is released (release.md, 'The re-pin'). Re-running the pinned"
+                echo "init is not the fix: it is what deletes the newer content."
+                exit 1
+              fi
+            fi
+            # Re-generate with the generator this repo is checked against (the
+            # branch's own build where the checkout is the seam's source, the
+            # pinned release everywhere else), then require a clean tree.
+            if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
+              if [ ! -f dist/cli.js ]; then
+                echo "dist/cli.js is missing: run 'npm ci && npm run build' (the bootstrap step does this)"
+                exit 1
+              fi
+              node dist/cli.js init --no-commit
+              generator="this checkout's own build (node dist/cli.js)"
+              remedy="regenerate it with 'npm ci && npm run build && node dist/cli.js init' and commit, or drop the template change that moved it"
+            else
+              arggon init --no-commit
+              generator="arggon-manager@$ARGGON_VERSION"
+              remedy="re-run 'arggon init' with arggon-manager@$ARGGON_VERSION and commit the result"
+            fi
+            # `init` refreshes the per-doc generatedAt bookkeeping on every run,
+            # so the state file is excluded. The runner's own file is excluded
+            # too: it bootstraps itself (its template change only reaches the
+            # pinned ref after merge, so gating it would make every trigger edit
+            # fail its own PR) and its step bodies are exercised verbatim by
+            # `cli/src/headless-ci.test.ts`. Every other generated file must be
+            # byte-identical to what the generator above produces.
+            dirty=$(git status --porcelain -- . ':(exclude)ArggonManager/.convention.yml' ':(exclude)tasks/.convention.yml' ':(exclude).github/workflows/arggon.yml')
+            if [ -n "$dirty" ]; then
+              echo "the committed arggon seam does not match what $generator generates — $remedy:"
+              echo "$dirty"
+              exit 1
+            fi
+          displayName: Committed seam is current (drift gate)
+        - bash: arggon validate --json
+          displayName: Validate the tracker
+        - bash: |
+            arggon doctor --json
+            arggon list --json
+          displayName: Diagnostics (report-only)
+
+    - job: css_bundle
+      displayName: css-bundle
+      dependsOn: changes
+      condition: and(succeeded(), eq(dependencies.changes.outputs['diff.web'], 'true'))
+      timeoutInMinutes: 10
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - task: NodeTool@0
+          inputs:
+            versionSpec: 22.x
+        - bash: npm ci
+          workingDirectory: src/blazor/ArggonStores.Web
+          displayName: Install Blazor web dependencies
+        - bash: npm run build:css
+          workingDirectory: src/blazor/ArggonStores.Web
+          displayName: Rebuild the Tailwind bundle
+        - bash: |
+            bundle="src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+            if ! git diff --quiet -- "$bundle"; then
+              echo "##vso[task.logissue type=error;sourcepath=${bundle}]Stale Tailwind bundle: ${bundle} does not match the sources it is built from."
+              echo "The committed Tailwind bundle is stale: rebuilding it changed the file."
+              echo "Regenerate and commit it:"
+              echo
+              echo "  cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
+              echo
+              echo "This check is NOT merge-blocking on this repository (private repo, plan"
+              echo "without branch protection/rulesets), but the merge gate refuses a red"
+              echo "run: fix it and merge through scripts/merge-pr.sh"
+              echo "(ArggonManager/docs/runbooks/merge-pr.md).."
+              echo
+              git diff --stat -- "$bundle"
+              exit 1
+            fi
+            echo "Tailwind bundle is current with its sources."
+          displayName: Committed bundle matches its sources
+
+    - job: merge_pr_harness
+      displayName: merge-pr-harness
+      dependsOn: changes
+      condition: and(succeeded(), eq(dependencies.changes.outputs['diff.gate'], 'true'))
+      timeoutInMinutes: 5
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - bash: ./scripts/tests/merge-pr.test.sh
+          displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+
+    - job: ci
+      displayName: ci
+      timeoutInMinutes: 55
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - task: UseDotNet@2
+          inputs:
+            packageType: sdk
+            useGlobalJson: true
+        - task: Cache@2
+          displayName: Cache NuGet packages
+          continueOnError: true
+          inputs:
+            key: 'nuget | "$(Agent.OS)" | Directory.Packages.props | **/*.csproj | nuget.config | global.json'
+            restoreKeys: |
+              nuget | "$(Agent.OS)"
+            path: $(NUGET_PACKAGES)
+        - bash: dotnet build
+          displayName: Build
+        - bash: |
+            set -euo pipefail
+            npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
+            swa_pid=$!
+            trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
+            ready=0
+            # The first run on a runner has a cold npm cache: `npx -y` spends the
+            # budget downloading the CLI before the emulator even starts, so 30s
+            # was not enough (failed on the first CI run after the migration
+            # merge). 120s covers a cold install; warm runs still break out in ~2s.
+            for _ in $(seq 1 120); do
+              if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" != "1" ]; then
+              echo "SWA emulator did not become ready:" >&2
+              cat /tmp/swa.log >&2
+              exit 1
+            fi
+            csp="$(curl -sS -D - -o /dev/null http://localhost:4280/ | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+            for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "connect-src 'self'"; do
+              if ! printf '%s' "$csp" | grep -qF "$directive"; then
+                echo "CSP served for / is missing '$directive':" >&2
+                printf '%s\n' "$csp" >&2
+                exit 1
+              fi
+            done
+            cache="$(curl -sS -D - -o /dev/null http://localhost:4280/fonts/inter-latin.woff2 | tr -d '\r' | grep -i '^cache-control:' || true)"
+            for token in "public" "max-age=31536000" "immutable"; do
+              if ! printf '%s' "$cache" | grep -qiF "$token"; then
+                echo "Cache-Control served for /fonts/* is missing '$token':" >&2
+                printf '%s\n' "$cache" >&2
+                exit 1
+              fi
+            done
+            echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
+          displayName: Assert SWA served headers (CSP, fonts immutable)
+        # Transient-flake safety net (#260): one retry of the whole test script.
+        - bash: |
+            set -euo pipefail
+            # Start each attempt from a clean slate so the coverage gate only
+            # ever aggregates reports from the successful attempt.
+            find tests -type d -name TestResults -prune -exec rm -rf {} +
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
+          displayName: Test
+          retryCountOnTaskFailure: 1
+          timeoutInMinutes: 30
+        - bash: |
+            set -euo pipefail
+            python3 - <<'PY'
+            import glob
+            import sys
+            import xml.etree.ElementTree as ET
+
+            # Per-assembly line coverage thresholds (percent).
+            ASSEMBLIES = {
+                "ArggonStores.Domain": 0.70,
+                "ArggonStores.Application": 0.50,
+            }
+
+            def belongs_to_assembly(class_name, assembly):
+                return class_name == assembly or class_name.startswith(assembly + ".")
+
+            reports = sorted(glob.glob("**/TestResults/*/coverage.cobertura.xml", recursive=True))
+            if not reports:
+                print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
+                sys.exit(1)
+
+            # Sum covered / valid lines per assembly across every report so the
+            # gate reflects the whole `dotnet test` run. Coverlet's cobertura
+            # output carries the per-line data in each class's <lines> child
+            # (its <method> entries duplicate the same lines, so count only the
+            # class-level <lines>).
+            totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
+            for report in reports:
+                root = ET.parse(report).getroot()
+                for cls in root.iter("class"):
+                    class_name = cls.get("name") or ""
+                    for assembly in ASSEMBLIES:
+                        if belongs_to_assembly(class_name, assembly):
+                            lines = cls.find("lines")
+                            class_lines = list(lines) if lines is not None else []
+                            totals[assembly]["covered"] += sum(
+                                1 for line in class_lines if int(line.get("hits") or 0) > 0
+                            )
+                            totals[assembly]["valid"] += len(class_lines)
+                            break
+
+            failed = False
+            for assembly, minimum in ASSEMBLIES.items():
+                covered = totals[assembly]["covered"]
+                valid = totals[assembly]["valid"]
+                if valid == 0:
+                    print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
+                    failed = True
+                    continue
+                rate = covered / valid
+                status = "PASS" if rate >= minimum else "FAIL"
+                print(f"{status}: {assembly} line coverage = {rate * 100:.1f}% ({covered}/{valid}, min {minimum * 100:.0f}%)")
+                if rate < minimum:
+                    failed = True
+
+            sys.exit(1 if failed else 0)
+            PY
+          displayName: Coverage gate
+        - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+          displayName: Format
+
+    # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
+    # (preinstalled on ubuntu-latest), exactly as on GitHub Actions; the image is
+    # pre-pulled so the pull doesn't eat the test timeout.
+    - job: e2e
+      displayName: e2e
+      dependsOn: ci
+      timeoutInMinutes: 55
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - task: UseDotNet@2
+          inputs:
+            packageType: sdk
+            useGlobalJson: true
+        - task: Cache@2
+          displayName: Cache NuGet packages
+          continueOnError: true
+          inputs:
+            key: 'nuget | "$(Agent.OS)" | Directory.Packages.props | **/*.csproj | nuget.config | global.json'
+            restoreKeys: |
+              nuget | "$(Agent.OS)"
+            path: $(NUGET_PACKAGES)
+        - bash: dotnet build
+          displayName: Build
+        - task: Cache@2
+          displayName: Cache Playwright browsers
+          continueOnError: true
+          inputs:
+            key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
+            path: $(PLAYWRIGHT_BROWSERS_PATH)
+        - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+          displayName: Install Playwright browsers
+        - bash: docker pull postgres:18.3
+          displayName: Pre-pull Postgres image
+        # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
+        - bash: |
+            set -euo pipefail
+            find tests -type d -name TestResults -prune -exec rm -rf {} +
+            dotnet test tests/ArggonStores.E2E.Tests --no-build
+          displayName: Run E2E tests
+          retryCountOnTaskFailure: 1
+          timeoutInMinutes: 20
+        - bash: |
+            set -u
+            dest="$(Build.ArtifactStagingDirectory)/e2e-traces"
+            mkdir -p "$dest"
+            cd tests/ArggonStores.E2E.Tests
+            find . \( -name 'trace*.zip' -o -path '*/TestResults/*' \) -type f -exec cp --parents {} "$dest" \; 2>/dev/null || true
+          displayName: Collect Playwright traces
+          condition: failed()
+        - task: PublishPipelineArtifact@1
+          displayName: Upload Playwright traces
+          condition: failed()
+          continueOnError: true
+          inputs:
+            targetPath: $(Build.ArtifactStagingDirectory)/e2e-traces
+            artifact: e2e-traces
+
+  # Production deploy (ported from .github/workflows/ci.yml `deploy`, now a manual
+  # fallback there). Only on a master push, only after CI passed, and only after
+  # Gonzalo approves the `production` environment. Auth: service connection
+  # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
+  # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
+  # Parameters: variable group `arggonstores-prod` (secrets marked secret).
+  - stage: deploy
+    displayName: Deploy production
+    dependsOn: ci
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), ne(variables['Build.Reason'], 'PullRequest'))
+    variables:
+      - group: arggonstores-prod
+      - name: DEPLOY_DRY_RUN
+        value: '0'
+    jobs:
+      - deployment: deploy
+        displayName: deploy
+        environment: production
+        timeoutInMinutes: 55
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                - task: UseDotNet@2
+                  inputs:
+                    packageType: sdk
+                    version: 10.0.x
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: 22.x
+                - bash: dotnet tool install -g Aspire.Cli --version 13.4.6 && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+                  displayName: Install Aspire CLI
+                - task: AzureCLI@2
+                  displayName: Deploy, smoke-test and publish the POS
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/deploy/deploy-prod.sh
+                  env:
+                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+                    AZURE_LOCATION: $(AZURE_LOCATION)
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    ADMIN_ROLE: $(ADMIN_ROLE)
+                    MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
+                    JWT_SECRET: $(JWT_SECRET)
+                    MERCADOPAGO_CLIENT_ID: $(MERCADOPAGO_CLIENT_ID)
+                    MERCADOPAGO_CLIENT_SECRET: $(MERCADOPAGO_CLIENT_SECRET)
+                    MERCADOPAGO_PLATFORM_ACCESS_TOKEN: $(MERCADOPAGO_PLATFORM_ACCESS_TOKEN)
+                    MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
+                    ADMIN_USERNAME: $(ADMIN_USERNAME)
+                    ADMIN_PASSWORD: $(ADMIN_PASSWORD)
+                    DRY_RUN: $(DEPLOY_DRY_RUN)

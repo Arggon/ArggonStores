@@ -27,7 +27,7 @@
                     <div>
                         <h2 id="@titleId" class="text-lg font-bold font-headline text-on-surface">@Product.Name</h2>
                         <p class="text-sm font-semibold font-headline text-primary">
-                            @FormatMoney(Product.Price, CurrencySymbol)/@unitLabel
+                            @FormatMoney(FinalUnitPrice, CurrencySymbol)/@unitLabel
                         </p>
                     </div>
                     <button type="button" data-testid="storefront-weight-modal-close" @onclick="HandleCancel" aria-label="Cerrar"
@@ -111,7 +111,13 @@
     // (same convention as PosAddItemModalLayout's titleId).
     private readonly string titleId = $"storefront-weight-title-{Guid.NewGuid():N}";
 
-    private decimal EstimatedSubtotal => Product is null ? 0 : _quantity * Product.Price;
+    // Final price incl. IVA (bug-storefront-prices-exclude-iva): mirrors the cart line
+    // amount (net * qty * (1 + rate), rounded once) so the estimate matches the cart.
+    [Parameter] public bool TaxesEnabled { get; set; }
+
+    private decimal FinalUnitPrice => Product is null ? 0 : StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled);
+
+    private decimal EstimatedSubtotal => Product is null ? 0 : StorefrontPricing.FinalPrice(_quantity * Product.Price, Product.TaxRate, TaxesEnabled);
 
     private bool CanConfirm => Product is not null && _quantity >= CartItem.MinWeightQuantity && _quantity <= MaxWeight;
 

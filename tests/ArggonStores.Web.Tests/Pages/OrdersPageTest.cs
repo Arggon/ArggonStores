@@ -460,12 +460,47 @@ public class OrdersPageTest : BunitContext
         Assert.Equal("82", cut.Find("[data-testid='orders-kpi-total']").TextContent.Trim());
 
         // The page-scoped breakdown never claims totals: the labels name the
-        // page, and the money card shows the page sum only ($200.00), not a
+        // page, and the money card shows the page sum only ($200,00), not a
         // store-wide figure.
         Assert.Contains("Pendientes en esta página", cut.Markup);
         Assert.Contains("Completados en esta página", cut.Markup);
         Assert.Contains("Ingresos en esta página", cut.Markup);
-        Assert.Contains("$200.00", cut.Markup);
+        Assert.Contains("$200,00", cut.Markup);
+    }
+
+    // ---- KPI card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
+    // The KPI cards are display-only (no click/keyboard path), so they render
+    // the plain Card class set (shadow-card + transition) — never the opt-in
+    // hover pop (lift + spring shadow) that signals interactivity.
+
+    private static void AssertNoHoverPop(IElement card)
+    {
+        Assert.Contains("shadow-card", card.ClassName);
+        Assert.Contains("transition-all duration-200", card.ClassName);
+        Assert.DoesNotContain("card-spring", card.ClassName);
+        Assert.DoesNotContain("hover:-translate-y-0.5", card.ClassName);
+        Assert.DoesNotContain("hover:shadow-card-hover", card.ClassName);
+    }
+
+    [Fact]
+    public void KpiCards_RenderWithoutHoverPopAffordance()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        // The KPI grid (the page's only xl:grid-cols-4 container) hosts exactly
+        // the four summary cards as direct children.
+        var kpiGrid = cut.Find("div.grid.xl\\:grid-cols-4");
+        Assert.Equal(4, kpiGrid.Children.Count);
+        foreach (var card in kpiGrid.Children)
+        {
+            AssertNoHoverPop(card);
+        }
+
+        // The stable testid anchor resolves to the first KPI card container.
+        var totalCard = cut.Find("[data-testid='orders-kpi-total']").Closest("div.shadow-card");
+        Assert.NotNull(totalCard);
+        AssertNoHoverPop(totalCard!);
     }
 
     // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)

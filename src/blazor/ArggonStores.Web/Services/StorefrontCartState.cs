@@ -121,6 +121,29 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public bool IsSyncing => _isSyncing;
 
+    // Unsynced-changes flag (task-coalesce-storefront-cart-sync-upserts-on-add): true
+    // while the local cart may NOT be mirrored on the server, so a synchronization is
+    // actually owed. Set by every content mutation, by a customer-token has/has-not
+    // transition (the server's customer stamp context changed; a same-session token
+    // RENEWAL is not a stamping change), and by hydration of stored lines (the server
+    // cart identity is not persisted, so hydrated lines were never seen by this
+    // server cart). Cleared ONLY by outcomes that genuinely align the two sides: a
+    // successful upsert (which carried the current token context), a confirmed
+    // empty-cart delete, the empty-cart-with-no-identity no-op, the second-conflict
+    // server adoption, the post-order local clear, and a (re)initialization that
+    // settled on the hydrated state. A FAILED sync deliberately leaves it set, so the
+    // next bare sync (checkout submit, the aside's retry) retries the REAL upsert and
+    // a rejection can never be silently absorbed by the coalescing. Mutations set it
+    // before entering the sync core, so mutation-driven syncs always run; only BARE
+    // syncs of an already-aligned cart are skipped (no redundant re-upsert of an
+    // unchanged payload — the redundant round trips the CI trace observed between the
+    // add, the post-login resync and the checkout submit).
+    // Exposed to tests (InternalsVisibleTo ArggonStores.Web.Tests) so the skip
+    // decision can be asserted directly.
+    private bool _syncPending;
+
+    internal bool SyncPendingForTests => _syncPending;
+
     private void SetSyncing(bool value)
     {
         if (_isSyncing == value)
@@ -151,7 +174,22 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // of the server-side cart on the next sync.
     private string? _customerAccessToken;
 
-    public void SetCustomerToken(string? accessToken) => _customerAccessToken = accessToken;
+    // Coalescing flag (task-coalesce-storefront-cart-sync-upserts-on-add): a transition
+    // between "carries a token" and "guest" changes the server's customer-stamp context,
+    // so the next bare sync owes one real upsert. A token RENEWAL within the same state
+    // (token -> different token) is deliberately NOT a transition: the renewed bearer
+    // stamps the very same customer id, so re-upserting an unchanged payload would only
+    // recreate the submit-time race the coalescing removes — and this call runs on every
+    // session OnChange (including the silent refresh inside checkout submit, which fires
+    // the catalog's fire-and-forget post-login sync).
+    public void SetCustomerToken(string? accessToken)
+    {
+        var hadToken = !string.IsNullOrEmpty(_customerAccessToken);
+        var hasToken = !string.IsNullOrEmpty(accessToken);
+        _customerAccessToken = accessToken;
+        if (hadToken != hasToken)
+            _syncPending = true;
+    }
 
     private string StorageKey => $"{StorageKeyPrefix}{_subdomain}";
 
@@ -259,7 +297,16 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 // key as initialized; an empty subdomain has no real key, so a later
                 // call (after SetSubdomain) must re-initialize.
                 if (!string.IsNullOrEmpty(_subdomain))
+                {
                     _initializedForSubdomain = _subdomain;
+                    // Coalescing flag (task-coalesce-storefront-cart-sync-upserts-on-add):
+                    // the server cart identity is NOT persisted, so hydrated lines were
+                    // never seen by any server cart this session knows about — the next
+                    // sync genuinely owes an upsert (it re-creates the server cart). An
+                    // empty hydration leaves the sides aligned (nothing local, nothing
+                    // server-known), so a bare sync can skip.
+                    _syncPending = MutableItems.Count > 0;
+                }
             }
             catch (Exception ex)
             {
@@ -344,6 +391,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Add, product.Id, quantity);
+            // The cart contents changed: the server owes an upsert (coalescing flag).
+            _syncPending = true;
             // Any non-removal cart mutation dismisses a pending undo offer (design D4).
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -464,6 +513,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             NotifyStateChanged();
             NotifyPendingUndoChanged();
             _pendingMutation = new PendingMutation(CartMutationKind.Remove, ProductId: null, AddDelta: 0);
+            // The cart contents changed: the server owes an upsert (coalescing flag).
+            _syncPending = true;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
@@ -583,6 +634,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // Reuse the Add intent: the restored quantity is the delta this mutation adds,
         // so the existing 409/insufficient-stock conflict handling applies unchanged.
         _pendingMutation = new PendingMutation(CartMutationKind.Add, snapshot.ProductId, snapshot.Quantity);
+        // The cart contents changed: the server owes an upsert (coalescing flag).
+        _syncPending = true;
         await SyncCartWithServerCoreWithIntentResetAsync();
         NotifyStateChanged();
     }
@@ -615,6 +668,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _lineErrors.Remove(productId);
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
+            // The cart contents changed: the server owes an upsert (coalescing flag).
+            _syncPending = true;
             // Any non-removal cart mutation dismisses a pending undo offer (design D4).
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -646,6 +701,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         _lineErrors.Remove(productId);
         SchedulePersist();
         _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
+        // The cart contents changed: the server owes an upsert (coalescing flag).
+        _syncPending = true;
         // Any non-removal cart mutation dismisses a pending undo offer (design D4).
         ClearPendingUndoCore();
         await SyncCartWithServerCoreWithIntentResetAsync();
@@ -660,8 +717,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _lineErrors.Clear();
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Clear, ProductId: null, AddDelta: 0);
-            // The cart was emptied wholesale: a stale single-line undo offer would
-            // restore one line out of many (design D4: other mutations dismiss it).
+            // The cart was emptied wholesale: the server owes the empty-cart sync
+            // (delete when an identity exists) — coalescing flag.
+            _syncPending = true;
+            // Any non-removal cart mutation dismisses a pending undo offer: a stale
+            // single-line undo offer would restore one line out of many (design D4).
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
@@ -683,6 +743,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _currentCartId = null;
             _deletePending = false;
             _pendingMutation = null;
+            // The server cart was consumed by order creation and the local state now
+            // mirrors that (nothing on either side): nothing is unsynced (coalescing
+            // flag), so a later bare sync cannot resurrect a delete of the consumed cart.
+            _syncPending = false;
             // The cart was emptied wholesale: a stale single-line undo offer would
             // restore one line out of many (design D4: other mutations dismiss it).
             ClearPendingUndoCore();
@@ -732,8 +796,24 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // entry, or the non-reentrant gate would deadlock. Wraps the sync lifecycle in the IsSyncing
     // flag (OpenSpec add-storefront-cart-add-feedback-and-sync-status, task 2.1): true around the
     // whole cycle, false on completion — success, failure, or early return (try/finally).
+    //
+    // Coalescing gate (task-coalesce-storefront-cart-sync-upserts-on-add): a sync with NO
+    // unsynced changes is a logged no-op, decided BEFORE SetSyncing so an already-aligned
+    // cart never raises the "Guardando…" indicator or an OnChange storm. Because the caller
+    // holds the mutation gate, this decision is made after any previously-queued sync fully
+    // completed — which is what makes the checkout submit safe without its own upsert: by
+    // the time a bare sync runs, either the in-flight upsert already carried the current
+    // payload (flag clear → skip → the order POST leaves with nothing in flight) or a real
+    // failure/second mutation left the flag set (the real upsert runs and is awaited).
+    // Mutation-driven syncs always pass: every mutation sets _syncPending before entering.
     private async Task SyncCartWithServerCoreAsync()
     {
+        if (!_syncPending)
+        {
+            _logger.LogDebug("Cart sync skipped: no unsynced changes since the last aligned outcome");
+            return;
+        }
+
         SetSyncing(true);
         try
         {
@@ -843,7 +923,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (MutableItems.Count == 0)
         {
             if (!_currentCartId.HasValue)
+            {
+                // Nothing local and no server identity: the two sides are aligned
+                // (there is no server cart to delete or create), so the coalescing
+                // flag can settle — a later bare sync skips instead of re-reaching
+                // this branch.
+                _syncPending = false;
                 return;
+            }
 
             // OpenSpec 241/F4, task 2.1: a failed empty-cart delete keeps _currentCartId as
             // the retry handle; _deletePending only gates the retry log — the retry itself
@@ -859,6 +946,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 _deletePending = false;
                 // Confirmed delete: any cart-level sync error is resolved.
                 _cartError = null;
+                // Confirmed delete also aligns the two sides (coalescing flag).
+                _syncPending = false;
             }
             catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
@@ -868,6 +957,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 _logger.LogWarning(ex, "Server cart {CartId} already deleted (404); releasing identity.", _currentCartId);
                 _currentCartId = null;
                 _deletePending = false;
+                // A confirmed not-found is an aligned outcome too: the server holds no
+                // cart and the local cart is empty (coalescing flag).
+                _syncPending = false;
             }
             catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var deleteDelay))
             {
@@ -1183,6 +1275,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         _lineErrors.Clear();
         // A successful upsert also resolves any cart-level sync error.
         _cartError = null;
+        // The payload left with the current token context: local and server are aligned,
+        // so a bare sync can skip until the next mutation (coalescing flag).
+        _syncPending = false;
         SchedulePersist();
     }
 
@@ -1256,6 +1351,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             var adopted = await TryReadServerCartAsync() ?? refreshed;
             ReplaceItems(MapServerCartItems(adopted));
             _currentCartId = adopted.Id;
+            // Adoption IS alignment: the displayed cart is now exactly the server's state
+            // (coalescing flag), so a bare sync skips until the next mutation.
+            _syncPending = false;
             SchedulePersist();
         }
         catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)

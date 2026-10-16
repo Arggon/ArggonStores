@@ -148,6 +148,19 @@ public interface IStorefrontCartState
     /// </summary>
     decimal GetEffectiveLineAmount(CartItem item);
     decimal GetTotal();
+    /// <summary>
+    /// Synchronizes the cart with the server, coalesced (task-coalesce-storefront-
+    /// cart-sync-upserts-on-add): the call is still the barrier that awaits any
+    /// previously-queued synchronization under the mutation gate, but a real upsert
+    /// (or empty-cart delete) only leaves the client when the local cart holds
+    /// unsynced changes — a content mutation, a guest↔customer token transition, or
+    /// hydrated lines the server has not seen. A bare sync of an already-aligned cart
+    /// is a no-op: the last successful upsert (or confirmed delete) already put the
+    /// server cart where the local cart is, so re-sending the unchanged payload would
+    /// only burn a round trip and race the checkout order POST. A FAILED sync leaves
+    /// the cart unsynced, so a later bare sync (checkout submit, the aside's retry)
+    /// retries the real request — a rejection can never be absorbed by the coalescing.
+    /// </summary>
     Task SyncCartWithServer();
     /// <summary>
     /// Supplies the customer access token used by the server-cart sync so the API can

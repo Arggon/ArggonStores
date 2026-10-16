@@ -456,4 +456,20 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
         Assert.Contains("Gerente Test", cut.Markup);
     }
+
+    [Fact]
+    public void HeaderAndSidebar_ShowTheSameDisplayName()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+
+        var cut = Render<ManagerLayout>();
+
+        // Header used FullName while the sidebar used Username ("Default User" vs "demo").
+        Assert.Equal(2, cut.FindAll("p").Count(p => p.TextContent.Trim() == "Gerente Test"));
+        Assert.DoesNotContain(cut.FindAll("p"), p => p.TextContent.Trim() == "gerente");
+    }
 }

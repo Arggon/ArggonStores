@@ -1,0 +1,14 @@
+{
+  "Name": "PostgreSQL Flexible Server Start/Stop Operator",
+  "IsCustom": true,
+  "Description": "Read, start and stop PostgreSQL flexible servers. Used by the ArggonStores Azure Automation schedule (task-ci-trim-free-tier).",
+  "Actions": [
+    "Microsoft.DBforPostgreSQL/flexibleServers/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/start/action",
+    "Microsoft.DBforPostgreSQL/flexibleServers/stop/action"
+  ],
+  "NotActions": [],
+  "AssignableScopes": [
+    "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/ArggonStoresProd"
+  ]
+}

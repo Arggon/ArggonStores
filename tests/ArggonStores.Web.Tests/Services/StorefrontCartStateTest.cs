@@ -71,6 +71,19 @@ public class StorefrontCartStateTest : IDisposable
             .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
                 HandleCreateOrUpdateCartAsync(request));
 
+        // The customer-token upsert mirrors the guest handler exactly (same recording,
+        // same concurrency seam): the token-armed bare syncs below ride the customer
+        // method, which is precisely the production sequence they pin (the catalog's
+        // post-login resync carries the bearer).
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsCustomerAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((CreateOrUpdateCartRequest request, string accessToken, string? subdomain, CancellationToken ct) =>
+                HandleCreateOrUpdateCartAsync(request));
+
         // Default product lookup: an unknown product (no data). Individual tests override
         // this when they need the catalog to resolve a product.
         _mockStorefrontService
@@ -246,7 +259,7 @@ public class StorefrontCartStateTest : IDisposable
 
     // A hand-edited localStorage quantity beyond the server's accepted per-line bound
     // (CartLimits.MaxQuantityPerLine) must hydrate clamped to that bound, not verbatim —
-    // the crafted line used to render absurd totals (the $3.78B render) until the next
+    // the crafted line used to render absurd totals (the $3,78B render) until the next
     // mutation's server sync corrected it.
     [Fact]
     public async Task InitializeAsync_CraftedUnitQuantityBeyondServerCap_ClampsToServerCap()
@@ -1319,14 +1332,17 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
 
-        // Trigger a sync manually on a non-empty cart to set _currentCartId
-        await _cart.SyncCartWithServer();
+        // Establish the server identity through a REAL mutation (coalescing, task-
+        // coalesce-storefront-cart-sync-upserts-on-add: a bare sync of an already-
+        // aligned cart skips the upsert, so identity is established by an add).
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
         _mockStorefrontService.Verify(
             s => s.CreateOrUpdateCartAsync(
                 It.IsAny<CreateOrUpdateCartRequest>(),
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+        Assert.NotNull(_cart.CurrentCartId);
 
         // Now clear and sync — should call DeleteCartAsync
         await _cart.ClearCart();
@@ -1358,7 +1374,8 @@ public class StorefrontCartStateTest : IDisposable
 
     // Replaces the constructor's default upsert handler with one that consumes the queued
     // outcomes in call order (conflict/re-create tests) while still recording every request
-    // in _syncRequests, exactly like the default handler does.
+    // in _syncRequests, exactly like the default handler does. Mirrored on the customer-
+    // token method: the token-armed bare syncs ride it (post-login resync sequence).
     private void InstallQueuedUpsertHandler()
     {
         _mockStorefrontService
@@ -1367,6 +1384,17 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()))
             .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
+            {
+                _syncRequests.Add(request);
+                return _upsertOutcomes.Dequeue();
+            });
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsCustomerAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((CreateOrUpdateCartRequest request, string accessToken, string? subdomain, CancellationToken ct) =>
             {
                 _syncRequests.Add(request);
                 return _upsertOutcomes.Dequeue();
@@ -1802,8 +1830,13 @@ public class StorefrontCartStateTest : IDisposable
         SetupServerCartReads(refreshedCart);
         InstallQueuedUpsertHandler();
 
-        // Bare, intent-less sync (no pending mutation): the local list is exactly the
-        // one AddItem synced above.
+        // Arm an intent-less sync under the coalescing contract (task-coalesce-
+        // storefront-cart-sync-upserts-on-add): a bare sync only reaches the core when
+        // the cart is unsynced, and the guest→customer token transition is exactly the
+        // real production sequence that arms it WITHOUT a pending mutation (the catalog's
+        // post-login resync). The local list is still exactly the one AddItem synced
+        // above, so the null-intent path is exercised faithfully.
+        _cart.SetCustomerToken("customer-token");
         await _cart.SyncCartWithServer();
 
         // Retry payload = the LOCAL list verbatim: the local-only line survives with its
@@ -2043,11 +2076,16 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
         Assert.Single(_cart.Items);
 
-        // Cart is active again (non-empty): further syncs upsert — no delete attempt.
+        // Cart is active again (non-empty) after the add's successful upsert — and
+        // coalesced (task-coalesce-storefront-cart-sync-upserts-on-add): a bare sync of
+        // the just-synced cart is now a no-op, so no further server call and no delete
+        // attempt either.
+        var syncRequestsBeforeBareSync = _syncRequests.Count;
         await _cart.SyncCartWithServer();
 
-        // Both post-failure syncs were upserts against the same cart id.
-        Assert.Equal(2, _syncRequests.Skip(syncRequestsBefore).Count());
+        // The bare sync added nothing: the add's upsert was the only post-failure
+        // request, still against the same cart id.
+        Assert.Equal(syncRequestsBeforeBareSync, _syncRequests.Count);
         Assert.All(_syncRequests.Skip(syncRequestsBefore), r => Assert.Equal(_serverCart.Id, r.CartId));
 
         _mockStorefrontService.Verify(
@@ -2602,6 +2640,12 @@ public class StorefrontCartStateTest : IDisposable
         InstallQueuedUpsertHandler();
         EnqueueUpsertFailure(StockRejectionError());
 
+        // Arm the intent-less sync (coalescing): the guest→customer token transition
+        // makes the cart unsynced without any pending mutation, like the catalog's
+        // post-login resync — so the bare sync below really reaches the server and
+        // its failure has no applicable line.
+        _cart.SetCustomerToken("customer-token");
+
         await _cart.SyncCartWithServer();
 
         Assert.Empty(_cart.LineErrors);
@@ -2619,6 +2663,9 @@ public class StorefrontCartStateTest : IDisposable
 
         InstallQueuedUpsertHandler();
         EnqueueUpsertFailure(StockRejectionError());
+        // Arm the intent-less sync (coalescing): the guest→customer token transition
+        // (post-login resync sequence) makes the bare sync real.
+        _cart.SetCustomerToken("customer-token");
         await _cart.SyncCartWithServer();
         Assert.NotNull(_cart.CartError);
 

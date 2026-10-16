@@ -204,6 +204,60 @@ public abstract class PlaywrightPageTestBase : PageTest
         await WaitForBlazorInteractiveAsync();
     }
 
+    // Waits until `expected` becomes visible, but fails FAST with a diagnostic when
+    // the page renders one of its honest failure states (`errorTestIds`) first.
+    // Without this race, a data-dependent load failure leaves the expected element
+    // permanently absent and the plain ToBeVisibleAsync burns its WHOLE timeout —
+    // 300 s on CI — before reporting a bare "element(s) not found" whose aria
+    // snapshot buries the real signal ("Error de carga" + "Reintentar"; CI runs
+    // 38087962180 / 38090532182, EnterOnFocusedSalesHistory{Row,MobileCard}).
+    // The first state to appear decides: the error branch throws naming the
+    // rendered failure testid, the data branch returns, and a wait where neither
+    // state ever appears still surfaces the original timeout through the data task.
+    protected async Task ExpectVisibleOrFailFastOnErrorStateAsync(ILocator expected, params string[] errorTestIds)
+    {
+        var selector = string.Join(", ", errorTestIds.Select(id => $"[data-testid=\"{id}\"]"));
+        var errorState = Page.Locator(selector);
+        var options = new LocatorWaitForOptions
+        {
+            State = WaitForSelectorState.Visible,
+            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+        };
+
+        var dataTask = expected.WaitForAsync(options);
+        var errorTask = errorState.WaitForAsync(options);
+        var winner = await Task.WhenAny(dataTask, errorTask).ConfigureAwait(false);
+
+        if (winner == errorTask && errorTask.IsCompletedSuccessfully)
+        {
+            // Observe the losing data wait so its later timeout never surfaces as
+            // an unobserved task exception after this test has already failed.
+            _ = dataTask.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
+
+            var rendered = new List<string>();
+            foreach (var id in errorTestIds)
+            {
+                if (await Page.Locator($"[data-testid=\"{id}\"]").CountAsync().ConfigureAwait(false) > 0)
+                {
+                    rendered.Add(id);
+                }
+            }
+
+            throw new InvalidOperationException(
+                $"The page rendered its honest failure state ({string.Join(" | ", rendered)}) " +
+                $"instead of the expected element ({selector}); failing fast instead of burning the " +
+                $"{E2EAppHostFixture.DefaultTimeout.TotalSeconds:0}s timeout. Page: {Page.Url}");
+        }
+
+        // The data locator won (success — awaited below) or the error wait itself
+        // timed out first (neither state rendered — surface the data wait's own
+        // timeout, the same failure the plain assertion would have produced). Either
+        // way the losing task must be observed to keep unobserved-exception noise
+        // out of the run.
+        _ = errorTask.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
+        await dataTask.ConfigureAwait(false);
+    }
+
     // Waits until ANY of the given data-testids is visible and returns the union
     // locator, so the same locator can be asserted hidden after recovery. Needed
     // because the failure-copy surfaces split their error rendering into

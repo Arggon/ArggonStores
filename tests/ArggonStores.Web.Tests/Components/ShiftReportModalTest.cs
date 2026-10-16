@@ -108,4 +108,17 @@ public class ShiftReportModalTest : BunitContext
         Assert.Contains("En curso", cut.Markup);
         Assert.DoesNotContain(FormattedClosedAtBuenosAires, cut.Markup);
     }
+
+    [Fact]
+    public void Amounts_RenderInArgentineMoneyFormat()
+    {
+        var report = CreateReport();
+        report.Shift.OpeningBalance = 20000m;
+        var cut = Render<ShiftReportModal>(parameters => parameters
+            .Add(p => p.Report, report)
+            .Add(p => p.OnClose, () => { }));
+
+        Assert.Contains("$20.000,00", cut.Markup);
+        Assert.DoesNotContain("20,000.00", cut.Markup);
+    }
 }

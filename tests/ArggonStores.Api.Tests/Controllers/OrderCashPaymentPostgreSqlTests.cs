@@ -231,7 +231,8 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(EcommerceOrderStatus.PendingPayment, stored.Status);
         Assert.Equal(PaymentStatus.Pending, stored.PaymentStatus);
         Assert.Equal(0, await db.Sales.CountAsync());
-        Assert.Equal(0, await db.StockMovements.CountAsync());
+        // Only the placement reservation movement (task-storefront-stock-reservation).
+        Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
     }
 
     [Fact]

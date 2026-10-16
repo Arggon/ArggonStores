@@ -27,13 +27,13 @@ public class DonutChartTest : BunitContext
     };
 
     [Fact]
-    public void Legend_RendersInvariantSharePercent_AndCategoryNames()
+    public void Legend_RendersArgentineSharePercent_AndCategoryNames()
     {
         var cut = Render<DonutChart>(parameters => parameters
             .Add(p => p.Data, MakeData()));
 
-        Assert.Contains("60.0%", cut.Markup);
-        Assert.Contains("40.0%", cut.Markup);
+        Assert.Contains("60,0%", cut.Markup);
+        Assert.Contains("40,0%", cut.Markup);
         Assert.Contains("Frutas", cut.Markup);
         Assert.Contains("Lácteos", cut.Markup);
     }
@@ -45,7 +45,7 @@ public class DonutChartTest : BunitContext
             .Add(p => p.Data, MakeData()));
 
         Assert.Equal("80", cut.Find(".text-2xl").TextContent.Trim());
-        Assert.Contains("Units", cut.Markup);
+        Assert.Contains("Unidades", cut.Markup);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class DonutChartTest : BunitContext
         var cut = Render<DonutChart>(parameters => parameters
             .Add(p => p.Data, data));
 
-        Assert.Equal("12.3k", cut.Find(".text-2xl").TextContent.Trim());
+        Assert.Equal("12,3k", cut.Find(".text-2xl").TextContent.Trim());
     }
 
     [Fact]
@@ -83,16 +83,16 @@ public class DonutChartTest : BunitContext
     }
 
     [Fact]
-    public void UnderCommaDecimalCulture_LabelsAndGeometry_StayDotDecimal()
+    public void UnderCommaDecimalCulture_Labels_UseComma_GeometryStaysDotDecimal()
     {
         TestCultureScope.Run("es-AR", () =>
         {
             var cut = Render<DonutChart>(parameters => parameters
                 .Add(p => p.Data, MakeData()));
 
-            // Legend shares keep the page's invariant separators.
-            Assert.Contains("60.0%", cut.Markup);
-            Assert.DoesNotContain("60,0%", cut.Markup);
+            // Legend shares use the Argentine decimal comma, like the rest of the dashboard.
+            Assert.Contains("60,0%", cut.Markup);
+            Assert.DoesNotContain("60.0%", cut.Markup);
             Assert.Equal("80", cut.Find(".text-2xl").TextContent.Trim());
 
             // SVG geometry stays dot-decimal: no comma may leak into any

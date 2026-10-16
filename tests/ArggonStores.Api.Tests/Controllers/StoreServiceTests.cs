@@ -217,4 +217,41 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.Equal("Store.FooterMessage", result.FirstError.Code);
         Assert.Equal("Store footer message must be at most 500 characters long.", result.FirstError.Description);
     }
+
+    [Fact]
+    public async Task Update_FiscalData_PersistsValidCuit_AndRejectsBadCheckDigit()
+    {
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+
+        var service = CreateService(context);
+        var created = await service.CreateAsync(new CreateStoreDto
+        {
+            Name = "Fiscal Store",
+            Address = "Av. Corrientes 1234",
+            Subdomain = "fiscal-store"
+        });
+        Assert.False(created.IsError);
+
+        var bad = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { Cuit = "20123456787" });
+        Assert.True(bad.IsError);
+        Assert.Equal("Store.Cuit", bad.FirstError.Code);
+
+        var ok = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto
+        {
+            Cuit = "20-12345678-6",
+            LegalName = "Fiscal SRL",
+            IvaCondition = "ResponsableInscripto",
+            GrossIncomeNumber = "901-123456-7",
+            ActivityStartDate = new DateOnly(2020, 3, 1)
+        });
+        Assert.False(ok.IsError);
+        Assert.Equal("20123456786", ok.Value.Cuit);
+        Assert.Equal("ResponsableInscripto", ok.Value.IvaCondition);
+        Assert.Equal(new DateOnly(2020, 3, 1), ok.Value.ActivityStartDate);
+
+        var unknownIva = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { IvaCondition = "Inventado" });
+        Assert.True(unknownIva.IsError);
+        Assert.Equal("Store.IvaCondition", unknownIva.FirstError.Code);
+    }
 }

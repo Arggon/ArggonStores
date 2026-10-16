@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Production deploy for ArggonStores (task-deploy-azure-pipelines). Ported 1:1 from
+# the GitHub Actions `deploy` job in .github/workflows/ci.yml. Runs inside AzureCLI@2
+# (az already logged in through the WIF service connection). Inputs come from the
+# `arggonstores-prod` variable group as env vars; secrets are never echoed.
+# DRY_RUN=1: resolve everything and check the identity/resources, but don't deploy,
+# don't start the db-scripts job, and don't publish the POS.
+set -euo pipefail
+: "${AZURE_RESOURCE_GROUP:?}" "${AZURE_SUBSCRIPTION_ID:?}" "${AZURE_LOCATION:?}"
+DRY_RUN="${DRY_RUN:-0}"
+RG="$AZURE_RESOURCE_GROUP"
+
+echo "== Confirm Azure identity"
+az account show --query "{subscription:id, user:user.name}" -o json
+
+echo "== Resolve SWA origin"
+host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostname -o tsv)"
+[ -n "$host" ] || { echo "SWA origin not found" >&2; exit 1; }
+# No trailing slash: browsers send Origin without one, and ASP.NET Core CORS
+# compares origins exactly.
+POS_ORIGIN="https://${host}"
+echo "POS_ORIGIN=$POS_ORIGIN"
+
+if [ "$DRY_RUN" = "1" ]; then
+  echo "== DRY RUN: checking resources only"
+  az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
+  az containerapp job show -g "$RG" -n db-scripts --query name -o tsv
+  for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
+    [ -n "${!v:-}" ] && echo "  $v: set" || { echo "  $v: MISSING" >&2; exit 1; }
+  done
+  echo "DRY RUN OK: nothing deployed"
+  exit 0
+fi
+
+echo "== Deploy to Azure (aspire deploy)"
+(
+  cd aspire/ArggonStores.AppHost
+  export Azure__SubscriptionId="$AZURE_SUBSCRIPTION_ID"
+  export Azure__Location="$AZURE_LOCATION"
+  export Azure__ResourceGroup="$RG"
+  export Parameters__jwt_secret="$JWT_SECRET"
+  # Per-store MercadoPago credentials (PR #217): the AppHost only carries the
+  # platform-wide marketplace app credentials used for the OAuth onboarding flow.
+  export Parameters__mercadopago_client_id="$MERCADOPAGO_CLIENT_ID"
+  export Parameters__mercadopago_client_secret="$MERCADOPAGO_CLIENT_SECRET"
+  export Parameters__mercadopago_redirect_uri="${MERCADOPAGO_REDIRECT_URI:-${POS_ORIGIN}/inventory/store-settings}"
+  export Parameters__mercadopago_platform_access_token="$MERCADOPAGO_PLATFORM_ACCESS_TOKEN"
+  export Parameters__mercadopago_webhook_secret="$MERCADOPAGO_WEBHOOK_SECRET"
+  export Parameters__mercadopago_global_fallback="false"
+  export Parameters__seed_default_username="$ADMIN_USERNAME"
+  export Parameters__seed_default_password="$ADMIN_PASSWORD"
+  export Parameters__seed_default_role="$ADMIN_ROLE"
+  export Parameters__pos_origin="$POS_ORIGIN"
+  # ACA ingress re-originates requests from the environment's private space, so
+  # trusting 10.0.0.0/8 is safe (bug-prod-api-revision-activationfailed-trusted-proxies).
+  # (Env names with '-' can't be exported in bash; pass them through env.)
+  env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
+    Parameters__db_automigrate=true Parameters__db_seeddata=false \
+    aspire deploy --environment production --non-interactive
+)
+
+echo "== Run post-deploy database scripts"
+az containerapp job start --name db-scripts --resource-group "$RG" --output json
+
+echo "== Resolve API FQDN"
+API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv)"
+[ -n "$API_FQDN" ] || { echo "API FQDN not found" >&2; exit 1; }
+
+echo "== Verify API health / database readiness"
+curl -sf "https://${API_FQDN}/health/ready"; echo
+curl -sf "https://${API_FQDN}/health/live"; echo
+
+echo "== Verify CORS preflight"
+headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
+printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+
+echo "== Provision admin account"
+body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{name:"Tienda Principal",address:"Av. Principal 1",subdomain:"principal",ownerUsername:$u,ownerPassword:$p}')"
+code="$(curl -sS -o /tmp/register.json -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/stores/register")"
+if [ "$code" = "201" ]; then echo "Admin account created"
+elif [ "$code" = "400" ] && grep -qi "already exists" /tmp/register.json; then echo "Admin account already exists (idempotent)"
+else echo "Register failed (HTTP $code):" >&2; cat /tmp/register.json >&2; exit 1; fi
+
+echo "== Login smoke test"
+body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,password:$p}')"
+response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/auth/login")"
+echo "$response" | grep -q '"accessToken"' || { echo "Login failed" >&2; exit 1; }
+echo "Login smoke test passed"
+
+echo "== Publish WASM POS"
+dotnet publish src/blazor/ArggonStores.Web -c Release -o bin/publish/pos
+jq -n --arg url "https://${API_FQDN}/" '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: true}}}' \
+  > bin/publish/pos/wwwroot/appsettings.Production.json
+# dotnet publish pre-compresses wwwroot from the committed placeholder; SWA would
+# serve those stale .br/.gz variants.
+rm -f bin/publish/pos/wwwroot/appsettings.Production.json.br bin/publish/pos/wwwroot/appsettings.Production.json.gz
+
+echo "== Deploy WASM to Static Web Apps"
+npm install -g @azure/static-web-apps-cli@2.0.10
+token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "properties.apiKey" -o tsv)"
+[ -n "$token" ] || { echo "SWA deployment token not found" >&2; exit 1; }
+swa deploy bin/publish/pos/wwwroot --env production --deployment-token "$token"
+
+echo "== Smoke test storefront over HTTPS"
+swa_host="${POS_ORIGIN%/}"; expected="https://${API_FQDN}/"
+for _ in $(seq 1 18); do
+  if [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" 2>/dev/null | jq -r . 2>/dev/null)" = "{}" ] \
+     && [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" 2>/dev/null | jq -r .ApiBaseUrl 2>/dev/null)" = "$expected" ]; then break; fi
+  sleep 5
+done
+curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" | jq -e . >/dev/null || { echo "base appsettings.json is not valid JSON" >&2; exit 1; }
+actual="$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" | jq -r .ApiBaseUrl)"
+[ "$actual" = "$expected" ] || { echo "appsettings.ApiBaseUrl mismatch: expected $expected, got $actual" >&2; exit 1; }
+curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
+curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
+curl -sf -o /dev/null "$swa_host/login"
+echo "Storefront smoke test passed"

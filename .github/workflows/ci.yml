@@ -1,212 +1,24 @@
 name: ci
 
+# task-ci-trim-free-tier: PR CI (build/tests/coverage/format = `ci`, Playwright = `e2e`,
+# plus css-bundle / merge-pr-harness / tasks-validate) moved to the Azure Pipelines
+# free tier (azure-pipelines.yml; ArggonManager/docs/runbooks/azure-pipelines.md).
+# GitHub Actions keeps only the production deploy on master push (OIDC to Azure),
+# ~10 min/run. The release PR's Azure Pipelines checks + scripts/merge-pr.sh are
+# the gate before a master merge; the deploy itself still smoke-tests prod.
+
+# task-deploy-azure-pipelines: the production deploy moved to the Azure Pipelines
+# `deploy` stage (azure-pipelines.yml, master push + approval on the `production`
+# environment). This workflow is a MANUAL fallback only, so both can't deploy.
 on:
-  pull_request:
-    branches: [master]
-  push:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  ci:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Build
-        run: dotnet build
-
-      # Asserts the headers the Static Web App actually serves (task
-      # task-ci-assert-swa-served-headers-csp-fonts-immutable), mirroring the
-      # manual smoke from PR #125: the SWA CLI emulator applies
-      # wwwroot/staticwebapp.config.json, so / must carry the CSP and
-      # /fonts/* the immutable Cache-Control. The committed config itself is
-      # also asserted deterministically in ArggonStores.Web.Tests
-      # (StaticWebAppConfigTests); this catches regressions in what SWA
-      # serves on top of it.
-      - name: Assert SWA served headers (CSP, fonts immutable)
-        run: |
-          set -euo pipefail
-          npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
-          swa_pid=$!
-          trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
-          ready=0
-          # The first run on a runner has a cold npm cache: `npx -y` spends the
-          # budget downloading the CLI before the emulator even starts, so 30s
-          # was not enough (failed on the first CI run after the migration
-          # merge). 120s covers a cold install; warm runs still break out in ~2s.
-          for _ in $(seq 1 120); do
-            if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
-            sleep 1
-          done
-          if [ "$ready" != "1" ]; then
-            echo "SWA emulator did not become ready:" >&2
-            cat /tmp/swa.log >&2
-            exit 1
-          fi
-          csp="$(curl -sS -D - -o /dev/null http://localhost:4280/ | tr -d '\r' | grep -i '^content-security-policy:' || true)"
-          for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "connect-src 'self'"; do
-            if ! printf '%s' "$csp" | grep -qF "$directive"; then
-              echo "CSP served for / is missing '$directive':" >&2
-              printf '%s\n' "$csp" >&2
-              exit 1
-            fi
-          done
-          cache="$(curl -sS -D - -o /dev/null http://localhost:4280/fonts/inter-latin.woff2 | tr -d '\r' | grep -i '^cache-control:' || true)"
-          for token in "public" "max-age=31536000" "immutable"; do
-            if ! printf '%s' "$cache" | grep -qiF "$token"; then
-              echo "Cache-Control served for /fonts/* is missing '$token':" >&2
-              printf '%s\n' "$cache" >&2
-              exit 1
-            fi
-          done
-          echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
-
-      # Transient-flake safety net: retries the whole test script once on
-      # failure. Root causes of the flakes are tracked in #260 — this is
-      # mitigation only, not a fix. Attempt numbers and the initial failure
-      # are visible in the step log. The action re-runs the full command per
-      # attempt; coverage reports are regenerated each attempt.
-      - name: Test
-        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
-        with:
-          max_attempts: 2
-          timeout_minutes: 30
-          command: |
-            # Start each attempt from a clean slate so the coverage gate only
-            # ever aggregates reports from the successful attempt.
-            find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
-
-      - name: Coverage gate
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          # Per-assembly line coverage thresholds (percent).
-          ASSEMBLIES = {
-              "ArggonStores.Domain": 0.70,
-              "ArggonStores.Application": 0.50,
-          }
-
-          def belongs_to_assembly(class_name, assembly):
-              return class_name == assembly or class_name.startswith(assembly + ".")
-
-          reports = sorted(glob.glob("**/TestResults/*/coverage.cobertura.xml", recursive=True))
-          if not reports:
-              print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
-              sys.exit(1)
-
-          # Sum covered / valid lines per assembly across every report so the
-          # gate reflects the whole `dotnet test` run. Coverlet's cobertura
-          # output carries the per-line data in each class's <lines> child
-          # (its <method> entries duplicate the same lines, so count only the
-          # class-level <lines>).
-          totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
-          for report in reports:
-              root = ET.parse(report).getroot()
-              for cls in root.iter("class"):
-                  class_name = cls.get("name") or ""
-                  for assembly in ASSEMBLIES:
-                      if belongs_to_assembly(class_name, assembly):
-                          lines = cls.find("lines")
-                          class_lines = list(lines) if lines is not None else []
-                          totals[assembly]["covered"] += sum(
-                              1 for line in class_lines if int(line.get("hits") or 0) > 0
-                          )
-                          totals[assembly]["valid"] += len(class_lines)
-                          break
-
-          failed = False
-          for assembly, minimum in ASSEMBLIES.items():
-              covered = totals[assembly]["covered"]
-              valid = totals[assembly]["valid"]
-              if valid == 0:
-                  print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
-                  failed = True
-                  continue
-              rate = covered / valid
-              status = "PASS" if rate >= minimum else "FAIL"
-              print(f"{status}: {assembly} line coverage = {rate * 100:.1f}% ({covered}/{valid}, min {minimum * 100:.0f}%)")
-              if rate < minimum:
-                  failed = True
-
-          sys.exit(1 if failed else 0)
-          PY
-
-      - name: Format
-        run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
-
-  e2e:
-    needs: ci
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Build
-        run: dotnet build
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        continue-on-error: true
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
-
-      - name: Install Playwright browsers
-        run: pwsh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Pre-pull Postgres image
-        run: docker pull postgres:18.3
-
-      # Transient-flake safety net (spec-ci-test-retry-033, same pattern as the
-      # unit/integration step): retries the suite once on a clean stack. The
-      # marathon tail (rate-budget pressure after ~35 tests) and cold-boot
-      # transients fail differently per run while 37/40 pass every time —
-      # mitigation only; root causes are tracked separately and every attempt
-      # stays visible in the step log. 2 x 20 min fits the 45-min job budget.
-      - name: Run E2E tests
-        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
-        with:
-          max_attempts: 2
-          timeout_minutes: 20
-          command: |
-            find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.E2E.Tests --no-build
-
-      - name: Upload Playwright traces
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-traces
-          path: |
-            tests/ArggonStores.E2E.Tests/**/trace*.zip
-            tests/ArggonStores.E2E.Tests/**/TestResults/**/*
-          if-no-files-found: ignore
-
   deploy:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    needs: ci
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
     permissions:
