@@ -46,7 +46,10 @@ pr_head="$2"
 head_tree="$(git rev-parse "${head_sha}^{tree}")" || decide false "" "cannot read HEAD tree"
 
 api="${SYSTEM_COLLECTIONURI%/}/${SYSTEM_TEAMPROJECTID}/_apis/build"
-get() { curl -fsS --max-time 30 -u ":${SYSTEM_ACCESSTOKEN}" "$1"; }
+# The token goes to curl as a config file on stdin (`-K -`), never on its command
+# line: argv is readable by every process on the agent host while curl runs.
+# printf is a bash builtin, so it adds no process of its own.
+get() { printf 'user = ":%s"\n' "$SYSTEM_ACCESSTOKEN" | curl -fsS --max-time 30 -K - "$1"; }
 
 builds="$(get "${api}/builds?definitions=${SYSTEM_DEFINITIONID}&reasonFilter=pullRequest&statusFilter=completed&queryOrder=finishTimeDescending&\$top=50&api-version=7.1")" \
   || decide false "" "build list API failed"

@@ -55,7 +55,7 @@ stages:
             printf '%s\n' "$files"
             web=false; gate=false
             if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)'; then web=true; fi
-            if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|azure-pipelines\.yml$)'; then gate=true; fi
+            if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|azure-pipelines\.yml$)'; then gate=true; fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
           name: diff
@@ -217,6 +217,8 @@ stages:
           fetchDepth: 1
         - bash: ./scripts/tests/merge-pr.test.sh
           displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+        - bash: ./scripts/tests/reuse-pr-result.test.sh
+          displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
