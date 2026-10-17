@@ -51,25 +51,26 @@ stages:
           fetchDepth: 0
         - bash: |
             set -euo pipefail
-            files="$(git diff --name-only HEAD^1 HEAD)"
-            printf '%s\n' "$files"
-            web=false; gate=false
-            # tests=false short-circuits the steps of ci/e2e (the jobs still run
-            # and post a SUCCESS check, see the ci job) only for a PR whose every
-            # changed path is tracker/docs prose: ArggonManager/** or docs/**/*.md.
             # --no-renames lists both sides of a rename, so moving a file out of
-            # src/ still counts as a code change. Anything else (code, config,
-            # scripts, tests, this file), an empty diff, or a non-PR build runs
-            # everything.
-            tests=true
+            # src/ (or into the web project) still counts. The rules, and why the
+            # list is never piped into `grep -q`, live in
+            # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
+            # tests=false (tracker/docs-only PR) short-circuits the steps of
+            # ci/e2e; the jobs still run and post a SUCCESS check (see the ci job).
             all_paths="$(git diff --name-only --no-renames HEAD^1 HEAD)"
-            if [ "$(Build.Reason)" = "PullRequest" ] && [ -n "$all_paths" ] \
-              && ! printf '%s\n' "$all_paths" | grep -qvE '^(ArggonManager/|docs/.+\.md$)'; then
-              tests=false
+            printf '%s\n' "$all_paths"
+            verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" <<<"$all_paths")"
+            printf '%s\n' "$verdict"
+            web="$(sed -n 's/^web=//p' <<<"$verdict")"
+            gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
+            tests="$(sed -n 's/^tests=//p' <<<"$verdict")"
+            # Fail closed on anything unexpected: an unreadable verdict runs everything.
+            [ "$web" = false ] || web=true
+            [ "$gate" = false ] || gate=true
+            [ "$tests" = false ] || tests=true
+            if [ "$tests" = false ]; then
               echo "Tracker/docs-only change: ci and e2e will report success without building or testing."
             fi
-            if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)'; then web=true; fi
-            if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|azure-pipelines\.yml$)'; then gate=true; fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
             echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
@@ -232,6 +233,8 @@ stages:
           fetchDepth: 1
         - bash: ./scripts/tests/merge-pr.test.sh
           displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+        - bash: ./scripts/tests/classify-changes.test.sh
+          displayName: Run the changed-path classifier harness (hermetic; bash only)
 
     - job: ci
       displayName: ci
