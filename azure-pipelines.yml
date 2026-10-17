@@ -31,6 +31,11 @@ pool:
   name: Default
 
 variables:
+  # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
+  # Actions sets CI=true; Azure Pipelines only sets TF_BUILD, so without this the
+  # AppHost/pos healthy wait can time out under load (build 61 attempt 1: 41/41
+  # at 31 s). Presence (any non-empty value) is what the fixture checks.
+  CI: "true"
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
