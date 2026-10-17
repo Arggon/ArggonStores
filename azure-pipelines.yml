@@ -218,8 +218,34 @@ stages:
         - bash: ./scripts/tests/merge-pr.test.sh
           displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
 
+    # Master push only: reuse the CI result of the PR build that already tested
+    # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
+    # reused=false and the full ci + e2e run as before; the deploy stage and its
+    # `production` approval are unchanged. Logic and guarantees:
+    # scripts/ci/reuse-pr-result.sh. Skipped (and so never reused) on PR builds.
+    - job: pr_result
+      displayName: pr-result
+      # Only automatic master pushes; a manual run (Build.Reason Manual) always re-tests.
+      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
+      timeoutInMinutes: 5
+      steps:
+        - checkout: self
+          fetchDepth: 2
+          # Lets the script `git fetch` the tested refs/pull/N/merge commit; the
+          # post-job checkout step removes the credential again.
+          persistCredentials: true
+        - bash: ./scripts/ci/reuse-pr-result.sh
+          name: match
+          displayName: Was this exact tree already tested by a PR build?
+          env:
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
     - job: ci
       displayName: ci
+      # Runs unless pr-result proved this tree was fully tested (reused=true). A
+      # skipped or failed pr-result leaves the output empty, so ci runs.
+      dependsOn: pr_result
+      condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       timeoutInMinutes: 55
       steps:
         - checkout: self
@@ -352,7 +378,8 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      dependsOn: ci
+      dependsOn: [ci, pr_result]
+      condition: and(in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       timeoutInMinutes: 55
       steps:
         - checkout: self
@@ -424,10 +451,23 @@ stages:
         displayName: deploy
         environment: production
         timeoutInMinutes: 55
+        # Audit only (task-ci-master-reuse-pr-result): empty when ci/e2e ran here.
+        variables:
+          REUSED: $[ stageDependencies.ci.pr_result.outputs['match.reused'] ]
+          REUSED_BUILD: $[ stageDependencies.ci.pr_result.outputs['match.build'] ]
         strategy:
           runOnce:
             deploy:
               steps:
+                # Audit trail on the approval/deploy log: which run tested this tree.
+                - bash: |
+                    if [ "$(REUSED)" = "true" ]; then
+                      echo "ci/e2e were not re-run on this master push: the identical tree passed them in PR build $(REUSED_BUILD)"
+                      echo "  $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(REUSED_BUILD)"
+                    else
+                      echo "ci/e2e ran in this build ($(Build.BuildId))."
+                    fi
+                  displayName: Which build tested this tree
                 - checkout: self
                   fetchDepth: 1
                 - task: UseDotNet@2

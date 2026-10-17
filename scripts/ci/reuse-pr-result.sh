@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Decide whether a master push may reuse the CI result of the PR build that
+# already tested the exact same tree (task-ci-master-reuse-pr-result).
+#
+# Prints reused=true|false and, on a match, the PR build id, as Azure Pipelines
+# output variables (step name `match` in azure-pipelines.yml):
+#   ##vso[task.setvariable variable=reused;isOutput=true]true|false
+#   ##vso[task.setvariable variable=build;isOutput=true]<id>
+#
+# FAIL-SAFE: every doubt answers reused=false, which runs the full ci + e2e as
+# before. The script always exits 0; it can only ever SKIP work when ALL of
+# these hold:
+#   1. HEAD is a two-parent merge commit (a GitHub "merge" of a PR).
+#   2. The most recent COMPLETED pull-request build of this pipeline whose PR
+#      head is HEAD^2 and whose target is master SUCCEEDED.
+#   3. That build's tested commit (the refs/pull/N/merge commit) has exactly
+#      the same git tree as HEAD, so the code, tests and this pipeline file are
+#      byte-identical to what was tested.
+#   4. That build really ran the suites: its `Test` and `Run E2E tests` steps
+#      SUCCEEDED (a short-circuited / skipped run never counts).
+# The deploy stage and its `production` approval are untouched.
+#
+# Env (predefined pipeline variables, mapped by Azure Pipelines):
+#   SYSTEM_ACCESSTOKEN (mapped explicitly), SYSTEM_COLLECTIONURI,
+#   SYSTEM_TEAMPROJECTID, SYSTEM_DEFINITIONID. Optional: REUSE_HEAD (default HEAD).
+set -uo pipefail
+
+decide() {
+  echo "##vso[task.setvariable variable=reused;isOutput=true]$1"
+  echo "##vso[task.setvariable variable=build;isOutput=true]${2:-}"
+  echo "reuse-pr-result: reused=$1${2:+ (PR build $2)}${3:+ — $3}"
+  exit 0
+}
+
+head_ref="${REUSE_HEAD:-HEAD}"
+for v in SYSTEM_ACCESSTOKEN SYSTEM_COLLECTIONURI SYSTEM_TEAMPROJECTID SYSTEM_DEFINITIONID; do
+  [ -n "${!v:-}" ] || decide false "" "missing $v"
+done
+command -v jq >/dev/null 2>&1 || decide false "" "jq not found"
+
+head_sha="$(git rev-parse --verify "${head_ref}^{commit}" 2>/dev/null)" || decide false "" "cannot resolve $head_ref"
+parents="$(git rev-list --parents -n 1 "$head_sha" | cut -d' ' -f2-)"
+set -- $parents
+[ "$#" -eq 2 ] || decide false "" "HEAD $head_sha is not a two-parent merge commit"
+pr_head="$2"
+head_tree="$(git rev-parse "${head_sha}^{tree}")" || decide false "" "cannot read HEAD tree"
+
+api="${SYSTEM_COLLECTIONURI%/}/${SYSTEM_TEAMPROJECTID}/_apis/build"
+get() { curl -fsS --max-time 30 -u ":${SYSTEM_ACCESSTOKEN}" "$1"; }
+
+builds="$(get "${api}/builds?definitions=${SYSTEM_DEFINITIONID}&reasonFilter=pullRequest&statusFilter=completed&queryOrder=finishTimeDescending&\$top=50&api-version=7.1")" \
+  || decide false "" "build list API failed"
+printf '%s' "$builds" | jq -e '.value | type == "array"' >/dev/null 2>&1 \
+  || decide false "" "build list API returned no build list (auth or permissions?)"
+
+# Most recent completed PR build for this exact PR head targeting master.
+candidate="$(printf '%s' "$builds" | jq -c --arg sha "$pr_head" '
+  [ .value[]
+    | select(.triggerInfo["pr.sourceSha"] == $sha)
+    | select((.parameters // "{}" | fromjson | .["system.pullRequest.targetBranch"]) == "master")
+  ] | first // empty' 2>/dev/null)"
+[ -n "$candidate" ] || decide false "" "no completed PR build of $pr_head into master"
+
+build_id="$(printf '%s' "$candidate" | jq -r '.id')"
+result="$(printf '%s' "$candidate" | jq -r '.result')"
+tested_sha="$(printf '%s' "$candidate" | jq -r '.sourceVersion')"
+[ "$result" = "succeeded" ] || decide false "" "latest PR build $build_id for $pr_head is '$result'"
+
+# The tested merge commit must have the very same tree as HEAD.
+if ! git cat-file -e "${tested_sha}^{commit}" 2>/dev/null; then
+  git fetch --quiet --no-tags --depth=1 origin "$tested_sha" 2>/dev/null \
+    || decide false "" "cannot fetch tested commit $tested_sha"
+fi
+tested_tree="$(git rev-parse "${tested_sha}^{tree}" 2>/dev/null)" || decide false "" "cannot read tree of $tested_sha"
+[ "$tested_tree" = "$head_tree" ] \
+  || decide false "" "tree differs from PR build $build_id ($tested_tree vs $head_tree): master moved after that build"
+
+# And the suites must have actually run and passed there.
+timeline="$(get "${api}/builds/${build_id}/timeline?api-version=7.1")" || decide false "" "timeline API failed"
+for step in "Test" "Run E2E tests"; do
+  r="$(printf '%s' "$timeline" | jq -r --arg n "$step" '[.records[] | select(.type == "Task" and .name == $n) | .result] | if length == 0 then "missing" elif all(. == "succeeded") then "succeeded" else (map(select(. != "succeeded")) | first) end' 2>/dev/null)"
+  [ "$r" = "succeeded" ] || decide false "" "step '$step' in PR build $build_id is '$r'"
+done
+
+decide true "$build_id" "tree $head_tree was fully tested by PR build $build_id ($tested_sha)"
