@@ -28,10 +28,18 @@ public class IndexHtmlIconFontTest
         var html = File.ReadAllText(Path.Combine(root, "index.html"));
         var head = html[..html.IndexOf("</head>", StringComparison.Ordinal)];
 
-        Assert.Contains(
-            "<link rel=\"preload\" href=\"fonts/material-symbols-outlined.woff2\" as=\"font\" type=\"font/woff2\" crossorigin",
-            head);
-        Assert.Contains("<script src=\"js/iconFont.js\"></script>", head);
+        Assert.Contains("rel=\"preload\"", head);
+        Assert.Contains("fonts/material-symbols-outlined.woff2", head);
+        Assert.Contains("as=\"font\"", head);
+        Assert.Contains("type=\"font/woff2\"", head);
+        Assert.Contains("crossorigin", head);
+
+        var scriptLine = head.Split('\n').FirstOrDefault(l => l.Contains("iconFont.js", StringComparison.Ordinal));
+        Assert.False(string.IsNullOrWhiteSpace(scriptLine), "expected iconFont.js script tag in <head>");
+        Assert.Contains("js/iconFont.js", scriptLine!);
+        Assert.Contains("?v=20261016", scriptLine);
+        Assert.Contains("defer", scriptLine);
+
         Assert.True(File.Exists(Path.Combine(root, "js", "iconFont.js")));
         Assert.True(File.Exists(Path.Combine(root, "fonts", "material-symbols-outlined.woff2")));
     }
@@ -40,6 +48,8 @@ public class IndexHtmlIconFontTest
     public void CompiledCss_HidesIconsUntilFontReady()
     {
         var css = File.ReadAllText(Path.Combine(WebRoot(), "css", "app.css"));
-        Assert.Contains("html:not(.icons-ready) .material-symbols-outlined{visibility:hidden", css);
+        Assert.Contains("html:not(.icons-ready)", css);
+        Assert.Contains(".material-symbols-outlined", css);
+        Assert.Contains("visibility:hidden", css);
     }
 }

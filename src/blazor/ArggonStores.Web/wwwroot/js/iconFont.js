@@ -3,8 +3,9 @@
 // font-display: block only hides text for ~3 s, which a slow connection
 // exceeds while also downloading the WASM runtime. So icons stay hidden
 // (see `html:not(.icons-ready)` in Styles/app.css) until this confirms the
-// font is loaded. If it never loads, reveal the names anyway after a long
-// timeout so icon-only buttons are not left blank.
+// font is loaded. If load rejects or returns no faces, reveal the names
+// immediately; otherwise fall back after 8 s so icon-only buttons are not
+// left blank forever.
 (function () {
     var root = document.documentElement;
     var done = false;
@@ -14,8 +15,13 @@
         root.classList.add('icons-ready');
     }
     if (!document.fonts || !document.fonts.load) { ready(); return; }
-    var timer = setTimeout(ready, 20000);
+    var timer = setTimeout(ready, 8000);
     document.fonts.load('24px "Material Symbols Outlined"', 'home').then(function (faces) {
-        if (faces && faces.length) { clearTimeout(timer); ready(); }
-    }, function () { /* keep waiting for the timeout */ });
+        clearTimeout(timer);
+        if (!faces || !faces.length) { ready(); return; }
+        ready();
+    }, function () {
+        clearTimeout(timer);
+        ready();
+    });
 })();
