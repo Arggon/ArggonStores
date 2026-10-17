@@ -423,7 +423,8 @@ stages:
     - job: e2e
       displayName: e2e
       dependsOn: [changes, ci, pr_result]
-      condition: and(in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      # not(canceled()): a custom condition ignores cancellation unless it says so (QA, #678).
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       variables:
         RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
       timeoutInMinutes: 55

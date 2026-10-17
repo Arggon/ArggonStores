@@ -12,7 +12,8 @@
 # these hold:
 #   1. HEAD is a two-parent merge commit (a GitHub "merge" of a PR).
 #   2. The most recent COMPLETED pull-request build of this pipeline whose PR
-#      head is HEAD^2 and whose target is master SUCCEEDED.
+#      head is HEAD^2, whose target is master and whose source is NOT a fork
+#      (triggerInfo pr.isFork must be exactly "False") SUCCEEDED.
 #   3. That build's tested commit (the refs/pull/N/merge commit) has exactly
 #      the same git tree as HEAD, so the code, tests and this pipeline file are
 #      byte-identical to what was tested.
@@ -60,9 +61,10 @@ printf '%s' "$builds" | jq -e '.value | type == "array"' >/dev/null 2>&1 \
 candidate="$(printf '%s' "$builds" | jq -c --arg sha "$pr_head" '
   [ .value[]
     | select(.triggerInfo["pr.sourceSha"] == $sha)
+    | select(.triggerInfo["pr.isFork"] == "False")
     | select((.parameters // "{}" | fromjson | .["system.pullRequest.targetBranch"]) == "master")
   ] | first // empty' 2>/dev/null)"
-[ -n "$candidate" ] || decide false "" "no completed PR build of $pr_head into master"
+[ -n "$candidate" ] || decide false "" "no completed non-fork PR build of $pr_head into master"
 
 build_id="$(printf '%s' "$candidate" | jq -r '.id')"
 result="$(printf '%s' "$candidate" | jq -r '.result')"

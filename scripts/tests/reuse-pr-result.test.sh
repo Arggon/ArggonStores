@@ -51,7 +51,7 @@ export SYSTEM_ACCESSTOKEN="$TOKEN" SYSTEM_COLLECTIONURI=https://dev.azure.com/o/
 : >"$CURL_LOG"
 
 b() { # id result testedSha prHeadSha targetBranch
-  printf '{"id":%s,"result":"%s","sourceVersion":"%s","triggerInfo":{"pr.sourceSha":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$@"; }
+  printf '{"id":%s,"result":"%s","sourceVersion":"%s","triggerInfo":{"pr.sourceSha":"%s","pr.isFork":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$1" "$2" "$3" "$4" "${FORK:-False}" "$5"; }
 list() { local IFS=,; printf '{"value":[%s]}' "$*"; }
 step() { printf '{"type":"Task","name":"%s","result":"%s"}' "$1" "$2"; }
 tl() { local IFS=,; printf '{"records":[%s]}' "$*"; }
@@ -83,8 +83,10 @@ BUILDS="$(list "$(b 42 succeeded "$OTHER" "$PRHEAD" master)")" t "tree differs (
 BUILDS="$(list "$(b 42 succeeded "$TESTED" deadbeef master)")" t "different PR head" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "PR targeted dev" false
 BUILDS="$(list "$(b 42 succeeded 0000000000000000000000000000000000000000 "$PRHEAD" master)")" t "tested commit unfetchable" false
-BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\"},\"parameters\":\"{bad\"}]}" t "malformed parameters" false
-BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\"}}]}" t "no parameters" false
+BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\",\"pr.isFork\":\"False\"},\"parameters\":\"{bad\"}]}" t "malformed parameters" false
+BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\",\"pr.isFork\":\"False\"}}]}" t "no parameters" false
+BUILDS="$(FORK=True list "$(FORK=True b 42 succeeded "$TESTED" "$PRHEAD" master)")" t "PR build from a fork" false
+BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\"},\"parameters\":\"{\\\"system.pullRequest.targetBranch\\\":\\\"master\\\"}\"}]}" t "fork flag missing" false
 TL_FAIL=1 t "timeline API error" false
 TIMELINE="$(tl "$(step Test skipped)" "$(step 'Run E2E tests' skipped)")" t "suites short-circuited (skipped)" false
 TIMELINE="$(tl "$(step Test succeeded)")" t "E2E step missing" false
