@@ -36,6 +36,8 @@ variables:
   # AppHost/pos healthy wait can time out under load (build 61 attempt 1: 41/41
   # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
+  # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
+  # self-hosted arggon-box that is the persistent volume ado-agent-arggon-data.
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -233,6 +235,10 @@ stages:
           inputs:
             packageType: sdk
             useGlobalJson: true
+        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
+        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
+        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
+        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -241,6 +247,7 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['Agent.Name'], 'arggon-box'))
         - bash: dotnet build
           displayName: Build
         - bash: |
@@ -366,6 +373,10 @@ stages:
           inputs:
             packageType: sdk
             useGlobalJson: true
+        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
+        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
+        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
+        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -374,14 +385,18 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['Agent.Name'], 'arggon-box'))
         - bash: dotnet build
           displayName: Build
+        # Same for the browsers (~686 MB, ~21 s): PLAYWRIGHT_BROWSERS_PATH persists on
+        # arggon-box, and the install step below downloads them if they are missing.
         - task: Cache@2
           displayName: Cache Playwright browsers
           continueOnError: true
           inputs:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
+          condition: and(succeeded(), ne(variables['Agent.Name'], 'arggon-box'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
         - bash: docker pull postgres:18.3

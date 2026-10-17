@@ -60,7 +60,9 @@ public class IndexHtmlScriptTagsTest
 
         foreach (var (src, attributes) in tags)
         {
-            var jsPath = Path.Combine(webRoot, src.Replace('/', Path.DirectorySeparatorChar));
+            // Cache-busters (?v=...) are part of the URL, not the on-disk path.
+            var pathPart = src.Split('?', 2)[0].Split('#', 2)[0];
+            var jsPath = Path.Combine(webRoot, pathPart.Replace('/', Path.DirectorySeparatorChar));
             Assert.True(File.Exists(jsPath), $"index.html references missing file {src}");
 
             if (UsesEsmExportRegex.IsMatch(File.ReadAllText(jsPath)))
