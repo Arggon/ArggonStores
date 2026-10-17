@@ -3,6 +3,7 @@
 .githooks/* text eol=lf
 .gitattributes text eol=lf
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
+src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
 
 # ArggonManager-generated files (`arggon init`) are written with LF, while the
 # repo default above (`* text=auto eol=crlf`) smudges them to CRLF on checkout.
