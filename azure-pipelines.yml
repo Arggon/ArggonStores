@@ -59,7 +59,8 @@ stages:
             # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
             # tests=false (tracker/docs-only PR) short-circuits the steps of
             # ci/e2e; the jobs still run and post a SUCCESS check (see the ci job).
-            all_paths="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
+            all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
             verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" <<<"$all_paths")"
             printf '%s\n' "$verdict"
@@ -266,7 +267,9 @@ stages:
       displayName: ci
       # After `changes`, so a tracker/docs-only PR short-circuits the steps
       # while the job still posts a SUCCESS check: a condition-skipped ADO job
-      # posts NO check run at all (see the runbook). A missing output runs all.
+      # posts NO check run at all (see the runbook). A missing output runs all,
+      # and so does a failed `changes` job: not(canceled()) keeps ci running
+      # (and posting its check) with RUN_TESTS empty.
       # Runs unless pr-result proved this tree was fully tested (reused=true). A
       # skipped or failed pr-result leaves the output empty, so ci runs.
       dependsOn: [changes, pr_result]
@@ -423,7 +426,9 @@ stages:
     - job: e2e
       displayName: e2e
       dependsOn: [changes, ci, pr_result]
-      # not(canceled()): a custom condition ignores cancellation unless it says so (QA, #678).
+      # Runs (everything) even if `changes` failed, but only after ci passed, never
+      # after a cancel (a custom condition ignores cancellation unless it says so),
+      # and not when pr-result reused a PR build's result.
       condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       variables:
         RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
