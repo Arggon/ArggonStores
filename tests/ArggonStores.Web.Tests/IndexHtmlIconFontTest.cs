@@ -2,7 +2,7 @@ namespace ArggonStores.Web.Tests;
 
 /// <summary>
 /// bug-manager-icons-render-as-ligature-text: Material Symbols draws icons via
-/// ligatures, so until its ~4 MB font is ready every icon paints as its name
+/// ligatures, so until its font (a ~13 KB subset, see IconFontSubsetTest) is ready every icon paints as its name
 /// ("dashboard", "logout"). font-display: block only hides text ~3 s, so the
 /// shell must preload the font and keep icons hidden until iconFont.js marks
 /// the document <c>icons-ready</c>.
@@ -37,7 +37,7 @@ public class IndexHtmlIconFontTest
         var scriptLine = head.Split('\n').FirstOrDefault(l => l.Contains("iconFont.js", StringComparison.Ordinal));
         Assert.False(string.IsNullOrWhiteSpace(scriptLine), "expected iconFont.js script tag in <head>");
         Assert.Contains("js/iconFont.js", scriptLine!);
-        Assert.Contains("?v=20261016", scriptLine);
+        Assert.Contains("?v=20261016b", scriptLine);
         Assert.Contains("defer", scriptLine);
 
         Assert.True(File.Exists(Path.Combine(root, "js", "iconFont.js")));
@@ -51,5 +51,20 @@ public class IndexHtmlIconFontTest
         Assert.Contains("html:not(.icons-ready)", css);
         Assert.Contains(".material-symbols-outlined", css);
         Assert.Contains("visibility:hidden", css);
+    }
+
+    [Fact]
+    public void CompiledCss_RevealsIconsWithoutJs_AfterAFewSeconds()
+    {
+        // If iconFont.js never runs (404, blocked, stale cache) icons must not
+        // stay hidden: the hiding itself is a delayed CSS animation.
+        var css = File.ReadAllText(Path.Combine(WebRoot(), "css", "app.css"));
+        Assert.Contains("@keyframes icons-reveal", css);
+        Assert.Contains("visibility:visible", css);
+        var rule = System.Text.RegularExpressions.Regex.Match(css, @"html:not\(\.icons-ready\) \.material-symbols-outlined\{([^}]*)\}");
+        Assert.True(rule.Success, "expected the icons-ready hiding rule");
+        Assert.Contains("icons-reveal", rule.Groups[1].Value);
+        Assert.Matches(@"\b0s\b.*\b[1-9]s\b", rule.Groups[1].Value);
+        Assert.DoesNotContain("visibility:hidden", rule.Groups[1].Value);
     }
 }

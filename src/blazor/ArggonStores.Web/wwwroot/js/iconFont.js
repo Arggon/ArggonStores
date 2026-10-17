@@ -1,27 +1,14 @@
-// Material Symbols renders icons through ligatures: until its (large, ~4 MB)
-// font is ready, every icon would paint as its name ("dashboard", "logout").
-// font-display: block only hides text for ~3 s, which a slow connection
-// exceeds while also downloading the WASM runtime. So icons stay hidden
-// (see `html:not(.icons-ready)` in Styles/app.css) until this confirms the
-// font is loaded. If load rejects or returns no faces, reveal the names
-// immediately; otherwise fall back after 8 s so icon-only buttons are not
-// left blank forever.
+// Material Symbols renders icons through ligatures: until its font is ready,
+// every icon would paint as its name ("dashboard", "logout"). Icons stay
+// hidden (see `html:not(.icons-ready)` in Styles/app.css) until this confirms
+// the font loaded, or that it failed, in which case the names show at once.
+// The font is a ~13 KB subset (scripts/subset-icon-font.sh), and the CSS
+// reveals each icon after 6 s on its own if this script never runs.
 (function () {
     var root = document.documentElement;
-    var done = false;
-    function ready() {
-        if (done) return;
-        done = true;
-        root.classList.add('icons-ready');
-    }
+    function ready() { root.classList.add('icons-ready'); }
     if (!document.fonts || !document.fonts.load) { ready(); return; }
-    var timer = setTimeout(ready, 8000);
-    document.fonts.load('24px "Material Symbols Outlined"', 'home').then(function (faces) {
-        clearTimeout(timer);
-        if (!faces || !faces.length) { ready(); return; }
-        ready();
-    }, function () {
-        clearTimeout(timer);
-        ready();
-    });
+    // Resolved (with faces, or empty when the font cannot match) or rejected:
+    // either way reveal now, as icons or as their names.
+    document.fonts.load('24px "Material Symbols Outlined"', 'home').then(ready, ready);
 })();
