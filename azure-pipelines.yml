@@ -54,10 +54,25 @@ stages:
             files="$(git diff --name-only HEAD^1 HEAD)"
             printf '%s\n' "$files"
             web=false; gate=false
+            # tests=false short-circuits the steps of ci/e2e (the jobs still run
+            # and post a SUCCESS check, see the ci job) only for a PR whose every
+            # changed path is tracker/docs prose: ArggonManager/** or docs/**/*.md.
+            # --no-renames lists both sides of a rename, so moving a file out of
+            # src/ still counts as a code change. Anything else (code, config,
+            # scripts, tests, this file), an empty diff, or a non-PR build runs
+            # everything.
+            tests=true
+            all_paths="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if [ "$(Build.Reason)" = "PullRequest" ] && [ -n "$all_paths" ] \
+              && ! printf '%s\n' "$all_paths" | grep -qvE '^(ArggonManager/|docs/.+\.md$)'; then
+              tests=false
+              echo "Tracker/docs-only change: ci and e2e will report success without building or testing."
+            fi
             if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)'; then web=true; fi
             if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|azure-pipelines\.yml$)'; then gate=true; fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
+            echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
           name: diff
           displayName: Changed paths
 
@@ -220,14 +235,27 @@ stages:
 
     - job: ci
       displayName: ci
+      # After `changes`, so a tracker/docs-only PR short-circuits the steps
+      # while the job still posts a SUCCESS check: a condition-skipped ADO job
+      # posts NO check run at all (see the runbook). A missing output runs all.
+      dependsOn: changes
+      variables:
+        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
+        - bash: |
+            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "skipped on purpose; this check is green because nothing they cover changed."
+          displayName: Tracker/docs-only change, nothing to test
+          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
         - checkout: self
           fetchDepth: 1
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -236,8 +264,10 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: dotnet build
           displayName: Build
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -euo pipefail
             npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
@@ -275,6 +305,7 @@ stages:
             done
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         # Transient-flake safety net (#260): one retry of the whole test script.
         - bash: |
             set -euo pipefail
@@ -286,6 +317,7 @@ stages:
           displayName: Test
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -euo pipefail
             python3 - <<'PY'
@@ -344,23 +376,34 @@ stages:
             sys.exit(1 if failed else 0)
             PY
           displayName: Coverage gate
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
     # (preinstalled on ubuntu-latest), exactly as on GitHub Actions; the image is
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      dependsOn: ci
+      dependsOn: [changes, ci]
+      variables:
+        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
+        - bash: |
+            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "skipped on purpose; this check is green because nothing they cover changed."
+          displayName: Tracker/docs-only change, nothing to test
+          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
         - checkout: self
           fetchDepth: 1
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -369,18 +412,23 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: dotnet build
           displayName: Build
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: Cache@2
           displayName: Cache Playwright browsers
           continueOnError: true
           inputs:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
@@ -389,6 +437,7 @@ stages:
           displayName: Run E2E tests
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -u
             dest="$(Build.ArtifactStagingDirectory)/e2e-traces"
