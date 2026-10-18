@@ -312,9 +312,29 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetail(cut);
         cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
 
-        cut.Find(".bg-on-dark\\/40").Click();
+        cut.Find(".bg-on-surface\\/40").Click();
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+    }
+
+    // bug-pos-pending-orders-detail-modal-light-background: the modal follows the
+    // app-wide convention — blurred scrim + glass-modal panel (the POS checkout
+    // modal is the same-layout precedent) — not a solid light card.
+    [Fact]
+    public void OrderDetail_UsesBlurredBackdrop_AndGlassModalPanel()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        var backdrop = cut.Find(".bg-on-surface\\/40");
+        Assert.Contains("backdrop-blur-sm", backdrop.ClassName);
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Contains("glass-modal", dialog.ClassName);
+        Assert.DoesNotContain("bg-surface-container-lowest", dialog.ClassName);
     }
 
     // --- Cards are pure info cards (task-sidebar-cards-cleanup) ---------------
@@ -465,7 +485,7 @@ public class PendingOrdersSidebarTest : BunitContext
         ClickDetailButton(cut, "Pagar"); // in-modal action → confirmation section
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
-        cut.Find(".bg-on-dark\\/40").Click();
+        cut.Find(".bg-on-surface\\/40").Click();
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente"); // card header again
