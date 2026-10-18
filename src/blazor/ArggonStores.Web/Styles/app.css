@@ -235,22 +235,23 @@ h1, h2, h3, .font-headline {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* Glass rules: declare backdrop-filter ONLY — the build pipeline emits the
+   -webkit-backdrop-filter alias itself (lightningcss, target-based). A hand-written
+   duplicate makes the minifier dedupe the pair and keep ONLY the prefixed
+   spelling, which Chromium ignores (no alias) — the blur silently dies in Chrome. */
 .glass-search {
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   background: rgba(224, 227, 229, 0.6);
 }
 
 .glass-search-dark {
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .glass-modal {
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   background: rgba(247, 249, 251, 0.85);
 }
 
@@ -311,7 +312,6 @@ h1, h2, h3, .font-headline {
 .public-header-scrolled {
   background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent) !important;
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
