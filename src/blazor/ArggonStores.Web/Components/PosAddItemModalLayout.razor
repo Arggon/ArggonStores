@@ -7,11 +7,16 @@
        close-after-confirm flow; bUnit's synchronous renders and mocked OnChange
        never interleave, so only a browser smoke reproduces it). *@
     var product = Product;
-    <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+    <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+         data-testid="pos-item-modal-backdrop"
+         @onclick="OnCancel">
         @* The product-card presentation cannot be the ModalSheet sheet/centered tree
-           (two-column desktop image layout, mobile compact header, its own close
-           buttons, no standard header) — compose the semantics half instead:
-           role=dialog/aria-modal, Esc, focus trap and scroll lock via ModalDialog. *@
+           (two-column desktop image layout, mobile compact header, its own action row,
+           no standard header) — compose the semantics half instead:
+           role=dialog/aria-modal, Esc, focus trap and scroll lock via ModalDialog.
+           Backdrop click dismisses (OnCancel), the repo-wide modal convention
+           (bug-pos-add-item-modal-close); the panel stops propagation, so only
+           genuine backdrop clicks land here. *@
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="relative bg-surface-container-lowest w-full max-w-2xl rounded-xl shadow-modal border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
@@ -71,11 +76,6 @@
                         </span>
                     }
                 </div>
-                <button type="button"
-                    @onclick="OnCancel"
-                    class="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
             </div>
 
             @* Details column *@
