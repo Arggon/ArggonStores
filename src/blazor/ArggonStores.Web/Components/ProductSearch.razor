@@ -14,7 +14,13 @@
     {
         <div data-testid="pos-search-dismiss-overlay" class="fixed inset-0 z-40" @onclick="DismissSuggestions"></div>
     }
-    <div class="glass-search relative z-50 w-full">
+    @* task-pos-search-suggestions-dismiss review fix: the stacking raise above the
+       dismiss overlay (relative z-50) is only needed while the popup — and with it
+       the overlay — is up. Raising the box unconditionally would lift it over later
+       fixed z-50/z-40 surfaces (toasts rendered before it, the mobile drawer
+       backdrop) even with no popup open, so the closed state keeps the exact
+       pre-change classes and stacks as before the feature. *@
+    <div class="@(IsPopupOpen ? "glass-search relative z-50 w-full" : "glass-search w-full")">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
              <input id="pos-product-search" type="text" placeholder="Escaneá un código o buscá por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" @onfocus="RestoreSuggestions"
@@ -362,6 +368,10 @@
 
     private async Task OnCategoryChanged()
     {
+        // A category change is a deliberate new query on the search box, so it
+        // re-shows dismissed suggestions with the fresh results (spec product-search-084
+        // re-show triggers: refocus, any keystroke, category filter change) — reusing
+        // the keystroke path keeps that rule in one place.
         await OnSearchChanged(new ChangeEventArgs { Value = searchTerm });
     }
 
@@ -378,6 +388,13 @@
             DismissSuggestions();
             return;
         }
+
+        // task-pos-search-suggestions-dismiss review fix (spec product-search-084,
+        // scenario "Keyboard navigation is inert while dismissed"): dismissal keeps
+        // the results in memory, so navigation/Enter must be gated on the popup being
+        // open — otherwise Esc → ArrowDown → Enter would select an invisible row and
+        // add an unseen product to the cart.
+        if (!IsPopupOpen) return;
 
         if (products.Count == 0) return;
 

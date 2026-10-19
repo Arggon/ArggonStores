@@ -845,6 +845,173 @@ public class ProductSearchTest : BunitContext
         Assert.Equal("test", input.GetAttribute("value"));
     }
 
+    // Review round (task-pos-search-suggestions-dismiss): dismissal preserves the
+    // results in memory, so ↑/↓/Enter must be inert while the popup is closed —
+    // Esc → ArrowDown → Enter used to highlight an invisible row and select it
+    // into the cart through OnProductSelect. Delivery honesty: bUnit posts the
+    // keydown handlers, so the claims are asserted both immediately (surface) and
+    // again after the refocus below — the focus event is queued after the four
+    // keys, and observing the re-show proves they all ran.
+    [Fact]
+    public async Task Dismissed_ArrowKeysAndEnter_AreInert_NoInvisibleSelection()
+    {
+        ProductDto? selectedProduct = null;
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>(p => p
+            .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+
+        // Arrows and Enter while dismissed: no highlight appears, nothing is
+        // selected — the preserved results are unreachable from the keyboard.
+        // Sequence ends on ↓ so the pre-fix index would be 0: without the inert
+        // gate Enter would select the invisible first row (negative control:
+        // reverting the gate makes this test fail on OnProductSelect).
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[aria-selected='True'], [aria-selected='true']"));
+        Assert.Null(selectedProduct);
+
+        // Delivery control + the (b) claim: once the queued refocus re-shows the
+        // popup, the four keys above have provably been processed — and still
+        // nothing was selected, with no stale highlight carried into the re-show.
+        input.Focus();
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+        Assert.Null(selectedProduct);
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+    }
+
+    // A re-shown popup never carries a stale highlight: a highlight set while the
+    // popup was open is dropped by dismissal, so the restored surface highlights
+    // nothing (spec product-search-084; Escape key: keyboard-navigation-060).
+    [Fact]
+    public async Task RefocusReShow_CarriesNoStaleHighlight()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Positive control: the highlight exists while the popup is open.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.WaitForAssertion(
+            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+
+        input.Focus();
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+    }
+
+    // Decision recorded on the review round: a category filter change is a
+    // deliberate new query on the search box — it re-shows dismissed suggestions
+    // with the fresh results (spec product-search-084 re-show triggers: refocus,
+    // any keystroke, category filter change), through the unchanged debounce seam.
+    [Fact]
+    public async Task CategoryChange_ReopensDismissedSuggestions_WithNewResults()
+    {
+        var categoryId = Guid.NewGuid();
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success<List<CategoryListDto>>(new List<CategoryListDto>
+            {
+                new() { Id = categoryId, Name = "Lácteos" }
+            }));
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Dismiss through the outside-click overlay.
+        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // The category option must have landed before driving the select.
+        cut.WaitForAssertion(
+            () => Assert.Contains(
+                cut.FindAll("select option"),
+                o => o.TextContent == "Lácteos"));
+
+        // Category change → re-show (loading surface first), then the debounced
+        // fetch for the new category delivers the results again.
+        cut.Find("select").Change(categoryId.ToString());
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // The fresh query carried the new category — exactly once (the dismissal
+        // itself never fetched).
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), categoryId.ToString(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Review round: the stacking raise above the dismiss overlay (relative z-50)
+    // is only needed while the popup is up — closed and dismissed the search box
+    // must stack exactly as before the feature (no z-50), so it cannot paint over
+    // unrelated fixed z-50/z-40 surfaces (toasts, the mobile drawer backdrop).
+    [Fact]
+    public async Task SearchBox_StackingRaise_OnlyWhilePopupOpen()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // Closed (no term): no raise.
+        Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Open: raised above the overlay.
+        Assert.Contains("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+
+        // Dismissed: the raise is gone with the overlay.
+        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+        Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+    }
+
     [Fact]
     public async Task SelectUnitProduct_InvokesOnProductSelect()
     {
