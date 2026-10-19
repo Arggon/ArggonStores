@@ -1,9 +1,23 @@
 @implements IDisposable
 <div id="pos-product-search-root" class="relative w-full">
-    <div class="glass-search w-full">
+    @* task-pos-search-suggestions-dismiss: outside-click dismissal — the repo's
+       canonical transparent full-screen overlay (same pattern as ShiftBadgePopover),
+       rendered only while the suggestions are open. glass-search stacks above the
+       overlay (positioned at z-50 — it MUST be the backdrop-filtered element itself,
+       because backdrop-filter traps inner z-indexes in its own stacking context) so a
+       click on the search input reaches the input: it focuses it, the focus handler
+       clears the dismissal and the popup re-shows — the overlay must never swallow
+       that click. Everything outside the search box (cart, header, checkout panel)
+       hits the overlay and dismisses; the search box's own chrome (input, category
+       filter) keeps its click behavior unchanged. *@
+    @if (IsPopupOpen)
+    {
+        <div data-testid="pos-search-dismiss-overlay" class="fixed inset-0 z-40" @onclick="DismissSuggestions"></div>
+    }
+    <div class="glass-search relative z-50 w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
-             <input id="pos-product-search" type="text" placeholder="Escaneá un código o buscá por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown"
+             <input id="pos-product-search" type="text" placeholder="Escaneá un código o buscá por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" @onfocus="RestoreSuggestions"
                     role="combobox"
                     aria-label="Buscar productos"
                     aria-autocomplete="list"
@@ -25,7 +39,7 @@
         </div>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(searchTerm))
+    @if (IsPopupOpen)
     {
         <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-card animate-fade-in">
             @* ARIA APG combobox popup (task-pos-search-combobox-semantics): the listbox must exist
@@ -183,7 +197,11 @@
     // and aria-activedescendant mirrors the arrow-key selection while DOM focus stays on
     // the input, so assistive tech announces the highlighted result without focus moving
     // into the list. Keyboard behavior itself is unchanged (spec keyboard-navigation-060).
-    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm);
+    // task-pos-search-suggestions-dismiss: a dismissed popup is NOT the popup surface —
+    // with a non-empty term but _popupDismissed the combobox honestly reports collapsed
+    // (no aria-controls target), per spec product-search-084.
+    private bool _popupDismissed;
+    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm) && !_popupDismissed;
 
     private string? ActiveDescendantId =>
         IsPopupOpen && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count
@@ -230,12 +248,36 @@
         isLoading = false;
         searchFailed = false;
         _selectedResultIndex = -1;
+        _popupDismissed = false;
+    }
+
+    // task-pos-search-suggestions-dismiss (spec product-search-084): dismiss only
+    // hides the popup — the typed term and the already-fetched results stay in
+    // memory, nothing is cancelled or invalidated, so re-showing never refetches.
+    private void DismissSuggestions()
+    {
+        _popupDismissed = true;
+        // The arrow-key highlight belongs to the dismissed surface: re-showing must
+        // not announce an option as active that the user can no longer see.
+        _selectedResultIndex = -1;
+    }
+
+    // Re-show seam: focusing the input again (a click on it — the overlay deliberately
+    // sits below the search box so the click lands here —, tab-back, Ctrl+K) restores
+    // the popup for the preserved term/results immediately, with no keystroke and no
+    // fetch.
+    private void RestoreSuggestions()
+    {
+        _popupDismissed = false;
     }
 
     private Task OnSearchChanged(ChangeEventArgs e)
     {
         searchTerm = e.Value?.ToString() ?? "";
         _selectedResultIndex = -1;
+        // A keystroke while dismissed re-opens the popup (spec product-search-084);
+        // everything below behaves exactly as before the dismissal feature.
+        _popupDismissed = false;
 
         if (string.IsNullOrWhiteSpace(searchTerm))
         {
@@ -325,15 +367,15 @@
 
     private void HandleSearchKeyDown(KeyboardEventArgs e)
     {
-        // bug-pos-escape-zero-result-search (spec keyboard-navigation-060):
-        // Escape must clear the term and hide the results no matter the result
-        // count or loading state. ResetSearch (the same seam a barcode scan
-        // uses) also cancels the pending debounce and invalidates any in-flight
-        // response, so a zero-result or still-loading search cannot resurrect
-        // the dropdown afterwards.
+        // task-pos-search-suggestions-dismiss (spec keyboard-navigation-060,
+        // scenario "Escape dismisses search suggestions"): Escape dismisses the
+        // suggestions but keeps the term and the already-fetched results — it no
+        // longer runs ResetSearch (only a barcode scan or selecting a result clears
+        // the term). Focus stays in the input, so the next keystroke re-opens the
+        // popup through OnSearchChanged; nothing is cancelled or invalidated here.
         if (e.Key == "Escape")
         {
-            ResetSearch();
+            DismissSuggestions();
             return;
         }
 
