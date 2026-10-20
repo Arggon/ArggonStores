@@ -31,9 +31,13 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
             new() { Timeout = timeout });
         await Page.GetByTestId("header-sign-out").ClickAsync();
         var logoutResponse = await loggedOut;
+        // Status only: the body is gone once the click's render replaces the document
+        // resource Playwright associated with the response.
         Assert.True(
             logoutResponse.Ok,
-            $"POST /api/account/logout failed: {logoutResponse.Status}: {await logoutResponse.TextAsync()}");
+            $"POST /api/account/logout failed with status {logoutResponse.Status}");
+
+        await Expect(Page.GetByTestId("header-sign-out")).ToHaveCountAsync(0, new() { Timeout = timeout });
 
         // Hard load of the same protected page. The refresh cookie and the session
         // hint must be gone, so the gate renders the sign-in panel instead of the profile.
@@ -62,7 +66,7 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
         var logoutResponse = await loggedOut;
         Assert.True(
             logoutResponse.Ok,
-            $"POST /api/auth/logout failed: {logoutResponse.Status}: {await logoutResponse.TextAsync()}");
+            $"POST /api/auth/logout failed with status {logoutResponse.Status}");
 
         await Expect(Page).ToHaveURLAsync(new Regex("/login$"), new() { Timeout = timeout });
 
