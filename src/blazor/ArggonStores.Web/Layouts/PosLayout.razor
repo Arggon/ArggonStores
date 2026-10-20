@@ -127,7 +127,11 @@
                     </div>
                 </ErrorContent>
                 <ChildContent>
-                    @Body
+                    @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
+                       the search popup stays closed while the modal drawer is open. *@
+                    <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
+                        @Body
+                    </CascadingValue>
                 </ChildContent>
             </LoggingErrorBoundary>
         </main>
