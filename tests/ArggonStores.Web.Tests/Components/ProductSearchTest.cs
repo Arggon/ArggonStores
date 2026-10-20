@@ -12,6 +12,7 @@ public class ProductSearchTest : BunitContext
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IBarcodeScanService> _barcodeScanService;
     private readonly FakeTimeProvider _time = new();
+    private readonly BunitJSModuleInterop _outsidePointer;
 
     public ProductSearchTest()
     {
@@ -33,7 +34,17 @@ public class ProductSearchTest : BunitContext
         // (SearchDebounceScheduler, same seam as Inventory/SalesHistory/Storefront),
         // and tests drive the quiet period with FireDebounce() — no wall clock.
         Services.AddSingleton<TimeProvider>(_time);
+        // Outside-click dismissal (designer P2 fix) registers a document pointerdown
+        // listener through js/outsidePointer.js while the popup is open.
+        _outsidePointer = JSInterop.SetupModule("./js/outsidePointer.js");
+        _outsidePointer.SetupVoid("register", _ => true).SetVoidResult();
+        _outsidePointer.SetupVoid("unregister", _ => true).SetVoidResult();
     }
+
+    /// <summary>Simulates a pointerdown outside #pos-product-search-root: the JS
+    /// listener calls the component's [JSInvokable] OnOutsidePointerDown.</summary>
+    private static Task PointerDownOutsideAsync(IRenderedComponent<ProductSearch> cut)
+        => cut.InvokeAsync(() => cut.Instance.OnOutsidePointerDown());
 
     // The seam known to have been scheduled by the most recent keystroke; tracks
     // delivery across multiple FireDebounceAsync calls within one test.
@@ -582,8 +593,8 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
-        // The whole popup surface is gone (listbox and outside-click overlay with
-        // it), the combobox reports collapsed, and the term — plus the fetched
+        // The whole popup surface is gone (listbox and, since the designer P2 fix,
+        // no overlay exists at all), the combobox reports collapsed, and the term — plus the fetched
         // results in memory — survives for the next focus/keystroke.
         Assert.Empty(cut.FindAll("[role='listbox']"));
         Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
@@ -704,16 +715,16 @@ public class ProductSearchTest : BunitContext
 
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
-        // Positive control: the overlay exists exactly while the popup is open.
-        Assert.Single(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+        // Positive control: the outside-pointer listener is registered while open.
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["register"]));
 
-        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        await PointerDownOutsideAsync(cut);
 
         cut.WaitForAssertion(
             () =>
             {
                 Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
-                Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+                Assert.Single(_outsidePointer.Invocations["unregister"]);
             });
         Assert.Equal("test", input.GetAttribute("value"));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
@@ -778,7 +789,7 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        await PointerDownOutsideAsync(cut);
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
@@ -836,7 +847,7 @@ public class ProductSearchTest : BunitContext
             () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
         Assert.False(input.HasAttribute("aria-activedescendant"));
 
-        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        await PointerDownOutsideAsync(cut);
         cut.WaitForAssertion(
             () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
         Assert.False(input.HasAttribute("aria-controls"));
@@ -952,8 +963,8 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-        // Dismiss through the outside-click overlay.
-        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
+        // Dismiss through an outside pointerdown.
+        await PointerDownOutsideAsync(cut);
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
@@ -981,35 +992,112 @@ public class ProductSearchTest : BunitContext
             Times.Once);
     }
 
-    // Review round: the stacking raise above the dismiss overlay (relative z-50)
-    // is only needed while the popup is up — closed and dismissed the search box
-    // must stack exactly as before the feature (no z-50), so it cannot paint over
-    // unrelated fixed z-50/z-40 surfaces (toasts, the mobile drawer backdrop).
+    // Designer P2 fix: the transparent z-40 dismiss overlay swallowed the first
+    // click on cart/header controls. It is gone — no overlay in any state, and the
+    // search box carries no stacking raise (open, closed or dismissed), so it never
+    // paints over the mobile drawer, its backdrop or toasts.
     [Fact]
-    public async Task SearchBox_StackingRaise_OnlyWhilePopupOpen()
+    public async Task NoDismissOverlay_AndNoStackingRaise_InAnyState()
     {
         SetupSearchResults(MakeProduct());
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
 
-        // Closed (no term): no raise.
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
         Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
 
         input.Input("test");
         await FireDebounceAsync(cut);
-
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-        // Open: raised above the overlay.
-        Assert.Contains("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
-
-        // Dismissed: the raise is gone with the overlay.
-        cut.Find("[data-testid='pos-search-dismiss-overlay']").Click();
-        cut.WaitForAssertion(
-            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+        Assert.Empty(cut.FindAll(".fixed.inset-0"));
         Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+    }
+
+    // The outside-pointer listener follows the popup: registered on the root element
+    // when it opens, unregistered when it closes, re-registered on re-show, and
+    // released on dispose. A pointerdown callback while already closed is a no-op.
+    [Fact]
+    public async Task OutsidePointer_RegistersOnOpen_UnregistersOnClose_AndOnDispose()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // Closed: nothing registered (the module is not even imported).
+        Assert.Empty(_outsidePointer.Invocations["register"]);
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["register"]));
+        Assert.IsType<ElementReference>(_outsidePointer.Invocations["register"][0].Arguments[0]);
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
+
+        // A late callback while closed changes nothing.
+        await PointerDownOutsideAsync(cut);
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.Equal("test", input.GetAttribute("value"));
+
+        input.Focus();
+        cut.WaitForAssertion(() => Assert.Equal(2, _outsidePointer.Invocations["register"].Count));
+
+        await DisposeComponentsAsync();
+        Assert.Equal(2, _outsidePointer.Invocations["unregister"].Count);
+    }
+
+    // Designer P2 fix (Ctrl+K with the mobile drawer open): PosLayout cascades the
+    // drawer state; while it is open the popup never renders — not even when the
+    // user types — and opening the drawer dismisses open suggestions (term kept),
+    // so closing it does not pop them back until refocus or a keystroke.
+    [Fact]
+    public async Task DrawerOpen_SuppressesPopup_EvenWhileTyping_AndDismissesOpenSuggestions()
+    {
+        SetupSearchResults(MakeProduct());
+
+        // Same cascade PosLayout provides around @Body. Every re-render passes all
+        // three parameters (CascadingValue resets unspecified ones).
+        void Params(ComponentParameterCollectionBuilder<CascadingValue<bool>> p, bool open) => p
+            .Add(c => c.Name, "PosDrawerOpen")
+            .Add(c => c.Value, open)
+            .AddChildContent<ProductSearch>();
+
+        var host = Render<CascadingValue<bool>>(p => Params(p, false));
+        var input = host.Find("#pos-product-search");
+        var cut = host.FindComponent<ProductSearch>();
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        host.WaitForAssertion(
+            () => Assert.NotEmpty(host.FindAll("[data-testid^='product-result-']")));
+
+        // Drawer opens: the open popup is dismissed, term kept, listener released.
+        host.Render(p => Params(p, true));
+        host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='listbox']")));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.Equal("test", input.GetAttribute("value"));
+        host.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
+
+        // Ctrl+K + typing while the drawer is open: still no popup.
+        input.Focus();
+        input.Input("test2");
+        await FireDebounceAsync(cut);
+        host.WaitForAssertion(() => Assert.Equal("test2", input.GetAttribute("value")));
+        Assert.Empty(host.FindAll("[role='listbox']"));
+        Assert.Empty(host.FindAll("[data-testid^='product-result-']"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+
+        // Drawer closes: the typed term re-opens the popup (the keystroke above
+        // already cleared the dismissal) with the fresh results.
+        host.Render(p => Params(p, false));
+        host.WaitForAssertion(
+            () => Assert.NotEmpty(host.FindAll("[data-testid^='product-result-']")));
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
     }
 
     [Fact]

@@ -1,26 +1,12 @@
-@implements IDisposable
-<div id="pos-product-search-root" class="relative w-full">
-    @* task-pos-search-suggestions-dismiss: outside-click dismissal — the repo's
-       canonical transparent full-screen overlay (same pattern as ShiftBadgePopover),
-       rendered only while the suggestions are open. glass-search stacks above the
-       overlay (positioned at z-50 — it MUST be the backdrop-filtered element itself,
-       because backdrop-filter traps inner z-indexes in its own stacking context) so a
-       click on the search input reaches the input: it focuses it, the focus handler
-       clears the dismissal and the popup re-shows — the overlay must never swallow
-       that click. Everything outside the search box (cart, header, checkout panel)
-       hits the overlay and dismisses; the search box's own chrome (input, category
-       filter) keeps its click behavior unchanged. *@
-    @if (IsPopupOpen)
-    {
-        <div data-testid="pos-search-dismiss-overlay" class="fixed inset-0 z-40" @onclick="DismissSuggestions"></div>
-    }
-    @* task-pos-search-suggestions-dismiss review fix: the stacking raise above the
-       dismiss overlay (relative z-50) is only needed while the popup — and with it
-       the overlay — is up. Raising the box unconditionally would lift it over later
-       fixed z-50/z-40 surfaces (toasts rendered before it, the mobile drawer
-       backdrop) even with no popup open, so the closed state keeps the exact
-       pre-change classes and stacks as before the feature. *@
-    <div class="@(IsPopupOpen ? "glass-search relative z-50 w-full" : "glass-search w-full")">
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+<div id="pos-product-search-root" class="relative w-full" @ref="_rootRef">
+    @* task-pos-search-suggestions-dismiss (designer P2 fix): outside-click dismissal is a
+       document pointerdown listener (js/outsidePointer.js) registered while the popup is
+       open — NOT a transparent full-screen overlay, which swallowed the cashier's first
+       click on cart/header controls. The press is only observed, so it still reaches its
+       target in one click. With no overlay, the search box needs no stacking raise. *@
+    <div class="glass-search w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
              <input id="pos-product-search" type="text" placeholder="Escaneá un código o buscá por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" @onfocus="RestoreSuggestions"
@@ -207,7 +193,70 @@
     // with a non-empty term but _popupDismissed the combobox honestly reports collapsed
     // (no aria-controls target), per spec product-search-084.
     private bool _popupDismissed;
-    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm) && !_popupDismissed;
+    // Mobile drawer state cascaded by PosLayout (designer P2 fix): while the modal
+    // drawer is open the popup never renders, so Ctrl+K + typing cannot paint the
+    // suggestions over the drawer and its backdrop. Defaults to false outside PosLayout.
+    [CascadingParameter(Name = "PosDrawerOpen")]
+    public bool DrawerOpen { get; set; }
+
+    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm) && !_popupDismissed && !DrawerOpen;
+
+    private ElementReference _rootRef;
+    private IJSObjectReference? _outsidePointerModule;
+    private DotNetObjectReference<ProductSearch>? _selfRef;
+    private bool _outsidePointerRegistered;
+    private bool _disposed;
+    private bool _drawerWasOpen;
+
+    protected override void OnParametersSet()
+    {
+        // Opening the drawer dismisses the suggestions (term and results kept), so
+        // closing it again does not pop them back while focus returns to the toggle;
+        // refocus / a keystroke re-shows them as for any other dismissal.
+        if (DrawerOpen && !_drawerWasOpen)
+        {
+            DismissSuggestions();
+        }
+        _drawerWasOpen = DrawerOpen;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await SyncOutsidePointerAsync();
+    }
+
+    // Register the outside-pointer listener exactly while the popup is open.
+    private async Task SyncOutsidePointerAsync()
+    {
+        if (_disposed) return;
+        try
+        {
+            if (IsPopupOpen && !_outsidePointerRegistered)
+            {
+                _outsidePointerModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/outsidePointer.js");
+                if (_disposed) return;
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await _outsidePointerModule.InvokeVoidAsync("register", _rootRef, _selfRef);
+                _outsidePointerRegistered = true;
+            }
+            else if (!IsPopupOpen && _outsidePointerRegistered && _outsidePointerModule is not null)
+            {
+                _outsidePointerRegistered = false;
+                await _outsidePointerModule.InvokeVoidAsync("unregister", _rootRef);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public Task OnOutsidePointerDown() => InvokeAsync(() =>
+    {
+        if (!IsPopupOpen) return;
+        DismissSuggestions();
+        StateHasChanged();
+    });
 
     private string? ActiveDescendantId =>
         IsPopupOpen && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count
@@ -436,12 +485,29 @@
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _disposeCts.Cancel();
         searchDebounce?.Dispose();
         _disposeCts.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
+        if (_outsidePointerModule is not null)
+        {
+            try
+            {
+                if (_outsidePointerRegistered)
+                {
+                    await _outsidePointerModule.InvokeVoidAsync("unregister", _rootRef);
+                }
+                await _outsidePointerModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+        _outsidePointerRegistered = false;
+        _selfRef?.Dispose();
     }
 
 }
