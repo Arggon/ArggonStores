@@ -13,7 +13,7 @@
             <span class="material-symbols-outlined text-on-surface-variant">settings</span>
             <div>
                 <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la Tienda</h1>
-                <p class="text-on-surface-variant">Configura las preferencias de gestión de tu tienda.</p>
+                <p class="text-on-surface-variant">Configurá las preferencias de gestión de tu tienda.</p>
             </div>
         </div>
     </div>
@@ -62,7 +62,7 @@
                         <span class="material-symbols-outlined text-primary">schedule</span>
                         <div>
                             <h2 class="text-base font-semibold text-on-surface">Zona horaria</h2>
-                            <p class="text-sm text-on-surface-variant">Define la zona horaria de la tienda para los cierres de caja y los horarios mostrados. Si no se configura, se usa la zona del navegador.</p>
+                            <p class="text-sm text-on-surface-variant">Definí la zona horaria de la tienda para los cierres de caja y los horarios mostrados. Si no se configura, se usa la zona del navegador.</p>
                         </div>
                     </div>
                 </div>
@@ -91,7 +91,7 @@
                         <span class="material-symbols-outlined text-primary">payments</span>
                         <div>
                             <h2 class="text-base font-semibold text-on-surface">Mercado Pago</h2>
-                            <p class="text-sm text-on-surface-variant">Vincula una cuenta de Mercado Pago para cobrar con tarjeta en el POS y la tienda en línea.</p>
+                            <p class="text-sm text-on-surface-variant">Vinculá una cuenta de Mercado Pago para cobrar con tarjeta en el POS y la tienda en línea.</p>
                         </div>
                     </div>
                     @if (settings.MercadoPagoOAuthNeedsReAuthorization)
@@ -111,7 +111,7 @@
                 <div class="mt-6 flex items-center justify-between gap-6 rounded-2xl bg-surface-container-low p-4">
                     <div class="flex-1">
                         <p class="text-sm font-medium text-on-surface">Cobrar con tarjeta (Mercado Pago)</p>
-                        <p class="text-sm text-on-surface-variant">Habilita la opción "Tarjeta (MercadoPago)" en el checkout del POS y el pago en la tienda en línea.</p>
+                        <p class="text-sm text-on-surface-variant">Habilitá la opción "Tarjeta (MercadoPago)" en el checkout del POS y el pago en la tienda en línea.</p>
                     </div>
                     <button type="button"
                             role="switch"
@@ -171,7 +171,7 @@
                 {
                     <div class="mt-6 rounded-2xl border border-outline-variant/30 p-5">
                         <h3 class="text-sm font-semibold text-on-surface">Credenciales manuales</h3>
-                        <p class="text-sm text-on-surface-variant mt-1">Pega los valores de tu panel de Mercado Pago. Déjalos en blanco para conservar las credenciales actuales; para reemplazarlas completá los dos campos juntos.</p>
+                        <p class="text-sm text-on-surface-variant mt-1">Pegá los valores de tu panel de Mercado Pago. Dejalos en blanco para conservar las credenciales actuales; para reemplazarlas completá los dos campos juntos.</p>
 
                         <div class="mt-4 grid grid-cols-1 gap-4">
                             <Input Label="Access Token" Type="password" Value="@manualAccessToken" ValueChanged="OnManualAccessTokenChanged" Error="@GetFieldError(nameof(manualAccessToken))" />

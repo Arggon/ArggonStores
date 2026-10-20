@@ -116,7 +116,7 @@ public class AddressSelectorTest : BunitContext
             StateOrProvince = "Lima",
             PostalCode = "15001"
         });
-        cut.WaitForAssertion(() => Assert.Contains("no tienes direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
+        cut.WaitForAssertion(() => Assert.Contains("no tenés direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
 
         cut.Find("[data-testid='address-save-checkbox']").Change(true);
         cut.Find("[data-testid='address-save-label']").Input("Casa");
@@ -154,7 +154,7 @@ public class AddressSelectorTest : BunitContext
             City = "Lima",
             StateOrProvince = "Lima"
         });
-        cut.WaitForAssertion(() => Assert.Contains("no tienes direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
+        cut.WaitForAssertion(() => Assert.Contains("no tenés direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
 
         cut.Find("[data-testid='address-save-checkbox']").Change(true);
         cut.Find("[data-testid='address-save-button']").Click();
@@ -202,7 +202,7 @@ public class AddressSelectorTest : BunitContext
             .ThrowsAsync(new InvalidOperationException("boom"));
 
         var cut = RenderWith();
-        cut.WaitForAssertion(() => Assert.Contains("no tienes direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
+        cut.WaitForAssertion(() => Assert.Contains("no tenés direcciones", cut.Markup, StringComparison.OrdinalIgnoreCase));
 
         cut.Find("[data-testid='address-save-checkbox']").Change(true);
         cut.Find("[data-testid='address-save-button']").Click();
@@ -218,6 +218,6 @@ public class AddressSelectorTest : BunitContext
         var cut = RenderWith();
 
         cut.WaitForAssertion(() =>
-            Assert.Contains("Aún no tienes direcciones guardadas", cut.Markup, StringComparison.Ordinal));
+            Assert.Contains("Aún no tenés direcciones guardadas", cut.Markup, StringComparison.Ordinal));
     }
 }

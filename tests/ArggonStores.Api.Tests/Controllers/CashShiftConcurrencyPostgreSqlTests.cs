@@ -79,7 +79,7 @@ public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
             foreach (var response in responses.Where(r => r.StatusCode == HttpStatusCode.BadRequest))
             {
                 var body = await response.Content.ReadAsStringAsync();
-                Assert.Contains("Ya tienes un turno abierto", body);
+                Assert.Contains("Ya tenés un turno abierto", body);
             }
 
             using var scope = _factory.Services.CreateScope();

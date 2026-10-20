@@ -496,7 +496,7 @@ public partial class StorefrontCheckout : ComponentBase
                 }
                 catch (Exception ex)
                 {
-                    preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
+                    preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor.";
                     Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
                 }
             }
@@ -515,7 +515,7 @@ public partial class StorefrontCheckout : ComponentBase
         }
         catch (Exception ex)
         {
-            errorMessage = "Error al crear la orden. Intenta de nuevo más tarde.";
+            errorMessage = "Error al crear la orden. Intentá de nuevo más tarde.";
             Logger.LogWarning(ex, "Error creating order for storefront {Subdomain}", Subdomain);
         }
         finally

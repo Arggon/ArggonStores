@@ -100,13 +100,6 @@ public partial class StorefrontCatalog : IDisposable
     // exactly as when the data plane lived on this class.
     internal StorefrontCatalogDataPlane DataPlane { get; private set; } = null!;
 
-    // Hero tagline fallback (issue #330, task-issue-68): the generic copy rendered
-    // when the store carries no FooterMessage. Single-sourced here so the markup
-    // and the bUnit hero assertions reference the same const and cannot drift
-    // apart; the page forwards it as Storefront.DefaultHeroTagline for its tests.
-    internal const string DefaultHeroTagline =
-        "Directo del campo a tu mesa. Cada pieza seleccionada con cuidado para garantizar la mejor calidad y sabor.";
-
     // Store-configured currency symbol (design D4): from the loaded PublicStoreDto;
     // FormatMoney's overload falls back to "$" when null/whitespace.
     private string? CurrencySymbol => DataPlane.Store?.CurrencySymbol;
@@ -481,11 +474,11 @@ public partial class StorefrontCatalog : IDisposable
                     term = term[..MaxShownSearchTermLength] + "…";
                 }
 
-                return $"No hay resultados para '{term}'. Intenta con otro término de búsqueda.";
+                return $"No hay resultados para '{term}'. Intentá con otro término de búsqueda.";
             }
 
             return DataPlane.SelectedCategoryId is not null
-                ? "Esta categoría no tiene productos. Explora el catálogo completo."
+                ? "Esta categoría no tiene productos. Explorá el catálogo completo."
                 : "Esta tienda aún no tiene productos publicados.";
         }
     }

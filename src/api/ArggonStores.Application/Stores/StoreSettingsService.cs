@@ -74,7 +74,7 @@ public class StoreSettingsService : IStoreSettingsService
             if (existing != null)
                 return ToDto(existing);
 
-            return Error.Conflict(description: "No se pudieron inicializar los settings de la tienda. Intente nuevamente.");
+            return Error.Conflict(description: "No se pudieron inicializar los settings de la tienda. Intentá nuevamente.");
         }
         catch (DbUpdateException ex) when (_dbExceptionInspector.IsForeignKeyViolation(ex))
         {
@@ -116,7 +116,7 @@ public class StoreSettingsService : IStoreSettingsService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Error.Conflict(description: "Los settings fueron modificados por otra operación. Intente nuevamente.");
+            return Error.Conflict(description: "Los settings fueron modificados por otra operación. Intentá nuevamente.");
         }
 
         return ToDto(settings);

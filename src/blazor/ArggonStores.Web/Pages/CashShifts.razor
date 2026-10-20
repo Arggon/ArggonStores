@@ -259,7 +259,7 @@
             {
                 // Never keep the previous page's rows on screen as if they were the
                 // filtered result: surface the failure (bug-cash-shifts-date-filter-500s).
-                loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+                loadError = "No se pudieron cargar los turnos. Intentá de nuevo más tarde.";
                 return;
             }
 
@@ -267,7 +267,7 @@
         }
         catch (Exception ex)
         {
-            loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+            loadError = "No se pudieron cargar los turnos. Intentá de nuevo más tarde.";
             Logger.LogWarning(ex, "Error loading cash shifts page {Page}", currentPage);
         }
         finally
