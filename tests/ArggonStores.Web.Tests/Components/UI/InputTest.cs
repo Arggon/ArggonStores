@@ -208,4 +208,37 @@ public class InputTest : BunitContext
         Assert.Contains("scale: 0.75", body);
         Assert.DoesNotMatch(@"(^|[;\s])transform\s*:", body);
     }
+
+    // issue #692: the visible label must be programmatically associated with
+    // the field (label[for] == input[id]) so screen readers announce its name.
+    [Fact]
+    public void Label_IsAssociatedWithInput_ViaForAndId()
+    {
+        var cut = Render<Input>(p => p.Add(x => x.Label, "Email"));
+
+        var input = cut.Find("input");
+        var label = cut.Find("label");
+        Assert.False(string.IsNullOrEmpty(input.Id));
+        Assert.Equal(input.Id, label.GetAttribute("for"));
+    }
+
+    [Fact]
+    public void Label_UsesCallerSuppliedId_WhenSplatted()
+    {
+        var cut = Render<Input>(p => p
+            .Add(x => x.Label, "Email")
+            .AddUnmatched("id", "customer-email"));
+
+        Assert.Equal("customer-email", cut.Find("input").Id);
+        Assert.Equal("customer-email", cut.Find("label").GetAttribute("for"));
+    }
+
+    [Fact]
+    public void TwoInputs_GetDistinctIds()
+    {
+        var a = Render<Input>(p => p.Add(x => x.Label, "A"));
+        var b = Render<Input>(p => p.Add(x => x.Label, "B"));
+
+        Assert.NotEqual(a.Find("input").Id, b.Find("input").Id);
+    }
 }
