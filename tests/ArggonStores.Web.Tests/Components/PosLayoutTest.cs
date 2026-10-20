@@ -39,6 +39,9 @@ public class PosLayoutTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
+    // Pending orders the drawer's sidebar lists (empty unless a test seeds one).
+    private List<EcommerceOrderDto> _pendingOrders = new();
+
     private Mock<IKeyboardShortcutService> KeyboardMock()
     {
         var keyboard = new Mock<IKeyboardShortcutService>();
@@ -100,7 +103,7 @@ public class PosLayoutTest : BunitContext
         // render deterministic; the poller is the sidebar's data seam.
         var poller = new Mock<IPendingOrdersPoller>();
         poller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
-        poller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>());
+        poller.Setup(p => p.GetPending()).Returns(() => _pendingOrders);
         Services.AddSingleton(poller.Object);
 
         var dateTimeZone = new Mock<IDateTimeZoneService>();
@@ -341,5 +344,66 @@ public class PosLayoutTest : BunitContext
 
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
         Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar"));
+    }
+
+    // bug #689: on phones the open drawer's translate is the containing block for
+    // `fixed` descendants, so the order-detail modal must NOT be rendered inside
+    // the aside — it is projected into the layout-root SectionOutlet and centers
+    // on the viewport.
+    [Fact]
+    public void OrderDetail_OpenedFromMobileDrawer_RendersOutsideTheDrawer()
+    {
+        JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+        _pendingOrders = new List<EcommerceOrderDto>
+        {
+            new()
+            {
+                CustomerName = "Cliente Drawer",
+                CustomerEmail = "un.correo.bastante.largo@ejemplo.com.ar",
+                PaymentStatus = "Pending",
+                Total = 1500m,
+                CreatedAt = DateTimeOffset.UtcNow,
+            },
+        };
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar button.w-full")));
+        cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
+
+        var heading = cut.WaitForElement("h3");
+        Assert.Equal("Detalle del Pedido", heading.TextContent);
+        var dialog = cut.Find("[role='dialog'][aria-labelledby]");
+        Assert.Null(dialog.Closest("#pos-mobile-nav"));
+        Assert.NotNull(dialog.Closest("#layout-pos"));
+        // The full-viewport backdrop is the dialog's fixed overlay and is a
+        // direct child of the layout root, not of the drawer.
+        var backdrop = dialog.Closest(".fixed.inset-0")!;
+        Assert.Equal("layout-pos", backdrop.ParentElement!.Id);
+        // The drawer itself stays open behind the modal.
+        Assert.Contains("translate-x-0", cut.Find("#pos-mobile-nav").ClassName);
+        Assert.Contains("un.correo.bastante.largo@ejemplo.com.ar", dialog.TextContent);
+    }
+
+    [Fact]
+    public void OrderDetail_Closed_LeavesNothingInTheOverlayOutlet()
+    {
+        JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+        _pendingOrders = new List<EcommerceOrderDto>
+        {
+            new() { CustomerName = "Cliente Cierre", PaymentStatus = "Pending", Total = 10m, CreatedAt = DateTimeOffset.UtcNow },
+        };
+
+        var cut = Render<PosLayout>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar button.w-full")));
+        cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
+        cut.WaitForElement("h3");
+
+        cut.Find("[role='dialog'] button.p-1").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
+        Assert.Empty(cut.FindAll("#layout-pos > .fixed.inset-0"));
     }
 }

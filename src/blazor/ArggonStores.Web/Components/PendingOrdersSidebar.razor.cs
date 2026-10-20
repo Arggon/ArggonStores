@@ -8,6 +8,11 @@ namespace ArggonStores.Web.Components;
 
 public partial class PendingOrdersSidebar
 {
+    // bug #689: set by PosLayout; when true the detail/receipt overlays render
+    // into the layout-root SectionOutlet instead of inside the drawer.
+    [CascadingParameter(Name = "PosOverlayOutlet")]
+    public bool UseOverlayOutlet { get; set; }
+
     [Inject]
     private ILogger<PendingOrdersSidebar> Logger { get; set; } = default!;
 

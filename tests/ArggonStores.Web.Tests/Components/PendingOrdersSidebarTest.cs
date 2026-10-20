@@ -738,6 +738,39 @@ public class PendingOrdersSidebarTest : BunitContext
 
     // The order card header is the full-width button that opens the detail
     // overlay.
+    // bug #689 / QA L5: on narrow screens the detail modal's labels must not run
+    // into their values — rows keep a gap, labels never shrink, values may wrap
+    // (long emails break anywhere instead of being cut off).
+    [Fact]
+    public void OrderDetail_LabelValueRows_KeepGap_AndValuesWrap()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        var rows = cut.FindAll("[role='dialog'] .space-y-3 > div.flex");
+        Assert.NotEmpty(rows);
+        foreach (var row in rows)
+        {
+            Assert.Contains("gap-4", row.ClassList);
+            Assert.Contains("shrink-0", row.Children[0].ClassList);
+        }
+
+        var email = cut.Find("[data-testid='order-detail-email']");
+        Assert.Contains("break-all", email.ClassList);
+        Assert.Contains("min-w-0", email.ClassList);
+        Assert.Contains("break-words", cut.Find("[data-testid='order-detail-customer']").ClassList);
+    }
+
+    // Rendered standalone (no PosLayout outlet cascade) the overlays stay inline.
+    [Fact]
+    public void OrderDetail_Standalone_RendersInline()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        Assert.Single(cut.FindAll("[role='dialog']"));
+    }
+
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
         => cut.Find("button.w-full").Click();
 
