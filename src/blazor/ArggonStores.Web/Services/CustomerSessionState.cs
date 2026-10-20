@@ -450,6 +450,46 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         NotifyStateChanged();
     }
 
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            // The access token has to still be on the request: /api/account/logout is
+            // authorized, and it is the only call that can delete the HttpOnly refresh
+            // cookie and the session hint. Clearing memory first would leave both, and
+            // the next hard load would exchange them back into a session.
+            if (IsAuthenticated && !string.IsNullOrEmpty(AccessToken))
+                await RevokeServerSessionAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Same best-effort contract as the staff revoke: the click still lands
+            // on the guest header even when the API cannot be reached.
+            Logger.LogWarning(ex, "Customer logout could not reach the API; continuing local sign-out");
+        }
+        finally
+        {
+            SignOut();
+        }
+    }
+
+    /// <summary>
+    /// POST /api/account/logout with the current bearer and a fresh antiforgery token.
+    /// Browser credentials are included by <see cref="CustomerHttpService.SendAsync"/>,
+    /// so the response's Set-Cookie deletes are applied. A non-success status is logged
+    /// and does not throw — <see cref="LogoutAsync"/> still clears the local session.
+    /// </summary>
+    private async Task RevokeServerSessionAsync(CancellationToken ct)
+    {
+        var response = await SendAsync(HttpMethod.Post, "api/account/logout", content: null, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            Logger.LogWarning(
+                "Customer logout answered {StatusCode}; the local session is still cleared",
+                (int)response.StatusCode);
+        }
+    }
+
     public void SignOut()
     {
         var alreadyGuest = !IsAuthenticated && AccessToken is null && Customer is null;

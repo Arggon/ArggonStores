@@ -24,6 +24,8 @@ public class CustomerSessionStateTests
         /// <summary>Every request in call order (method + endpoint), for "no requests" assertions.</summary>
         public List<(HttpMethod Method, string Endpoint)> Requests { get; } = [];
 
+        public List<HttpRequestMessage> Sent { get; } = [];
+
         public void On(HttpMethod method, string endpoint, Func<HttpResponseMessage> respond) =>
             _routes[(method, endpoint)] = respond;
 
@@ -31,6 +33,7 @@ public class CustomerSessionStateTests
         {
             var key = (request.Method, request.RequestUri!.AbsolutePath.TrimStart('/'));
             Requests.Add(key);
+            Sent.Add(request);
             if (_routes.TryGetValue(key, out var respond))
                 return Task.FromResult(respond());
 
@@ -334,6 +337,60 @@ public class CustomerSessionStateTests
 
         Assert.Equal(CustomerSessionRestoreStatus.Guest, state.RestoreStatus);
         Assert.Null(state.RestoreError);
+        Assert.False(state.IsAuthenticated);
+    }
+
+    // ── user-facing logout (bug-logout-reload-session) ──
+    // SignOut() only drops memory. The refresh cookie is HttpOnly, so a reload
+    // restores the session unless POST /api/account/logout runs first and the
+    // API deletes that cookie and the session hint.
+
+    [Fact]
+    public async Task LogoutAsync_PostsAccountLogout_WithBearerAndAntiforgery_ThenReturnsToGuest()
+    {
+        var (state, handler, _) = CreateState(hasHint: false);
+        var customer = new CustomerDto { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane Doe" };
+        state.ApplySignIn("access-token", customer);
+        RouteAntiforgery(handler);
+        handler.On(HttpMethod.Post, "api/account/logout", () => Empty(HttpStatusCode.OK));
+
+        await state.LogoutAsync();
+
+        var logout = Assert.Single(handler.Sent, r => r.RequestUri!.AbsolutePath == "/api/account/logout");
+        Assert.Equal(HttpMethod.Post, logout.Method);
+        Assert.Equal("Bearer", logout.Headers.Authorization?.Scheme);
+        Assert.Equal("access-token", logout.Headers.Authorization?.Parameter);
+        Assert.True(logout.Headers.TryGetValues(AccountHeaderNames.Antiforgery, out var csrf));
+        Assert.Equal("csrf", Assert.Single(csrf));
+        Assert.False(state.IsAuthenticated);
+        Assert.Null(state.AccessToken);
+        Assert.Null(state.Customer);
+        Assert.Equal(CustomerSessionRestoreStatus.Guest, state.RestoreStatus);
+    }
+
+    [Fact]
+    public async Task LogoutAsync_WhenServerRejects_StillReturnsToGuest()
+    {
+        var (state, handler, _) = CreateState(hasHint: false);
+        state.ApplySignIn("access-token", new CustomerDto { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane" });
+        RouteAntiforgery(handler);
+        handler.On(HttpMethod.Post, "api/account/logout", () => Empty(HttpStatusCode.InternalServerError));
+
+        await state.LogoutAsync();
+
+        Assert.Contains(handler.Requests, r => r == (HttpMethod.Post, "api/account/logout"));
+        Assert.False(state.IsAuthenticated);
+        Assert.Null(state.AccessToken);
+    }
+
+    [Fact]
+    public async Task LogoutAsync_WhenGuest_DoesNotCallTheApi()
+    {
+        var (state, handler, _) = CreateState(hasHint: false);
+
+        await state.LogoutAsync();
+
+        Assert.Empty(handler.Requests);
         Assert.False(state.IsAuthenticated);
     }
 }
