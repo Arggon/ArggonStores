@@ -67,7 +67,10 @@ stages:
             # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
             all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
-            verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" <<<"$all_paths")"
+            # Merge-commit guard (#688): the classifier only allows tests=false when
+            # HEAD is a 2-parent merge whose HEAD^2 is the PR head commit.
+            head_parents="$(git rev-list --parents -n 1 HEAD | cut -s -d' ' -f2-)"
+            verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" "${PR_SOURCE_SHA:-}" "$head_parents" <<<"$all_paths")"
             printf '%s\n' "$verdict"
             web="$(sed -n 's/^web=//p' <<<"$verdict")"
             gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
@@ -82,8 +85,24 @@ stages:
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
             echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
+            # Record the tested tree on PR builds, so a master push can match it
+            # (scripts/ci/reuse-pr-result.sh) without fetching from GitHub (#688).
+            if [ "$(Build.Reason)" = PullRequest ]; then
+              echo "##vso[build.addbuildtag]tested-tree-$(git rev-parse 'HEAD^{tree}')"
+            fi
           name: diff
           displayName: Changed paths
+          env:
+            PR_SOURCE_SHA: $(System.PullRequest.SourceCommitId)
+        - bash: |
+            # #688: no checkout may leave the GitHub credential in .git/config on
+            # the shared self-hosted box (no job uses persistCredentials).
+            if git config --local --get-regexp 'extraheader' >/dev/null; then
+              echo "##vso[task.logissue type=error]A credential (extraheader) persisted in .git/config"
+              exit 1
+            fi
+            echo "No extraheader in .git/config after checkout."
+          displayName: No credential persisted after checkout
 
     - job: tasks_validate
       displayName: tasks-validate
@@ -259,9 +278,8 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 2
-          # Lets the script `git fetch` the tested refs/pull/N/merge commit; the
-          # post-job checkout step removes the credential again.
-          persistCredentials: true
+          # No persistCredentials (#688): the script reads the tested tree from
+          # the PR build's `tested-tree-<sha>` tag and never fetches from GitHub.
         - bash: ./scripts/ci/reuse-pr-result.sh
           name: match
           displayName: Was this exact tree already tested by a PR build?
