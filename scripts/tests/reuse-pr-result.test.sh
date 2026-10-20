@@ -50,8 +50,9 @@ export PATH="$tmp/bin:$PATH" EXPECT_TOKEN="$TOKEN" CURL_LOG="$tmp/curl.log"
 export SYSTEM_ACCESSTOKEN="$TOKEN" SYSTEM_COLLECTIONURI=https://dev.azure.com/o/ SYSTEM_TEAMPROJECTID=p SYSTEM_DEFINITIONID=1
 : >"$CURL_LOG"
 
-b() { # id result testedSha prHeadSha targetBranch
-  printf '{"id":%s,"result":"%s","sourceVersion":"%s","triggerInfo":{"pr.sourceSha":"%s","pr.isFork":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$1" "$2" "$3" "$4" "${FORK:-False}" "$5"; }
+TREE="$(G rev-parse 'HEAD^{tree}')"; OTREE="$(G rev-parse 'HEAD^1^{tree}')"
+b() { # id result testedSha prHeadSha targetBranch   (TAGS: JSON array, default the merged tree)
+  printf '{"id":%s,"result":"%s","sourceVersion":"%s","tags":%s,"triggerInfo":{"pr.sourceSha":"%s","pr.isFork":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$1" "$2" "$3" "${TAGS:-[\"tested-tree-$TREE\"]}" "$4" "${FORK:-False}" "$5"; }
 list() { local IFS=,; printf '{"value":[%s]}' "$*"; }
 step() { printf '{"type":"Task","name":"%s","result":"%s"}' "$1" "$2"; }
 tl() { local IFS=,; printf '{"records":[%s]}' "$*"; }
@@ -82,7 +83,21 @@ BUILDS="$(list "$(b 42 canceled "$TESTED" "$PRHEAD" master)")" t "canceled" fals
 BUILDS="$(list "$(b 42 succeeded "$OTHER" "$PRHEAD" master)")" t "tree differs (master moved)" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" deadbeef master)")" t "different PR head" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "PR targeted dev" false
-BUILDS="$(list "$(b 42 succeeded 0000000000000000000000000000000000000000 "$PRHEAD" master)")" t "tested commit unfetchable" false
+# #688: the tested tree comes from the PR build's tag; nothing is fetched.
+NOTLOCAL=0000000000000000000000000000000000000000
+BUILDS="$(list "$(b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tested commit not local, tag matches" true
+BUILDS="$(TAGS="[\"tested-tree-$OTREE\"]" list "$(TAGS="[\"tested-tree-$OTREE\"]" b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tag says another tree" false
+BUILDS="$(TAGS='[]' b 42 succeeded $NOTLOCAL "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "no tag (pre-#688 build)" false
+BUILDS="$(TAGS='["unrelated"]' b 42 succeeded "$TESTED" "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "only unrelated tags" false
+BUILDS="$(TAGS="[\"tested-tree-$TREE\",\"tested-tree-$OTREE\"]" b 42 succeeded $NOTLOCAL "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "two tree tags (ambiguous)" false
+BUILDS="$(TAGS="[\"tested-tree-$OTREE\"]" b 42 succeeded "$TESTED" "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "local tested tree contradicts tag" false
+BUILDS="$(TAGS="[\"tested-tree-$TREE\"]" b 42 succeeded "$OTHER" "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "tag matches but local commit has other tree" false
+BUILDS="$(TAGS='"tested-tree-x"' b 42 succeeded $NOTLOCAL "$PRHEAD" master | sed 's/^/{"value":[/;s/$/]}/')" t "tags not an array" false
+# A fake git on PATH proves the script never runs `git fetch` (no credential, #688).
+mkdir -p "$tmp/gitbin"; real_git="$(command -v git)"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = fetch ] && { echo FETCH >>"%s"; exit 1; }; done\nexec "%s" "$@"\n' "$tmp/fetch.log" "$real_git" >"$tmp/gitbin/git"; chmod +x "$tmp/gitbin/git"
+BUILDS="$(list "$(b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" PATH="$tmp/gitbin:$PATH" t "no git fetch even when commit missing" true
+if [ -s "$tmp/fetch.log" ]; then fail=$((fail + 1)); echo "FAIL the script ran git fetch"; else pass=$((pass + 1)); echo "ok   never runs git fetch"; fi
 BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\",\"pr.isFork\":\"False\"},\"parameters\":\"{bad\"}]}" t "malformed parameters" false
 BUILDS="{\"value\":[{\"id\":42,\"result\":\"succeeded\",\"sourceVersion\":\"$TESTED\",\"triggerInfo\":{\"pr.sourceSha\":\"$PRHEAD\",\"pr.isFork\":\"False\"}}]}" t "no parameters" false
 BUILDS="$(FORK=True list "$(FORK=True b 42 succeeded "$TESTED" "$PRHEAD" master)")" t "PR build from a fork" false
