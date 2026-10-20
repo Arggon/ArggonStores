@@ -61,7 +61,10 @@ public partial class PendingOrdersSidebar
                 return Task.CompletedTask;
             },
             priority: 100,
-            canExecute: () => showDetailModal);
+            // bug #689 (UX P1-2): also claim the Escape that ModalDialog already
+            // handled, so the lower-priority POS drawer binding (priority 10)
+            // doesn't close the mobile drawer on the same keystroke.
+            canExecute: () => showDetailModal || Environment.TickCount64 < _escapeSwallowUntil);
 
         await ResolveDisplayZoneAsync();
 
@@ -113,6 +116,18 @@ public partial class PendingOrdersSidebar
 
     // Idempotent on every close path (backdrop, X, Escape, ExecuteAction):
     // a reopen must always start from the plain detail view.
+    // bug #689: ModalDialog's Escape (in-panel keydown or document listener)
+    // closes through the same path as the × and the backdrop. The window-level
+    // registry dispatch for that same keystroke may arrive just after; the short
+    // window keeps this binding the winner so the drawer stays open.
+    private long _escapeSwallowUntil;
+
+    private void CloseDetailFromEscape()
+    {
+        _escapeSwallowUntil = Environment.TickCount64 + 500;
+        CloseDetail();
+    }
+
     private void CloseDetail()
     {
         showDetailModal = false;

@@ -401,9 +401,36 @@ public class PosLayoutTest : BunitContext
         cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
         cut.WaitForElement("h3");
 
-        cut.Find("[role='dialog'] button.p-1").Click();
+        cut.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
         Assert.Empty(cut.FindAll("#layout-pos > .fixed.inset-0"));
+    }
+
+    // bug #689 (QA/UX P1-1 on #701): Escape inside the projected detail dialog
+    // must close it without a NullReferenceException, and the sidebar must stay
+    // usable — reopen and close again.
+    [Fact]
+    public void OrderDetail_Escape_UnderPosLayout_Closes_ThenReopensAndClosesAgain()
+    {
+        JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+        _pendingOrders = new List<EcommerceOrderDto>
+        {
+            new() { CustomerName = "Cliente Esc", PaymentStatus = "Pending", Total = 10m, CreatedAt = DateTimeOffset.UtcNow },
+        };
+
+        var cut = Render<PosLayout>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar button.w-full")));
+        cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
+        cut.WaitForElement("[role='dialog'][aria-labelledby]");
+
+        cut.Find("[role='dialog'][aria-labelledby]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
+
+        cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
+        cut.WaitForElement("[role='dialog'][aria-labelledby]");
+        cut.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
     }
 }
