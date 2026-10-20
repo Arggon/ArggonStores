@@ -20,7 +20,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
     public async Task SignedInCustomer_Checkout_OrderAppearsInAccountOrders()
     {
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-signed-in-{Guid.NewGuid():N}@example.com";
 
         await RegisterCustomerAsync(email, timeout);
@@ -79,7 +79,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         // so the payment-preference endpoint fails closed — the page must surface that
         // outcome instead of navigating away or fabricating success.
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-order-detail-{Guid.NewGuid():N}@example.com";
 
         await RegisterCustomerAsync(email, timeout);

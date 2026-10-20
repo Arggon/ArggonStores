@@ -26,7 +26,7 @@ public sealed class PosAddItemModalCloseTests(E2EAppHostFixture fixture) : Playw
     private const string WeightProductName = "Bananas";
     private const string WeightProductCartSummary = "0.5 kg × $1.690,00/kg";
 
-    private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+    private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
     [Fact]
     public async Task ConfirmUnitProduct_ModalClosesWithoutError_AndCartLineAppears()

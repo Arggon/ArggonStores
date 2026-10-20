@@ -102,7 +102,7 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
 
     private async Task AssertFocusedHeadingAsync(string expectedHeading)
     {
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         // FocusOnNavigate focuses the <h1> right after the route renders; wait for the
         // expected heading to actually hold the focus before reading the live DOM.
