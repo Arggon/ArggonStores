@@ -5,7 +5,7 @@
 @inject IMarketplaceClientService MarketplaceService
 @inject NavigationManager Navigation
 
-<PageTitle>Crear Tienda - ArggonStores</PageTitle>
+<PageTitle>Crear tienda - ArggonStores</PageTitle>
 
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient">
@@ -14,7 +14,7 @@
     <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
         <div class="max-w-2xl">
             <h1 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-4">
-                Creá tu Tienda
+                Creá tu tienda
             </h1>
             <p class="font-body text-lg text-on-dark/60 max-w-lg leading-relaxed">
                 Configurá tu tienda en minutos
@@ -32,11 +32,11 @@
                     <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
                         <span class="material-symbols-outlined text-primary text-xl">store</span>
                     </div>
-                    <h2 class="font-headline text-xl font-bold text-on-surface">Información de la Tienda</h2>
+                    <h2 class="font-headline text-xl font-bold text-on-surface">Información de la tienda</h2>
                 </div>
 
                 <div class="flex flex-col gap-5">
-                    <Input Label="Nombre de la Tienda" @bind-Value="request.Name" />
+                    <Input Label="Nombre de la tienda" @bind-Value="request.Name" />
 
                     <div class="flex flex-col gap-1">
                         <Input Label="Subdominio" @bind-Value="request.Subdomain" />
@@ -59,7 +59,7 @@
                     <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
                         <span class="material-symbols-outlined text-primary text-xl">person</span>
                     </div>
-                    <h2 class="font-headline text-xl font-bold text-on-surface">Cuenta de Administrador</h2>
+                    <h2 class="font-headline text-xl font-bold text-on-surface">Cuenta de administrador</h2>
                 </div>
 
                 <div class="flex flex-col gap-5">
@@ -88,7 +88,7 @@
                     {
                         <LoadingSpinner Class="mr-2" Color="on-primary" />
                     }
-                    <span>Crear Tienda</span>
+                    <span>Crear tienda</span>
                 </Button>
             </div>
         </div>

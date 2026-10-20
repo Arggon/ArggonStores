@@ -15,12 +15,12 @@
    FakeTimeProvider; when unset it falls back to the system clock. *@
 @inject TimeProvider? TimeProvider
 
-<PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
+<PageTitle>Historial de ventas - ArggonStores Manager</PageTitle>
 
 <div class="p-2 lg:p-6 animate-fade-in">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center justify-between mb-6">
         <div>
-            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de ventas</h1>
             <p class="text-on-surface-variant">Revisá todas las transacciones.</p>
         </div>
         <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-4">
@@ -55,7 +55,7 @@
             <Card Hover="false" Class="p-6">
                 <div class="flex justify-between items-start">
                     <div>
-                        <p class="text-sm font-medium text-on-surface-variant mb-1">Ingresos Totales</p>
+                        <p class="text-sm font-medium text-on-surface-variant mb-1">Ingresos totales</p>
                         <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.TotalRevenue)</h3>
                     </div>
                     <div class="p-2 bg-primary/10 rounded-xl">
@@ -107,7 +107,7 @@
             <Card Hover="false" Class="p-6">
                 <div class="flex justify-between items-start">
                     <div>
-                        <p class="text-sm font-medium text-on-surface-variant mb-1">Venta Promedio</p>
+                        <p class="text-sm font-medium text-on-surface-variant mb-1">Venta promedio</p>
                         <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.AverageSale)</h3>
                     </div>
                     <div class="p-2 bg-secondary/10 rounded-xl">
@@ -332,7 +332,7 @@
                      OnClose="CloseSaleDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 id="@saleDetailTitleId" class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
+                    <h2 id="@saleDetailTitleId" class="text-xl font-bold text-on-surface">Detalle de venta</h2>
                     <p class="text-sm text-on-surface-variant">@selectedSale.ReceiptNumber</p>
                 </div>
                 <button @onclick="CloseSaleDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -418,7 +418,7 @@
 
             <div class="space-y-1 text-sm">
                 <div class="flex justify-between">
-                    <span class="text-on-surface-variant">Efectivo Recibido</span>
+                    <span class="text-on-surface-variant">Efectivo recibido</span>
                     <span class="text-on-surface">@FormatMoney(selectedSale.CashTendered)</span>
                 </div>
                 <div class="flex justify-between">
@@ -430,7 +430,7 @@
             @if (selectedSale.Status != "Voided")
             {
                 <div class="mt-8 pt-4 border-t border-outline-variant/20">
-                    <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular Venta</button>
+                    <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular venta</button>
                 </div>
             }
         </ModalDialog>

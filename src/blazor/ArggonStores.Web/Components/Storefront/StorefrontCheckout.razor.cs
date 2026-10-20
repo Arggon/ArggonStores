@@ -481,7 +481,7 @@ public partial class StorefrontCheckout : ComponentBase
             // Store commerce capabilities (spec store-commerce-capabilities-140):
             // with MercadoPago disabled for this store no payment preference is
             // requested — the order stands and the confirmation offers the
-            // pay-on-coordination path instead of "Pagar Ahora".
+            // pay-on-coordination path instead of "Pagar ahora".
             // task-pickup-cash-payment: cash orders skip the preference call too
             // (even when MP is enabled) — they have no MercadoPago transaction and
             // are collected at the counter; the confirmation shows the efectivo copy.

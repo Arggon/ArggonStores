@@ -37,7 +37,7 @@ public class ShiftModalsModalSheetTest : BunitContext
         await cut.InvokeAsync(() => cut.Instance.Show());
 
         Assert.Contains("role=\"dialog\"", cut.Markup);
-        Assert.Contains("Abrir Turno de Caja", cut.Markup);
+        Assert.Contains("Abrir turno de caja", cut.Markup);
 
         cut.Find("[role='dialog']").KeyDown("Escape");
 
@@ -45,8 +45,8 @@ public class ShiftModalsModalSheetTest : BunitContext
     }
 
     [Theory]
-    [InlineData("payin", "Ingreso a Caja")]
-    [InlineData("payout", "Retiro de Caja")]
+    [InlineData("payin", "Ingreso a caja")]
+    [InlineData("payout", "Retiro de caja")]
     public async Task CashMovementModal_RendersDialogWithModeTitle_AndClosesOnEscape(string mode, string title)
     {
         var cut = Render<CashMovementModal>();
@@ -82,7 +82,7 @@ public class ShiftModalsModalSheetTest : BunitContext
         }));
 
         Assert.Contains("role=\"dialog\"", cut.Markup);
-        Assert.Contains("Ajustar Cierre de Caja", cut.Markup);
+        Assert.Contains("Ajustar cierre de caja", cut.Markup);
 
         cut.Find("[role='dialog']").KeyDown("Escape");
 
@@ -122,7 +122,7 @@ public class ShiftModalsModalSheetTest : BunitContext
             .Add(x => x.OnClose, () => closeCount++));
 
         Assert.Contains("role=\"dialog\"", cut.Markup);
-        Assert.Contains("Reporte de Turno", cut.Markup);
+        Assert.Contains("Reporte de turno", cut.Markup);
 
         cut.Find("[role='dialog']").KeyDown("Escape");
 

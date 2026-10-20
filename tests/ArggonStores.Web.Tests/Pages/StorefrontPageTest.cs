@@ -190,11 +190,11 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void OutOfStockProduct_CannotBeAddedToCart()
     {
-        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas Sin stock", inStock: false, availableStock: 0);
         _storefrontService.SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
-        cut.WaitForAssertion(() => Assert.Contains("Manzanas Sin Stock", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas Sin stock", cut.Markup));
 
         Assert.Contains("Agotado", cut.Markup);
         Assert.Null(cut.FindAll("button").FirstOrDefault(b => b.TextContent.Contains("Agregar")));

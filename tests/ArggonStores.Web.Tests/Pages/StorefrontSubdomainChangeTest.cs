@@ -198,7 +198,7 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/?orderId={orderId}&paymentStatus=approved", forceLoad: false);
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         _cartState.Verify(c => c.InitializeAsync(), Times.Once);
     }
 }

@@ -26,7 +26,7 @@ public class StartSellingCopyTest : BunitContext
         var cut = Render<StartSelling>();
 
         Assert.Contains("3 meses gratis", cut.Markup);
-        Assert.DoesNotContain("Crear Mi Tienda Gratis", cut.Markup);
+        Assert.DoesNotContain("Crear mi tienda Gratis", cut.Markup);
         // Every "gratis" on the page must be the 3-month trial.
         var gratis = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
         var trial = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "3 meses gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;

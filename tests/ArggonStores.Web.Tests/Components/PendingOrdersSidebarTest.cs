@@ -164,14 +164,14 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pagado");       // card click opens the modal
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         ClickDetailButton(cut, "Entregar");          // in-modal action
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar entrega", cut.Markup));
         ClickDetailButton(cut, "Confirmar entrega"); // executes the failing update
 
         cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintente", cut.Markup));
         Assert.Contains("Cliente Pagado", cut.Markup); // list unchanged
-        Assert.Contains("Detalle del Pedido", cut.Markup); // modal stays open
+        Assert.Contains("Detalle del pedido", cut.Markup); // modal stays open
         Assert.Contains("¿Confirmar entrega", cut.Markup); // modal stays on the confirm section for a retry
         var banner = cut.Find("#pos-sidebar-action-error");
         Assert.Contains("alert", banner.GetAttribute("role"));
@@ -196,8 +196,8 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pagado");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
-        ClickDetailButton(cut, "Imprimir Recibo");
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
+        ClickDetailButton(cut, "Imprimir recibo");
 
         cut.WaitForAssertion(() => Assert.Contains("No se pudo cargar el recibo del pedido", cut.Markup));
     }
@@ -217,7 +217,7 @@ public class PendingOrdersSidebarTest : BunitContext
 
         OpenDetail(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         Assert.True(_escapeCanExecute!());
     }
 
@@ -228,11 +228,11 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
         OpenDetail(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         await _escapeHandler!(new KeyboardEventArgs { Key = "Escape" });
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         Assert.False(_escapeCanExecute!());
     }
 
@@ -254,12 +254,12 @@ public class PendingOrdersSidebarTest : BunitContext
 
         OpenDetail(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         var dialog = cut.Find("[role='dialog']");
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Detalle del Pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Detalle del pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]
@@ -292,12 +292,12 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
         OpenDetail(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         await cut.InvokeAsync(() =>
             cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -310,11 +310,11 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
         OpenDetail(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         cut.Find(".bg-on-surface\\/40").Click();
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
     }
 
     // bug-pos-pending-orders-detail-modal-light-background: the modal follows the
@@ -327,7 +327,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
         OpenDetail(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         var backdrop = cut.Find(".bg-on-surface\\/40");
         Assert.Contains("backdrop-blur-sm", backdrop.ClassName);
@@ -358,11 +358,11 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Empty(actionButtons);
         Assert.DoesNotContain("Cancelar Pedido", cut.Markup); // the old close-icon quick action
 
-        // The clickable header (order info + Ver Detalle hint) is the only
+        // The clickable header (order info + Ver detalle hint) is the only
         // interaction on the card.
         Assert.Equal(2, cut.FindAll("button.w-full").Count);
         Assert.Equal(2, cut.FindAll("button.w-full")
-            .Count(b => b.TextContent.Contains("Ver Detalle")));
+            .Count(b => b.TextContent.Contains("Ver detalle")));
     }
 
     [Fact]
@@ -377,7 +377,7 @@ public class PendingOrdersSidebarTest : BunitContext
 
         OpenDetailFor(cut, "Cliente Pendiente");
 
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         // Plain detail view: the confirmation section is NOT shown (OpenDetail
         // resets confirmingAction), the in-modal action row is.
         Assert.DoesNotContain("¿Confirmar", cut.Markup);
@@ -441,14 +441,14 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         ClickDetailButton(cut, "Pagar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
         ClickDetailButton(cut, "Volver");
 
-        Assert.Contains("Detalle del Pedido", cut.Markup); // modal stays open
+        Assert.Contains("Detalle del pedido", cut.Markup); // modal stays open
         Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // back to the detail view
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
@@ -461,7 +461,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
         ClickDetailButton(cut, "Confirmar pago");
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -481,15 +481,15 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         ClickDetailButton(cut, "Pagar"); // in-modal action → confirmation section
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
         cut.Find(".bg-on-surface\\/40").Click();
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente"); // card header again
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
         Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // confirm state was reset
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
@@ -510,18 +510,18 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         ClickDetailButton(cut, "Pagar");
 
         // The modal does NOT close on the action click: it switches to the
         // confirmation section in place.
-        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("Detalle del pedido", cut.Markup);
         Assert.Contains("¿Confirmar pago de $100,00 — Cliente Pendiente?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar pago");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -538,16 +538,16 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pagado");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         ClickDetailButton(cut, "Entregar");
 
-        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("Detalle del pedido", cut.Markup);
         Assert.Contains("¿Confirmar entrega de $150,00 — Cliente Pagado?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar entrega");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(paid.Id, "Fulfilled", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -564,16 +564,16 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pagado");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         ClickDetailButton(cut, "Cancelar");
 
-        Assert.Contains("Detalle del Pedido", cut.Markup);
+        Assert.Contains("Detalle del pedido", cut.Markup);
         Assert.Contains("¿Confirmar cancelación de $150,00 — Cliente Pagado?", cut.Markup);
 
         ClickDetailButton(cut, "Confirmar cancelación");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(paid.Id, "Cancelled", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -599,11 +599,11 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Empty(cut.FindComponents<Receipt>());
 
         OpenDetailFor(cut, "Cliente Pagado");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-        ClickDetailButton(cut, "Imprimir Recibo");
+        ClickDetailButton(cut, "Imprimir recibo");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         Assert.Single(cut.FindComponents<Receipt>());
         saleService.Verify(
             s => s.GetSaleByExternalIdAsync(paid.Id.ToString(), It.IsAny<CancellationToken>()),
@@ -626,12 +626,12 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pagado");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-        ClickDetailButton(cut, "Imprimir Recibo");
+        ClickDetailButton(cut, "Imprimir recibo");
 
         cut.WaitForAssertion(() => Assert.Contains("No se encontró el recibo del pedido", cut.Markup));
-        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalle del pedido", cut.Markup);
         Assert.Empty(cut.FindComponents<Receipt>());
     }
 
@@ -714,7 +714,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Efectivo", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Efectivo");
-        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         // The Estado row in the modal carries the chip (the card behind keeps
         // its own — the list is still rendered under the overlay).
@@ -728,7 +728,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("Cobrar efectivo", cut.Markup);
         ClickDetailButton(cut, "Cobrar efectivo");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(cash.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);

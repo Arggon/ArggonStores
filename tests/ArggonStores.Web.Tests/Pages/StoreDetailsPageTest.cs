@@ -224,8 +224,8 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void Header_RendersPlainTitleBlock_WithoutLeadingIcon()
     {
-        // Site convention (Dashboard, Pedidos, Reportes, Historial de Ventas,
-        // Clientes, Turnos de Caja): manager page headers are a plain title +
+        // Site convention (Dashboard, Pedidos, Reportes, Historial de ventas,
+        // Clientes, Turnos de caja): manager page headers are a plain title +
         // subtitle block. Structural assertion: the title block holds exactly
         // <h1> + <p> and is the only child of the header row — the pre-fix markup
         // parked a material-icon span beside the block, which made that child
@@ -234,7 +234,7 @@ public class StoreDetailsPageTest : BunitContext
         var cut = RenderWithStore();
 
         var h1 = cut.Find("h1");
-        Assert.Equal("Detalles de la Tienda", h1.TextContent.Trim());
+        Assert.Equal("Detalles de la tienda", h1.TextContent.Trim());
 
         var titleBlock = h1.ParentElement;
         Assert.Equal(2, titleBlock.Children.Length);

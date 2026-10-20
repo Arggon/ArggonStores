@@ -35,7 +35,7 @@ public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : Playwrig
 
         await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
 
-        var cartDrawer = Page.Locator("#page-storefront aside").Filter(new() { HasText = "Tu Carrito" });
+        var cartDrawer = Page.Locator("#page-storefront aside").Filter(new() { HasText = "Tu carrito" });
         await Expect(cartDrawer.GetByText(productName, new() { Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = timeout });
     }

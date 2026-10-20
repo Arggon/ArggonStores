@@ -5,7 +5,7 @@ namespace ArggonStores.E2E.Tests;
 // Regression coverage for the Product Designer P2 on task-pos-search-suggestions-dismiss
 // (spec product-search-084): outside-click dismissal used a transparent full-screen
 // z-40 overlay that swallowed the cashier's FIRST click on cart/header controls, so
-// 'Vaciar Carrito' needed two clicks. Dismissal is now a capture-phase document
+// 'Vaciar carrito' needed two clicks. Dismissal is now a capture-phase document
 // pointerdown listener that never stops the event: one click both closes the
 // suggestions and activates the control under the pointer. bUnit cannot see this
 // (real hit-testing and the JS listener only exist in the browser).
