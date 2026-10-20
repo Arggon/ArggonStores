@@ -125,12 +125,18 @@ public class PublicLayoutTest : BunitContext
 
         var cut = Render<PublicLayout>();
 
+        _customerSession.Setup(s => s.LogoutAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
         cut.Find("[data-testid=\"header-sign-out\"]").Click();
 
-        _customerSession.Verify(s => s.SignOut(), Times.Once);
+        // Both "Cerrar sesión" buttons (header and drawer) call LogoutAsync, which
+        // revokes the refresh cookie. SignOut() only drops memory and a reload
+        // would restore the session.
+        _customerSession.Verify(s => s.LogoutAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _customerSession.Verify(s => s.SignOut(), Times.Never);
 
-        // Real CustomerSessionState raises OnChange from SignOut(); simulate that
-        // the state flipped back to guest and the header re-rendered.
+        // Real CustomerSessionState raises OnChange from LogoutAsync (via SignOut);
+        // simulate that the state flipped back to guest and the header re-rendered.
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
         _customerSession.SetupGet(s => s.Customer).Returns((CustomerDto?)null);
         _customerSession.Raise(s => s.OnChange += null);

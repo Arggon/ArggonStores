@@ -381,6 +381,59 @@ public class PosAddItemModalTest : BunitContext
         Assert.Null(confirmed);
     }
 
+    // bug-pos-add-item-modal-close: the add-item modal was the only overlay in the
+    // repo whose backdrop click did not close it (ProductPicker, ProductFormModal,
+    // StorefrontWeightModal, Inventory*Modal all do). Backdrop click is dismiss
+    // (OnCancel), never confirm.
+    [Theory]
+    [InlineData("Weight")]
+    [InlineData("Unit")]
+    public void BackdropClick_Cancels_WithoutConfirming(string unitType)
+    {
+        decimal? confirmed = null;
+        var cancelled = false;
+        var cut = RenderModal(unitType, stock: 10m, onConfirm: d => confirmed = d, onCancel: () => cancelled = true);
+
+        cut.Find("[data-testid='pos-item-modal-backdrop']").Click();
+
+        Assert.True(cancelled);
+        Assert.Null(confirmed);
+    }
+
+    // The backdrop handler must only see genuine backdrop clicks: ModalDialog stops
+    // propagation on the panel, so interacting with the modal body (the stepper's
+    // "+" — the real-world case) never dismisses it.
+    [Theory]
+    [InlineData("Weight")]
+    [InlineData("Unit")]
+    public void PanelInteraction_DoesNotCancel(string unitType)
+    {
+        decimal? confirmed = null;
+        var cancelled = false;
+        var cut = RenderModal(unitType, stock: 10m, onConfirm: d => confirmed = d, onCancel: () => cancelled = true);
+
+        IncrementButton(cut).Click();
+
+        Assert.False(cancelled);
+        Assert.Null(confirmed);
+    }
+
+    // bug-pos-add-item-modal-close (owner decision): the top-right 'x' duplicated
+    // the Cancelar button, so Cancelar + Escape are the only close paths. Pin the
+    // 'x' out by both signatures it had — the positional button class and the
+    // material-symbols "close" ligature (nothing else in the modal uses it: the
+    // stepper renders "add"/"remove", confirm "shopping_cart").
+    [Theory]
+    [InlineData("Weight")]
+    [InlineData("Unit")]
+    public void TopRightCloseButton_IsGone(string unitType)
+    {
+        var cut = RenderModal(unitType);
+
+        Assert.Empty(cut.FindAll("button.top-4.right-4"));
+        Assert.DoesNotContain(cut.FindAll(".material-symbols-outlined"), e => e.TextContent.Trim() == "close");
+    }
+
     [Theory]
     [InlineData("Weight")]
     [InlineData("Unit")]

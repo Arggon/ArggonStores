@@ -147,9 +147,12 @@ public class DesignTokenContrastTest
         AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
         AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
         // The print button's tinted surfaces are alpha utilities over the modal
-        // panel (surface-container-lowest): measured 4.21:1 (rest) and 3.67:1
-        // (hover) with text-primary before the fix.
-        var panel = Token(tokens, "surface-container-lowest");
+        // panel (glass-modal since bug-pos-pending-orders-detail-modal-light-background:
+        // rgba(247,249,251,0.85) over a blurred backdrop). Assumption: the
+        // 0.85-alpha glass base #F7F9FB is modeled as blended over chrome-dark,
+        // the darkest realistic backdrop behind the panel — the real backdrop is
+        // a lighter blurred scrim, so this is a conservative (worst-case) panel.
+        var panel = Blend("#F7F9FB", 0.85, Token(tokens, "chrome-dark"));
         AssertMeetsAA("on-primary-fixed/panel+primary/10", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.10, panel)));
         AssertMeetsAA("on-primary-fixed/panel+primary/20", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.20, panel)));
     }

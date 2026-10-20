@@ -31,6 +31,13 @@ pool:
   name: Default
 
 variables:
+  # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
+  # Actions sets CI=true; Azure Pipelines only sets TF_BUILD, so without this the
+  # AppHost/pos healthy wait can time out under load (build 61 attempt 1: 41/41
+  # at 31 s). Presence (any non-empty value) is what the fixture checks.
+  CI: "true"
+  # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
+  # self-hosted arggon-box that is the persistent volume ado-agent-arggon-data.
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -51,13 +58,30 @@ stages:
           fetchDepth: 0
         - bash: |
             set -euo pipefail
-            files="$(git diff --name-only HEAD^1 HEAD)"
-            printf '%s\n' "$files"
-            web=false; gate=false
-            if printf '%s\n' "$files" | grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)'; then web=true; fi
-            if printf '%s\n' "$files" | grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|azure-pipelines\.yml$)'; then gate=true; fi
+            # --no-renames lists both sides of a rename, so moving a file out of
+            # src/ (or into the web project) still counts. The rules, and why the
+            # list is never piped into `grep -q`, live in
+            # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
+            # tests=false (tracker/docs-only PR) short-circuits the steps of
+            # ci/e2e; the jobs still run and post a SUCCESS check (see the ci job).
+            # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
+            all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
+            printf '%s\n' "$all_paths"
+            verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" <<<"$all_paths")"
+            printf '%s\n' "$verdict"
+            web="$(sed -n 's/^web=//p' <<<"$verdict")"
+            gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
+            tests="$(sed -n 's/^tests=//p' <<<"$verdict")"
+            # Fail closed on anything unexpected: an unreadable verdict runs everything.
+            [ "$web" = false ] || web=true
+            [ "$gate" = false ] || gate=true
+            [ "$tests" = false ] || tests=true
+            if [ "$tests" = false ]; then
+              echo "Tracker/docs-only change: ci and e2e will report success without building or testing."
+            fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
+            echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
           name: diff
           displayName: Changed paths
 
@@ -217,17 +241,65 @@ stages:
           fetchDepth: 1
         - bash: ./scripts/tests/merge-pr.test.sh
           displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+        - bash: ./scripts/tests/reuse-pr-result.test.sh
+          displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
+        - bash: ./scripts/tests/classify-changes.test.sh
+          displayName: Run the changed-path classifier harness (hermetic; bash only)
+
+    # Master push only: reuse the CI result of the PR build that already tested
+    # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
+    # reused=false and the full ci + e2e run as before; the deploy stage and its
+    # `production` approval are unchanged. Logic and guarantees:
+    # scripts/ci/reuse-pr-result.sh. Skipped (and so never reused) on PR builds.
+    - job: pr_result
+      displayName: pr-result
+      # Only automatic master pushes; a manual run (Build.Reason Manual) always re-tests.
+      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
+      timeoutInMinutes: 5
+      steps:
+        - checkout: self
+          fetchDepth: 2
+          # Lets the script `git fetch` the tested refs/pull/N/merge commit; the
+          # post-job checkout step removes the credential again.
+          persistCredentials: true
+        - bash: ./scripts/ci/reuse-pr-result.sh
+          name: match
+          displayName: Was this exact tree already tested by a PR build?
+          env:
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
     - job: ci
       displayName: ci
+      # After `changes`, so a tracker/docs-only PR short-circuits the steps
+      # while the job still posts a SUCCESS check: a condition-skipped ADO job
+      # posts NO check run at all (see the runbook). A missing output runs all,
+      # and so does a failed `changes` job: not(canceled()) keeps ci running
+      # (and posting its check) with RUN_TESTS empty.
+      # Runs unless pr-result proved this tree was fully tested (reused=true). A
+      # skipped or failed pr-result leaves the output empty, so ci runs.
+      dependsOn: [changes, pr_result]
+      condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      variables:
+        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
+        - bash: |
+            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "skipped on purpose; this check is green because nothing they cover changed."
+          displayName: Tracker/docs-only change, nothing to test
+          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
         - checkout: self
           fetchDepth: 1
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
+        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
+        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
+        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -236,8 +308,10 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
         - bash: dotnet build
           displayName: Build
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -euo pipefail
             npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
@@ -275,6 +349,7 @@ stages:
             done
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         # Transient-flake safety net (#260): one retry of the whole test script.
         - bash: |
             set -euo pipefail
@@ -283,9 +358,10 @@ stages:
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
             dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
-          displayName: Test
+          displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -euo pipefail
             python3 - <<'PY'
@@ -344,23 +420,42 @@ stages:
             sys.exit(1 if failed else 0)
             PY
           displayName: Coverage gate
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
     # (preinstalled on ubuntu-latest), exactly as on GitHub Actions; the image is
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      dependsOn: ci
+      dependsOn: [changes, ci, pr_result]
+      # Runs (everything) even if `changes` failed, but only after ci passed, never
+      # after a cancel (a custom condition ignores cancellation unless it says so),
+      # and not when pr-result reused a PR build's result.
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      variables:
+        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
+        - bash: |
+            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "skipped on purpose; this check is green because nothing they cover changed."
+          displayName: Tracker/docs-only change, nothing to test
+          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
         - checkout: self
           fetchDepth: 1
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
+        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
+        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
+        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
           displayName: Cache NuGet packages
           continueOnError: true
@@ -369,26 +464,34 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
         - bash: dotnet build
           displayName: Build
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        # Same for the browsers (~686 MB, ~21 s): PLAYWRIGHT_BROWSERS_PATH persists on
+        # arggon-box, and the install step below downloads them if they are missing.
         - task: Cache@2
           displayName: Cache Playwright browsers
           continueOnError: true
           inputs:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             dotnet test tests/ArggonStores.E2E.Tests --no-build
-          displayName: Run E2E tests
+          displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
         - bash: |
             set -u
             dest="$(Build.ArtifactStagingDirectory)/e2e-traces"
@@ -424,10 +527,23 @@ stages:
         displayName: deploy
         environment: production
         timeoutInMinutes: 55
+        # Audit only (task-ci-master-reuse-pr-result): empty when ci/e2e ran here.
+        variables:
+          REUSED: $[ stageDependencies.ci.pr_result.outputs['match.reused'] ]
+          REUSED_BUILD: $[ stageDependencies.ci.pr_result.outputs['match.build'] ]
         strategy:
           runOnce:
             deploy:
               steps:
+                # Audit trail on the approval/deploy log: which run tested this tree.
+                - bash: |
+                    if [ "$(REUSED)" = "true" ]; then
+                      echo "ci/e2e were not re-run on this master push: the identical tree passed them in PR build $(REUSED_BUILD)"
+                      echo "  $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(REUSED_BUILD)"
+                    else
+                      echo "ci/e2e ran in this build ($(Build.BuildId))."
+                    fi
+                  displayName: Which build tested this tree
                 - checkout: self
                   fetchDepth: 1
                 - task: UseDotNet@2

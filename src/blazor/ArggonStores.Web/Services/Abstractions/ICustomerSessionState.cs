@@ -116,10 +116,23 @@ public interface ICustomerSessionState
     bool IsRefreshFailureRecoverable { get; }
 
     /// <summary>
+    /// User-facing sign-out shared by every customer entry point (header and mobile
+    /// drawer). POSTs <c>/api/account/logout</c> so the API revokes the refresh family
+    /// and deletes the HttpOnly session cookie together with the session hint, then
+    /// clears the in-memory session. Best-effort: a transport or CSRF failure is logged
+    /// and the local session is still cleared. A reload after this call must stay
+    /// signed out — <see cref="SignOut"/> alone leaves the cookies, and the next hard
+    /// load exchanges them back into a session.
+    /// </summary>
+    Task LogoutAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Clears the in-memory session and returns to the guest state (raised through
     /// <see cref="OnChange"/>). Called when a mid-session refresh is genuinely rejected
     /// (401: expired, revoked or reused refresh family — the API clears the session
     /// cookies too) — the shopper continues with the normal unauthenticated UX.
+    /// Does not call the server: the cookies are already gone on that path. A click
+    /// on "Cerrar sesión" must use <see cref="LogoutAsync"/> instead.
     /// </summary>
     void SignOut();
 }

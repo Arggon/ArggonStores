@@ -246,9 +246,12 @@
         }
     }
 
-    private void SignOutAsync()
+    // Header and mobile drawer share this handler. LogoutAsync revokes the refresh
+    // family and clears the session cookies; SignOut() only drops the in-memory
+    // access token, so a reload would sign the shopper back in.
+    private async Task SignOutAsync()
     {
-        CustomerSession.SignOut();
+        await CustomerSession.LogoutAsync();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
