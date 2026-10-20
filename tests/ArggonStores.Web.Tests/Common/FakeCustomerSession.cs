@@ -96,6 +96,12 @@ public sealed class FakeCustomerSession : ICustomerSessionState
         return Task.FromResult(true);
     }
 
+    public Task LogoutAsync(CancellationToken ct = default)
+    {
+        SignOut();
+        return Task.CompletedTask;
+    }
+
     public void SignOut()
     {
         AccessToken = null;
