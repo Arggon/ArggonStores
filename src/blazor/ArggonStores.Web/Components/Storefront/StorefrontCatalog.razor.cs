@@ -474,7 +474,7 @@ public partial class StorefrontCatalog : IDisposable
                     term = term[..MaxShownSearchTermLength] + "…";
                 }
 
-                return $"No hay resultados para '{term}'. Intentá con otro término de búsqueda.";
+                return $"No hay resultados para '{term}'. Probá con otro término de búsqueda.";
             }
 
             return DataPlane.SelectedCategoryId is not null

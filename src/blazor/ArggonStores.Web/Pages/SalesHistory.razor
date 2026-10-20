@@ -619,7 +619,7 @@
 
     private async Task VoidSale(Guid id)
     {
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Estás seguro de que deseas anular esta venta?");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Querés anular esta venta?");
         if (confirmed)
         {
             try

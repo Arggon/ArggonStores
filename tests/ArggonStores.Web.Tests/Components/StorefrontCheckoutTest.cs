@@ -132,7 +132,7 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "Los pedidos con delivery requieren dirección, ciudad y provincia.",
+            "Para envío a domicilio necesitamos dirección, ciudad y provincia.",
             cut.Find("[data-testid='checkout-form']").TextContent));
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>()),

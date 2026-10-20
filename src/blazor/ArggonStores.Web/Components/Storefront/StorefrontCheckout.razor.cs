@@ -408,7 +408,7 @@ public partial class StorefrontCheckout : ComponentBase
         {
             if (CartState.Items.Count == 0)
             {
-                errorMessage = "Agrega al menos un producto antes de crear un pedido.";
+                errorMessage = "Agregá al menos un producto antes de crear un pedido.";
                 return;
             }
 
@@ -423,7 +423,7 @@ public partial class StorefrontCheckout : ComponentBase
                  string.IsNullOrWhiteSpace(model.City) ||
                  string.IsNullOrWhiteSpace(model.StateOrProvince)))
             {
-                errorMessage = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
+                errorMessage = "Para envío a domicilio necesitamos dirección, ciudad y provincia.";
                 return;
             }
 
