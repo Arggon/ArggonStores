@@ -98,7 +98,7 @@ public class StorefrontNotFoundStateTest : BunitContext
 
         // The same EmptyState presentation StoreDetail.razor uses (design D4).
         Assert.Contains("Tienda no encontrada", cut.Markup);
-        Assert.Contains("La tienda que buscas no existe o no está disponible.", cut.Markup);
+        Assert.Contains("La tienda que buscás no existe o no está disponible.", cut.Markup);
 
         // "SHALL NOT render an empty product grid as if the store simply had no products".
         Assert.Empty(cut.FindAll("article"));

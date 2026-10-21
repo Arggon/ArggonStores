@@ -14,7 +14,7 @@
     <div data-testid="storefront-mobile-cart-bar"
          class="animate-spring-enter sticky bottom-2 z-30 mt-10 flex flex-wrap items-center gap-3 rounded-3xl border border-outline-variant bg-surface-container-lowest/95 p-3 pl-4 shadow-lg backdrop-blur-sm lg:hidden">
         <span class="material-symbols-outlined shrink-0 text-primary" aria-hidden="true">shopping_cart</span>
-        <p class="min-w-0 flex-1 truncate text-sm text-on-surface-variant">
+        <p class="min-w-0 flex-1 basis-full sm:basis-auto [overflow-wrap:anywhere] text-sm text-on-surface-variant">
             <span data-testid="storefront-mobile-cart-bar-count" class="font-semibold text-on-surface">@ItemsLabel</span>
             <span aria-hidden="true"> · </span>
             <span data-testid="storefront-mobile-cart-bar-total">@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>

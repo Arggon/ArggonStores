@@ -25,13 +25,13 @@
             </p>
 
             <div class="max-w-xl mb-8">
-                <div class="glass-search-dark rounded-full px-6 py-4 flex items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
-                    <span class="material-symbols-outlined text-on-dark/40 text-xl">search</span>
+                <div class="glass-search-dark rounded-full px-6 py-4 flex w-full min-w-0 items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
+                    <span class="material-symbols-outlined shrink-0 text-on-dark/40 text-xl">search</span>
                     <input type="text"
                            placeholder="Buscar tiendas o productos..."
                            @bind="searchQuery"
                            @onkeyup="HandleSearchKey"
-                           class="flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
+                           class="w-full min-w-0 flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
                 </div>
             </div>
 

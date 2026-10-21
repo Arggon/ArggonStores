@@ -14,6 +14,6 @@ public class StoreNotFoundEmptyStateTest : BunitContext
 
         Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Contains("Tienda no encontrada", cut.Markup);
-        Assert.Contains("La tienda que buscas no existe o no está disponible.", cut.Markup);
+        Assert.Contains("La tienda que buscás no existe o no está disponible.", cut.Markup);
     }
 }
