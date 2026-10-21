@@ -169,7 +169,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar entrega", cut.Markup));
         ClickDetailButton(cut, "Confirmar entrega"); // executes the failing update
 
-        cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintente", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintentá", cut.Markup));
         Assert.Contains("Cliente Pagado", cut.Markup); // list unchanged
         Assert.Contains("Detalle del pedido", cut.Markup); // modal stays open
         Assert.Contains("¿Confirmar entrega", cut.Markup); // modal stays on the confirm section for a retry
