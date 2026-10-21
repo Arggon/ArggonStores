@@ -407,7 +407,7 @@ public class InventoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Editar stock:", cut.Markup);
-        Assert.DoesNotContain(cut.FindAll(".glass-modal"), m => m.TextContent.Contains("Editar Stock"));
+        Assert.DoesNotContain(cut.FindAll(".glass-modal"), m => m.TextContent.Contains("Editar stock"));
     }
 
     [Fact]

@@ -189,7 +189,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Precio") }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar precio") }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -206,7 +206,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync(" ");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Stock") }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar stock") }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
