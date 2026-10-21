@@ -401,4 +401,19 @@ public class StoreSettingsPageTest : BunitContext
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
         Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
     }
+
+    // task-layout-200-percent-font: at 360px/200% font long words pushed the card
+    // wider than the viewport and Guardar started at x=-90.
+    [Fact]
+    public void Layout_TextBlocksShrinkAndWrap_SoSaveBarStaysOnScreen()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("h1")));
+
+        Assert.Contains("min-w-0", cut.Find("h1").ParentElement!.GetAttribute("class"));
+        var saveBar = cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).ParentElement!;
+        Assert.Contains("flex-wrap", saveBar.GetAttribute("class"));
+    }
 }

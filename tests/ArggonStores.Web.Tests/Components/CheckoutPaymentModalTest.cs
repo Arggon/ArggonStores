@@ -204,4 +204,18 @@ public class CheckoutPaymentModalTest : BunitContext
             .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
+
+    // task-layout-200-percent-font: at 390px/200% font the total overflowed the
+    // dialog. The total scales down with the viewport; desktop padding unchanged.
+    [Fact]
+    public void Dialog_TotalAndPadding_AreResponsive()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p.Add(c => c.Show, true).Add(c => c.Total, 834.90m));
+
+        var dialogClass = cut.Find("[role='dialog']").GetAttribute("class");
+        Assert.Contains("min-w-0", dialogClass);
+        Assert.Contains("sm:p-8", dialogClass);
+        var total = cut.FindAll("p").First(p => p.GetAttribute("class")!.Contains("font-extrabold"));
+        Assert.Contains("text-[length:min(2.25rem,11vw)]", total.GetAttribute("class"));
+    }
 }
