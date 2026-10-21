@@ -9,7 +9,7 @@
          class="toast-placement flex items-start gap-2 p-4 rounded-xl shadow-lg @AnimationClass @GetClasses()"
          role="@AriaRole" aria-live="@AriaLive" aria-atomic="true"
          data-paused="@(isPaused ? "true" : "false")"
-         @onmouseenter="Pause" @onmouseleave="Resume" @onfocusin="Pause" @onfocusout="Resume">
+         @onmouseenter="OnMouseEnter" @onmouseleave="OnMouseLeave" @onfocusin="OnFocusIn" @onfocusout="OnFocusOut">
         <div class="ml-1 min-w-0 flex-1 text-sm font-medium break-words">
             @Message
         </div>
@@ -142,9 +142,16 @@
         dismissTimer = clock.CreateTimer(_ => InvokeAsync(StartDismiss), null, TimeSpan.FromMilliseconds(Math.Max(remainingMs, 0)), Timeout.InfiniteTimeSpan);
     }
 
-    private async Task Pause(EventArgs e)
+    // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
+    // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
+    // the args type (QA on #713: hover then leave never resumed).
+    private Task OnMouseEnter() { isHovered = true; return Pause(); }
+    private Task OnMouseLeave() { isHovered = false; return Resume(); }
+    private Task OnFocusIn() { hasFocus = true; return Pause(); }
+    private Task OnFocusOut() { hasFocus = false; return Resume(); }
+
+    private async Task Pause()
     {
-        if (e is MouseEventArgs) isHovered = true; else hasFocus = true;
         if (isPaused || !isVisible)
         {
             return;
@@ -168,13 +175,12 @@
     {
         isHovered = false;
         hasFocus = false;
-        await Resume(EventArgs.Empty);
+        await Resume();
         StateHasChanged();
     }
 
-    private async Task Resume(EventArgs e)
+    private async Task Resume()
     {
-        if (e is MouseEventArgs) isHovered = false; else if (e is FocusEventArgs) hasFocus = false;
         if (!isPaused || isHovered || hasFocus)
         {
             return;

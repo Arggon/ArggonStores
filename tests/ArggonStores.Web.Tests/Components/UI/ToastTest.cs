@@ -398,4 +398,32 @@ public class ToastTest : BunitContext
         _time.Advance(TimeSpan.FromMilliseconds(5000));
         Assert.Null(service.Current);
     }
+
+    // QA on #713: in the browser mouseenter/mouseleave may arrive as plain
+    // EventArgs; hover then leave must still resume and dismiss.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HoverThenLeave_Dismisses_RegardlessOfEventArgsType(bool plainEventArgs)
+    {
+        var closed = false;
+        var cut = RenderTimed(5000, () => closed = true);
+
+        Advance(1000);
+        if (plainEventArgs) cut.Find(".toast-placement").TriggerEvent("onmouseenter", EventArgs.Empty);
+        else cut.Find(".toast-placement").MouseEnter();
+        Advance(60_000);
+        Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
+
+        if (plainEventArgs) cut.Find(".toast-placement").TriggerEvent("onmouseleave", EventArgs.Empty);
+        else cut.Find(".toast-placement").MouseLeave();
+        Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Advance(3999);
+        Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
+        Advance(1);
+        cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
+        Advance(300);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
 }

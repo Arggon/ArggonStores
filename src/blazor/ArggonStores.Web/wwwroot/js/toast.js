@@ -63,10 +63,25 @@ export function isTooTallToAvoid(rect, viewportHeight) {
     return rect.height > viewportHeight / 2;
 }
 
+// Last pointer position. A new toast mounted under a stationary pointer gets no
+// mouseenter and may not match :hover yet, so isHeld also hit-tests this point.
+let lastPointer = null;
+document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') lastPointer = { x: e.clientX, y: e.clientY };
+}, { capture: true, passive: true });
+document.addEventListener('pointerleave', () => { lastPointer = null; }, { passive: true });
+
+export function setLastPointer(x, y) { lastPointer = { x, y }; } // test/diagnostic hook
+
 /** True when the pointer is over the toast or focus is inside it. */
 export function isHeld(el) {
     if (!el || !el.isConnected) return false;
-    return el.matches(':hover') || el.contains(document.activeElement);
+    if (el.contains(document.activeElement) || el.matches(':hover')) return true;
+    if (!lastPointer) return false;
+    const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
+    if (hit && el.contains(hit)) return true;
+    const r = layoutRect(el);
+    return lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
 }
 
 function openModal() {
