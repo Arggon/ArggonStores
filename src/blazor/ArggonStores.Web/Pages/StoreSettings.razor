@@ -117,6 +117,7 @@
                             role="switch"
                             aria-checked="@(mercadoPagoEnabled ? "true" : "false")"
                             aria-label="Cobrar con tarjeta (Mercado Pago)"
+                            data-testid="mercadopago-enabled-switch"
                             aria-invalid="@(string.IsNullOrEmpty(formError) ? null : "true")"
                             aria-describedby="@(string.IsNullOrEmpty(formError) ? null : MercadoPagoEnabledErrorId)"
                             class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"

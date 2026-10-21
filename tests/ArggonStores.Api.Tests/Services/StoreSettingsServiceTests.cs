@@ -580,4 +580,29 @@ public class StoreSettingsServiceTests
         Assert.False(existing.DeliveryEnabled);
         Assert.False(result.Value.DeliveryEnabled);
     }
+
+    [Fact]
+    public async Task Update_EnablingMercadoPagoWithoutLinkedAccount_ReturnsCodedValidationError_AndDoesNotSave()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinked, result.FirstError.Code);
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, result.FirstError.Description);
+        Assert.NotEqual(true, existing.MercadoPagoEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
 }
