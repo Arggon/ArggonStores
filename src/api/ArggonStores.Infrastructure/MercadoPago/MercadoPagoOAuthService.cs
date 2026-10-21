@@ -102,7 +102,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogError(ex,
                 "Failed to build MercadoPago authorization URL for store {StoreId}. StatusCode: {StatusCode}",
                 storeId, ex.StatusCode);
-            return Error.Failure(description: "No se pudo generar la URL de autorización de MercadoPago.");
+            return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
         if (string.IsNullOrWhiteSpace(authorizationUrl))
@@ -110,7 +110,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogWarning(
                 "MercadoPago returned no authorization URL for store {StoreId} (platform access token missing or invalid).",
                 storeId);
-            return Error.Failure(description: "No se pudo generar la URL de autorización de MercadoPago.");
+            return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
         // The SDK's GetAuthorizationURLAsync does not support a `state` parameter,
@@ -129,13 +129,13 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     {
         if (string.IsNullOrWhiteSpace(authorizationCode))
         {
-            return Error.Validation(description: "Falta el código de autorización de MercadoPago.");
+            return Error.Validation(description: "Falta el código de autorización de Mercado Pago.");
         }
 
         var app = _appSettings.Value;
         if (string.IsNullOrWhiteSpace(app.ClientId) || string.IsNullOrWhiteSpace(app.ClientSecret))
         {
-            return Error.Failure(description: "Las credenciales de la aplicación MercadoPago no están configuradas.");
+            return Error.Failure(description: "Las credenciales de la aplicación de Mercado Pago no están configuradas.");
         }
 
         // Static redirect_uri matching the app's registered Redirect URL (see
@@ -169,7 +169,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         if (credential is null || string.IsNullOrWhiteSpace(credential.AccessToken))
         {
             _logger.LogWarning("MercadoPago OAuth exchange returned no credential for store {StoreId}.", storeId);
-            return Error.Failure(description: "MercadoPago no devolvió credenciales válidas.");
+            return Error.Failure(description: "Mercado Pago no devolvió credenciales válidas.");
         }
 
         var accessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
@@ -213,7 +213,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         catch (DbUpdateException ex)
         {
             _logger.LogError(ex, "Failed to persist MercadoPago OAuth credentials for store {StoreId}.", storeId);
-            return Error.Failure(description: "No se pudieron guardar las credenciales de MercadoPago para la tienda.");
+            return Error.Failure(description: "No se pudieron guardar las credenciales de Mercado Pago para la tienda.");
         }
 
         _logger.LogInformation(
@@ -319,7 +319,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return new MercadoPagoOAuthRefreshResult(
                 Refreshed: false,
                 RequiresReAuthorization: true,
-                Error: "MercadoPago no devolvió credenciales al refrescar.");
+                Error: "Mercado Pago no devolvió credenciales al refrescar.");
         }
 
         var newAccessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
