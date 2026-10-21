@@ -296,7 +296,7 @@ public class ToastTest : BunitContext
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
         module.Setup<bool>("isHeld", _ => true).SetResult(true);
-        module.SetupVoid("dispose", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
         var closed = false;
 
         var cut = RenderStartPaused(() => closed = true);
@@ -317,7 +317,7 @@ public class ToastTest : BunitContext
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
         module.Setup<bool>("isHeld", _ => true).SetResult(false);
-        module.SetupVoid("dispose", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
         var events = new List<bool>();
 
         var cut = Render<Toast>(p =>
@@ -330,5 +330,72 @@ public class ToastTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
         Assert.Equal(new[] { false }, events);
+    }
+
+    private IRenderedComponent<Toast> RenderStartPausedTimed(Action<bool> onPaused, Action onClose) => Render<Toast>(p =>
+    {
+        p.Add(x => x.Message, "Producto agregado al carrito.");
+        p.Add(x => x.Duration, 5000);
+        p.Add(x => x.StartPaused, true);
+        p.Add(x => x.OnPausedChanged, onPaused);
+        p.Add(x => x.OnClose, onClose);
+    });
+
+    private void AssertReleasedAndAutoDismisses(IRenderedComponent<Toast> cut, List<bool> events, Func<bool> closed)
+    {
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
+        Assert.Equal(new[] { false }, events);
+        Advance(5000);
+        cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
+        Advance(300);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
+        Assert.True(SpinWait.SpinUntil(closed, TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void StartPaused_FailsOpen_WhenModuleImportThrows()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        // Strict mode with no module planned: the import throws.
+        var events = new List<bool>();
+        var closed = false;
+
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_FailsOpen_WhenIsHeldThrows()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetException(new JSException("isHeld failed"));
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        var events = new List<bool>();
+        var closed = false;
+
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void ServiceHost_Resumes_WhenToastJsThrows()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        // Strict mode with no module planned: the import throws.
+        var service = new ToastService(_time);
+        Services.AddSingleton<IToastService>(service);
+        service.Show("Primero", durationMs: 5000);
+        service.PauseAutoDismiss();
+        service.Show("Segundo", durationMs: 5000);
+
+        Render<ArggonStores.Web.Components.Storefront.StorefrontToastHost>();
+
+        Assert.False(service.IsAutoDismissPaused);
+        _time.Advance(TimeSpan.FromMilliseconds(5000));
+        Assert.Null(service.Current);
     }
 }

@@ -51,6 +51,7 @@
     private ITimer? dismissTimer;
     private ITimer? removeTimer;
     private TimeProvider clock = TimeProvider.System;
+    private ILogger Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private bool disposed;
     private long timerStartedTicks;
     private int remainingMs;
@@ -73,6 +74,7 @@
         // service owns auto-dismiss, and a non-zero Duration here would create a
         // second, conflicting dismiss policy (double timers / early dismiss).
         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+        Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         if (StartPaused)
         {
             isPaused = true;
@@ -119,10 +121,17 @@
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Placement avoidance is progressive enhancement; the CSS placement
-            // still applies when JS interop is unavailable (prerender, tests).
+            // Placement avoidance is progressive enhancement (the CSS placement
+            // still applies), but the hold check must fail open: if JS can't tell
+            // us the new toast is held, release the hold so it still auto-dismisses
+            // and a service-owned timer resumes.
+            Logger.LogWarning(ex, "Toast JS interop failed; releasing any start-paused hold");
+            if (isPaused && StartPaused && !disposed && !isDismissed)
+            {
+                await ReleaseHold();
+            }
         }
     }
 
@@ -202,10 +211,17 @@
     {
         isDismissed = true;
         StateHasChanged();
-        await DetachAvoidanceAsync();
-        if (OnClose.HasDelegate)
+        try
         {
-            await OnClose.InvokeAsync();
+            if (OnClose.HasDelegate)
+            {
+                await OnClose.InvokeAsync();
+            }
+        }
+        finally
+        {
+            // After OnClose, so a slow or failing JS dispose can never block it.
+            await DetachAvoidanceAsync();
         }
     }
 
