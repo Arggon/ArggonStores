@@ -1,13 +1,18 @@
 @namespace ArggonStores.Web.Components.UI
-@implements IDisposable
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 @if (!isDismissed)
 {
-    <div class="fixed top-4 right-4 z-50 flex items-center p-4 mb-4 rounded-xl shadow-lg @AnimationClass @GetClasses()" role="@AriaRole">
-        <div class="ml-3 text-sm font-medium">
+    <div @ref="toastElement"
+         class="toast-placement flex items-start gap-2 p-4 rounded-xl shadow-lg @AnimationClass @GetClasses()"
+         role="@AriaRole" aria-live="@AriaLive" aria-atomic="true"
+         data-paused="@(isPaused ? "true" : "false")"
+         @onmouseenter="Pause" @onmouseleave="Resume" @onfocusin="Pause" @onfocusout="Resume">
+        <div class="ml-1 min-w-0 flex-1 text-sm font-medium break-words">
             @Message
         </div>
-        <button type="button" class="ml-auto -mx-1.5 -my-1.5 rounded-lg focus:ring-2 p-1.5 inline-flex h-8 w-8 @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar">
+        <button type="button" class="ml-auto shrink-0 -mx-1.5 -my-1.5 rounded-lg focus:ring-2 p-1.5 inline-flex h-8 w-8 @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar">
             <span class="sr-only">Cerrar</span>
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
         </button>
@@ -15,15 +20,26 @@
 }
 
 @code {
+    /// <summary>Default auto-dismiss delay (Designer spec: 5 s, paused on hover/focus).</summary>
+    public const int DefaultDuration = 5000;
+
     [Parameter] public string Message { get; set; } = "";
     [Parameter] public ToastType Type { get; set; } = ToastType.Info;
-    [Parameter] public int Duration { get; set; } = 3000;
+    [Parameter] public int Duration { get; set; } = DefaultDuration;
     [Parameter] public EventCallback OnClose { get; set; }
 
+    private ElementReference toastElement;
+    private IJSObjectReference? module;
+    private IJSObjectReference? avoidHandle;
     private bool isVisible = true;
     private bool isDismissed = false;
+    private bool isPaused;
+    private bool isHovered;
+    private bool hasFocus;
     private System.Threading.Timer? dismissTimer;
     private System.Threading.Timer? removeTimer;
+    private DateTime timerStartedUtc;
+    private int remainingMs;
     private string AnimationClass => isVisible ? "animate-toast-in" : "animate-toast-out";
 
     // The visible toast is the single live-channel announcer: success/info toasts
@@ -32,6 +48,11 @@
     // cannot compile into a silent degradation to "status" (task-issue-14).
     private string AriaRole => Type is ToastType.Error or ToastType.Warning ? "alert" : "status";
 
+    // Designer spec: aria-live polite. Error/warning keep role="alert" (implicitly
+    // assertive) per task-issue-14; the explicit attribute makes the polite channel
+    // explicit for status toasts.
+    private string AriaLive => Type is ToastType.Error or ToastType.Warning ? "assertive" : "polite";
+
     protected override void OnInitialized()
     {
         // When paired with the centralized IToastService, pass Duration="0": the
@@ -39,15 +60,80 @@
         // second, conflicting dismiss policy (double timers / early dismiss).
         if (Duration > 0)
         {
-            dismissTimer = new System.Threading.Timer(_ => InvokeAsync(StartDismiss), null, Duration, Timeout.Infinite);
+            remainingMs = Duration;
+            ArmTimer();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || isDismissed)
+        {
+            return;
+        }
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/toast.js");
+            avoidHandle = await module.InvokeAsync<IJSObjectReference?>("avoidFocused", toastElement);
+        }
+        catch (Exception)
+        {
+            // Placement avoidance is progressive enhancement; the CSS placement
+            // still applies when JS interop is unavailable (prerender, tests).
+        }
+    }
+
+    private void ArmTimer()
+    {
+        dismissTimer?.Dispose();
+        timerStartedUtc = DateTime.UtcNow;
+        dismissTimer = new System.Threading.Timer(_ => InvokeAsync(StartDismiss), null, Math.Max(remainingMs, 0), Timeout.Infinite);
+    }
+
+    private void Pause(EventArgs e)
+    {
+        if (e is MouseEventArgs) isHovered = true; else hasFocus = true;
+        if (isPaused || !isVisible || Duration <= 0 || dismissTimer is null)
+        {
+            isPaused = isPaused || isHovered || hasFocus;
+            return;
+        }
+
+        dismissTimer.Dispose();
+        dismissTimer = null;
+        remainingMs -= (int)(DateTime.UtcNow - timerStartedUtc).TotalMilliseconds;
+        isPaused = true;
+    }
+
+    private void Resume(EventArgs e)
+    {
+        if (e is MouseEventArgs) isHovered = false; else hasFocus = false;
+        if (!isPaused || isHovered || hasFocus)
+        {
+            return;
+        }
+
+        isPaused = false;
+        if (isVisible && Duration > 0)
+        {
+            // Give the reader a moment after leaving instead of vanishing at once.
+            remainingMs = Math.Max(remainingMs, 1000);
+            ArmTimer();
         }
     }
 
     private async Task StartDismiss()
     {
+        if (isPaused || !isVisible)
+        {
+            return;
+        }
+
         isVisible = false;
         StateHasChanged();
         removeTimer = new System.Threading.Timer(_ => InvokeAsync(FinishDismiss), null, 300, Timeout.Infinite);
+        await Task.CompletedTask;
     }
 
     private async Task FinishDismiss()
@@ -63,6 +149,9 @@
     private async Task Close()
     {
         dismissTimer?.Dispose();
+        isPaused = false;
+        isHovered = false;
+        hasFocus = false;
         await StartDismiss();
     }
 
@@ -88,9 +177,25 @@
         };
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         dismissTimer?.Dispose();
         removeTimer?.Dispose();
+        try
+        {
+            if (module is not null)
+            {
+                if (avoidHandle is not null)
+                {
+                    await module.InvokeVoidAsync("dispose", avoidHandle);
+                    await avoidHandle.DisposeAsync();
+                }
+                await module.DisposeAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // Circuit/JS runtime already gone.
+        }
     }
 }

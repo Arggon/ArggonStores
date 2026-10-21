@@ -14,6 +14,11 @@ namespace ArggonStores.Web.Tests.Components.UI;
 /// </summary>
 public class ToastTest : BunitContext
 {
+    public ToastTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
     private IRenderedComponent<Toast> RenderToast(ToastType type)
     {
         return Render<Toast>(p =>
@@ -95,5 +100,113 @@ public class ToastTest : BunitContext
         var close = cut.Find("button[aria-label='Cerrar']");
         Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
         Assert.Contains("Cerrar", close.QuerySelector(".sr-only")!.TextContent);
+    }
+
+    // task-toast-responsive-placement: Designer spec.
+    [Theory]
+    [InlineData(ToastType.Success, "polite")]
+    [InlineData(ToastType.Info, "polite")]
+    [InlineData(ToastType.Error, "assertive")]
+    [InlineData(ToastType.Warning, "assertive")]
+    public void Toast_CarriesAriaLive(ToastType type, string expected)
+    {
+        var cut = RenderToast(type);
+
+        Assert.Equal(expected, cut.Find(".toast-placement").GetAttribute("aria-live"));
+    }
+
+    [Fact]
+    public void Toast_UsesResponsivePlacementClass_AndWrapsText()
+    {
+        var cut = RenderToast(ToastType.Info);
+
+        var toast = cut.Find(".toast-placement");
+        Assert.DoesNotContain("top-4", toast.GetAttribute("class"));
+        Assert.Contains("break-words", toast.QuerySelector("div")!.GetAttribute("class"));
+    }
+
+    [Fact]
+    public void DefaultDuration_IsFiveSeconds()
+    {
+        Assert.Equal(5000, new Toast().Duration);
+    }
+
+    private IRenderedComponent<Toast> RenderTimed(int duration, Action onClose)
+    {
+        return Render<Toast>(p =>
+        {
+            p.Add(x => x.Message, "Configuración guardada");
+            p.Add(x => x.Type, ToastType.Success);
+            p.Add(x => x.Duration, duration);
+            p.Add(x => x.OnClose, onClose);
+        });
+    }
+
+    [Fact]
+    public void AutoDismiss_ClosesAfterDuration()
+    {
+        var closed = false;
+        var cut = RenderTimed(150, () => closed = true);
+
+        Assert.NotEmpty(cut.FindAll(".toast-placement"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")), TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+        Assert.Empty(cut.FindAll(".toast-placement"));
+    }
+
+    [Fact]
+    public void ZeroDuration_NeverAutoDismisses()
+    {
+        var closed = false;
+        var cut = RenderTimed(0, () => closed = true);
+
+        Thread.Sleep(600);
+        Assert.False(closed);
+        Assert.NotEmpty(cut.FindAll(".toast-placement"));
+    }
+
+    [Fact]
+    public void Hover_PausesAutoDismiss_UntilMouseLeaves()
+    {
+        var closed = false;
+        var cut = RenderTimed(200, () => closed = true);
+
+        cut.Find(".toast-placement").MouseEnter();
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Thread.Sleep(700);
+        Assert.False(closed);
+        Assert.NotEmpty(cut.FindAll(".toast-placement"));
+
+        cut.Find(".toast-placement").MouseLeave();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")), TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void Focus_PausesAutoDismiss_UntilFocusLeaves()
+    {
+        var closed = false;
+        var cut = RenderTimed(200, () => closed = true);
+
+        cut.Find(".toast-placement").FocusIn();
+        Thread.Sleep(700);
+        Assert.False(closed);
+
+        cut.Find(".toast-placement").FocusOut();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")), TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void CloseButton_DismissesEvenWhilePaused()
+    {
+        var closed = false;
+        var cut = RenderTimed(0, () => closed = true);
+
+        cut.Find(".toast-placement").MouseEnter();
+        cut.Find("button[aria-label='Cerrar']").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")), TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
     }
 }
