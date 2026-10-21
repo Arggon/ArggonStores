@@ -9,7 +9,10 @@
             {
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant font-headline text-lg pointer-events-none select-none">@Prefix</span>
             }
+            @* issue #692: the floating label names the field via for/id. A
+               caller-supplied id (splatted) wins so existing hooks keep working. *@
             <input type="@Type"
+                   id="@InputId"
                    class="@GetClasses() peer floating-input"
                    style="@GetInputStyle()"
                    value="@Value"
@@ -22,7 +25,7 @@
                    placeholder=" "
                    @ref="_inputRef"
                    @attributes="GetSplatAttributes()" />
-            <label class="absolute @(string.IsNullOrEmpty(Prefix) ? "left-4" : "left-12") top-3.5 text-on-surface-variant origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary" style="transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);">
+            <label for="@InputId" class="absolute @(string.IsNullOrEmpty(Prefix) ? "left-4" : "left-12") top-3.5 text-on-surface-variant origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary" style="transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);">
                 @Label@if (Required)
                 {
                     <span class="text-error" aria-hidden="true"> *</span>
@@ -84,6 +87,15 @@
     // aria-describedby (unified invalid-input feedback contract,
     // spec invalid-input-feedback-144) — same convention as the modals' titleId.
     private readonly string errorId = $"input-error-{Guid.NewGuid():N}";
+
+    // issue #692: stable per-instance id linking the floating <label for> to the
+    // <input>; a caller-splatted `id` (case-insensitive) is reused instead.
+    private readonly string generatedInputId = $"input-{Guid.NewGuid():N}";
+
+    private string InputId =>
+        AdditionalAttributes?.FirstOrDefault(kv => string.Equals(kv.Key, "id", StringComparison.OrdinalIgnoreCase)).Value?.ToString() is { Length: > 0 } callerId
+            ? callerId
+            : generatedInputId;
 
     private ElementReference _inputRef;
 

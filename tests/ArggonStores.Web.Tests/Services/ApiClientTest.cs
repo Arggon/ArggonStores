@@ -57,6 +57,19 @@ public class ApiClientTest
         Assert.Equal(statusCode, ex.StatusCode);
     }
 
+    // issue #693: GET /api/cash/current-shift answers 204 No Content when no
+    // shift is open; the client must read that as a successful null result
+    // (no ApiException, so the query cache reports IsError=false, Data=null).
+    [Fact]
+    public async Task GetAsync_204NoContent_ReturnsNull_DoesNotThrow()
+    {
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var result = await _apiClient.GetAsync<ArggonStores.Shared.CashShift.CashShiftResponse>("/api/cash/current-shift");
+
+        Assert.Null(result);
+    }
+
     [Fact]
     public async Task GetAsync_401_NoAccessToken_ThrowsApiException()
     {
