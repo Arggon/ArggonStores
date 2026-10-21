@@ -369,6 +369,19 @@ h1, h2, h3, .font-headline {
 }
 .animate-toast-in  { animation: toast-slide-in 0.3s var(--spring-bezier-enter) forwards; }
 .animate-toast-out { animation: toast-slide-out 0.2s var(--spring-bezier-press) forwards; }
+/* Below 1024px the toast sits bottom-center: slide vertically instead. */
+@keyframes toast-rise-in {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+@keyframes toast-sink-out {
+  from { transform: translateY(0); opacity: 1; }
+  to   { transform: translateY(100%); opacity: 0; }
+}
+@media (max-width: 1023.98px) {
+  .toast-placement.animate-toast-in  { animation-name: toast-rise-in; }
+  .toast-placement.animate-toast-out { animation-name: toast-sink-out; }
+}
 
 /* Toast placement (task-toast-responsive-placement): bottom-center on small
    screens, top-right from 1024px; safe-area aware; capped width with wrapping
@@ -387,6 +400,14 @@ h1, h2, h3, .font-headline {
   white-space: normal;
   translate: -50% 0;
 }
+.toast-placement[popover] {
+  /* Reset UA popover styles; placement comes from .toast-placement. */
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  height: auto;
+}
+.toast-placement[popover]:popover-open { display: flex; }
 .toast-placement[data-toast-flip] {
   bottom: auto;
   top: calc(1rem + env(safe-area-inset-top, 0px));
