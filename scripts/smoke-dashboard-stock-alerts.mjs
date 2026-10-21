@@ -118,7 +118,7 @@ async function seedAndVerify() {
   // Open the cash shift like the E2E fixture does (fresh DBs have none; the
   // dashboard does not need it, but the manager session stays comparable).
   const shift = await api.get("/api/cash/current-shift", { headers: auth });
-  if (shift.status() === 404) {
+  if (shift.status() === 204 || shift.status() === 404) { // 204 = no open shift (#693)
     await expectOk(
       await api.post("/api/cash/start-shift", { headers: auth, data: { openingBalance: 0 } }),
       "POST /api/cash/start-shift",

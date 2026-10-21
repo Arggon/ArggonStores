@@ -677,6 +677,21 @@ public class CheckoutPageTest : BunitContext
         Assert.Empty(cut.FindComponents<ProductSearch>());
     }
 
+    // issue #693: the API now answers 204 for no open shift, which the query
+    // cache surfaces as a successful null result — still the closed-shift gate.
+    [Fact]
+    public void ShiftLoadNoContent_NullSuccess_ShowsClosedShiftGate_NotErrorState()
+    {
+        _checkoutFacade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, false, null, false));
+
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Abrí tu turno", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
+    }
+
     [Fact]
     public void ShiftLoadNotFound404_ShowsClosedShiftGate_NotErrorState()
     {
