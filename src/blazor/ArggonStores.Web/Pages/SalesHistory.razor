@@ -21,7 +21,7 @@
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center justify-between mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
-            <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
+            <p class="text-on-surface-variant">Revisá todas las transacciones.</p>
         </div>
         <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-4">
             <div class="relative">
@@ -301,7 +301,7 @@
            state names the failure and offers "Reintentar", which re-runs
            LoadData with the current search/filters/page. *@
         <div data-testid="sales-history-load-failed">
-            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las ventas. Intenta de nuevo más tarde.">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las ventas. Intentá de nuevo más tarde.">
                 <button type="button" data-testid="sales-history-retry"
                         class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                         @onclick="LoadData">
@@ -585,7 +585,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading sales history page {Page}", currentPage);
-            salesLoadError = "No se pudieron cargar las ventas. Intenta de nuevo más tarde.";
+            salesLoadError = "No se pudieron cargar las ventas. Intentá de nuevo más tarde.";
         }
         finally
         {
@@ -619,7 +619,7 @@
 
     private async Task VoidSale(Guid id)
     {
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Estás seguro de que deseas anular esta venta?");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Querés anular esta venta?");
         if (confirmed)
         {
             try
@@ -728,7 +728,7 @@
         var full = await LoadSaleWithItemsAsync(sale);
         if (full is null)
         {
-            reprintError = "No se pudieron cargar los productos de la venta; el recibo no se abrió. Intenta de nuevo.";
+            reprintError = "No se pudieron cargar los productos de la venta; el recibo no se abrió. Intentá de nuevo.";
             return;
         }
 

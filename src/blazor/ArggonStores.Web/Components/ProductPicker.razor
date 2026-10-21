@@ -20,7 +20,7 @@
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
                 <div>
                     <h2 id="@titleId" class="text-xl font-bold text-on-surface font-headline">Catálogo Global de Productos</h2>
-                    <p class="text-sm text-on-surface-variant mt-0.5">Selecciona productos para agregar a tu inventario</p>
+                    <p class="text-sm text-on-surface-variant mt-0.5">Seleccioná productos para agregar a tu inventario</p>
                 </div>
                 <button type="button" @onclick="OnClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
                     <span class="material-symbols-outlined text-[20px]">close</span>
@@ -98,7 +98,7 @@
                         </div>
                         <h3 class="text-lg font-medium text-on-surface mb-1">No se encontraron productos</h3>
                         <p class="text-on-surface-variant text-sm mb-6">
-                            @(string.IsNullOrEmpty(searchTerm) ? "El catálogo global está vacío" : "Intenta con otros términos de búsqueda")
+                            @(string.IsNullOrEmpty(searchTerm) ? "El catálogo global está vacío" : "Probá con otros términos de búsqueda")
                         </p>
                     </div>
                 }

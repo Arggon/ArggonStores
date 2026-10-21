@@ -88,7 +88,7 @@ public class SaleService : ISaleService
             var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId, cancellationToken);
             if (!hasOpenShift)
             {
-                throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
+                throw new DomainValidationException("No hay turno de caja abierto. Tenés que abrir un turno antes de cobrar en efectivo.");
             }
         }
 

@@ -255,7 +255,7 @@
             // host is not an allowlisted MercadoPago checkout host.
             if (!PaymentRedirectValidator.IsAllowedInitPoint(response.InitPoint))
             {
-                payError = "El link de pago recibido no es válido. Intenta nuevamente.";
+                payError = "El link de pago recibido no es válido. Intentá nuevamente.";
                 // Same observability as the storefront's HandlePayNow rejection.
                 Logger.LogWarning("Rejected payment redirect to non-allowlisted host for order {OrderId}", OrderId);
                 isRedirecting = false;

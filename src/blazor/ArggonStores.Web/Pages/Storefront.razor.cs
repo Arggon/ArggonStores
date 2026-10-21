@@ -43,11 +43,6 @@ public partial class Storefront
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
 
-    // Hero tagline fallback single-sources with the catalog markup that renders it
-    // (issue #330, task-issue-68); forwarded from StorefrontCatalog so the bUnit
-    // hero assertions keep referencing the page.
-    internal const string DefaultHeroTagline = StorefrontCatalog.DefaultHeroTagline;
-
     private PublicStoreDto? store;
 
     private bool isRedirecting = false;
@@ -301,7 +296,7 @@ public partial class Storefront
                 // whose host is not an allowlisted MercadoPago checkout host.
                 if (!PaymentRedirectValidator.IsAllowedInitPoint(paymentPreferenceUrl))
                 {
-                    checkoutError = "El link de pago recibido no es válido. Intenta nuevamente.";
+                    checkoutError = "El link de pago recibido no es válido. Intentá nuevamente.";
                     Logger.LogWarning(
                         "Rejected payment redirect to non-allowlisted host for order {OrderId}",
                         orderConfirmation.Id);

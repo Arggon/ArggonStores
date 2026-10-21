@@ -90,7 +90,7 @@
                         }
                         @if ( StoreId.HasValue && Mode == FormMode.Edit)
                         {
-                            <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
+                            <p class="text-xs text-on-surface-variant mt-1">Usá el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
                     </div>
                     @if (FeatureFlags.AreTaxesEnabled)
@@ -355,8 +355,8 @@
                     : ex.Message,
                 404 => "Producto no encontrado",
                 409 => "Ya existe un producto con esos datos",
-                422 => "Datos inválidos. Verifica los campos.",
-                500 => "Error del servidor. Intenta de nuevo más tarde.",
+                422 => "Datos inválidos. Verificá los campos.",
+                500 => "Error del servidor. Intentá de nuevo más tarde.",
                 _ => ex.TryGetProblemDetails(out var pd) && !string.IsNullOrEmpty(pd?.Detail)
                     ? pd.Detail
                     : ex.Message
@@ -364,7 +364,7 @@
         }
         catch (Exception)
         {
-            ApiErrorMessage = "Error al guardar el producto. Intenta de nuevo.";
+            ApiErrorMessage = "Error al guardar el producto. Intentá de nuevo.";
         }
         finally
         {

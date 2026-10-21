@@ -408,7 +408,7 @@ public partial class StorefrontCheckout : ComponentBase
         {
             if (CartState.Items.Count == 0)
             {
-                errorMessage = "Agrega al menos un producto antes de crear un pedido.";
+                errorMessage = "Agregá al menos un producto antes de crear un pedido.";
                 return;
             }
 
@@ -423,7 +423,7 @@ public partial class StorefrontCheckout : ComponentBase
                  string.IsNullOrWhiteSpace(model.City) ||
                  string.IsNullOrWhiteSpace(model.StateOrProvince)))
             {
-                errorMessage = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
+                errorMessage = "Para envío a domicilio necesitamos dirección, ciudad y provincia.";
                 return;
             }
 
@@ -496,7 +496,7 @@ public partial class StorefrontCheckout : ComponentBase
                 }
                 catch (Exception ex)
                 {
-                    preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
+                    preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor.";
                     Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
                 }
             }
@@ -515,7 +515,7 @@ public partial class StorefrontCheckout : ComponentBase
         }
         catch (Exception ex)
         {
-            errorMessage = "Error al crear la orden. Intenta de nuevo más tarde.";
+            errorMessage = "Error al crear la orden. Intentá de nuevo más tarde.";
             Logger.LogWarning(ex, "Error creating order for storefront {Subdomain}", Subdomain);
         }
         finally

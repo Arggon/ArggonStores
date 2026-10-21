@@ -205,7 +205,7 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-            toastMessage = "Corrige los errores antes de guardar.";
+            toastMessage = "Corregí los errores antes de guardar.";
             toastType = ToastType.Error;
             return;
         }

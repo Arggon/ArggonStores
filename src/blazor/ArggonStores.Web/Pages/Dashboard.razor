@@ -48,7 +48,7 @@ else if (statsLoadFailed)
        up forever. Same shared EmptyState primitive as the Orders recoverable
        error state names the failure and offers "Reintentar". *@
     <div data-testid="dashboard-load-failed">
-        <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las métricas del panel. Intenta de nuevo más tarde.">
+        <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las métricas del panel. Intentá de nuevo más tarde.">
             <button type="button" data-testid="dashboard-retry"
                     class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                     @onclick="LoadStatsAsync">
@@ -257,7 +257,7 @@ else if (stats != null)
             {
                 <div class="bg-surface-container-lowest rounded-2xl shadow-card-soft overflow-hidden flex flex-col transition-all duration-300">
                     <div class="p-8 text-center text-on-surface-variant text-sm">
-                        No hay alertas de Stock. Todos los artículos están propiamente abastecidos.
+                        No hay alertas de Stock. Todos los artículos están bien abastecidos.
                     </div>
                 </div>
             }
@@ -421,7 +421,7 @@ else if (stats != null)
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading dashboard stats");
-            statsLoadError = "No se pudieron cargar las métricas del panel. Intenta de nuevo más tarde.";
+            statsLoadError = "No se pudieron cargar las métricas del panel. Intentá de nuevo más tarde.";
             isLoading = false;
             return;
         }

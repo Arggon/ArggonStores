@@ -156,14 +156,14 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogError(ex,
                 "MercadoPago OAuth code exchange failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}",
                 storeId, ex.StatusCode, ex.ApiError?.Error);
-            return Error.Failure(description: "El intercambio del código de autorización falló. Vuelva a vincular la cuenta.");
+            return Error.Failure(description: "El intercambio del código de autorización falló. Volvé a vincular la cuenta.");
         }
         catch (OAuthTokenAcquisitionException ex)
         {
             _logger.LogError(ex.InnerException ?? ex,
                 "MercadoPago OAuth code exchange failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}",
                 storeId, ex.StatusCode, ex.ErrorCode);
-            return Error.Failure(description: "El intercambio del código de autorización falló. Vuelva a vincular la cuenta.");
+            return Error.Failure(description: "El intercambio del código de autorización falló. Volvé a vincular la cuenta.");
         }
 
         if (credential is null || string.IsNullOrWhiteSpace(credential.AccessToken))

@@ -542,11 +542,12 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         Assert.Contains("Ventas mayoristas todos los viernes.", cut.Markup);
-        Assert.DoesNotContain(Storefront.DefaultHeroTagline, cut.Markup);
+        Assert.DoesNotContain("Directo del campo a tu mesa", cut.Markup);
     }
 
     [Fact]
-    public void Hero_ShowsFallbackMessage_WhenFooterMessageMissing()
+    // issue #691: the built-in tagline is gone; no replacement copy renders.
+    public void Hero_ShowsNoTagline_WhenFooterMessageMissing()
     {
         SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct());
@@ -554,7 +555,9 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        Assert.Contains(Storefront.DefaultHeroTagline, cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='storefront-hero-message']"));
+        Assert.DoesNotContain("Directo del campo a tu mesa", cut.Markup);
+        Assert.DoesNotContain("la mejor calidad", cut.Markup);
     }
 
     // Hero hours tests (issue #275, task 3.1): hours render only when the store has them.

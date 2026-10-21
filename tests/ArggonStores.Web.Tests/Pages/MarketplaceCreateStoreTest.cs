@@ -53,7 +53,7 @@ public class MarketplaceCreateStoreTest : BunitContext
     {
         var cut = Render<CreateStore>();
 
-        Assert.Contains("Crea tu Tienda", cut.Markup);
+        Assert.Contains("Creá tu Tienda", cut.Markup);
         Assert.Contains("Información de la Tienda", cut.Markup);
         Assert.Contains("Cuenta de Administrador", cut.Markup);
         Assert.Contains("Crear Tienda", cut.Find("button").TextContent);

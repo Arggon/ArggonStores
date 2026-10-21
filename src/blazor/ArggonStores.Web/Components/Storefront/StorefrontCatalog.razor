@@ -12,13 +12,16 @@
             <div class="mx-auto max-w-7xl px-6 py-16 md:px-8 md:py-20 lg:py-24">
                 <div class="relative z-10 max-w-2xl">
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
-                        @(DataPlane.Store?.Name ?? "Productos Frescos")
+                        @(DataPlane.Store?.Name ?? "Productos")
                     </h1>
-                    <p class="mt-4 text-lg text-on-dark/70 max-w-xl">
-                        @(string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage)
-                            ? DefaultHeroTagline
-                            : DataPlane.Store.FooterMessage)
-                    </p>
+                    @* issue #691: no built-in tagline — a store without its own message
+                       shows none (no invented claims), only its configured text. *@
+                    @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage))
+                    {
+                        <p data-testid="storefront-hero-message" class="mt-4 text-lg text-on-dark/70 max-w-xl">
+                            @DataPlane.Store.FooterMessage
+                        </p>
+                    }
                     @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Hours))
                     {
                         <p class="mt-3 flex items-center gap-2 text-sm text-on-dark/60">
@@ -115,7 +118,7 @@
                            the store has no products when the request failed — its
                            !ProductsLoadFailed gate stays. *@
                         <EmptyState Icon="error" Title="No se pudieron cargar los productos"
-                                    Description="Ocurrió un problema al cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.">
+                                    Description="Ocurrió un problema al cargar el catálogo. Revisá tu conexión e intentalo de nuevo.">
                             <button type="button" data-testid="storefront-retry-products"
                                     class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                                     @onclick="DataPlane.LoadProducts">

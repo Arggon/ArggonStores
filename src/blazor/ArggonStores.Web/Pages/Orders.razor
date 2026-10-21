@@ -15,7 +15,7 @@
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
-            <p class="text-on-surface-variant">Gestiona los pedidos de tu tienda.</p>
+            <p class="text-on-surface-variant">Gestioná los pedidos de tu tienda.</p>
         </div>
         <div class="flex items-center gap-4">
             <select aria-label="Filtrar por estado" @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
@@ -288,7 +288,7 @@
            the storefront's recoverable error state names the failure and offers
            "Reintentar", which re-runs LoadOrders with the current filters/page. *@
         <div data-testid="orders-load-failed">
-            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intenta de nuevo más tarde.">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intentá de nuevo más tarde.">
                 <button type="button" data-testid="orders-retry"
                         class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                         @onclick="LoadOrders">
@@ -474,7 +474,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
-            ordersLoadError = "No se pudieron cargar los pedidos. Intenta de nuevo más tarde.";
+            ordersLoadError = "No se pudieron cargar los pedidos. Intentá de nuevo más tarde.";
         }
         finally
         {

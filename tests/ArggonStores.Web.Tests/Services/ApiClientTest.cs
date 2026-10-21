@@ -410,7 +410,7 @@ public class ApiClientTest
     {
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
         {
-            Content = new StringContent("{\"error\":\"Demasiados intentos. Intente nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
+            Content = new StringContent("{\"error\":\"Demasiados intentos. Intentá nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
         };
         response.Headers.Add("Retry-After", "900");
         _handler.AddResponse(response);
@@ -418,7 +418,7 @@ public class ApiClientTest
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetRawAsync("/test"));
 
         Assert.Equal(429, ex.StatusCode);
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 15 minutos", ex.Message);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 15 minutos", ex.Message);
         Assert.Equal("900", ex.RetryAfter);
     }
 
