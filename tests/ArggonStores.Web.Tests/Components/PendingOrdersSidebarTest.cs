@@ -815,7 +815,7 @@ public class PendingOrdersSidebarTest : BunitContext
     // the sidebar's registry binding (priority 100) so the POS drawer binding
     // (priority 10) doesn't also close the mobile drawer on the same keystroke.
     [Fact]
-    public void OrderDetail_EscapeFromDialog_StillClaimsKeystroke_SoDrawerStaysOpen()
+    public async Task OrderDetail_EscapeFromDialog_ClaimsThatKeystrokeOnce_SoDrawerStaysOpen()
     {
         var cut = Render<PendingOrdersSidebar>();
         OpenDetail(cut);
@@ -824,6 +824,13 @@ public class PendingOrdersSidebarTest : BunitContext
 
         Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
         Assert.True(_escapeCanExecute!());
+
+        // The registry dispatch of that same keystroke consumes the one-shot
+        // claim; the binding then releases Escape, so the next one reaches the
+        // drawer (no timing window).
+        await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+        Assert.False(_escapeCanExecute!());
+        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
     }
 
     // UX P2-1 / P3-1: 44px touch targets and a named close button.

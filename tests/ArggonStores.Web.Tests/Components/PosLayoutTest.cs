@@ -42,6 +42,21 @@ public class PosLayoutTest : BunitContext
     // Pending orders the drawer's sidebar lists (empty unless a test seeds one).
     private List<EcommerceOrderDto> _pendingOrders = new();
 
+    // Every Escape binding (drawer, sidebar overlay, receipt…), so a test can
+    // dispatch the way KeyboardShortcutService does: the highest-priority binding
+    // whose canExecute holds wins, and only it runs.
+    private readonly List<(int Priority, Func<bool> CanExecute, Func<KeyboardEventArgs, Task> Handler)> _escapeBindings = new();
+
+    private Task DispatchRegistryEscape()
+    {
+        var winner = _escapeBindings
+            .Where(b => b.CanExecute())
+            .OrderByDescending(b => b.Priority)
+            .Select(b => b.Handler)
+            .FirstOrDefault();
+        return winner is null ? Task.CompletedTask : winner(new KeyboardEventArgs { Key = "Escape" });
+    }
+
     private Mock<IKeyboardShortcutService> KeyboardMock()
     {
         var keyboard = new Mock<IKeyboardShortcutService>();
@@ -60,6 +75,8 @@ public class PosLayoutTest : BunitContext
             .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
                 (binding, handler, priority, canExecute) =>
                 {
+                    if (binding.Key == "Escape")
+                        _escapeBindings.Add((priority, canExecute, handler));
                     if (binding.Key != "Escape" || priority != 10) return;
                     _drawerEscapeBinding = binding;
                     _drawerEscapeHandler = handler;
@@ -432,5 +449,41 @@ public class PosLayoutTest : BunitContext
         cut.WaitForElement("[role='dialog'][aria-labelledby]");
         cut.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
+    }
+
+    // bug #689 (Reviewer on #701): one Escape on the order-detail dialog inside
+    // the open mobile drawer reaches ModalDialog first (closes the dialog) and
+    // then the window-level registry. The registry dispatch for that keystroke
+    // must not close the drawer; the next Escape must close it. Deterministic:
+    // no timing window involved.
+    [Fact]
+    public async Task OrderDetail_EscapeInOpenDrawer_KeepsDrawerOpen_ThenNextEscapeClosesDrawer()
+    {
+        JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+        _pendingOrders = new List<EcommerceOrderDto>
+        {
+            new() { CustomerName = "Cliente Esc", PaymentStatus = "Pending", Total = 10m, CreatedAt = DateTimeOffset.UtcNow },
+        };
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar button.w-full")));
+        cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
+        cut.WaitForElement("[role='dialog'][aria-labelledby]");
+
+        // Same keystroke: ModalDialog's keydown, then the registry dispatch.
+        cut.Find("[role='dialog'][aria-labelledby]").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        await cut.InvokeAsync(DispatchRegistryEscape);
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
+        Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
+        Assert.DoesNotContain("-translate-x-full", cut.Find("aside").ClassName);
+
+        // A second, separate Escape closes the drawer as usual.
+        await cut.InvokeAsync(DispatchRegistryEscape);
+        cut.WaitForAssertion(() =>
+            Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 }
