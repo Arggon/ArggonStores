@@ -174,7 +174,7 @@ public partial class Storefront
 
                         // Issue #64 token hygiene: once the return lookup resolved the
                         // order and its payment reached a terminal state, the stored
-                        // token has no future consumer — "Pagar Ahora" retries use the
+                        // token has no future consumer — "Pagar ahora" retries use the
                         // in-memory OrderToken — so remove the credential from
                         // localStorage instead of accumulating valid order tokens in
                         // the browser. Non-terminal orders (pending/authorized) keep
@@ -244,7 +244,7 @@ public partial class Storefront
     /// Receives the order created by the StorefrontCheckout child component (via the
     /// catalog): stores the confirmation, persists the order token for the
     /// payment-return flow, and keeps the payment preference result (init_point or
-    /// its error) for the confirmation screen's "Pagar Ahora" action.
+    /// its error) for the confirmation screen's "Pagar ahora" action.
     /// </summary>
     private async Task HandleOrderCreated(StorefrontCheckoutOrderCreated created)
     {

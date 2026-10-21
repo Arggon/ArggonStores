@@ -37,7 +37,7 @@ public class AdjustShiftModalCultureTest : BunitContext
         }));
 
     private static void Submit(IRenderedComponent<AdjustShiftModal> cut)
-        => cut.FindAll("button").First(b => b.TextContent.Contains("Ajustar Cierre")).Click();
+        => cut.FindAll("button").First(b => b.TextContent.Contains("Ajustar cierre")).Click();
 
     [Theory]
     [InlineData("es-AR")]

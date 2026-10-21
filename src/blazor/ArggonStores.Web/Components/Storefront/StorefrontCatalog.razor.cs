@@ -29,7 +29,7 @@ namespace ArggonStores.Web.Components.Storefront;
 /// (1) on a payment-return deep link the catalog boot (cart init, categories,
 /// store, products honoring ?page) must still run exactly once in the background
 /// while the confirmation renders (pinned by StorefrontPaymentReturnTest), and
-/// (2) after "Crear Otro Pedido" the catalog reappears instantly with its retained
+/// (2) after "Crear otro pedido" the catalog reappears instantly with its retained
 /// state, like the pre-extraction inline markup did.
 /// </remarks>
 public partial class StorefrontCatalog : IDisposable
@@ -109,7 +109,7 @@ public partial class StorefrontCatalog : IDisposable
     // unset in an environment means the storefront hides them rather than guessing.
     private string? accountsBaseUrl;
 
-    // Checkout form visibility is catalog state (revealed by "Finalizar Compra"); the
+    // Checkout form visibility is catalog state (revealed by "Finalizar compra"); the
     // form itself (CheckoutFormModel, validation, focus, submit) moved into the
     // StorefrontCheckout child component (refactor-storefront-checkout-extraction,
     // design D1) — the catalog only receives the created order upward via EventCallback.
@@ -497,7 +497,7 @@ public partial class StorefrontCatalog : IDisposable
     // Checkout created an order (StorefrontCheckout child): forward upward — the
     // orchestrator stores the confirmation, persists the order token for the
     // payment-return flow, and keeps the payment preference result for the
-    // confirmation screen's "Pagar Ahora" action.
+    // confirmation screen's "Pagar ahora" action.
     private Task ForwardOrderCreated(StorefrontCheckoutOrderCreated created) =>
         OnOrderCreated.InvokeAsync(created);
 

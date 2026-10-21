@@ -53,7 +53,7 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.Shift, OpenShift())
             .Add(c => c.IsLoading, false));
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         // 03:00 UTC → 00:00 in Buenos Aires (same as the page rendered before extraction).
         Assert.Contains("00:00", cut.Markup);
         Assert.DoesNotContain("03:00", cut.Markup);
@@ -71,7 +71,7 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.Shift, null)
             .Add(c => c.IsLoading, true));
 
-        Assert.DoesNotContain("Turno Abierto", cut.Markup);
+        Assert.DoesNotContain("Turno abierto", cut.Markup);
         Assert.DoesNotContain("Sin turno abierto", cut.Markup);
         Assert.Contains("progress_activity", cut.Markup);
     }
@@ -94,9 +94,9 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.Shift, OpenShift())
             .Add(c => c.IsLoading, false));
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         Assert.DoesNotContain("Ingreso", cut.Markup);
         Assert.DoesNotContain("Retiro", cut.Markup);
-        Assert.DoesNotContain("Corte de Caja", cut.Markup);
+        Assert.DoesNotContain("Corte de caja", cut.Markup);
     }
 }

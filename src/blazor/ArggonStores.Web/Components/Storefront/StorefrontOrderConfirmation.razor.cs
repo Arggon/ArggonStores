@@ -15,7 +15,7 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     [Parameter] public EventCallback OnCreateAnother { get; set; }
 
     /// <summary>
-    /// "Pagar Ahora" is offered only while the order's payment is pending AND the
+    /// "Pagar ahora" is offered only while the order's payment is pending AND the
     /// store has MercadoPago enabled (spec store-commerce-capabilities-140) AND the
     /// order is not a cash pickup order (task-pickup-cash-payment — cash orders
     /// have no MercadoPago transaction to pay into, ever). A store payload without

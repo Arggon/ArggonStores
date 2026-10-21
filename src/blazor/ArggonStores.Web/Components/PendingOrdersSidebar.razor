@@ -12,7 +12,7 @@
     <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-on-dark flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">receipt_long</span>
-            Pedidos Online
+            Pedidos online
         </h2>
         <OrdersHubStatusChip />
     </div>
@@ -78,7 +78,7 @@
                                 }
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="text-[11px] text-primary-fixed font-medium">Ver Detalle</span>
+                                <span class="text-[11px] text-primary-fixed font-medium">Ver detalle</span>
                                 <span class="text-[10px] text-on-dark-muted">@FormatTime(order.CreatedAt)</span>
                             </div>
                         </div>
@@ -87,7 +87,7 @@
                     @* task-sidebar-cards-cleanup: cards are pure info cards — the
                        clickable header above is the only interaction and opens the
                        detail modal (OpenDetail), which owns every action
-                       (Pagar/Entregar/Imprimir Recibo/Cancelar with the in-modal
+                       (Pagar/Entregar/Imprimir recibo/Cancelar with the in-modal
                        confirmation flow). The old per-card action footer is gone. *@
                 </div>
             }
@@ -144,7 +144,7 @@ else
                      Class="glass-modal rounded-xl p-6 w-full max-w-md max-h-[80vh] overflow-y-auto"
                      OnClose="CloseDetailFromEscape">
             <div class="flex justify-between items-center mb-4">
-                <h3 id="@detailTitleId" class="text-lg font-bold text-on-surface">Detalle del Pedido</h3>
+                <h3 id="@detailTitleId" class="text-lg font-bold text-on-surface">Detalle del pedido</h3>
                 <button type="button" @onclick="CloseDetail" aria-label="Cerrar" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded hover:bg-surface-container transition-colors">
                     <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">close</span>
                 </button>
@@ -218,7 +218,7 @@ else
                         <button class="flex-1 min-h-[44px] py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
                                 @onclick='() => ConfirmFulfill(order.Id)'>Entregar</button>
                         <button class="flex-1 min-h-[44px] py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
-                                @onclick="async () => { var orderId = order.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir Recibo</button>
+                                @onclick="async () => { var orderId = order.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir recibo</button>
                     }
                     <button class="px-3 min-h-[44px] py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
                                 @onclick='() => ConfirmCancel(order.Id)'>Cancelar</button>

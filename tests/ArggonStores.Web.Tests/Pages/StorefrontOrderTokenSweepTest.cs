@@ -143,7 +143,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
 
         _storefrontService.Verify(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()), Times.Once);
         var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
@@ -168,7 +168,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         _storefrontService.Verify(
             s => s.GetOrderStatusAsync("tok-legacy", It.IsAny<CancellationToken>()), Times.Once);
     }

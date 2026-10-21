@@ -61,7 +61,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
 
         var orderId = await ReadOrderIdAsync(orderResponse);
-        await Expect(Page.GetByText("Pedido Creado")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Expect(Page.GetByText("Pedido creado")).ToBeVisibleAsync(new() { Timeout = timeout });
 
         // The reported symptom: the order was invisible in the account history.
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");

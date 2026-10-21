@@ -17,7 +17,7 @@ namespace ArggonStores.Web.Services;
 ///
 /// A count that reaches zero announces "Carrito vacío." rather than the singular
 /// removal message: the diff cannot tell removing the last line from clearing a
-/// multi-line cart ("Vaciar Carrito"), and the empty-cart wording is accurate for
+/// multi-line cart ("Vaciar carrito"), and the empty-cart wording is accurate for
 /// both. The current total rides along on the other messages so every mutation
 /// also reports the new money figure (acceptance: add/remove/quantity/total).
 /// </summary>

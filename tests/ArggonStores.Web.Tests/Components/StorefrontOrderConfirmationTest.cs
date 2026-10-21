@@ -90,7 +90,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
         var cut = Render<StorefrontOrderConfirmation>(p => p
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.Contains("Pagar Ahora", cut.Markup);
+        Assert.Contains("Pagar ahora", cut.Markup);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
         var cut = Render<StorefrontOrderConfirmation>(p => p
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.Contains("Crear Otro Pedido", cut.Markup);
+        Assert.Contains("Crear otro pedido", cut.Markup);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.OrderConfirmation, order)
             .Add(c => c.OnPayNow, EventCallback.Factory.Create(this, () => payNowFired = true)));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar Ahora")).Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
         Assert.True(payNowFired);
     }
@@ -126,7 +126,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.OrderConfirmation, order)
             .Add(c => c.OnCreateAnother, EventCallback.Factory.Create(this, () => createAnotherFired = true)));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Crear Otro Pedido")).Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Crear otro pedido")).Click();
 
         Assert.True(createAnotherFired);
     }
@@ -149,7 +149,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: false))
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.Contains("Pagar Ahora", cut.Markup);
+        Assert.Contains("Pagar ahora", cut.Markup);
     }
 
     [Fact]
@@ -198,10 +198,10 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.Contains("¡Pedido confirmado!", cut.Markup);
         Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
-        // Cash orders have no MercadoPago transaction: Pagar Ahora must stay
+        // Cash orders have no MercadoPago transaction: Pagar ahora must stay
         // hidden even with MercadoPago enabled, and the coordinated-payment
         // copy does not apply either.
-        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.DoesNotContain("coordinar el pago", cut.Markup);
         Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
     }
@@ -216,6 +216,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 }

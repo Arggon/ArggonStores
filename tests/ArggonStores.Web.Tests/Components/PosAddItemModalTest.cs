@@ -238,7 +238,7 @@ public class PosAddItemModalTest : BunitContext
         var cut = RenderModal(unitType, stock: stock);
 
         Assert.Contains(expected, cut.Markup);
-        Assert.Contains("En Stock", cut.Markup);
+        Assert.Contains("En stock", cut.Markup);
     }
 
     [Theory]
@@ -268,8 +268,8 @@ public class PosAddItemModalTest : BunitContext
 
         var cut = RenderModal(product);
 
-        Assert.Contains("Sin Stock", cut.Markup);
-        Assert.DoesNotContain("En Stock", cut.Markup);
+        Assert.Contains("Sin stock", cut.Markup);
+        Assert.DoesNotContain("En stock", cut.Markup);
         Assert.NotNull(AddButton(cut).GetAttribute("disabled"));
         // Out of stock opens at 0 with no stale over-stock draft, so there is no
         // misleading "Stock insuficiente" on top of the badge.
@@ -293,7 +293,7 @@ public class PosAddItemModalTest : BunitContext
             .Returns(new List<CartItem> { MakeCartLine(product, reserved: 5m) }.AsReadOnly());
 
         var cut = RenderModal(product);
-        Assert.Contains("Sin Stock", cut.Markup);
+        Assert.Contains("Sin stock", cut.Markup);
         cut.Render();
 
         _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);

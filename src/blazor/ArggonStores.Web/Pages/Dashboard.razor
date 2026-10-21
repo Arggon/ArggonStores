@@ -11,7 +11,7 @@
 
 <div class="flex flex-col gap-6 lg:p-8 animate-fade-in">
     <div>
-        <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Panel de Inventario</h1>
+        <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Panel de inventario</h1>
         <p class="text-sm text-on-surface-variant mt-0.5">Resumen de tu stock y movimientos</p>
     </div>
 
@@ -80,7 +80,7 @@ else if (stats != null)
                 </div>
                 <div>
                     <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@FormatMoney(stats.InventoryValue)</p>
-                    <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del Inventario</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del inventario</p>
                 </div>
             </div>
 
@@ -132,7 +132,7 @@ else if (stats != null)
                     <div class="lg:p-6 border-b border-outline-variant/20 bg-secondary/5">
                         <h2 class="text-base font-bold font-headline text-secondary flex items-center gap-1">
                             <span class="material-symbols-outlined">warning</span>
-                            Alertas Críticas de Stock
+                            Alertas críticas de stock
                         </h2>
                     </div>
                     <div class="p-0">
@@ -142,7 +142,7 @@ else if (stats != null)
                                 <div class="px-4 lg:px-6 py-3 bg-error/5">
                                     <h3 class="text-sm font-bold text-error flex items-center gap-1">
                                         <span class="material-symbols-outlined text-[16px]">block</span>
-                                        Sin Stock (@emptyStockAlerts.Count)
+                                        Sin stock (@emptyStockAlerts.Count)
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
@@ -199,7 +199,7 @@ else if (stats != null)
                                 <div class="px-4 lg:px-6 py-3 bg-warning-container">
                                     <h3 class="text-sm font-bold flex items-center gap-1 text-on-warning-container">
                                         <span class="material-symbols-outlined text-[16px]">report_problem</span>
-                                        Stock Bajo (@lowStockAlerts.Count)
+                                        Stock bajo (@lowStockAlerts.Count)
                                     </h3>
                                 </div>
                                 <div class="hidden lg:block overflow-x-auto">
@@ -257,7 +257,7 @@ else if (stats != null)
             {
                 <div class="bg-surface-container-lowest rounded-2xl shadow-card-soft overflow-hidden flex flex-col transition-all duration-300">
                     <div class="p-8 text-center text-on-surface-variant text-sm">
-                        No hay alertas de Stock. Todos los artículos están bien abastecidos.
+                        No hay alertas de stock. Todos los artículos están bien abastecidos.
                     </div>
                 </div>
             }
@@ -267,7 +267,7 @@ else if (stats != null)
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">pie_chart</span>
-                        Stock por Categoría
+                        Stock por categoría
                     </h2>
                 </div>
                 <div class="p-4 lg:p-8 flex-1 flex flex-col justify-center">
@@ -280,7 +280,7 @@ else if (stats != null)
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">history</span>
-                        Movimientos Recientes
+                        Movimientos recientes
                     </h2>
                 </div>
                 <div class="hidden lg:block p-0 overflow-x-auto">

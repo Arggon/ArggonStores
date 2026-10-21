@@ -88,7 +88,7 @@ public class StorefrontCheckoutFocusTest : BunitContext
     {
         // spec-customer-checkout-042 ("Form revealed on mobile viewport"): the
         // reveal scrolls the form into view through the full page flow (tap
-        // "Finalizar Compra" → form mounts). The smooth vs reduced-motion choice
+        // "Finalizar compra" → form mounts). The smooth vs reduced-motion choice
         // lives in the JS helper and is verified by the visual smoke.
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));

@@ -2,16 +2,16 @@
 <div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
     <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl">
         <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-            @(ReturningFromPayment ? "Estado del Pedido" : "Pedido Creado")
+            @(ReturningFromPayment ? "Estado del pedido" : "Pedido creado")
         </p>
         <h1 class="mt-3 text-4xl font-headline font-extrabold">
             @if (ReturningFromPayment && (PaymentReturnStatus == "paid" || PaymentReturnStatus == "success"))
             {
-                <span>Orden Pagada. ¡Gracias!</span>
+                <span>Orden pagada. ¡Gracias!</span>
             }
             else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
             {
-                <span>Pago Fallido.</span>
+                <span>Pago fallido.</span>
             }
             else if (AwaitsCashAtPickup)
             {
@@ -77,12 +77,12 @@
             @if (ShowsPayNow)
             {
                 <button type="button" @onclick="OnPayNow" disabled="@IsRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
-                    @(IsRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")
+                    @(IsRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar ahora")
                 </button>
             }
 
             <button type="button" @onclick="OnCreateAnother" class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
-                Crear Otro Pedido
+                Crear otro pedido
             </button>
         </div>
     </div>

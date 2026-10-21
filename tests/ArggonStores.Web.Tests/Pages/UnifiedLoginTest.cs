@@ -428,7 +428,7 @@ public class UnifiedLoginTest : BunitContext
 
         Assert.Equal("login-username", username.GetAttribute("id"));
         Assert.Equal("login-password", password.GetAttribute("id"));
-        Assert.Equal("Usuario o Email", cut.Find("label[for='login-username']").TextContent);
+        Assert.Equal("Usuario o email", cut.Find("label[for='login-username']").TextContent);
         Assert.Equal("Contraseña", cut.Find("label[for='login-password']").TextContent);
     }
 

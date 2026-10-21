@@ -35,7 +35,7 @@ public class OpenShiftModalCultureTest : BunitContext
     }
 
     private void Submit(IRenderedComponent<OpenShiftModal> cut)
-        => cut.FindAll("button").First(b => b.TextContent.Contains("Abrir Turno")).Click();
+        => cut.FindAll("button").First(b => b.TextContent.Contains("Abrir turno")).Click();
 
     [Theory]
     [InlineData("es-AR")]

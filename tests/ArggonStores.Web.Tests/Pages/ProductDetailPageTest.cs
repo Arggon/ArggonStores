@@ -163,7 +163,7 @@ public class ProductDetailPageTest : BunitContext
             Assert.Contains("Tienda no especificada", cut.Markup));
         Assert.Contains("No se puede mostrar este producto sin la tienda a la que pertenece", cut.Markup);
         // The natural path back: the stores listing (same target as StoreDetail's
-        // "Volver a Tiendas").
+        // "Volver a tiendas").
         Assert.Contains("href=\"/marketplace/stores\"", cut.Markup);
         Assert.NotNull(cut.Find("[data-testid='product-detail-back-to-stores']"));
 

@@ -166,7 +166,7 @@ public class CheckoutPaymentModalTest : BunitContext
 
         // Empty cash input: nothing valid tendered, confirm is blocked and the
         // state must be readable as "true".
-        var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar Venta"));
+        var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar venta"));
         Assert.Equal("true", complete.GetAttribute("aria-disabled"));
 
         cut.Find("[data-testid='checkout-cash-input']").Input("100,5");
@@ -174,7 +174,7 @@ public class CheckoutPaymentModalTest : BunitContext
         // A valid amount covering the total unblocks the sale; re-found after the
         // re-render (element wrappers are not stable across renders).
         Assert.Equal("false", cut.FindAll("button")
-            .First(b => b.TextContent.Contains("Completar Venta"))
+            .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
 
@@ -201,7 +201,7 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("monto válido", error.TextContent);
         Assert.Equal(error.GetAttribute("id"), input.GetAttribute("aria-describedby"));
         Assert.Equal("true", cut.FindAll("button")
-            .First(b => b.TextContent.Contains("Completar Venta"))
+            .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
 }

@@ -53,10 +53,10 @@ public class MarketplaceCreateStoreTest : BunitContext
     {
         var cut = Render<CreateStore>();
 
-        Assert.Contains("Creá tu Tienda", cut.Markup);
-        Assert.Contains("Información de la Tienda", cut.Markup);
-        Assert.Contains("Cuenta de Administrador", cut.Markup);
-        Assert.Contains("Crear Tienda", cut.Find("button").TextContent);
+        Assert.Contains("Creá tu tienda", cut.Markup);
+        Assert.Contains("Información de la tienda", cut.Markup);
+        Assert.Contains("Cuenta de administrador", cut.Markup);
+        Assert.Contains("Crear tienda", cut.Find("button").TextContent);
         Assert.False(cut.Find("button").HasAttribute("disabled"));
     }
 
