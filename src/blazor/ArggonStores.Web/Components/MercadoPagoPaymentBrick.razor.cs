@@ -68,7 +68,7 @@ public partial class MercadoPagoPaymentBrick
 
             if (!config.Enabled)
             {
-                ErrorMessage = "Configuración de MercadoPago no disponible";
+                ErrorMessage = "Configuración de Mercado Pago no disponible";
                 IsLoading = false;
                 return;
             }
@@ -77,7 +77,7 @@ public partial class MercadoPagoPaymentBrick
 
             if (string.IsNullOrEmpty(PublicKey))
             {
-                ErrorMessage = "Configuración de MercadoPago no disponible";
+                ErrorMessage = "Configuración de Mercado Pago no disponible";
                 IsLoading = false;
                 return;
             }
