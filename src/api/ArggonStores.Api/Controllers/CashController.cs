@@ -132,13 +132,18 @@ public class CashController : ControllerBase
         }
     }
 
+    // issue #693: "no open shift" is an expected empty result, not an error —
+    // answering 204 No Content keeps every POS load without a shift free of a
+    // console 404. The web client reads 204 as a successful null result.
     [HttpGet("current-shift")]
     [Authorize(Roles = "Cashier,Manager")]
+    [ProducesResponseType(typeof(CashShiftResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<ActionResult<CashShiftResponse>> GetCurrentShift()
     {
         var cashierId = await GetCurrentUserIdAsync();
         var result = await _cashShiftService.GetCurrentShiftAsync(cashierId, HttpContext.RequestAborted);
-        if (result == null) return NotFound(new { error = "No open shift found" });
+        if (result == null) return NoContent();
         return Ok(result);
     }
 

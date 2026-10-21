@@ -1,4 +1,5 @@
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 
 namespace ArggonStores.E2E.Tests;
@@ -54,6 +55,23 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
                 "Parameters:pos-origin=http://localhost:8080",
             ])
             .WaitAsync(StartupTimeout);
+
+        // The AppHost gives Postgres a named data volume (WithDataVolume) so local
+        // dev keeps its data. Under the test builder that name is stable across
+        // runs on the same agent, so seeded stock (e.g. "Leche Entera 1L") was
+        // consumed run after run until storefront search and checkout tests
+        // failed. Strip volume mounts so every E2E run starts from a fresh seed.
+        foreach (var resource in appHost.Resources)
+        {
+            var volumes = resource.Annotations
+                .OfType<ContainerMountAnnotation>()
+                .Where(m => m.Type == ContainerMountType.Volume)
+                .ToList();
+            foreach (var volume in volumes)
+            {
+                resource.Annotations.Remove(volume);
+            }
+        }
 
         var app = await appHost.BuildAsync().WaitAsync(StartupTimeout);
         await app.StartAsync().WaitAsync(StartupTimeout);

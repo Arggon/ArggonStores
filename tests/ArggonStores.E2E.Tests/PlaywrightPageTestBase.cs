@@ -313,12 +313,16 @@ public abstract class PlaywrightPageTestBase : PageTest
         using var current = new HttpRequestMessage(HttpMethod.Get, "/api/cash/current-shift");
         current.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var currentResponse = await Fixture.ApiClient.SendAsync(current);
-        if (currentResponse.IsSuccessStatusCode)
+        // issue #693: the API answers 204 No Content when no shift is open
+        // (404 accepted too, for an older API build).
+        var noOpenShift = currentResponse.StatusCode is System.Net.HttpStatusCode.NoContent
+            or System.Net.HttpStatusCode.NotFound;
+        if (currentResponse.IsSuccessStatusCode && !noOpenShift)
         {
             return;
         }
 
-        if (currentResponse.StatusCode != System.Net.HttpStatusCode.NotFound)
+        if (!noOpenShift)
         {
             var currentBody = await currentResponse.Content.ReadAsStringAsync();
             throw new InvalidOperationException(
