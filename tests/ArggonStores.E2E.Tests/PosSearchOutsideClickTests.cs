@@ -12,7 +12,7 @@ namespace ArggonStores.E2E.Tests;
 [Trait("Category", "E2E")]
 public sealed class PosSearchOutsideClickTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
-    private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+    private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
     [Fact]
     public async Task SingleClickOnVaciarCarrito_WhileSuggestionsOpen_ClearsCart_AndDismissesKeepingTerm()
