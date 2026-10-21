@@ -390,7 +390,7 @@ public class PosLayoutTest : BunitContext
         cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
 
         var heading = cut.WaitForElement("h3");
-        Assert.Equal("Detalle del Pedido", heading.TextContent);
+        Assert.Equal("Detalle del pedido", heading.TextContent);
         var dialog = cut.Find("[role='dialog'][aria-labelledby]");
         Assert.Null(dialog.Closest("#pos-mobile-nav"));
         Assert.NotNull(dialog.Closest("#layout-pos"));

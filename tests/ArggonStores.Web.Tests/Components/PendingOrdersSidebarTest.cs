@@ -822,7 +822,7 @@ public class PendingOrdersSidebarTest : BunitContext
 
         cut.Find("[role='dialog']").KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalle del pedido", cut.Markup);
         Assert.True(_escapeCanExecute!());
 
         // The registry dispatch of that same keystroke consumes the one-shot
@@ -830,7 +830,7 @@ public class PendingOrdersSidebarTest : BunitContext
         // drawer (no timing window).
         await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
         Assert.False(_escapeCanExecute!());
-        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalle del pedido", cut.Markup);
     }
 
     // UX P2-1 / P3-1: 44px touch targets and a named close button.
