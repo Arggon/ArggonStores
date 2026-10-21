@@ -24,6 +24,12 @@ public sealed class ToastService : IToastService
     private readonly ILogger _logger;
     private ITimer? _dismissTimer;
     private long _sequence;
+    private long _timerStartedTicks;
+    private int _remainingMs;
+    private bool _paused;
+
+    /// <summary>Minimum time (ms) a resumed toast stays up after the pause ends.</summary>
+    public const int MinResumeMs = 1000;
 
     public ToastMessage? Current { get; private set; }
 
@@ -64,6 +70,8 @@ public sealed class ToastService : IToastService
 
         _dismissTimer?.Dispose();
         _dismissTimer = null;
+        _paused = false;
+        _remainingMs = 0;
         Current = null;
         NotifyStateChanged();
     }
@@ -74,9 +82,36 @@ public sealed class ToastService : IToastService
 
     public bool IsCurrent(ToastMessage toast) => Current?.Sequence == toast.Sequence;
 
+    public void PauseAutoDismiss()
+    {
+        if (Current is null || _paused || _dismissTimer is null)
+        {
+            return;
+        }
+
+        _dismissTimer.Dispose();
+        _dismissTimer = null;
+        _remainingMs -= (int)_timeProvider.GetElapsedTime(_timerStartedTicks).TotalMilliseconds;
+        _paused = true;
+    }
+
+    public void ResumeAutoDismiss()
+    {
+        if (Current is null || !_paused)
+        {
+            return;
+        }
+
+        _paused = false;
+        RestartDismissTimer(Math.Max(_remainingMs, MinResumeMs));
+    }
+
     private void RestartDismissTimer(int durationMs)
     {
         _dismissTimer?.Dispose();
+        _paused = false;
+        _remainingMs = durationMs;
+        _timerStartedTicks = _timeProvider.GetTimestamp();
         if (durationMs <= 0)
         {
             _dismissTimer = null;

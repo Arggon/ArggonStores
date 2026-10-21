@@ -170,4 +170,37 @@ public class ToastServiceTest
         Assert.Null(service.Current);
         Assert.Equal(3, onChangeCount);
     }
+
+    [Fact]
+    public void PauseAutoDismiss_HoldsToast_AndResumeUsesRemainingTime()
+    {
+        var service = new ToastService(_time);
+        service.Show("Producto agregado al carrito.", durationMs: 5000);
+
+        _time.Advance(TimeSpan.FromMilliseconds(2000));
+        service.PauseAutoDismiss();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.NotNull(service.Current);
+
+        service.ResumeAutoDismiss();
+        _time.Advance(TimeSpan.FromMilliseconds(2999));
+        Assert.NotNull(service.Current);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Null(service.Current);
+    }
+
+    [Fact]
+    public void ResumeAutoDismiss_FloorsRemainingTimeToOneSecond()
+    {
+        var service = new ToastService(_time);
+        service.Show("Producto agregado al carrito.", durationMs: 2000);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1900));
+        service.PauseAutoDismiss();
+        service.ResumeAutoDismiss();
+        _time.Advance(TimeSpan.FromMilliseconds(999));
+        Assert.NotNull(service.Current);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Null(service.Current);
+    }
 }
