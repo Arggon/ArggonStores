@@ -139,7 +139,7 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     private sealed class ConflictSaleService : ISaleService
     {
         public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
-            => throw new ReceiptNumberConflictException("No se pudo asignar un número de recibo único después de varios intentos. Reintente la venta.");
+            => throw new ReceiptNumberConflictException("No se pudo asignar un número de recibo único después de varios intentos. Reintentá la venta.");
 
         public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

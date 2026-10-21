@@ -325,7 +325,7 @@ public class SaleService : ISaleService
             // Retry budget exhausted: the receipt number stayed contested for
             // every attempt. Typed conflict, mapped to HTTP 409 — never a 500.
             throw new ReceiptNumberConflictException(
-                "No se pudo asignar un número de recibo único después de varios intentos. Reintente la venta.", ex);
+                "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la venta.", ex);
         }
 
         var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)

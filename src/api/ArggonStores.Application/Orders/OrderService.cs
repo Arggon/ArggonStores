@@ -455,7 +455,7 @@ public class OrderService : IOrderService
                 // for every attempt. Typed conflict, mapped to HTTP 409 —
                 // never a 500.
                 throw new ReceiptNumberConflictException(
-                    "No se pudo asignar un número de recibo único después de varios intentos. Reintente la operación.", ex);
+                    "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación.", ex);
             }
         }
         else
@@ -608,7 +608,7 @@ public class OrderService : IOrderService
                 // Retry budget exhausted: typed conflict, mapped to HTTP 409 at
                 // HTTP entry points — never a 500.
                 throw new ReceiptNumberConflictException(
-                    "No se pudo asignar un número de recibo único después de varios intentos. Reintente la operación.", ex);
+                    "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación.", ex);
             }
         }
         else

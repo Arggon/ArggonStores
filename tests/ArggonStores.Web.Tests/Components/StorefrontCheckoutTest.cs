@@ -438,7 +438,7 @@ public class StorefrontCheckoutTest : BunitContext
 
         var online = cut.Find("[data-testid='checkout-payment-online']");
         var cash = cut.Find("[data-testid='checkout-payment-cash']");
-        Assert.Contains("Pagar online (MercadoPago)", online.TextContent);
+        Assert.Contains("Pagar online (Mercado Pago)", online.TextContent);
         Assert.Contains("Efectivo al retirar", cash.TextContent);
         // Online MercadoPago is the default choice: its option card carries the
         // selected (primary gradient) styling.
