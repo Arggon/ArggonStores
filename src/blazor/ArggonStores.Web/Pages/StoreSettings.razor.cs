@@ -233,11 +233,15 @@ public partial class StoreSettings
                 MercadoPagoMode = string.IsNullOrWhiteSpace(manualMode) ? null : manualMode
             };
 
-            await StoreSettingsService.UpdateSettingsAsync(request);
+            var saved = await StoreSettingsService.UpdateSettingsAsync(request);
+            var savedMercadoPagoEnabled = saved?.MercadoPagoEnabled ?? mercadoPagoEnabled;
             toastMessage = "Configuración guardada";
             toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
+            // The saved state is now the baseline for the off-to-on check, even if the
+            // reload fails or returns a stale snapshot.
+            storedMercadoPagoEnabled = savedMercadoPagoEnabled;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode
             && GetProblemCode(ex) == StoreSettingsErrorCodes.MercadoPagoNotLinked)
