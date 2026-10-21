@@ -106,7 +106,9 @@ public class StoreSettingsService : IStoreSettingsService
             settings.UpdateDeliveryEnabled(deliveryEnabled);
         }
 
-        await ApplyMercadoPagoChangesAsync(settings, request, cancellationToken);
+        var mercadoPagoResult = await ApplyMercadoPagoChangesAsync(settings, request, cancellationToken);
+        if (mercadoPagoResult.IsError)
+            return mercadoPagoResult.Errors;
 
         _storeSettingsRepository.Update(settings);
 
@@ -159,7 +161,7 @@ public class StoreSettingsService : IStoreSettingsService
         return Result.Updated;
     }
 
-    private async Task ApplyMercadoPagoChangesAsync(StoreSettings settings, UpdateStoreSettingsRequest request, CancellationToken cancellationToken)
+    private async Task<ErrorOr<Updated>> ApplyMercadoPagoChangesAsync(StoreSettings settings, UpdateStoreSettingsRequest request, CancellationToken cancellationToken)
     {
         if (request.MercadoPagoEnabled is null
             && IsUnchanged(request.MercadoPagoAccessToken)
@@ -169,7 +171,29 @@ public class StoreSettingsService : IStoreSettingsService
             && string.IsNullOrWhiteSpace(request.MercadoPagoCollectorId)
             && string.IsNullOrWhiteSpace(request.MercadoPagoUserId))
         {
-            return;
+            return Result.Updated;
+        }
+
+        // Turning card payments ON (stored off/unset -> request true) requires a linked
+        // account (OAuth or manual credentials), either already stored or supplied in this
+        // same request; a masked placeholder means "keep the stored value". Stores that are
+        // already on are not re-validated, so they can still save unrelated settings
+        // (timezone, delivery, ...) even with legacy data missing credentials. Checked
+        // before any mutation so a rejected request leaves the settings untouched.
+        var turningOn = request.MercadoPagoEnabled == true && settings.MercadoPagoEnabled != true;
+        if (turningOn)
+        {
+            var hasAccessToken = !IsUnchanged(request.MercadoPagoAccessToken)
+                || !string.IsNullOrWhiteSpace(settings.MercadoPagoAccessTokenEncrypted);
+            var hasPublicKey = !IsUnchanged(request.MercadoPagoPublicKey)
+                || !string.IsNullOrWhiteSpace(settings.MercadoPagoPublicKey);
+            if (!hasAccessToken || !hasPublicKey)
+            {
+                return Error.Validation(
+                    code: StoreSettingsErrorCodes.MercadoPagoNotLinked,
+                    description: StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage,
+                    metadata: new Dictionary<string, object> { ["field"] = "mercadoPagoEnabled" });
+            }
         }
 
         var accessTokenEncrypted = settings.MercadoPagoAccessTokenEncrypted;
@@ -200,6 +224,8 @@ public class StoreSettingsService : IStoreSettingsService
             string.IsNullOrWhiteSpace(request.MercadoPagoUserId) ? settings.MercadoPagoUserId : request.MercadoPagoUserId,
             settings.MercadoPagoRefreshTokenEncrypted,
             settings.MercadoPagoAuthorizedAt);
+
+        return Result.Updated;
     }
 
     private static StoreSettingsDto ToDto(StoreSettings settings)

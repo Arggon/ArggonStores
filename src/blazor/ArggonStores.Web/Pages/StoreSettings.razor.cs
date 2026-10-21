@@ -46,7 +46,14 @@ public partial class StoreSettings
     private string? manualAccessToken;
     private string? manualPublicKey;
     private string? manualMode;
+    // Field-level error for the card-payment switch (rendered under it and
+    // referenced via aria-describedby / aria-invalid).
     private string? formError;
+    // Card-payment switch value as last loaded from the server; the "not linked" check
+    // only applies to an off-to-on change, mirroring the API.
+    private bool storedMercadoPagoEnabled;
+    private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
+    private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
     private readonly Dictionary<string, string> validationErrors = new();
 
     protected override async Task OnInitializedAsync()
@@ -75,6 +82,7 @@ public partial class StoreSettings
             {
                 settings = result.Data;
                 mercadoPagoEnabled = settings.MercadoPagoEnabled ?? false;
+                storedMercadoPagoEnabled = mercadoPagoEnabled;
                 manualMode = settings.MercadoPagoMode;
                 await InitializeTimezoneSelectionAsync();
                 formError = null;
@@ -205,7 +213,8 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-            toastMessage = "Corregí los errores antes de guardar.";
+            // The field message is already announced (role=alert); keep the toast generic.
+            toastMessage = formError is null ? "Corregí los errores antes de guardar." : GenericSaveErrorToast;
             toastType = ToastType.Error;
             return;
         }
@@ -229,6 +238,13 @@ public partial class StoreSettings
             toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
+        }
+        catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode
+            && GetProblemCode(ex) == StoreSettingsErrorCodes.MercadoPagoNotLinked)
+        {
+            formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
+            toastMessage = GenericSaveErrorToast;
+            toastType = ToastType.Error;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
@@ -284,9 +300,9 @@ public partial class StoreSettings
         }
 
         var configuringCredentials = settings!.MercadoPagoConfigured || (hasAccessToken && hasPublicKey);
-        if (mercadoPagoEnabled && !configuringCredentials)
+        if (mercadoPagoEnabled && !storedMercadoPagoEnabled && !configuringCredentials)
         {
-            formError = "Para habilitar Mercado Pago primero conectá una cuenta o ingresá las credenciales manuales.";
+            formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
             return false;
         }
 
@@ -296,6 +312,19 @@ public partial class StoreSettings
     private string? GetFieldError(string field)
     {
         return validationErrors.TryGetValue(field, out var error) ? error : null;
+    }
+
+    private static string? GetProblemCode(ApiException ex)
+    {
+        if (ex.TryGetProblemDetails(out var problem)
+            && problem?.Extensions is { } extensions
+            && extensions.TryGetValue("code", out var code)
+            && code.ValueKind == JsonValueKind.String)
+        {
+            return code.GetString();
+        }
+
+        return null;
     }
 
     private static string? ExtractValidationError(ApiException ex, string fieldFragment)

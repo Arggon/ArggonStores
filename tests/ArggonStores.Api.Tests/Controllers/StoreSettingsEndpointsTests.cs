@@ -303,4 +303,22 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
+
+    [Fact]
+    public async Task UpdateSettings_EnablingMercadoPagoWithoutLinkedAccount_Returns400WithSpecificCode()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
+
+        var response = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinked, doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, doc.RootElement.GetProperty("detail").GetString());
+    }
 }
