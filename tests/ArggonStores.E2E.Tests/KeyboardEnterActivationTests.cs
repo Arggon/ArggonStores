@@ -31,7 +31,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
     private const int BurstAttempts = 3;
     private const float BurstAttemptTimeoutMs = 5_000;
 
-    private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+    private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
     [Fact]
     public async Task EnterOnFocusedPosHeaderLink_NavigatesToManager()

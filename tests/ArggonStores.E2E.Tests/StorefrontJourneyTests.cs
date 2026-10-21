@@ -14,7 +14,7 @@ public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : Playwrig
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         var productCard = Page.Locator("article[data-testid^=\"storefront-product-\"]").First;
         await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -29,7 +29,7 @@ public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : Playwrig
 
         await Page.WaitForResponseAsync(
             r => r.Url.Contains("/api/storefront/products") && r.Url.Contains("search="),
-            new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+            new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
 

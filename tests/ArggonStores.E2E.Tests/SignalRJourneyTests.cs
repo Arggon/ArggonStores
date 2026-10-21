@@ -33,7 +33,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
         // (stable across polls) so a brand new order can only appear via the
         // orderChanged push, never a page reload.
         var liveChip = Page.GetByRole(AriaRole.Status, new() { Name = "Actualizaciones de pedidos en vivo activas" });
-        await Expect(liveChip).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+        await Expect(liveChip).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
         await WaitForStableSidebarAsync(sidebar, "The pending-orders list did not settle after the hub connected.");
 
         // Marker proves the sidebar updates in place: a reload would destroy it.
@@ -44,7 +44,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
 
         var orderIdPrefix = $"#{order.Id.ToString()[..8]}";
         await Expect(sidebar.GetByText(orderIdPrefix, new() { Exact = true }))
-            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         Assert.DoesNotContain(orderIdPrefix, orderIdsBefore);
         var noReload = await Page.EvaluateAsync<bool>("window.__e2eSidebarNoReload === true");
@@ -119,7 +119,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
 
     private static async Task WaitForStableSidebarAsync(ILocator sidebar, string failureMessage)
     {
-        var deadline = DateTime.UtcNow + E2EAppHostFixture.DefaultTimeout;
+        var deadline = DateTime.UtcNow + E2EAppHostFixture.AssertionTimeout;
         while (true)
         {
             var first = await ReadSidebarOrderIdsAsync(sidebar);
@@ -139,7 +139,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
 
     private static async Task WaitUntilAsync(Func<bool> condition, string failureMessage)
     {
-        var deadline = DateTime.UtcNow + E2EAppHostFixture.DefaultTimeout;
+        var deadline = DateTime.UtcNow + E2EAppHostFixture.AssertionTimeout;
         while (DateTime.UtcNow < deadline)
         {
             if (condition())

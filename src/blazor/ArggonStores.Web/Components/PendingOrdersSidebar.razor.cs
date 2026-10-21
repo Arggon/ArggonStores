@@ -8,6 +8,11 @@ namespace ArggonStores.Web.Components;
 
 public partial class PendingOrdersSidebar
 {
+    // bug #689: set by PosLayout; when true the detail/receipt overlays render
+    // into the layout-root SectionOutlet instead of inside the drawer.
+    [CascadingParameter(Name = "PosOverlayOutlet")]
+    public bool UseOverlayOutlet { get; set; }
+
     [Inject]
     private ILogger<PendingOrdersSidebar> Logger { get; set; } = default!;
 
@@ -51,12 +56,25 @@ public partial class PendingOrdersSidebar
             new KeyBinding("Escape"),
             _ =>
             {
+                // bug #689 (UX P1-2): this dispatch is the same keystroke
+                // ModalDialog already closed the dialog on — consume the
+                // one-shot flag and do nothing else.
+                if (_escapeHandledByDialog)
+                {
+                    _escapeHandledByDialog = false;
+                    return Task.CompletedTask;
+                }
                 CloseDetail();
                 InvokeAsync(StateHasChanged);
                 return Task.CompletedTask;
             },
             priority: 100,
-            canExecute: () => showDetailModal);
+            // bug #689 (UX P1-2): also claim the one Escape that ModalDialog
+            // already handled, so the lower-priority POS drawer binding
+            // (priority 10) doesn't close the mobile drawer on that keystroke.
+            // The flag is cleared by that claim, so the next Escape reaches the
+            // drawer normally (no timing window).
+            canExecute: () => showDetailModal || _escapeHandledByDialog);
 
         await ResolveDisplayZoneAsync();
 
@@ -102,12 +120,30 @@ public partial class PendingOrdersSidebar
     private void OpenDetail(EcommerceOrderDto order)
     {
         confirmingAction = null;
+        _escapeHandledByDialog = false;
         detailOrder = order;
         showDetailModal = true;
     }
 
     // Idempotent on every close path (backdrop, X, Escape, ExecuteAction):
     // a reopen must always start from the plain detail view.
+    // bug #689: ModalDialog raises OnClose only for Escape (in-panel keydown or
+    // its document listener). keyboard.js listens on window in the bubble phase,
+    // so the registry dispatch for that same keystroke always arrives after it
+    // (document before window; .NET invocations run in dispatch order). The
+    // one-shot flag lets this binding claim exactly that dispatch; it is
+    // consumed there, and reset on reopen so it can never leak.
+    private bool _escapeHandledByDialog;
+
+    private void CloseDetailFromEscape()
+    {
+        if (showDetailModal)
+        {
+            _escapeHandledByDialog = true;
+        }
+        CloseDetail();
+    }
+
     private void CloseDetail()
     {
         showDetailModal = false;
