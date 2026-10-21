@@ -107,7 +107,7 @@ public partial class PendingOrdersSidebar
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error updating pending order {OrderId} status to {Status}", orderId, status);
-            actionError = "No se pudo actualizar el pedido — reintente";
+            actionError = "No se pudo actualizar el pedido — reintentá";
         }
         finally
         {

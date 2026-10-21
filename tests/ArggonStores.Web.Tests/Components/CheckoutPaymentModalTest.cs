@@ -10,7 +10,7 @@ namespace ArggonStores.Web.Tests.Components;
 /// bUnit tests for the POS checkout card gating (spec
 /// pos-mercadopago-availability — "POS UI hides card payment when the store is
 /// disabled"). When the store is disabled the modal offers only Efectivo, never renders
-/// the "Tarjeta (MercadoPago)" option, and therefore never mounts the MercadoPago SDK
+/// the "Tarjeta (Mercado Pago)" option, and therefore never mounts the MercadoPago SDK
 /// brick. When enabled the option is offered and selecting it mounts the brick.
 /// </summary>
 public class CheckoutPaymentModalTest : BunitContext
@@ -73,7 +73,7 @@ public class CheckoutPaymentModalTest : BunitContext
             .Add(c => c.CardPaymentEnabled, false));
 
         Assert.Contains("Efectivo", cut.Markup);
-        Assert.DoesNotContain("Tarjeta (MercadoPago)", cut.Markup);
+        Assert.DoesNotContain("Tarjeta (Mercado Pago)", cut.Markup);
         Assert.DoesNotContain("pos-mercadopago-brick-container", cut.Markup);
     }
 
@@ -86,7 +86,7 @@ public class CheckoutPaymentModalTest : BunitContext
             .Add(c => c.CardPaymentEnabled, true));
 
         Assert.Contains("Efectivo", cut.Markup);
-        Assert.Contains("Tarjeta (MercadoPago)", cut.Markup);
+        Assert.Contains("Tarjeta (Mercado Pago)", cut.Markup);
         Assert.DoesNotContain("pos-mercadopago-brick-container", cut.Markup);
     }
 
