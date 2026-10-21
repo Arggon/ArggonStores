@@ -73,6 +73,8 @@ document.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'touch') lastPointer = { x: e.clientX, y: e.clientY };
 }, { capture: true, passive: true });
 document.addEventListener('pointerleave', () => { lastPointer = null; }, { passive: true });
+// A blurred window gets no pointer events, so the last position goes stale.
+window.addEventListener('blur', () => { lastPointer = null; });
 
 export function setLastPointer(x, y) { lastPointer = { x, y }; } // test/diagnostic hook
 
@@ -85,6 +87,19 @@ export function isHeld(el) {
     if (hit && el.contains(hit)) return true;
     const r = layoutRect(el);
     return lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
+}
+
+/**
+ * Pointer-only hold check (focus ignored): :hover, or a hit-test of the last
+ * pointer position while the window has focus. Used when focus leaves a toast
+ * whose pointer hold was never confirmed, and before the 10s fallback releases.
+ */
+export function isPointerOver(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.matches(':hover')) return true;
+    if (!lastPointer || !document.hasFocus()) return false;
+    const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
+    return !!(hit && el.contains(hit));
 }
 
 // A start-paused toast mounted under a stationary pointer never gets mouseenter,
@@ -118,6 +133,9 @@ export function watchHold(el, dotnetRef) {
     document.addEventListener('pointerleave', release);
     document.documentElement.addEventListener('mouseout', onOut);
     window.addEventListener('blur', release);
+    // The window may have blurred between the mount isHeld check and this call
+    // (possible cause of QA's 390/200% window-blur flake); no blur event would follow.
+    if (!document.hasFocus()) { lastPointer = null; release(); }
     return { dispose: stop };
 }
 

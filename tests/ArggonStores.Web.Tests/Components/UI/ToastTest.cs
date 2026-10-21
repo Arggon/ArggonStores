@@ -393,6 +393,120 @@ public class ToastTest : BunitContext
         AssertReleasedAndAutoDismisses(cut, events, () => closed);
     }
 
+    private BunitJSModuleInterop SetupUnconfirmedHoldModule(Func<bool> pointerOver)
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.SetupModule("watchHold", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        module.Setup<bool>("isPointerOver", _ => pointerOver()).SetResult(true);
+        module.Setup<bool>("isPointerOver", _ => !pointerOver()).SetResult(false);
+        return module;
+    }
+
+    [Fact]
+    public void StartPaused_FocusThenBlur_ReleasesHold_WhenPointerNotOver()
+    {
+        // QA on #713 at 52162c02: pointer on a replacement toast, focus Cerrar, move focus away.
+        var module = SetupUnconfirmedHoldModule(() => false);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        cut.Find("button").FocusIn();
+        Advance(Toast.StartPausedFallbackMs * 3); // focus holds; fallback is suspended
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+
+        cut.Find("button").FocusOut();
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_FocusThenBlur_KeepsHold_WhilePointerOver_AndReArmsFallback()
+    {
+        var over = true;
+        var module = SetupUnconfirmedHoldModule(() => over);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        cut.Find("button").FocusIn();
+        cut.Find("button").FocusOut();
+        cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["watchHold"].Count));
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+
+        // Pointer left without any event reaching us: the re-armed fallback releases.
+        over = false;
+        Advance(Toast.StartPausedFallbackMs);
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_Fallback_KeepsHold_WhilePointerReallyOver()
+    {
+        // Designer P3 on #713: Firefox/Safari may not fire mouseenter for a toast under the pointer.
+        var over = true;
+        var module = SetupUnconfirmedHoldModule(() => over);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        Advance(Toast.StartPausedFallbackMs);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["isPointerOver"]));
+        Advance(Toast.StartPausedFallbackMs - 1);
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Assert.Empty(events);
+
+        over = false;
+        Advance(1);
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_FocusThenBlur_FailsOpen_WhenPointerCheckThrows()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.SetupModule("watchHold", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        module.Setup<bool>("isPointerOver", _ => true).SetException(new JSException("isPointerOver failed"));
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        cut.Find("button").FocusIn();
+        cut.Find("button").FocusOut();
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_ConfirmedHover_StillHolds_AfterFocusLeaves()
+    {
+        var module = SetupUnconfirmedHoldModule(() => false);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        cut.Find(".toast-placement").MouseEnter();
+        cut.Find("button").FocusIn();
+        cut.Find("button").FocusOut();
+        Advance(60_000);
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Assert.Empty(module.Invocations["isPointerOver"]);
+
+        cut.Find(".toast-placement").MouseLeave();
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
     private IRenderedComponent<Toast> RenderStartPausedTimed(Action<bool> onPaused, Action onClose) => Render<Toast>(p =>
     {
         p.Add(x => x.Message, "Producto agregado al carrito.");

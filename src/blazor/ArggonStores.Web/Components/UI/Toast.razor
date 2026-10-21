@@ -53,6 +53,8 @@
     private ITimer? holdFallbackTimer;
     /// <summary>A start-paused hold not yet confirmed by a real mouseenter/focusin.</summary>
     private bool holdUnconfirmed;
+    /// <summary>The pointer hold was confirmed by a real mouseenter (not just inferred at mount).</summary>
+    private bool hoverConfirmed;
     /// <summary>Safety net: an unconfirmed start-paused hold auto-releases after this.</summary>
     public const int StartPausedFallbackMs = 10_000;
     private ITimer? dismissTimer;
@@ -88,7 +90,7 @@
             isHovered = true; // released by the mount check or a later mouseleave
             remainingMs = Duration;
             holdUnconfirmed = true;
-            holdFallbackTimer = clock.CreateTimer(_ => InvokeAsync(OnHoldFallback), null, TimeSpan.FromMilliseconds(StartPausedFallbackMs), Timeout.InfiniteTimeSpan);
+            ArmHoldFallback();
         }
         else if (Duration > 0)
         {
@@ -130,8 +132,7 @@
                 }
                 else if (held && holdUnconfirmed && !disposed && !isDismissed)
                 {
-                    selfRef = DotNetObjectReference.Create(this);
-                    holdWatch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
+                    await StartHoldWatchAsync();
                 }
             }
         }
@@ -159,19 +160,99 @@
     // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
     // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
     // the args type (QA on #713: hover then leave never resumed).
-    private Task OnMouseEnter() { isHovered = true; ConfirmHold(); return Pause(); }
-    private Task OnMouseLeave() { isHovered = false; return Resume(); }
-    private Task OnFocusIn() { hasFocus = true; ConfirmHold(); return Pause(); }
+    private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; ConfirmHold(); return Pause(); }
+    private Task OnMouseLeave() { isHovered = false; hoverConfirmed = false; return Resume(); }
+
+    // Focus holds the toast by itself, so an unconfirmed pointer hold is only
+    // suspended (fallback and watch stopped), not confirmed: when focus leaves,
+    // the pointer must be re-checked (QA on #713 at 52162c02: focus Cerrar on a
+    // replacement toast, tab away, it never closed).
+    private Task OnFocusIn()
+    {
+        hasFocus = true;
+        if (holdUnconfirmed)
+        {
+            holdFallbackTimer?.Dispose();
+            holdFallbackTimer = null;
+            _ = StopHoldWatchAsync();
+        }
+        return Pause();
+    }
+
+    private async Task OnFocusOut()
+    {
+        hasFocus = false;
+        if (holdUnconfirmed && isHovered && !hoverConfirmed)
+        {
+            await RecheckUnconfirmedHoldAsync();
+            return;
+        }
+        await Resume();
+    }
+
+    /// <summary>
+    /// Keep an unconfirmed pointer hold only while toast.js confirms the pointer
+    /// is really over the toast (re-arming the fallback and watch); otherwise
+    /// release it. Fails open if JS can't answer.
+    /// </summary>
+    private async Task RecheckUnconfirmedHoldAsync()
+    {
+        var over = false;
+        try
+        {
+            if (module is not null && !disposed && !isDismissed)
+            {
+                over = await module.InvokeAsync<bool>("isPointerOver", toastElement);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Toast pointer re-check failed; releasing the start-paused hold");
+        }
+
+        if (!holdUnconfirmed || disposed || isDismissed || hasFocus || hoverConfirmed) return;
+        if (!over)
+        {
+            await ReleaseHold();
+            return;
+        }
+
+        ArmHoldFallback();
+        if (holdWatch is null) await StartHoldWatchAsync();
+    }
+
+    private void ArmHoldFallback()
+    {
+        holdFallbackTimer?.Dispose();
+        holdFallbackTimer = clock.CreateTimer(_ => InvokeAsync(OnHoldFallback), null, TimeSpan.FromMilliseconds(StartPausedFallbackMs), Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task StartHoldWatchAsync()
+    {
+        if (module is null) return;
+        try
+        {
+            selfRef ??= DotNetObjectReference.Create(this);
+            holdWatch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
+        }
+        catch (Exception ex)
+        {
+            // The fallback timer still bounds the hold.
+            Logger.LogWarning(ex, "Toast watchHold failed");
+        }
+    }
 
     /// <summary>Called from toast.js watchHold when the pointer turns out not to be on the toast.</summary>
     [JSInvokable]
     public Task ReleaseStartHold() => holdUnconfirmed && !disposed && !isDismissed ? ReleaseHold() : Task.CompletedTask;
 
+    // Designer P3 on #713: Firefox/Safari may never fire mouseenter for a toast
+    // that appears under the pointer, so re-check before releasing.
     private Task OnHoldFallback()
     {
-        if (!holdUnconfirmed || disposed || isDismissed) return Task.CompletedTask;
-        Logger.LogInformation("Start-paused toast hold not confirmed within {Ms} ms; releasing", StartPausedFallbackMs);
-        return ReleaseHold();
+        if (!holdUnconfirmed || disposed || isDismissed || hasFocus) return Task.CompletedTask;
+        Logger.LogInformation("Start-paused toast hold not confirmed within {Ms} ms; re-checking pointer", StartPausedFallbackMs);
+        return RecheckUnconfirmedHoldAsync();
     }
 
     private void ConfirmHold()
@@ -200,7 +281,6 @@
             // Circuit/JS runtime already gone.
         }
     }
-    private Task OnFocusOut() { hasFocus = false; return Resume(); }
 
     private async Task Pause()
     {
@@ -230,7 +310,8 @@
         holdFallbackTimer = null;
         await StopHoldWatchAsync();
         isHovered = false;
-        hasFocus = false;
+        hoverConfirmed = false;
+        // Focus still inside the toast keeps holding it; focusout resumes.
         await Resume();
         StateHasChanged();
     }
