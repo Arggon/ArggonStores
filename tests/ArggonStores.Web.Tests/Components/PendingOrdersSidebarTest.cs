@@ -736,6 +736,120 @@ public class PendingOrdersSidebarTest : BunitContext
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    // bug #689 / QA L5: on narrow screens the detail modal's labels must not run
+    // into their values — rows keep a gap, labels never shrink, values may wrap
+    // (long emails break anywhere instead of being cut off).
+    [Fact]
+    public void OrderDetail_LabelValueRows_KeepGap_AndValuesWrap()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        var rows = cut.FindAll("[role='dialog'] .space-y-3 > div.flex");
+        Assert.NotEmpty(rows);
+        foreach (var row in rows)
+        {
+            // UX P3-2: stacked (label above value) below sm, side by side with a gap from sm.
+            Assert.Contains("flex-col", row.ClassList);
+            Assert.Contains("sm:flex-row", row.ClassList);
+            Assert.Contains("sm:gap-4", row.ClassList);
+            Assert.Contains("shrink-0", row.Children[0].ClassList);
+        }
+
+        var email = cut.Find("[data-testid='order-detail-email']");
+        Assert.Contains("break-all", email.ClassList);
+        Assert.Contains("min-w-0", email.ClassList);
+        Assert.Contains("break-words", cut.Find("[data-testid='order-detail-customer']").ClassList);
+    }
+
+    // Rendered standalone (no PosLayout outlet cascade) the overlays stay inline.
+    [Fact]
+    public void OrderDetail_Standalone_RendersInline()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        Assert.Single(cut.FindAll("[role='dialog']"));
+    }
+
+    // bug #689 (QA on #701): under PosLayout the overlay is projected into the
+    // layout-root SectionOutlet. Escape from inside the dialog (ModalDialog's
+    // own keydown → OnClose) used to re-render the stale dialog content after
+    // CloseDetail nulled detailOrder → NullReferenceException and a dead POS.
+    [Fact]
+    public void OrderDetail_Escape_InsideDialog_UnderOverlayOutlet_ClosesWithoutError()
+    {
+        var host = Render(builder =>
+        {
+            builder.OpenComponent<CascadingValue<bool>>(0);
+            builder.AddAttribute(1, "Name", "PosOverlayOutlet");
+            builder.AddAttribute(2, "Value", true);
+            builder.AddAttribute(3, "IsFixed", true);
+            builder.AddAttribute(4, "ChildContent", (Microsoft.AspNetCore.Components.RenderFragment)(b =>
+            {
+                b.OpenComponent<PendingOrdersSidebar>(0);
+                b.CloseComponent();
+            }));
+            builder.CloseComponent();
+            builder.OpenComponent<Microsoft.AspNetCore.Components.Sections.SectionOutlet>(5);
+            builder.AddAttribute(6, "SectionName", ArggonStores.Web.Layouts.PosOverlaySection.Name);
+            builder.CloseComponent();
+        });
+
+        host.Find("button.w-full").Click();
+        Assert.Single(host.FindAll("[role='dialog']"));
+
+        var ex = Record.Exception(() =>
+            host.Find("[role='dialog']").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+
+        Assert.Null(ex);
+        host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='dialog']")));
+        // The sidebar is still alive: the order can be reopened and closed again.
+        host.Find("button.w-full").Click();
+        Assert.Single(host.FindAll("[role='dialog']"));
+        host.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
+        Assert.Empty(host.FindAll("[role='dialog']"));
+    }
+
+    // bug #689 / UX P1-2: the Escape that ModalDialog handled must stay claimed by
+    // the sidebar's registry binding (priority 100) so the POS drawer binding
+    // (priority 10) doesn't also close the mobile drawer on the same keystroke.
+    [Fact]
+    public async Task OrderDetail_EscapeFromDialog_ClaimsThatKeystrokeOnce_SoDrawerStaysOpen()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        cut.Find("[role='dialog']").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+        Assert.True(_escapeCanExecute!());
+
+        // The registry dispatch of that same keystroke consumes the one-shot
+        // claim; the binding then releases Escape, so the next one reaches the
+        // drawer (no timing window).
+        await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+        Assert.False(_escapeCanExecute!());
+        Assert.DoesNotContain("Detalle del Pedido", cut.Markup);
+    }
+
+    // UX P2-1 / P3-1: 44px touch targets and a named close button.
+    [Fact]
+    public void OrderDetail_CloseAndActions_Have44pxTargets_AndCloseIsNamed()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        OpenDetail(cut);
+
+        var close = cut.Find("[role='dialog'] button[aria-label='Cerrar']");
+        Assert.Contains("min-h-[44px]", close.ClassList);
+        Assert.Contains("min-w-[44px]", close.ClassList);
+        Assert.Equal("true", close.QuerySelector("span")!.GetAttribute("aria-hidden"));
+        foreach (var b in cut.FindAll("[role='dialog'] .mt-6 button"))
+        {
+            Assert.Contains("min-h-[44px]", b.ClassList);
+        }
+    }
+
     // The order card header is the full-width button that opens the detail
     // overlay.
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
