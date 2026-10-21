@@ -41,7 +41,10 @@ let lastPressed = null;
 const remember = (e) => {
     const t = e.target;
     if (t instanceof Element && !t.closest('.toast-placement')) {
-        lastPressed = t.closest('button, a, input, select, textarea, [tabindex], [role="switch"]') || t;
+        // Only focusable controls: a click on plain text must not become a
+        // focus-restore target (Designer P3 on #713).
+        const focusable = t.closest('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="switch"]');
+        if (focusable) lastPressed = focusable;
     }
 };
 document.addEventListener('pointerdown', remember, { capture: true, passive: true });
