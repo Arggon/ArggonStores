@@ -118,6 +118,18 @@ public class StorefrontOrderConfirmationTest : BunitContext
     }
 
     [Fact]
+    public void Redirecting_ShowsSingleEllipsisMercadoPagoLabel()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.IsRedirecting, true));
+
+        Assert.Contains("Redirigiendo a Mercado Pago\u2026", cut.Markup);
+        Assert.DoesNotContain("Redirigiendo a Mercado Pago...", cut.Markup);
+    }
+
+    [Fact]
     public void ClickingCreateAnother_FiresOnCreateAnother()
     {
         bool createAnotherFired = false;
