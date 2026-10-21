@@ -389,11 +389,12 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
 
+        // The stale reload shows the switch off again; turning it back on is the
+        // off-to-on case that must now use the saved (on) baseline.
         var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
-        if (mpSwitch.GetAttribute("aria-checked") != "true")
-        {
-            mpSwitch.Click();
-        }
+        Assert.Equal("false", mpSwitch.GetAttribute("aria-checked"));
+        mpSwitch.Click();
+        Assert.Equal("true", cut.Find("[data-testid='mercadopago-enabled-switch']").GetAttribute("aria-checked"));
         cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
 
         cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
