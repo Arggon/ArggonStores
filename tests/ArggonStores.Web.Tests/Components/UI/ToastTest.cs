@@ -299,9 +299,12 @@ public class ToastTest : BunitContext
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var closed = false;
 
+        module.SetupModule("watchHold", _ => true);
         var cut = RenderStartPaused(() => closed = true);
 
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        // A real hover confirms the hold, so the 10 s fallback no longer applies.
+        cut.Find(".toast-placement").MouseEnter();
         Advance(60_000);
         Assert.False(closed);
 
@@ -330,6 +333,64 @@ public class ToastTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
         Assert.Equal(new[] { false }, events);
+    }
+
+    [Fact]
+    public void StartPaused_UnconfirmedHold_AutoReleasesAfterFallback()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.SetupModule("watchHold", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        var events = new List<bool>();
+        var closed = false;
+
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        Advance(Toast.StartPausedFallbackMs - 1);
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Advance(1);
+
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public async Task StartPaused_ReleasesHold_WhenWatchHoldReportsPointerLeft()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.SetupModule("watchHold", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        var events = new List<bool>();
+        var closed = false;
+
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        await cut.InvokeAsync(() => cut.Instance.ReleaseStartHold());
+
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public void StartPaused_FailsOpen_WhenAvoidFocusedThrows()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        // Strict mode with avoidFocused unplanned: the module call throws
+        // (bUnit cannot plan an exception for an IJSObjectReference-returning call).
+        _ = module;
+        var events = new List<bool>();
+        var closed = false;
+
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
     }
 
     private IRenderedComponent<Toast> RenderStartPausedTimed(Action<bool> onPaused, Action onClose) => Render<Toast>(p =>

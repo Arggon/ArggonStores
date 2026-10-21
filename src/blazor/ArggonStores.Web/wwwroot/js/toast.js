@@ -87,6 +87,40 @@ export function isHeld(el) {
     return lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
 }
 
+// A start-paused toast mounted under a stationary pointer never gets mouseenter,
+// so it never gets mouseleave either (QA on #713 at ed5931cc). Until the hold is
+// confirmed by a real hover/focus, re-hit-test on the first pointer move anywhere
+// and release when the pointer has left the page or window.
+export function watchHold(el, dotnetRef) {
+    if (!el || !dotnetRef) return null;
+    let done = false;
+    const opts = { capture: true, passive: true };
+    const release = () => {
+        if (done) return;
+        stop();
+        dotnetRef.invokeMethodAsync('ReleaseStartHold').catch(() => { });
+    };
+    const onMove = (e) => {
+        if (e.pointerType === 'touch') return;
+        lastPointer = { x: e.clientX, y: e.clientY };
+        // A move over the toast fires a real mouseenter, which confirms the hold.
+        if (!isHeld(el)) release(); else stop();
+    };
+    const onOut = (e) => { if (!e.relatedTarget) { lastPointer = null; release(); } };
+    function stop() {
+        done = true;
+        document.removeEventListener('pointermove', onMove, opts);
+        document.removeEventListener('pointerleave', release);
+        document.documentElement.removeEventListener('mouseout', onOut);
+        window.removeEventListener('blur', release);
+    }
+    document.addEventListener('pointermove', onMove, opts);
+    document.addEventListener('pointerleave', release);
+    document.documentElement.addEventListener('mouseout', onOut);
+    window.addEventListener('blur', release);
+    return { dispose: stop };
+}
+
 function openModal() {
     const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')]
         .filter(d => d.isConnected && d.getClientRects().length > 0);

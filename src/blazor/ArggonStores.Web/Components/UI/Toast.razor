@@ -48,6 +48,13 @@
     private bool isPaused;
     private bool isHovered;
     private bool hasFocus;
+    private IJSObjectReference? holdWatch;
+    private DotNetObjectReference<Toast>? selfRef;
+    private ITimer? holdFallbackTimer;
+    /// <summary>A start-paused hold not yet confirmed by a real mouseenter/focusin.</summary>
+    private bool holdUnconfirmed;
+    /// <summary>Safety net: an unconfirmed start-paused hold auto-releases after this.</summary>
+    public const int StartPausedFallbackMs = 10_000;
     private ITimer? dismissTimer;
     private ITimer? removeTimer;
     private TimeProvider clock = TimeProvider.System;
@@ -80,6 +87,8 @@
             isPaused = true;
             isHovered = true; // released by the mount check or a later mouseleave
             remainingMs = Duration;
+            holdUnconfirmed = true;
+            holdFallbackTimer = clock.CreateTimer(_ => InvokeAsync(OnHoldFallback), null, TimeSpan.FromMilliseconds(StartPausedFallbackMs), Timeout.InfiniteTimeSpan);
         }
         else if (Duration > 0)
         {
@@ -119,6 +128,11 @@
                 {
                     await ReleaseHold();
                 }
+                else if (held && holdUnconfirmed && !disposed && !isDismissed)
+                {
+                    selfRef = DotNetObjectReference.Create(this);
+                    holdWatch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
+                }
             }
         }
         catch (Exception ex)
@@ -128,7 +142,7 @@
             // us the new toast is held, release the hold so it still auto-dismisses
             // and a service-owned timer resumes.
             Logger.LogWarning(ex, "Toast JS interop failed; releasing any start-paused hold");
-            if (isPaused && StartPaused && !disposed && !isDismissed)
+            if (isPaused && StartPaused && holdUnconfirmed && !disposed && !isDismissed)
             {
                 await ReleaseHold();
             }
@@ -145,9 +159,47 @@
     // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
     // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
     // the args type (QA on #713: hover then leave never resumed).
-    private Task OnMouseEnter() { isHovered = true; return Pause(); }
+    private Task OnMouseEnter() { isHovered = true; ConfirmHold(); return Pause(); }
     private Task OnMouseLeave() { isHovered = false; return Resume(); }
-    private Task OnFocusIn() { hasFocus = true; return Pause(); }
+    private Task OnFocusIn() { hasFocus = true; ConfirmHold(); return Pause(); }
+
+    /// <summary>Called from toast.js watchHold when the pointer turns out not to be on the toast.</summary>
+    [JSInvokable]
+    public Task ReleaseStartHold() => holdUnconfirmed && !disposed && !isDismissed ? ReleaseHold() : Task.CompletedTask;
+
+    private Task OnHoldFallback()
+    {
+        if (!holdUnconfirmed || disposed || isDismissed) return Task.CompletedTask;
+        Logger.LogInformation("Start-paused toast hold not confirmed within {Ms} ms; releasing", StartPausedFallbackMs);
+        return ReleaseHold();
+    }
+
+    private void ConfirmHold()
+    {
+        if (!holdUnconfirmed) return;
+        holdUnconfirmed = false;
+        holdFallbackTimer?.Dispose();
+        holdFallbackTimer = null;
+        _ = StopHoldWatchAsync();
+    }
+
+    private async Task StopHoldWatchAsync()
+    {
+        var watch = holdWatch;
+        holdWatch = null;
+        try
+        {
+            if (watch is not null)
+            {
+                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+                await watch.DisposeAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // Circuit/JS runtime already gone.
+        }
+    }
     private Task OnFocusOut() { hasFocus = false; return Resume(); }
 
     private async Task Pause()
@@ -173,6 +225,10 @@
 
     private async Task ReleaseHold()
     {
+        holdUnconfirmed = false;
+        holdFallbackTimer?.Dispose();
+        holdFallbackTimer = null;
+        await StopHoldWatchAsync();
         isHovered = false;
         hasFocus = false;
         await Resume();
@@ -233,6 +289,9 @@
 
     private async Task Close()
     {
+        holdUnconfirmed = false;
+        holdFallbackTimer?.Dispose();
+        _ = StopHoldWatchAsync();
         dismissTimer?.Dispose();
         isPaused = false;
         isHovered = false;
@@ -286,6 +345,9 @@
     public async ValueTask DisposeAsync()
     {
         disposed = true;
+        holdFallbackTimer?.Dispose();
+        await StopHoldWatchAsync();
+        selfRef?.Dispose();
         dismissTimer?.Dispose();
         removeTimer?.Dispose();
         await DetachAvoidanceAsync();
