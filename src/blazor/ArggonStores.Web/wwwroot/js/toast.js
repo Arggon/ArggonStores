@@ -33,15 +33,75 @@ function promote(el) {
     } catch { /* unsupported: CSS fixed placement still applies */ }
 }
 
+// Last control the user pressed or focused outside any toast. Fallback target
+// for the overlap check when focus has dropped to <body> (e.g. a button that
+// was disabled while saving), and the focus-restore target when a toast that
+// held focus goes away.
+let lastPressed = null;
+const remember = (e) => {
+    const t = e.target;
+    if (t instanceof Element && !t.closest('.toast-placement')) {
+        lastPressed = t.closest('button, a, input, select, textarea, [tabindex], [role="switch"]') || t;
+    }
+};
+document.addEventListener('pointerdown', remember, { capture: true, passive: true });
+document.addEventListener('focusin', remember, { capture: true });
+
+function isLost(node) {
+    return !node || node === document.body || !node.isConnected;
+}
+
+export function focusTarget(el) {
+    const focused = document.activeElement;
+    if (!isLost(focused) && !(el && el.contains(focused))) return focused;
+    return lastPressed && lastPressed.isConnected ? lastPressed : null;
+}
+
+// An element taller than half the viewport (e.g. a dialog container holding
+// initial focus) cannot be avoided by flipping; leave the toast where it is.
+export function isTooTallToAvoid(rect, viewportHeight) {
+    return rect.height > viewportHeight / 2;
+}
+
+/** True when the pointer is over the toast or focus is inside it. */
+export function isHeld(el) {
+    if (!el || !el.isConnected) return false;
+    return el.matches(':hover') || el.contains(document.activeElement);
+}
+
+function openModal() {
+    const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')]
+        .filter(d => d.isConnected && d.getClientRects().length > 0);
+    return dialogs.length ? dialogs[dialogs.length - 1] : null;
+}
+
+// After a toast goes away, put focus back where the user was. If an open modal
+// dialog exists, focus must stay inside it (QA on #712: POS payment dialog).
+export function restoreFocus() {
+    const focused = document.activeElement;
+    const modal = openModal();
+    const lost = isLost(focused) || !!focused.closest?.('.toast-placement');
+    const escaped = modal && focused && !modal.contains(focused);
+    if (!lost && !escaped) return;
+    let target = lastPressed && lastPressed.isConnected ? lastPressed : null;
+    if (modal && (!target || !modal.contains(target))) {
+        target = modal.querySelector('[autofocus], button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])') || modal;
+        if (target === modal && !modal.hasAttribute('tabindex')) modal.setAttribute('tabindex', '-1');
+    }
+    target?.focus?.({ preventScroll: true });
+}
+
 export function avoidFocused(el) {
     if (!el) return null;
     let frame = 0;
     const check = () => {
         if (!el.isConnected) return;
-        const focused = document.activeElement;
-        if (!focused || focused === document.body || el.contains(focused)) return;
+        const focused = focusTarget(el);
+        if (!focused || el.contains(focused)) return;
         el.removeAttribute('data-toast-flip');
-        if (intersects(layoutRect(el), focused.getBoundingClientRect())) {
+        const target = focused.getBoundingClientRect();
+        if (isTooTallToAvoid(target, window.innerHeight)) return;
+        if (intersects(layoutRect(el), target)) {
             el.setAttribute('data-toast-flip', '');
         }
     };
@@ -65,6 +125,7 @@ export function avoidFocused(el) {
             window.removeEventListener('resize', schedule);
             window.removeEventListener('scroll', schedule, scrollOpts);
             el.removeEventListener('animationend', check);
+            restoreFocus();
         }
     };
 }

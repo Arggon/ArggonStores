@@ -57,7 +57,20 @@ public sealed class ToastService : IToastService
         {
             durationMs = Math.Clamp(durationMs, MinAutoDismissMs, MaxAutoDismissMs);
         }
-        RestartDismissTimer(durationMs);
+
+        if (_paused && durationMs > 0)
+        {
+            // A replacement while the user hovers/focuses the toast stays held
+            // (with its full duration) until the hold ends; the host passes
+            // IsAutoDismissPaused to the new component so both sides agree.
+            _dismissTimer?.Dispose();
+            _dismissTimer = null;
+            _remainingMs = durationMs;
+        }
+        else
+        {
+            RestartDismissTimer(durationMs);
+        }
         NotifyStateChanged();
     }
 
@@ -81,6 +94,8 @@ public sealed class ToastService : IToastService
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(ToastService));
 
     public bool IsCurrent(ToastMessage toast) => Current?.Sequence == toast.Sequence;
+
+    public bool IsAutoDismissPaused => _paused;
 
     public void PauseAutoDismiss()
     {

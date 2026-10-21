@@ -401,4 +401,22 @@ public class StoreSettingsPageTest : BunitContext
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
         Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
     }
+
+    [Fact]
+    public void SuccessfulSave_RestoresFocusToSaveButton()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='store-settings-save']")));
+
+        cut.Find("[data-testid='store-settings-save']").Click();
+
+        // The disabled-while-saving button dropped focus to <body>; it is focused again.
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1)));
+    }
 }

@@ -34,6 +34,10 @@ public partial class StoreSettings
 
     private StoreSettingsDto? settings;
     private bool saving;
+    // The save button is disabled while saving, which drops focus to <body>;
+    // restore it once the re-enabled button has rendered (Designer P2 on #712).
+    private ArggonStores.Web.Components.UI.Button? saveButton;
+    private bool restoreSaveFocus;
     private bool connectingOAuth;
     private string? toastMessage;
     private ToastType toastType = ToastType.Success;
@@ -274,6 +278,25 @@ public partial class StoreSettings
         finally
         {
             saving = false;
+            restoreSaveFocus = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!restoreSaveFocus || saving || saveButton is null)
+        {
+            return;
+        }
+
+        restoreSaveFocus = false;
+        try
+        {
+            await saveButton.FocusAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Could not restore focus to the save button");
         }
     }
 

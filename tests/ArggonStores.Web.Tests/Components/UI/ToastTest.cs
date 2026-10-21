@@ -280,4 +280,55 @@ public class ToastTest : BunitContext
         // again on the next frame, on animationend and on scroll; see js/toast.js.
         Assert.Single(module.Invocations["avoidFocused"]);
     }
+
+    private IRenderedComponent<Toast> RenderStartPaused(Action onClose) => Render<Toast>(p =>
+    {
+        p.Add(x => x.Message, "Producto agregado al carrito.");
+        p.Add(x => x.Duration, 5000);
+        p.Add(x => x.StartPaused, true);
+        p.Add(x => x.OnClose, onClose);
+    });
+
+    [Fact]
+    public void StartPaused_StaysHeld_WhilePointerOrFocusIsOnTheNewToast()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.SetupVoid("dispose", _ => true);
+        var closed = false;
+
+        var cut = RenderStartPaused(() => closed = true);
+
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Advance(60_000);
+        Assert.False(closed);
+
+        cut.Find(".toast-placement").MouseLeave();
+        Advance(5000);
+        cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
+    }
+
+    [Fact]
+    public void StartPaused_ReleasesHold_WhenNewToastIsNotHovered()
+    {
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.Setup<bool>("isHeld", _ => true).SetResult(false);
+        module.SetupVoid("dispose", _ => true);
+        var events = new List<bool>();
+
+        var cut = Render<Toast>(p =>
+        {
+            p.Add(x => x.Message, "Producto agregado al carrito.");
+            p.Add(x => x.Duration, 0);
+            p.Add(x => x.StartPaused, true);
+            p.Add(x => x.OnPausedChanged, (bool paused) => events.Add(paused));
+        });
+
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
+        Assert.Equal(new[] { false }, events);
+    }
 }

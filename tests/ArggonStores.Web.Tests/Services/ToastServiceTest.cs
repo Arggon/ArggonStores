@@ -203,4 +203,24 @@ public class ToastServiceTest
         _time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.Null(service.Current);
     }
+
+    [Fact]
+    public void Show_WhilePaused_KeepsReplacementHeld_UntilResume()
+    {
+        var service = new ToastService(_time);
+        service.Show("Primero", durationMs: 5000);
+        service.PauseAutoDismiss();
+
+        service.Show("Segundo", durationMs: 5000);
+        Assert.True(service.IsAutoDismissPaused);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal("Segundo", service.Current?.Message);
+
+        service.ResumeAutoDismiss();
+        Assert.False(service.IsAutoDismissPaused);
+        _time.Advance(TimeSpan.FromMilliseconds(4999));
+        Assert.NotNull(service.Current);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Null(service.Current);
+    }
 }

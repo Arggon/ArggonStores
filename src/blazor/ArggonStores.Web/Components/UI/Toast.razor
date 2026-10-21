@@ -33,6 +33,12 @@
     /// service owns the timer (Duration="0") forward it so service toasts pause too.
     /// </summary>
     [Parameter] public EventCallback<bool> OnPausedChanged { get; set; }
+    /// <summary>
+    /// Mount already paused (a replacement for a toast the user is hovering or
+    /// focusing). On mount the JS reports whether the pointer/focus is really on
+    /// the new toast; if not, the pause is released.
+    /// </summary>
+    [Parameter] public bool StartPaused { get; set; }
 
     private ElementReference toastElement;
     private IJSObjectReference? module;
@@ -67,7 +73,13 @@
         // service owns auto-dismiss, and a non-zero Duration here would create a
         // second, conflicting dismiss policy (double timers / early dismiss).
         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
-        if (Duration > 0)
+        if (StartPaused)
+        {
+            isPaused = true;
+            isHovered = true; // released by the mount check or a later mouseleave
+            remainingMs = Duration;
+        }
+        else if (Duration > 0)
         {
             remainingMs = Duration;
             ArmTimer();
@@ -95,6 +107,16 @@
             if (disposed || isDismissed)
             {
                 await DetachAvoidanceAsync();
+                return;
+            }
+
+            if (isPaused && StartPaused)
+            {
+                var held = await module.InvokeAsync<bool>("isHeld", toastElement);
+                if (!held && !disposed)
+                {
+                    await ReleaseHold();
+                }
             }
         }
         catch (Exception)
@@ -133,9 +155,17 @@
         }
     }
 
+    private async Task ReleaseHold()
+    {
+        isHovered = false;
+        hasFocus = false;
+        await Resume(EventArgs.Empty);
+        StateHasChanged();
+    }
+
     private async Task Resume(EventArgs e)
     {
-        if (e is MouseEventArgs) isHovered = false; else hasFocus = false;
+        if (e is MouseEventArgs) isHovered = false; else if (e is FocusEventArgs) hasFocus = false;
         if (!isPaused || isHovered || hasFocus)
         {
             return;
