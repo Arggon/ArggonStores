@@ -9,7 +9,7 @@
 {
     <div id="page-storefront" class="min-h-screen bg-surface text-on-surface">
         <section class="relative overflow-hidden bg-chrome-dark bg-hero-glow">
-            <div class="mx-auto max-w-7xl px-6 py-16 md:px-8 md:py-20 lg:py-24">
+            <div class="mx-auto max-w-7xl px-4 sm:px-6 py-16 md:px-8 md:py-20 lg:py-24">
                 <div class="relative z-10 max-w-2xl">
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
                         @(DataPlane.Store?.Name ?? "Productos")
@@ -30,13 +30,13 @@
                         </p>
                     }
                     <div class="mt-8 flex items-center gap-3 rounded-full border border-white/15 bg-white/10 px-6 py-4 backdrop-blur-md transition-all duration-300 focus-within:border-primary focus-within:bg-white/15 focus-within:scale-[1.02] max-w-lg">
-                        <span class="material-symbols-outlined text-on-dark/60 text-xl">search</span>
+                        <span class="material-symbols-outlined text-on-dark/60 text-xl shrink-0">search</span>
                         <input
                             type="text"
                             value="@DataPlane.SearchTerm"
                             @oninput="DataPlane.HandleSearchInput"
                             placeholder="Buscar productos..." data-testid="storefront-search"
-                            class="flex-1 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
+                            class="flex-1 min-w-0 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
                         />
                     </div>
                 </div>
@@ -53,7 +53,7 @@
             </div>
         </section>
 
-        <div class="mx-auto max-w-7xl px-6 py-10 md:px-8 lg:py-14">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 py-10 md:px-8 lg:py-14">
             @* Store not-found state (task 4.1, design D4): a 404 from the products or
                categories request means the subdomain does not resolve to an active
                store, so the catalog area (chips, grid, pager, cart) is replaced by the

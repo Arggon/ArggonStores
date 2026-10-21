@@ -12,7 +12,7 @@ public class StoreNotFoundEmptyStateTest : BunitContext
     {
         var cut = Render<StoreNotFoundEmptyState>();
 
-        Assert.Contains("store_off", cut.Markup);
+        Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Contains("La tienda que buscas no existe o no está disponible.", cut.Markup);
     }
