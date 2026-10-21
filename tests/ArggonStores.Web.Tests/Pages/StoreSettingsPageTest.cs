@@ -113,7 +113,7 @@ public class StoreSettingsPageTest : BunitContext
 
         var cut = Render<StoreSettings>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Requiere re-autorización", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Requiere reautorización", cut.Markup));
         Assert.Contains("Reautorizar cuenta Mercado Pago", cut.Markup);
     }
 
@@ -342,7 +342,7 @@ public class StoreSettingsPageTest : BunitContext
     }
 
     [Fact]
-    public void ReautorizationNotice_UsesVoseoCopy()
+    public void ReauthorizationNotice_UsesVoseoCopy()
     {
         RegisterSettingsService(ConfiguredSettings() with
         {
@@ -354,5 +354,51 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "La conexión con tu cuenta venció. Reautorizá la cuenta para que ArggonStores pueda renovar el acceso automáticamente.",
             cut.Markup));
+    }
+
+    [Fact]
+    public void SuccessfulSave_RefreshesStoredCardsOnState_ForLaterOffToOnChecks()
+    {
+        // Loaded off with stored credentials; the reload after saving comes back off and
+        // without credentials (stale/edge snapshot). The PUT response says it is now on,
+        // so turning the switch back on must not be treated as an off-to-on change.
+        var initial = ConfiguredSettings() with { MercadoPagoEnabled = false };
+        var reloaded = initial with { MercadoPagoConfigured = false, MercadoPagoPublicKeyMasked = string.Empty };
+        RegisterSettingsService(initial);
+        _cache
+            .SetupSequence(c => c.GetOrFetchAsync(
+                It.IsAny<string>(),
+                It.IsAny<Func<Task<StoreSettingsDto>>>(),
+                It.IsAny<QueryOptions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(initial, isLoading: false, isError: false, error: null, isStale: false))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false));
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<object>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(initial with { MercadoPagoEnabled = true });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        cut.Find("[data-testid='mercadopago-enabled-switch']").Click();
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
+
+        // The stale reload shows the switch off again; turning it back on is the
+        // off-to-on case that must now use the saved (on) baseline.
+        var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Equal("false", mpSwitch.GetAttribute("aria-checked"));
+        mpSwitch.Click();
+        Assert.Equal("true", cut.Find("[data-testid='mercadopago-enabled-switch']").GetAttribute("aria-checked"));
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
     }
 }
