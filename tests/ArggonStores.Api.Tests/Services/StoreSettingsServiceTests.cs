@@ -605,4 +605,174 @@ public class StoreSettingsServiceTests
         Assert.NotEqual(true, existing.MercadoPagoEnabled);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    // ── Card-payment switch: "mercadopago-not-linked" only on an off-to-on change ──
+
+    private static (StoreSettingsService Service, Mock<IUnitOfWork> UnitOfWork, StoreSettings Settings) ArrangeMercadoPago(
+        StoreSettings settings)
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _, out var protector);
+        repository
+            .Setup(r => r.GetByStoreIdAsync(settings.StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        protector
+            .Setup(p => p.EncryptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string v, CancellationToken _) => "enc:" + v);
+        return (service, unitOfWork, settings);
+    }
+
+    private static StoreSettings BuildSettings(bool? enabled, string? accessTokenEncrypted, string? publicKey)
+    {
+        var settings = new StoreSettings(Guid.NewGuid(), Guid.NewGuid());
+        settings.UpdateMercadoPagoCredentials(
+            enabled, accessTokenEncrypted, publicKey,
+            webhookSecretEncrypted: null, mode: null, collectorId: null, userId: null,
+            refreshTokenEncrypted: null);
+        return settings;
+    }
+
+    [Fact]
+    public async Task Update_TurningCardOn_WithStoredCredentials_IsAllowed()
+    {
+        var (service, unitOfWork, settings) = ArrangeMercadoPago(
+            BuildSettings(false, "enc:stored-token", "APP_USR-STORED-PK"));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true
+        });
+
+        Assert.False(result.IsError);
+        Assert.True(settings.MercadoPagoEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_TurningCardOn_WithCredentialsInSameRequest_IsAllowed()
+    {
+        var (service, _, settings) = ArrangeMercadoPago(BuildSettings(false, null, null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true,
+            MercadoPagoAccessToken = "APP_USR-new-token",
+            MercadoPagoPublicKey = "APP_USR-new-pk"
+        });
+
+        Assert.False(result.IsError);
+        Assert.True(settings.MercadoPagoEnabled);
+        Assert.Equal("enc:APP_USR-new-token", settings.MercadoPagoAccessTokenEncrypted);
+        Assert.Equal("APP_USR-new-pk", settings.MercadoPagoPublicKey);
+    }
+
+    [Fact]
+    public async Task Update_TurningCardOn_WithMaskedPlaceholders_KeepsStoredCredentials_AndIsAllowed()
+    {
+        var (service, _, settings) = ArrangeMercadoPago(
+            BuildSettings(false, "enc:stored-token", "APP_USR-STORED-PK1234"));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true,
+            MercadoPagoAccessToken = "••••oken",
+            MercadoPagoPublicKey = "••••1234"
+        });
+
+        Assert.False(result.IsError);
+        Assert.True(settings.MercadoPagoEnabled);
+        Assert.Equal("enc:stored-token", settings.MercadoPagoAccessTokenEncrypted);
+        Assert.Equal("APP_USR-STORED-PK1234", settings.MercadoPagoPublicKey);
+    }
+
+    [Fact]
+    public async Task Update_TurningCardOn_WithMaskedPlaceholdersButNothingStored_Returns400()
+    {
+        var (service, unitOfWork, settings) = ArrangeMercadoPago(BuildSettings(false, null, null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true,
+            MercadoPagoAccessToken = "••••",
+            MercadoPagoPublicKey = "••••"
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinked, result.FirstError.Code);
+        Assert.NotEqual(true, settings.MercadoPagoEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task Update_SwitchOffOrOmitted_WithoutCredentials_IsAllowed(bool? requested)
+    {
+        var (service, unitOfWork, settings) = ArrangeMercadoPago(BuildSettings(false, null, null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = requested,
+            Timezone = "America/Argentina/Buenos_Aires"
+        });
+
+        Assert.False(result.IsError);
+        Assert.NotEqual(true, settings.MercadoPagoEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_AlreadyOnStoreWithoutCredentials_CanSaveUnrelatedSettings()
+    {
+        // Legacy data / OAuth that returned no public key: switch stored on, no credentials.
+        var (service, unitOfWork, settings) = ArrangeMercadoPago(BuildSettings(true, "enc:stored-token", null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true, // the client always sends the current switch value
+            Timezone = "America/Argentina/Buenos_Aires",
+            DeliveryEnabled = true
+        });
+
+        Assert.False(result.IsError);
+        Assert.True(settings.MercadoPagoEnabled);
+        Assert.Equal("America/Argentina/Buenos_Aires", settings.Timezone);
+        Assert.True(settings.DeliveryEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_AlreadyOnStoreWithoutCredentials_CanTurnCardOff()
+    {
+        var (service, _, settings) = ArrangeMercadoPago(BuildSettings(true, null, null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = false
+        });
+
+        Assert.False(result.IsError);
+        Assert.False(settings.MercadoPagoEnabled);
+    }
+
+    [Fact]
+    public async Task Update_TurningCardOn_FromUnsetWithOnlyAccessToken_Returns400()
+    {
+        var (service, _, settings) = ArrangeMercadoPago(BuildSettings(null, "enc:stored-token", null));
+
+        var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinked, result.FirstError.Code);
+    }
 }

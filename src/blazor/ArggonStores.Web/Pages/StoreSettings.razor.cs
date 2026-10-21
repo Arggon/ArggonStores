@@ -49,6 +49,10 @@ public partial class StoreSettings
     // Field-level error for the card-payment switch (rendered under it and
     // referenced via aria-describedby / aria-invalid).
     private string? formError;
+    // Card-payment switch value as last loaded from the server; the "not linked" check
+    // only applies to an off-to-on change, mirroring the API.
+    private bool storedMercadoPagoEnabled;
+    private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
     private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
     private readonly Dictionary<string, string> validationErrors = new();
 
@@ -78,6 +82,7 @@ public partial class StoreSettings
             {
                 settings = result.Data;
                 mercadoPagoEnabled = settings.MercadoPagoEnabled ?? false;
+                storedMercadoPagoEnabled = mercadoPagoEnabled;
                 manualMode = settings.MercadoPagoMode;
                 await InitializeTimezoneSelectionAsync();
                 formError = null;
@@ -208,7 +213,8 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-            toastMessage = formError ?? "Corregí los errores antes de guardar.";
+            // The field message is already announced (role=alert); keep the toast generic.
+            toastMessage = formError is null ? "Corregí los errores antes de guardar." : GenericSaveErrorToast;
             toastType = ToastType.Error;
             return;
         }
@@ -237,7 +243,7 @@ public partial class StoreSettings
             && GetProblemCode(ex) == StoreSettingsErrorCodes.MercadoPagoNotLinked)
         {
             formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
-            toastMessage = formError;
+            toastMessage = GenericSaveErrorToast;
             toastType = ToastType.Error;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
@@ -294,7 +300,7 @@ public partial class StoreSettings
         }
 
         var configuringCredentials = settings!.MercadoPagoConfigured || (hasAccessToken && hasPublicKey);
-        if (mercadoPagoEnabled && !configuringCredentials)
+        if (mercadoPagoEnabled && !storedMercadoPagoEnabled && !configuringCredentials)
         {
             formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
             return false;

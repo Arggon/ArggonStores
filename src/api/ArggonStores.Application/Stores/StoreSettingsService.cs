@@ -174,10 +174,14 @@ public class StoreSettingsService : IStoreSettingsService
             return Result.Updated;
         }
 
-        // Enabling card payments requires a linked account (OAuth or manual credentials),
-        // either already stored or supplied in this same request. Checked before any
-        // mutation so a rejected request leaves the settings untouched.
-        if (request.MercadoPagoEnabled == true)
+        // Turning card payments ON (stored off/unset -> request true) requires a linked
+        // account (OAuth or manual credentials), either already stored or supplied in this
+        // same request; a masked placeholder means "keep the stored value". Stores that are
+        // already on are not re-validated, so they can still save unrelated settings
+        // (timezone, delivery, ...) even with legacy data missing credentials. Checked
+        // before any mutation so a rejected request leaves the settings untouched.
+        var turningOn = request.MercadoPagoEnabled == true && settings.MercadoPagoEnabled != true;
+        if (turningOn)
         {
             var hasAccessToken = !IsUnchanged(request.MercadoPagoAccessToken)
                 || !string.IsNullOrWhiteSpace(settings.MercadoPagoAccessTokenEncrypted);

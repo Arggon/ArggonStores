@@ -266,10 +266,14 @@ public class StoreSettingsPageTest : BunitContext
             var describedBy = toggled.GetAttribute("aria-describedby");
             Assert.False(string.IsNullOrEmpty(describedBy));
             var error = cut.Find($"#{describedBy}");
-            Assert.Contains("Para aceptar tarjeta, primero vinculá tu cuenta de Mercado Pago", error.TextContent);
-            Assert.Contains("Conectar cuenta Mercado Pago", error.TextContent);
+            Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, error.TextContent.Trim());
+            Assert.Contains("Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago", error.TextContent);
         });
         Assert.DoesNotContain("Corregí los errores antes de guardar.", cut.Markup);
+        // Toast is generic so screen readers don't hear the field message twice.
+        Assert.Contains("No se pudo guardar. Revisá los errores.", cut.Markup);
+        Assert.Single(cut.FindAll("*"), e => e.ChildElementCount == 0
+            && e.TextContent.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage));
         _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
 
@@ -311,5 +315,44 @@ public class StoreSettingsPageTest : BunitContext
             Assert.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage,
                 cut.Find($"#{mpSwitch.GetAttribute("aria-describedby")}").TextContent);
         });
+    }
+
+    [Fact]
+    public void AlreadyOnStoreWithoutLinkedAccount_CanSaveUnrelatedSettings()
+    {
+        RegisterSettingsService(new StoreSettingsDto
+        {
+            StoreId = StoreId,
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true,
+            MercadoPagoConfigured = false,
+            MercadoPagoPublicKeyMasked = string.Empty
+        });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
+        var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Null(mpSwitch.GetAttribute("aria-invalid"));
+        Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
+    }
+
+    [Fact]
+    public void ReautorizationNotice_UsesVoseoCopy()
+    {
+        RegisterSettingsService(ConfiguredSettings() with
+        {
+            MercadoPagoOAuthConfigured = true,
+            MercadoPagoOAuthNeedsReAuthorization = true
+        });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Contains(
+            "La conexión con tu cuenta venció. Reautorizá la cuenta para que ArggonStores pueda renovar el acceso automáticamente.",
+            cut.Markup));
     }
 }
