@@ -295,7 +295,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(true);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var closed = false;
 
@@ -319,7 +319,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(false);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(false);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var events = new List<bool>();
 
@@ -341,7 +341,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(true);
         module.SetupModule("watchHold", _ => true);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var events = new List<bool>();
@@ -363,7 +363,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(true);
         module.SetupModule("watchHold", _ => true);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var events = new List<bool>();
@@ -398,9 +398,10 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(true);
         module.SetupModule("watchHold", _ => true);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
+        module.SetupModule("watchLeave", _ => true);
         module.Setup<bool>("isPointerOver", _ => pointerOver()).SetResult(true);
         module.Setup<bool>("isPointerOver", _ => !pointerOver()).SetResult(false);
         return module;
@@ -473,7 +474,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetResult(true);
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetResult(true);
         module.SetupModule("watchHold", _ => true);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         module.Setup<bool>("isPointerOver", _ => true).SetException(new JSException("isPointerOver failed"));
@@ -505,6 +506,56 @@ public class ToastTest : BunitContext
 
         cut.Find(".toast-placement").MouseLeave();
         AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public async Task ConfirmedHover_WindowBlur_AlwaysReleasesAndResumes()
+    {
+        var module = SetupUnconfirmedHoldModule(() => true);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchLeave"]));
+
+        cut.Find(".toast-placement").MouseEnter();
+        await cut.InvokeAsync(() => cut.Instance.PointerLeftWindow());
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+    }
+
+    [Fact]
+    public async Task UnconfirmedHold_AfterBlur_FallbackAndFocusOut_NeverReHold()
+    {
+        // QA on #713 at 2811e0ab: after blur/leave the re-check trusted a stale :hover/hit-test.
+        var module = SetupUnconfirmedHoldModule(() => true);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
+
+        cut.Find("button").FocusIn();                 // focus holds by itself
+        await cut.InvokeAsync(() => cut.Instance.PointerLeftWindow());
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        cut.Find("button").FocusOut();               // pointer re-check says "over", must be ignored
+        AssertReleasedAndAutoDismisses(cut, events, () => closed);
+        Assert.Empty(module.Invocations["isPointerOver"]);   // no stale re-check
+        Assert.Single(module.Invocations["watchHold"]);      // no re-armed watch
+    }
+
+    [Fact]
+    public async Task AfterBlur_RealMouseEnter_HoldsAgain()
+    {
+        var module = SetupUnconfirmedHoldModule(() => true);
+        var events = new List<bool>();
+        var closed = false;
+        var cut = RenderStartPausedTimed(events.Add, () => closed = true);
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchLeave"]));
+
+        await cut.InvokeAsync(() => cut.Instance.PointerLeftWindow());
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
+        cut.Find(".toast-placement").MouseEnter();
+        Advance(60_000);                              // holds indefinitely while really hovered
+        Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
+        Assert.False(closed);
     }
 
     private IRenderedComponent<Toast> RenderStartPausedTimed(Action<bool> onPaused, Action onClose) => Render<Toast>(p =>
@@ -546,7 +597,7 @@ public class ToastTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
-        module.Setup<bool>("isHeld", _ => true).SetException(new JSException("isHeld failed"));
+        module.Setup<bool>("isHeldAfterEntrance", _ => true).SetException(new JSException("isHeldAfterEntrance failed"));
         module.SetupVoid("dispose", _ => true).SetVoidResult();
         var events = new List<bool>();
         var closed = false;

@@ -69,19 +69,31 @@ export function isTooTallToAvoid(rect, viewportHeight) {
 // Last pointer position. A new toast mounted under a stationary pointer gets no
 // mouseenter and may not match :hover yet, so isHeld also hit-tests this point.
 let lastPointer = null;
-document.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'touch') lastPointer = { x: e.clientX, y: e.clientY };
-}, { capture: true, passive: true });
-document.addEventListener('pointerleave', () => { lastPointer = null; }, { passive: true });
-// A blurred window gets no pointer events, so the last position goes stale.
-window.addEventListener('blur', () => { lastPointer = null; });
+// Set when the pointer leaves the document or the window blurs. Chromium keeps
+// :hover and elementFromPoint still hits the toast after a blur, so until a new
+// real pointer event arrives no pointer-based check may report a hold (QA on #713
+// at 2811e0ab: blur/leave re-held through the fallback/focusout re-check).
+let pointerGone = false;
+const pointerSeen = (e) => {
+    if (e.pointerType === 'touch') return;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    pointerGone = false;
+};
+const pointerLost = () => { lastPointer = null; pointerGone = true; };
+document.addEventListener('pointermove', pointerSeen, { capture: true, passive: true });
+document.addEventListener('pointerover', pointerSeen, { capture: true, passive: true });
+document.addEventListener('pointerleave', pointerLost, { passive: true });
+document.documentElement.addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLost(); });
+window.addEventListener('blur', pointerLost);
 
-export function setLastPointer(x, y) { lastPointer = { x, y }; } // test/diagnostic hook
+export function setLastPointer(x, y) { lastPointer = { x, y }; pointerGone = false; } // test/diagnostic hook
 
 /** True when the pointer is over the toast or focus is inside it. */
 export function isHeld(el) {
     if (!el || !el.isConnected) return false;
-    if (el.contains(document.activeElement) || el.matches(':hover')) return true;
+    if (el.contains(document.activeElement)) return true;
+    if (pointerGone) return false;
+    if (el.matches(':hover')) return true;
     if (!lastPointer) return false;
     const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
     if (hit && el.contains(hit)) return true;
@@ -95,11 +107,57 @@ export function isHeld(el) {
  * whose pointer hold was never confirmed, and before the 10s fallback releases.
  */
 export function isPointerOver(el) {
-    if (!el || !el.isConnected) return false;
+    if (!el || !el.isConnected || pointerGone || !document.hasFocus()) return false;
     if (el.matches(':hover')) return true;
-    if (!lastPointer || !document.hasFocus()) return false;
+    if (!lastPointer) return false;
     const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
     return !!(hit && el.contains(hit));
+}
+
+const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
+
+/**
+ * Mount check for a start-paused toast (Designer P2 on #713): the entrance
+ * animation moves the box, so a false isHeld mid-animation is re-checked on
+ * animationend (or after two frames, capped at 1s) before the hold is released.
+ */
+export async function isHeldAfterEntrance(el) {
+    if (isHeld(el)) return true;
+    if (!el || !el.isConnected) return false;
+    const running = typeof el.getAnimations === 'function' && el.getAnimations().some(a => a.playState === 'running');
+    if (running) {
+        await new Promise(res => {
+            const done = () => { el.removeEventListener('animationend', done); clearTimeout(t); res(); };
+            const t = setTimeout(done, 1000);
+            el.addEventListener('animationend', done);
+        });
+    } else {
+        await nextFrame();
+        await nextFrame();
+    }
+    return isHeld(el);
+}
+
+/**
+ * Lifetime watcher: a window blur or the pointer leaving the document always
+ * releases the pointer hold (confirmed or not) and resumes the timer, whatever
+ * :hover or the last pointer position say. A real pointer event over the toast
+ * holds it again.
+ */
+export function watchLeave(el, dotnetRef) {
+    if (!el || !dotnetRef) return null;
+    const notify = () => { pointerLost(); dotnetRef.invokeMethodAsync('PointerLeftWindow').catch(() => { }); };
+    const onOut = (e) => { if (!e.relatedTarget) notify(); };
+    document.addEventListener('pointerleave', notify);
+    document.documentElement.addEventListener('mouseout', onOut);
+    window.addEventListener('blur', notify);
+    return {
+        dispose: () => {
+            document.removeEventListener('pointerleave', notify);
+            document.documentElement.removeEventListener('mouseout', onOut);
+            window.removeEventListener('blur', notify);
+        }
+    };
 }
 
 // A start-paused toast mounted under a stationary pointer never gets mouseenter,
@@ -119,9 +177,12 @@ export function watchHold(el, dotnetRef) {
         if (e.pointerType === 'touch') return;
         lastPointer = { x: e.clientX, y: e.clientY };
         // A move over the toast fires a real mouseenter, which confirms the hold.
-        if (!isHeld(el)) release(); else stop();
+        // Keep watching even when over the toast: Firefox/Safari (and synthetic
+        // moves) may never deliver mouseenter, and the watch must still see a
+        // later move off, leave or blur. A real mouseenter disposes it from .NET.
+        if (!isHeld(el)) release();
     };
-    const onOut = (e) => { if (!e.relatedTarget) { lastPointer = null; release(); } };
+    const onOut = (e) => { if (!e.relatedTarget) { pointerLost(); release(); } };
     function stop() {
         done = true;
         document.removeEventListener('pointermove', onMove, opts);
@@ -135,7 +196,7 @@ export function watchHold(el, dotnetRef) {
     window.addEventListener('blur', release);
     // The window may have blurred between the mount isHeld check and this call
     // (possible cause of QA's 390/200% window-blur flake); no blur event would follow.
-    if (!document.hasFocus()) { lastPointer = null; release(); }
+    if (!document.hasFocus()) { pointerLost(); release(); }
     return { dispose: stop };
 }
 

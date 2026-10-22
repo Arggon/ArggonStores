@@ -55,6 +55,9 @@
     private bool holdUnconfirmed;
     /// <summary>The pointer hold was confirmed by a real mouseenter (not just inferred at mount).</summary>
     private bool hoverConfirmed;
+    /// <summary>Window blurred or pointer left the document since the last real mouseenter: no pointer re-check may re-hold.</summary>
+    private bool pointerGone;
+    private IJSObjectReference? leaveWatch;
     /// <summary>Safety net: an unconfirmed start-paused hold auto-releases after this.</summary>
     public const int StartPausedFallbackMs = 10_000;
     private ITimer? dismissTimer;
@@ -123,9 +126,11 @@
                 return;
             }
 
+            await StartLeaveWatchAsync();
+
             if (isPaused && StartPaused)
             {
-                var held = await module.InvokeAsync<bool>("isHeld", toastElement);
+                var held = await module.InvokeAsync<bool>("isHeldAfterEntrance", toastElement);
                 if (!held && !disposed)
                 {
                     await ReleaseHold();
@@ -160,7 +165,10 @@
     // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
     // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
     // the args type (QA on #713: hover then leave never resumed).
-    private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; ConfirmHold(); return Pause(); }
+    // Contract (Gonzalo/Agent Lead, #713 round 5): while the pointer is really over
+    // the toast it holds indefinitely (WCAG 2.2.1 pause on hover). A window blur or
+    // the pointer leaving the document always releases that hold (PointerLeftWindow).
+    private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; pointerGone = false; ConfirmHold(); return Pause(); }
     private Task OnMouseLeave() { isHovered = false; hoverConfirmed = false; return Resume(); }
 
     // Focus holds the toast by itself, so an unconfirmed pointer hold is only
@@ -200,7 +208,7 @@
         var over = false;
         try
         {
-            if (module is not null && !disposed && !isDismissed)
+            if (module is not null && !disposed && !isDismissed && !pointerGone)
             {
                 over = await module.InvokeAsync<bool>("isPointerOver", toastElement);
             }
@@ -211,7 +219,7 @@
         }
 
         if (!holdUnconfirmed || disposed || isDismissed || hasFocus || hoverConfirmed) return;
-        if (!over)
+        if (!over || pointerGone)
         {
             await ReleaseHold();
             return;
@@ -219,6 +227,63 @@
 
         ArmHoldFallback();
         if (holdWatch is null) await StartHoldWatchAsync();
+    }
+
+    /// <summary>
+    /// From toast.js watchLeave: the window blurred or the pointer left the document.
+    /// Always drops the pointer hold (confirmed or not) and resumes, whatever
+    /// :hover or the last pointer position say; focus still inside the toast keeps it.
+    /// </summary>
+    [JSInvokable]
+    public async Task PointerLeftWindow()
+    {
+        if (disposed || isDismissed) return;
+        pointerGone = true;
+        hoverConfirmed = false;
+        if (holdUnconfirmed)
+        {
+            await ReleaseHold();
+            return;
+        }
+        isHovered = false;
+        await Resume();
+        StateHasChanged();
+    }
+
+    private async Task StartLeaveWatchAsync()
+    {
+        if (module is null || leaveWatch is not null) return;
+        try
+        {
+            selfRef ??= DotNetObjectReference.Create(this);
+            var watch = await module.InvokeAsync<IJSObjectReference?>("watchLeave", toastElement, selfRef);
+            if (disposed || isDismissed)
+            {
+                await DisposeWatchAsync(watch);
+                return;
+            }
+            leaveWatch = watch;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Toast watchLeave failed");
+        }
+    }
+
+    private async Task DisposeWatchAsync(IJSObjectReference? watch)
+    {
+        try
+        {
+            if (watch is not null)
+            {
+                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+                await watch.DisposeAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // Circuit/JS runtime already gone.
+        }
     }
 
     private void ArmHoldFallback()
@@ -233,7 +298,14 @@
         try
         {
             selfRef ??= DotNetObjectReference.Create(this);
-            holdWatch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
+            var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
+            // Reviewer nit: the toast may have been disposed, dismissed or released during the await.
+            if (disposed || isDismissed || !holdUnconfirmed)
+            {
+                await DisposeWatchAsync(watch);
+                return;
+            }
+            holdWatch = watch;
         }
         catch (Exception ex)
         {
@@ -428,6 +500,9 @@
         disposed = true;
         holdFallbackTimer?.Dispose();
         await StopHoldWatchAsync();
+        var lw = leaveWatch;
+        leaveWatch = null;
+        await DisposeWatchAsync(lw);
         selfRef?.Dispose();
         dismissTimer?.Dispose();
         removeTimer?.Dispose();
