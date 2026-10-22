@@ -49,14 +49,14 @@ else
                price + button inline wherever they fit (md 2-column cards) and drops the
                button onto its own line where they don't. *@
             <div class="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <span class="min-w-0 max-w-full [overflow-wrap:anywhere] text-xl font-bold font-headline text-primary">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
+                <span class="min-w-0 max-w-full text-xl font-bold font-headline text-primary"><span class="whitespace-nowrap">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)</span><wbr />/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
                     @* preventDefault is required alongside stopPropagation: the anchor's
                        navigation is the click's default action, which stopPropagation
                        alone does not cancel (bug-product-detail-page-crashes). *@
                     <span class="w-full min-w-0 max-w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
-                        <Button Variant="primary" class="w-full max-w-full whitespace-normal sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
+                        <Button Variant="primary" class="w-full max-w-full whitespace-normal max-sm:px-3 sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
                             <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
                             Agregar
                         </Button>
