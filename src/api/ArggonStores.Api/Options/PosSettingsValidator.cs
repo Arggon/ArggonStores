@@ -19,7 +19,7 @@ namespace ArggonStores.Api.Options;
 ///
 /// ValidateOnStart is enabled in <see cref="PosSettingsOptionsExtensions"/>, so a
 /// bad value aborts startup with a clear message instead of surfacing silently
-/// downstream. Defaults on <see cref="PosSettings"/> ("$" / "USD") pass
+/// downstream. Defaults on <see cref="PosSettings"/> ("$" / "ARS") pass
 /// validation, so environments that do not configure PosSettings (Testing,
 /// integration-test factories) keep working unchanged.
 /// </summary>

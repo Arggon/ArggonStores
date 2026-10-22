@@ -177,7 +177,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
     private string ResolveCurrencyCode()
     {
         return string.IsNullOrWhiteSpace(_posSettings.CurrencyCode)
-            ? "ARS"
+            ? PosSettings.DefaultCurrencyCode
             : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
     }
 

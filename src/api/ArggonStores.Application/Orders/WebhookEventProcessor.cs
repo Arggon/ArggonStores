@@ -34,7 +34,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         // Same resolution as MercadoPagoGateway.ResolveCurrencyCode: the currency every
         // preference and card payment is created in.
         var code = posSettings.Value.CurrencyCode;
-        _expectedCurrency = string.IsNullOrWhiteSpace(code) ? "ARS" : code.Trim().ToUpperInvariant();
+        _expectedCurrency = string.IsNullOrWhiteSpace(code) ? PosSettings.DefaultCurrencyCode : code.Trim().ToUpperInvariant();
         _logger = logger;
     }
 

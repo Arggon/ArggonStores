@@ -121,6 +121,41 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Process_ArsPayment_WithDefaultPosSettings_IsAccepted()
+    {
+        // No PosSettings:CurrencyCode configured (prod today): the default must be ARS,
+        // otherwise every real Argentine payment would be rejected on currency.
+        var paymentReader = new Mock<IMercadoPagoPaymentReader>();
+        var orderService = new Mock<IOrderService>();
+        var webhookEventRepository = new Mock<IWebhookEventRepository>();
+        var processor = new WebhookEventProcessor(
+            paymentReader.Object,
+            orderService.Object,
+            webhookEventRepository.Object,
+            CreateResolver().Object,
+            Options.Create(new PosSettings()),
+            NullLogger<WebhookEventProcessor>.Instance);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId, currency: "ARS"));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.Equal("ARS", new PosSettings().CurrencyCode);
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        orderService.Verify(
+            s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     // ── Permanent failures ──────────────────────────────────────────
 
     [Theory]

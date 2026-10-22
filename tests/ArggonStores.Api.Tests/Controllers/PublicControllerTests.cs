@@ -14,7 +14,7 @@ namespace ArggonStores.Tests.Controllers;
 /// Integration tests for <c>GET /api/public/stores/{subdomain}</c>: the public
 /// store payload must expose <c>currencySymbol</c>/<c>currencyCode</c> taken from
 /// <c>PosSettings</c> (issue #272). Asserts both a configured override and the
-/// built-in defaults (<c>$</c>/<c>USD</c>).
+/// built-in defaults (<c>$</c>/<c>ARS</c>).
 /// </summary>
 public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<PublicControllerTests>>, IAsyncLifetime
 {
@@ -77,7 +77,7 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("$", json.RootElement.GetProperty("currencySymbol").GetString());
-        Assert.Equal("USD", json.RootElement.GetProperty("currencyCode").GetString());
+        Assert.Equal("ARS", json.RootElement.GetProperty("currencyCode").GetString());
     }
 
     [Fact]
