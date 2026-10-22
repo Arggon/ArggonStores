@@ -324,10 +324,10 @@ stages:
             packageType: sdk
             useGlobalJson: true
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
-        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
-        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
-        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
-        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
+        # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
+        # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
+        # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
+        # (task-ci-skip-nuget-cache-all-self-hosted).
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
@@ -481,10 +481,10 @@ stages:
             packageType: sdk
             useGlobalJson: true
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
-        # Skipped on the self-hosted arggon-box: NUGET_PACKAGES lives in its persistent
-        # work volume, so the restore only re-downloaded ~2.8 GB already on disk
-        # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
-        # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
+        # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
+        # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
+        # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
+        # (task-ci-skip-nuget-cache-all-self-hosted).
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
