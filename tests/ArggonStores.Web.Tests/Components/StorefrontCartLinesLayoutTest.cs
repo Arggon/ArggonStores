@@ -84,12 +84,15 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     }
 
     [Fact]
-    public void CartLine_StepperColumn_KeepsTheStepperDesignWidthBelowSm_AndYieldsAtSmAndUp()
+    public void CartLine_StepperColumn_KeepsTheStepperDesignWidthBelowSm_AndKeepsARemBasisAtSmAndUp()
     {
         // basis-[240px] is the stepper's own max-w: below sm the column refuses to
         // be narrower than the stepper's designed width, which is what pushes the
         // price and the remove control onto the second line instead of letting the
-        // stepper spill out of the column. sm:basis-0 restores the single-line row.
+        // stepper spill out of the column. From sm up the basis is 8rem, not 0: at
+        // 100% font the row stays single-line (128px fits beside the price), at 200%
+        // the 256px basis wraps the price/remove below the name instead of squeezing
+        // the name to one character per line (Designer P1 on #714 round 6).
         var column = RowOf(RenderLine()).FirstElementChild!.NextElementSibling!;
 
         var classes = column.ClassName;
@@ -97,7 +100,8 @@ public class StorefrontCartLinesLayoutTest : BunitContext
         Assert.Contains("grow", classes);
         Assert.Contains("min-w-0", classes);
         Assert.Contains("basis-[240px]", classes);
-        Assert.Contains("sm:basis-0", classes);
+        Assert.Contains("sm:basis-[8rem]", classes);
+        Assert.DoesNotContain("sm:basis-0", classes);
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace ArggonStores.Web.Tests.Pages;
 /// page, so an <c>@onclick</c> splatted onto <c>&lt;Button&gt;</c> went unnoticed).
 /// Pattern split: <c>ButtonTest</c> covers the <see cref="Button"/> OnClick guard
 /// MECHANISM; these tests cover that the PAGE wires it correctly — clicking
-/// "Explorar Tiendas" must invoke the wired callback and navigate via
+/// "Explorar tiendas" must invoke the wired callback and navigate via
 /// <see cref="NavigationManager"/> (never a splatted onclick attribute).
 /// </summary>
 public class MarketplaceHomepageTest : BunitContext
@@ -53,7 +53,7 @@ public class MarketplaceHomepageTest : BunitContext
         var cut = RenderLoadedHomepage();
 
         Assert.Contains("Tu mercado,", cut.Markup);
-        Assert.Contains("Explorar Tiendas", cut.Markup);
+        Assert.Contains("Explorar tiendas", cut.Markup);
         Assert.NotNull(cut.Find("input"));
         cut.WaitForAssertion(() =>
             _marketplaceService.Verify(s => s.GetPublicStoresAsync(It.IsAny<CancellationToken>()), Times.Once));

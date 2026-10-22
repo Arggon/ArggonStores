@@ -15,7 +15,7 @@ namespace ArggonStores.E2E.Tests;
 [Trait("Category", "E2E")]
 public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
-    private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+    private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
     // 40 ms between keys is scanner cadence (well under the 50 ms key gap): the old
     // classifier truncated exactly such a burst after its first two characters.

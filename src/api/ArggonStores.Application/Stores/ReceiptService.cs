@@ -210,7 +210,7 @@ public class ReceiptService : IReceiptService
                             qrSection.Item().AlignCenter().Width(35, Unit.Millimetre).Image(qrBytes);
                         }
 
-                        qrSection.Item().PaddingTop(1).AlignCenter().Text(store.FooterMessage ?? "Gracias por su compra").FontSize(7).Italic();
+                        qrSection.Item().PaddingTop(1).AlignCenter().Text(store.FooterMessage ?? "¡Gracias por tu compra!").FontSize(7).Italic();
                     });
                 });
             });

@@ -16,7 +16,7 @@ public class PublicLayoutTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         // Default: guest with a completed (no-op) initialization — both session
-        // containers start anonymous so the header renders "Iniciar Sesión".
+        // containers start anonymous so the header renders "Iniciar sesión".
         _customerSession.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
         Services.AddSingleton(_customerSession.Object);
 

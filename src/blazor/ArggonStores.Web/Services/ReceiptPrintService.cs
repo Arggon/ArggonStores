@@ -34,7 +34,7 @@ public class ReceiptPrintService : IReceiptPrintService
 
             _webUsbSupported = await _module.InvokeAsync<bool>("isWebUsbSupported");
             if (!_webUsbSupported)
-                throw new InvalidOperationException("WebUSB no está disponible en este navegador. Usa Chrome o Edge.");
+                throw new InvalidOperationException("WebUSB no está disponible en este navegador. Usá Chrome o Edge.");
 
             object? device = null;
             try
@@ -44,7 +44,7 @@ public class ReceiptPrintService : IReceiptPrintService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Thermal printer discovery failed for receipt {ReceiptNumber}", sale.ReceiptNumber);
-                throw new InvalidOperationException("No se seleccionó ninguna impresora. Conecta una impresora térmica por USB e intenta de nuevo.", ex);
+                throw new InvalidOperationException("No se seleccionó ninguna impresora. Conectá una impresora térmica por USB e intentá de nuevo.", ex);
             }
 
             if (device is null)
@@ -89,7 +89,7 @@ public class ReceiptPrintService : IReceiptPrintService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Thermal print failed for receipt {ReceiptNumber}", sale.ReceiptNumber);
-                throw new InvalidOperationException("Error al imprimir. Verifica que la impresora esté conectada y encendida.", ex);
+                throw new InvalidOperationException("Error al imprimir. Verificá que la impresora esté conectada y encendida.", ex);
             }
         }
         finally

@@ -48,7 +48,7 @@ public sealed class PosLoginTests(E2EAppHostFixture fixture) : PlaywrightPageTes
         await Page.WaitForSelectorAsync("#pos-cart", new()
         {
             State = WaitForSelectorState.Visible,
-            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+            Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds,
         });
     }
 

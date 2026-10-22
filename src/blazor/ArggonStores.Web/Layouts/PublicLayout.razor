@@ -8,12 +8,12 @@
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
-            class="sticky top-0 z-40 h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 transition-all duration-300">
+            class="sticky top-0 z-40 h-16 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
         @if (FeatureFlags.IsMarketplaceEnabled)
         {
-            <a href="/marketplace" class="flex items-center gap-2.5 group">
-                <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
-                <span class="text-xl font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
+            <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
+                <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
+                <span class="text-xl font-extrabold text-white tracking-tight font-headline min-w-0 truncate">ArggonStores</span>
             </a>
         }
 
@@ -42,7 +42,7 @@
                 }
                 else
                 {
-                    <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
+                    <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar sesión</a>
                 }
             }
         </nav>
@@ -52,7 +52,7 @@
            rendered as explicit "true"/"false" strings — a bare Blazor bool
            renders empty (PR #541/#550 precedent). aria-controls points at the
            menu (bug-manager-mobile-drawer-semantics pattern, PRs #564/#568). *@
-        <button @onclick="ToggleMenu" class="md:hidden text-white p-2 active:scale-90 transition-transform" type="button"
+        <button @onclick="ToggleMenu" class="md:hidden shrink-0 text-white p-2 active:scale-90 transition-transform" type="button"
                 aria-label="Menú de navegación"
                 aria-controls="public-mobile-nav"
                 aria-expanded="@(_menuOpen ? "true" : "false")"
@@ -104,7 +104,7 @@
                         }
                         else
                         {
-                            <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar Sesión</a>
+                            <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar sesión</a>
                         }
                     }
                 </nav>
@@ -112,12 +112,12 @@
         </div>
     }
 
-    <main class="flex-1 bg-surface">
+    <main class="flex-1 min-w-0 bg-surface">
         @Body
     </main>
 
     <footer class="bg-chrome-dark-hover shrink-0">
-        <div class="max-w-6xl mx-auto px-6 pt-16 pb-8">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-8">
             @* task-issue-53: Support + Legal sections are back with real routes (never
                href="#"); the page routes live in Pages/Public/ and render regardless of
                the marketplace feature flag, so these links are always valid. *@
@@ -125,9 +125,9 @@
                 <div>
                     @if (FeatureFlags.IsMarketplaceEnabled)
                     {
-                        <a href="/marketplace" class="flex items-center gap-2.5 mb-4">
-                            <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
-                            <span class="text-lg font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
+                        <a href="/marketplace" class="flex items-center gap-2.5 mb-4 min-w-0">
+                            <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
+                            <span class="text-lg font-extrabold text-white tracking-tight font-headline min-w-0 [overflow-wrap:anywhere]">ArggonStores</span>
                         </a>
                     }
                     <p class="text-sm text-on-dark-muted leading-relaxed max-w-xs">Tu mercado, en un solo lugar.</p>
@@ -154,7 +154,7 @@
                         }
                         else
                         {
-                            <li><a href="/login" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
+                            <li><a href="/login" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Iniciar sesión</a></li>
                         }
                     </ul>
                 </div>
@@ -162,7 +162,7 @@
                 <div>
                     <h4 class="text-xs font-semibold text-white/60 uppercase tracking-widest mb-4">Soporte</h4>
                     <ul class="space-y-2.5">
-                        <li><a href="/help" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Centro de Ayuda</a></li>
+                        <li><a href="/help" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Centro de ayuda</a></li>
                         <li><a href="/contact" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Contacto</a></li>
                     </ul>
                 </div>
@@ -170,8 +170,8 @@
                 <div>
                     <h4 class="text-xs font-semibold text-white/60 uppercase tracking-widest mb-4">Legal</h4>
                     <ul class="space-y-2.5">
-                        <li><a href="/privacy" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Política de Privacidad</a></li>
-                        <li><a href="/terms" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Términos y Condiciones</a></li>
+                        <li><a href="/privacy" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Política de privacidad</a></li>
+                        <li><a href="/terms" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Términos y condiciones</a></li>
                     </ul>
                 </div>
             </div>
@@ -205,7 +205,7 @@
         Navigation.LocationChanged += OnLocationChanged;
         // task-bind-publiclayout-header-login-button-to-customersession: CustomerSession
         // restores asynchronously on boot. During that brief window the header renders
-        // the guest state ("Iniciar Sesión") — chosen deliberately so guests see the
+        // the guest state ("Iniciar sesión") — chosen deliberately so guests see the
         // expected link immediately; once restoration completes, OnChange fires and the
         // header flips to the authenticated identity without a manual reload (same
         // pattern as CustomerAuthGate / bug-issue-59).

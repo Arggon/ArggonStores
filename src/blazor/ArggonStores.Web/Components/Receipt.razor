@@ -74,7 +74,7 @@
             <div class="mt-4 flex flex-col gap-3">
                 <button type="button" data-testid="receipt-thermal-print" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@(pdfLoading || _printBusy)">
                     <span class="material-symbols-outlined text-lg">print</span>
-                    Imprimir Recibo Térmico
+                    Imprimir recibo térmico
                 </button>
                 <div class="flex gap-3">
                     <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-1" @onclick="DownloadPdfAsync" disabled="@pdfLoading">
@@ -82,7 +82,7 @@
                         Descargar PDF
                     </button>
                     <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-primary text-on-primary hover:bg-primary-container" @onclick="OnNewSale">
-                        @(IsPreview ? "Cerrar Vista Previa" : "Nueva Venta")
+                        @(IsPreview ? "Cerrar vista previa" : "Nueva venta")
                     </button>
                 </div>
             </div>
@@ -310,7 +310,7 @@
     {
         Name = "ARGGON STORES",
         Address = "",
-        FooterMessage = "Gracias por su compra!"
+        FooterMessage = "¡Gracias por tu compra!"
     };
 
     private async Task DownloadPdfAsync()

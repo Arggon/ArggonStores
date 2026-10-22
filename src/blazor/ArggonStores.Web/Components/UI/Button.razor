@@ -1,6 +1,6 @@
 @namespace ArggonStores.Web.Components.UI
 
-<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="GetSplatAttributes()">
+<button @ref="element" type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="GetSplatAttributes()">
     <span class="@(Loading ? "opacity-0" : "opacity-100") transition-opacity duration-200 inline-flex items-center justify-center">
         @ChildContent
     </span>
@@ -13,6 +13,11 @@
 </button>
 
 @code {
+    private ElementReference element;
+
+    /// <summary>Moves focus to the rendered button (e.g. to restore it after a save).</summary>
+    public ValueTask FocusAsync() => element.FocusAsync();
+
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string Variant { get; set; } = "primary";
     [Parameter] public string Size { get; set; } = "md";

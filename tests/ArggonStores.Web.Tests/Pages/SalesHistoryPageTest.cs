@@ -209,7 +209,7 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find("tbody tr").Click();
 
-        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Contains("Detalle de venta", cut.Markup);
         Assert.Contains(FormattedBuenosAires, cut.Markup);
         Assert.DoesNotContain("2026-08-01T00", cut.Markup);
     }
@@ -470,7 +470,7 @@ public class SalesHistoryPageTest : BunitContext
 
         MobileCardList(cut).QuerySelector(".cursor-pointer")!.Click();
 
-        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Contains("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -483,7 +483,7 @@ public class SalesHistoryPageTest : BunitContext
         // the card's tap-to-open detail modal handler.
         card.QuerySelector("button[title='Reimprimir recibo']")!.Click();
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -543,7 +543,7 @@ public class SalesHistoryPageTest : BunitContext
         // found at dispatch time.
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
 
-        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Contains("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -553,7 +553,7 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown("ArrowDown"));
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -567,7 +567,7 @@ public class SalesHistoryPageTest : BunitContext
         // handler of their own for bUnit to dispatch on.
         cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     [Theory]
@@ -585,7 +585,7 @@ public class SalesHistoryPageTest : BunitContext
         // rationale as the desktop-row tests).
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown(key));
 
-        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Contains("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -595,7 +595,7 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown("ArrowDown"));
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -610,7 +610,7 @@ public class SalesHistoryPageTest : BunitContext
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!
             .QuerySelector(".items-center.gap-2")!.KeyDown("Enter"));
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     // ---- Sale detail modal + reprint: products come from the detail endpoint ----
@@ -748,7 +748,7 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-error']")));
 
         // The modal stays open on the list row and never claims products.
-        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Contains("Detalle de venta", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
         Assert.Contains("No se pudieron cargar los productos",
             cut.Find("[data-testid='sale-detail-error']").TextContent);
@@ -773,7 +773,7 @@ public class SalesHistoryPageTest : BunitContext
 
         DesktopListRow(cut).Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de venta", cut.Markup));
         Assert.True(_escapeCanExecute!());
     }
 
@@ -788,11 +788,11 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
         DesktopListRow(cut).Click();
-        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de venta", cut.Markup));
 
         await _escapeHandler!(new KeyboardEventArgs { Key = "Escape" });
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle de Venta", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle de venta", cut.Markup));
         Assert.False(_escapeCanExecute!());
     }
 
@@ -1099,7 +1099,7 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
         DesktopListRow(cut).Click();
-        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de venta", cut.Markup));
         return cut;
     }
 
@@ -1112,7 +1112,7 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Detalle de Venta", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Detalle de venta", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]
@@ -1123,7 +1123,7 @@ public class SalesHistoryPageTest : BunitContext
         await cut.InvokeAsync(() =>
             cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
     [Fact]
@@ -1133,6 +1133,6 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find(".backdrop-blur-md").Click();
 
-        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+        Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 }

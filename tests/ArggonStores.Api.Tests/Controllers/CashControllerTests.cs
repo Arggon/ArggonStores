@@ -315,14 +315,16 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
     }
 
     [Fact]
-    public async Task GetCurrentShift_NoOpenShift_Returns404()
+    public async Task GetCurrentShift_NoOpenShift_Returns204WithEmptyBody()
     {
+        // issue #693: no open shift is an expected empty result, not a 404.
         await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/current-shift");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

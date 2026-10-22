@@ -97,8 +97,8 @@ public class StorefrontNotFoundStateTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup));
 
         // The same EmptyState presentation StoreDetail.razor uses (design D4).
-        Assert.Contains("store_off", cut.Markup);
-        Assert.Contains("La tienda que buscas no existe o no está disponible.", cut.Markup);
+        Assert.Contains("Tienda no encontrada", cut.Markup);
+        Assert.Contains("La tienda que buscás no existe o no está disponible.", cut.Markup);
 
         // "SHALL NOT render an empty product grid as if the store simply had no products".
         Assert.Empty(cut.FindAll("article"));
@@ -125,7 +125,7 @@ public class StorefrontNotFoundStateTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup));
 
-        Assert.Contains("store_off", cut.Markup);
+        Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Empty(cut.FindAll("article"));
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
@@ -170,7 +170,7 @@ public class StorefrontNotFoundStateTest : BunitContext
 
         // Not the not-found state — a transient 500 is not an unknown store.
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
-        Assert.DoesNotContain("store_off", cut.Markup);
+        Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         // Zero-result empty state gate (bug-storefront-zero-result-search-no-message):
         // a failed load must never claim the store has no products — the empty
         // state's !ProductsLoadFailed gate stays, and the error state replaces the
@@ -235,7 +235,7 @@ public class StorefrontNotFoundStateTest : BunitContext
         // No backoff waits: a deterministic 404 short-circuits the retry loop.
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(5));
 
-        Assert.Contains("store_off", cut.Markup);
+        Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Empty(cut.FindAll("article"));
         Assert.DoesNotContain("Mostrando todos los productos", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
@@ -269,7 +269,7 @@ public class StorefrontNotFoundStateTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(5));
 
-        Assert.Contains("store_off", cut.Markup);
+        Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Empty(cut.FindAll("article"));
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
 

@@ -36,7 +36,7 @@ public class InventoryCategoryModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Categories, MakeCategories()));
 
-        Assert.Contains("Gestionar Categorías", cut.Markup);
+        Assert.Contains("Gestionar categorías", cut.Markup);
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public class InventoryCategoryModalTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Gestionar Categorías", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Gestionar categorías", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]

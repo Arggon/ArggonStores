@@ -99,7 +99,7 @@ public partial class AddressSelector : ComponentBase
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Failed to save address from checkout");
-            saveError = "No se pudo guardar la dirección. Intenta de nuevo.";
+            saveError = "No se pudo guardar la dirección. Intentá de nuevo.";
         }
         finally
         {

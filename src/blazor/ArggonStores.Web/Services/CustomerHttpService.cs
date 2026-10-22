@@ -170,7 +170,7 @@ public abstract class CustomerHttpService(
     /// more specific reason (e.g. the server's 429 message).
     /// </summary>
     internal const string CsrfUnavailableMessage =
-        "No pudimos verificar tu sesión. Vuelve a intentarlo en unos segundos.";
+        "No pudimos verificar tu sesión. Volvé a intentarlo en unos segundos.";
 
     /// <summary>
     /// The refresh and antiforgery-bootstrap endpoints are excluded from 401

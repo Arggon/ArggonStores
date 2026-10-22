@@ -6,7 +6,7 @@ namespace ArggonStores.Web.Helpers;
 
 /// <summary>
 /// User-facing copy for a failed category write, shared by every surface that manages
-/// categories (the manager's category screen and the inventory "Gestionar Categorías"
+/// categories (the manager's category screen and the inventory "Gestionar categorías"
 /// modal) so the two never drift into different wording for the same failure.
 /// <para>
 /// The API owns the rules and reports each refusal with a stable

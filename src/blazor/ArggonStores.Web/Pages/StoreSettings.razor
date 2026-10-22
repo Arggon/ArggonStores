@@ -1,19 +1,19 @@
 @page "/inventory/store-settings"
 @layout Layouts.ManagerLayout
 
-<PageTitle>Configuración de la Tienda - ArggonStores Manager</PageTitle>
+<PageTitle>Configuración de la tienda - ArggonStores Manager</PageTitle>
 
-<div class="p-6 animate-fade-in">
+<div class="p-4 sm:p-6 animate-fade-in min-w-0">
     @if (!string.IsNullOrEmpty(toastMessage))
     {
         <Toast Message="@toastMessage" Type="@toastType" OnClose="ClearToast" />
     }
-    <div class="flex justify-between items-center mb-6">
-        <div class="flex items-center gap-3">
-            <span class="material-symbols-outlined text-on-surface-variant">settings</span>
-            <div>
-                <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la Tienda</h1>
-                <p class="text-on-surface-variant">Configura las preferencias de gestión de tu tienda.</p>
+    <div class="flex justify-between items-center mb-6 min-w-0">
+        <div class="flex items-center gap-3 min-w-0">
+            <span class="material-symbols-outlined text-on-surface-variant shrink-0">settings</span>
+            <div class="min-w-0 [overflow-wrap:anywhere]">
+                <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la tienda</h1>
+                <p class="text-on-surface-variant">Configurá las preferencias de gestión de tu tienda.</p>
             </div>
         </div>
     </div>
@@ -28,7 +28,7 @@
     {
         <Card Hover="false">
             <div class="flex items-center justify-between gap-6 p-6 border-b border-outline-variant/20">
-                <div class="flex-1">
+                <div class="flex-1 min-w-0 [overflow-wrap:anywhere]">
                     <h2 class="text-base font-semibold text-on-surface">Exigir aprobador independiente</h2>
                     <p class="text-sm text-on-surface-variant">Exigir aprobador independiente para reconciliar cierres de caja. Cuando está activado, nadie puede aprobar o ajustar su propio cierre.</p>
                 </div>
@@ -42,8 +42,8 @@
             </div>
 
             <div class="flex items-center justify-between gap-6 p-6 border-b border-outline-variant/20">
-                <div class="flex-1">
-                    <h2 class="text-base font-semibold text-on-surface">Ventas con delivery</h2>
+                <div class="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                    <h2 class="text-base font-semibold text-on-surface">Ventas con envío a domicilio</h2>
                     <p class="text-sm text-on-surface-variant">Permite que la tienda en línea ofrezca entrega a domicilio. Cuando está desactivado, el checkout sólo ofrece retiro en tienda.</p>
                 </div>
                 <button type="button"
@@ -58,11 +58,11 @@
 
             <div class="p-6 border-b border-outline-variant/20">
                 <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-primary">schedule</span>
-                        <div>
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-primary shrink-0">schedule</span>
+                        <div class="min-w-0 [overflow-wrap:anywhere]">
                             <h2 class="text-base font-semibold text-on-surface">Zona horaria</h2>
-                            <p class="text-sm text-on-surface-variant">Define la zona horaria de la tienda para los cierres de caja y los horarios mostrados. Si no se configura, se usa la zona del navegador.</p>
+                            <p class="text-sm text-on-surface-variant">Definí la zona horaria de la tienda para los cierres de caja y los horarios mostrados. Si no se configura, se usa la zona del navegador.</p>
                         </div>
                     </div>
                 </div>
@@ -87,16 +87,16 @@
 
             <div class="p-6">
                 <div class="flex flex-wrap items-center justify-between gap-4">
-                    <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-primary">payments</span>
-                        <div>
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-primary shrink-0">payments</span>
+                        <div class="min-w-0 [overflow-wrap:anywhere]">
                             <h2 class="text-base font-semibold text-on-surface">Mercado Pago</h2>
-                            <p class="text-sm text-on-surface-variant">Vincula una cuenta de Mercado Pago para cobrar con tarjeta en el POS y la tienda en línea.</p>
+                            <p class="text-sm text-on-surface-variant">Vinculá una cuenta de Mercado Pago para cobrar con tarjeta en el POS y la tienda en línea.</p>
                         </div>
                     </div>
                     @if (settings.MercadoPagoOAuthNeedsReAuthorization)
                     {
-                        <Badge Variant="secondary">Requiere re-autorización</Badge>
+                        <Badge Variant="secondary">Requiere reautorización</Badge>
                     }
                     else if (settings.MercadoPagoConfigured)
                     {
@@ -109,13 +109,17 @@
                 </div>
 
                 <div class="mt-6 flex items-center justify-between gap-6 rounded-2xl bg-surface-container-low p-4">
-                    <div class="flex-1">
+                    <div class="flex-1 min-w-0 [overflow-wrap:anywhere]">
                         <p class="text-sm font-medium text-on-surface">Cobrar con tarjeta (Mercado Pago)</p>
-                        <p class="text-sm text-on-surface-variant">Habilita la opción "Tarjeta (MercadoPago)" en el checkout del POS y el pago en la tienda en línea.</p>
+                        <p class="text-sm text-on-surface-variant">Habilitá la opción "Tarjeta (Mercado Pago)" en el checkout del POS y el pago en la tienda en línea.</p>
                     </div>
                     <button type="button"
                             role="switch"
                             aria-checked="@(mercadoPagoEnabled ? "true" : "false")"
+                            aria-label="Cobrar con tarjeta (Mercado Pago)"
+                            data-testid="mercadopago-enabled-switch"
+                            aria-invalid="@(string.IsNullOrEmpty(formError) ? null : "true")"
+                            aria-describedby="@(string.IsNullOrEmpty(formError) ? null : MercadoPagoEnabledErrorId)"
                             class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
                             @onclick="ToggleMercadoPagoEnabled">
                         <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(mercadoPagoEnabled ? "translate-x-7" : "translate-x-1")"></span>
@@ -124,13 +128,13 @@
 
                 @if (!string.IsNullOrEmpty(formError))
                 {
-                    <p class="mt-3 text-sm text-error">@formError</p>
+                    <p id="@MercadoPagoEnabledErrorId" class="mt-3 text-sm text-error" role="alert">@formError</p>
                 }
 
                 @if (settings.MercadoPagoOAuthNeedsReAuthorization)
                 {
                     <div class="mt-4 rounded-2xl bg-secondary/10 p-4 text-sm text-secondary">
-                        La conexión de la cuenta vencida. Reautoriza la cuenta para que ArggonStores pueda renovar automáticamente el acceso.
+                        La conexión con tu cuenta venció. Reautorizá la cuenta para que ArggonStores pueda renovar el acceso automáticamente.
                     </div>
                 }
 
@@ -157,11 +161,11 @@
                 }
 
                 <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync">
+                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="max-w-full whitespace-normal text-center [overflow-wrap:anywhere]">
                         <span class="material-symbols-outlined text-[18px] mr-1">link</span>
                         @(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")
                     </Button>
-                    <Button Variant="secondary" OnClick="ToggleManualForm">
+                    <Button Variant="secondary" OnClick="ToggleManualForm" class="max-w-full whitespace-normal text-center [overflow-wrap:anywhere]">
                         <span class="material-symbols-outlined text-[18px] mr-1">keyboard</span>
                         @(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")
                     </Button>
@@ -171,7 +175,7 @@
                 {
                     <div class="mt-6 rounded-2xl border border-outline-variant/30 p-5">
                         <h3 class="text-sm font-semibold text-on-surface">Credenciales manuales</h3>
-                        <p class="text-sm text-on-surface-variant mt-1">Pega los valores de tu panel de Mercado Pago. Déjalos en blanco para conservar las credenciales actuales; para reemplazarlas completá los dos campos juntos.</p>
+                        <p class="text-sm text-on-surface-variant mt-1">Pegá los valores de tu panel de Mercado Pago. Dejalos en blanco para conservar las credenciales actuales; para reemplazarlas completá los dos campos juntos.</p>
 
                         <div class="mt-4 grid grid-cols-1 gap-4">
                             <Input Label="Access Token" Type="password" Value="@manualAccessToken" ValueChanged="OnManualAccessTokenChanged" Error="@GetFieldError(nameof(manualAccessToken))" />
@@ -195,8 +199,8 @@
                 }
             </div>
 
-            <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
-                <Button Variant="primary" Loading="@saving" OnClick="Save">
+            <div class="flex flex-wrap justify-end gap-3 px-4 sm:px-6 py-4 border-t border-outline-variant/20">
+                <Button @ref="saveButton" Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-settings-save">
                     <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
                 </Button>
             </div>

@@ -147,7 +147,7 @@ public static class RateLimiterPolicyExtensions
                 var waitText = retryAfterSeconds < 60
                     ? $"{retryAfterSeconds} segundos"
                     : $"{retryAfterSeconds / 60} {(retryAfterSeconds / 60 == 1 ? "minuto" : "minutos")}";
-                var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
+                var response = new { error = $"Demasiados intentos. Intentá nuevamente en {waitText}", retryAfter = retryAfterSeconds };
                 await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
             };
         });

@@ -19,12 +19,12 @@
    programmatic focus legal without adding the aside to the Tab order; the
    StorefrontMobileCartDiscoverabilityTest pins this attribute against the bar's
    CartAsideElementId constant so the pair cannot drift. *@
-<aside id="storefront-cart" tabindex="-1" class="w-full lg:sticky lg:top-6 lg:w-[25rem] lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
-    <div class="rounded-3xl bg-surface-container-lowest p-6 shadow-md">
+<aside id="storefront-cart" tabindex="-1" class="w-full lg:sticky lg:top-6 lg:w-[min(25rem,max(400px,40%))] lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
+    <div class="rounded-3xl bg-surface-container-lowest p-4 sm:p-6 shadow-md min-w-0">
         <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
-            <span class="material-symbols-outlined text-on-surface">shopping_cart</span>
-            <h2 class="text-xl font-bold font-headline">Tu Carrito</h2>
-            <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@CartState.Items.Count</span>
+            <span class="material-symbols-outlined text-on-surface shrink-0">shopping_cart</span>
+            <h2 class="min-w-0 text-xl font-bold font-headline [overflow-wrap:anywhere]">Tu carrito</h2>
+            <span class="shrink-0 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@CartState.Items.Count</span>
         </div>
 
         @* Live region (task 3.2, extracted by issue #43): the announcer renders
@@ -63,8 +63,8 @@
         else if (!string.IsNullOrEmpty(AccountsBaseUrl))
         {
             <div data-testid="customer-guest" class="mb-4 flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
-                <p class="text-sm text-on-surface-variant">Compra como invitado o</p>
-                <a data-testid="customer-login-link" href="@(AccountsBaseUrl.TrimEnd('/') + "/login")" class="text-xs font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Inicia sesión</a>
+                <p class="text-sm text-on-surface-variant">Comprá como invitado o</p>
+                <a data-testid="customer-login-link" href="@(AccountsBaseUrl.TrimEnd('/') + "/login")" class="text-xs font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Iniciá sesión</a>
             </div>
         }
 
@@ -179,7 +179,7 @@
         else
         {
             <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" data-testid="checkout-open" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                Finalizar Compra
+                Finalizar compra
                 <span class="material-symbols-outlined">arrow_forward</span>
             </button>
         }

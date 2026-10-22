@@ -14,7 +14,7 @@ public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : Playwrig
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         var productCard = Page.Locator("article[data-testid^=\"storefront-product-\"]").First;
         await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -29,13 +29,13 @@ public sealed class StorefrontJourneyTests(E2EAppHostFixture fixture) : Playwrig
 
         await Page.WaitForResponseAsync(
             r => r.Url.Contains("/api/storefront/products") && r.Url.Contains("search="),
-            new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+            new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
 
-        var cartDrawer = Page.Locator("#page-storefront aside").Filter(new() { HasText = "Tu Carrito" });
+        var cartDrawer = Page.Locator("#page-storefront aside").Filter(new() { HasText = "Tu carrito" });
         await Expect(cartDrawer.GetByText(productName, new() { Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = timeout });
     }

@@ -28,7 +28,7 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
     private const string OrdersApiPattern = "**/api/storefront/orders**";
     private const string StorefrontProductsApiPattern = "**/api/storefront/products**";
 
-    private static readonly TimeSpan DefaultTimeout = E2EAppHostFixture.DefaultTimeout;
+    private static readonly TimeSpan DefaultTimeout = E2EAppHostFixture.AssertionTimeout;
 
     private string StoreUrl => PosBaseUrl.TrimEnd('/') + "/storefront/principal";
 

@@ -8,7 +8,7 @@
 @using Microsoft.AspNetCore.Components.Web
 @using ArggonStores.Web.Components.UI
 
-<PageTitle>Buscar Tiendas - ArggonStores</PageTitle>
+<PageTitle>Buscar tiendas - ArggonStores</PageTitle>
 
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient">
@@ -101,7 +101,7 @@
                             <div class="flex-1"></div>
                         }
                         <span class="font-headline text-sm font-semibold text-primary inline-flex items-center gap-1.5 group-hover:gap-2.5 transition-all duration-300">
-                            Visitar Tienda
+                            Visitar tienda
                             <span class="material-symbols-outlined text-base">arrow_forward</span>
                         </span>
                     </a>
@@ -110,7 +110,7 @@
         }
         else
         {
-            <EmptyState Icon="search_off" Title="No se encontraron tiendas" Description="Intenta con otro término de búsqueda." />
+            <EmptyState Icon="search_off" Title="No se encontraron tiendas" Description="Probá con otro término de búsqueda." />
         }
     }
 
@@ -118,7 +118,7 @@
     {
         @if (string.IsNullOrWhiteSpace(search))
         {
-            <EmptyState Icon="search" Title="Busca productos" Description="Escribe para buscar productos en todas las tiendas del marketplace." />
+            <EmptyState Icon="search" Title="Buscá productos" Description="Escribí para buscar productos en todas las tiendas del marketplace." />
         }
         else if (isSearchingProducts)
         {
@@ -197,7 +197,7 @@
         }
         else
         {
-            <EmptyState Icon="search_off" Title="No se encontraron productos" Description="Intenta con otro término de búsqueda." />
+            <EmptyState Icon="search_off" Title="No se encontraron productos" Description="Probá con otro término de búsqueda." />
         }
     }
 </section>
@@ -254,7 +254,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load marketplace stores");
-            storesLoadError = "No se pudieron cargar las tiendas. Intenta de nuevo más tarde.";
+            storesLoadError = "No se pudieron cargar las tiendas. Intentá de nuevo más tarde.";
         }
         finally
         {

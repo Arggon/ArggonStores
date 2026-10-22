@@ -67,7 +67,7 @@ public class CustomerSessionStateTests
     /// <summary>The server's rate-limit rejection body (RateLimiterPolicyExtensions.OnRejected).</summary>
     private static HttpResponseMessage RateLimited(int retryAfterSeconds = 60) =>
         RawJson(HttpStatusCode.TooManyRequests,
-            $$"""{"error":"Demasiados intentos. Intente nuevamente en {{retryAfterSeconds}} segundos","retryAfter":{{retryAfterSeconds}}}""");
+            $$"""{"error":"Demasiados intentos. Intentá nuevamente en {{retryAfterSeconds}} segundos","retryAfter":{{retryAfterSeconds}}}""");
 
     private static void RouteAntiforgery(StubHandler handler) =>
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
@@ -194,7 +194,7 @@ public class CustomerSessionStateTests
         await state.InitializeAsync();
 
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 60 segundos", state.RestoreError);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", state.RestoreError);
         Assert.False(state.IsAuthenticated);
         // The exchange was never attempted: without a token the API would reject it.
         Assert.DoesNotContain(handler.Requests, r => r.Endpoint == "api/account/refresh");
@@ -235,7 +235,7 @@ public class CustomerSessionStateTests
         await state.InitializeAsync();
 
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 45 segundos", state.RestoreError);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 45 segundos", state.RestoreError);
         Assert.False(state.IsAuthenticated);
     }
 
@@ -288,7 +288,7 @@ public class CustomerSessionStateTests
         var ex = await Assert.ThrowsAsync<CustomerCsrfUnavailableException>(
             () => state.GetAntiforgeryTokenAsync());
 
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 60 segundos", ex.Message);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", ex.Message);
         // Not an invalid-credentials failure: the mutation must never be sent.
         Assert.IsAssignableFrom<CustomerApiException>(ex);
     }

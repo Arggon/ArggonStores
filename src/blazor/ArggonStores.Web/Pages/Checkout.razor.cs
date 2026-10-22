@@ -312,12 +312,14 @@ public partial class Checkout
             var result = await CheckoutFacade.GetCurrentShiftAsync();
             if (!result.IsError)
             {
+                // issue #693: no open shift now arrives as 204 → a successful
+                // null result, which lands on the open-shift gate.
                 currentShift = result.Data;
             }
             else if (result.StatusCode == 404)
             {
-                // The API's documented "No open shift found": a genuinely closed
-                // shift, so the open-shift gate is the correct surface.
+                // Legacy "No open shift found" 404 (API before #693): still a
+                // genuinely closed shift, so the open-shift gate is correct.
                 currentShift = null;
             }
             else

@@ -46,7 +46,7 @@ public class CashShiftService : ICashShiftService
 
         var existingShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (existingShift != null)
-            return Error.Validation(description: "Ya tienes un turno abierto");
+            return Error.Validation(description: "Ya tenés un turno abierto");
 
         var shift = new CashShift
         {
@@ -80,7 +80,7 @@ public class CashShiftService : ICashShiftService
         catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
         {
             _logger.LogWarning(ex, "Unique violation while opening cash shift for cashier {CashierId}", cashierId);
-            return Error.Validation(description: "Ya tienes un turno abierto");
+            return Error.Validation(description: "Ya tenés un turno abierto");
         }
 
         var cashier = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
@@ -109,7 +109,7 @@ public class CashShiftService : ICashShiftService
     {
         var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
-            throw new InvalidOperationException("No tienes un turno abierto");
+            throw new InvalidOperationException("No tenés un turno abierto");
 
         if (request.ClosingBalance < 0)
             throw new DomainValidationException("El monto de cierre no puede ser negativo");
@@ -178,7 +178,7 @@ public class CashShiftService : ICashShiftService
     {
         var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
-            throw new InvalidOperationException("No tienes un turno abierto");
+            throw new InvalidOperationException("No tenés un turno abierto");
 
         if (request.Amount <= 0)
             throw new InvalidOperationException("El monto debe ser mayor a cero");
@@ -222,7 +222,7 @@ public class CashShiftService : ICashShiftService
     {
         var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
-            throw new InvalidOperationException("No tienes un turno abierto");
+            throw new InvalidOperationException("No tenés un turno abierto");
 
         if (request.Amount <= 0)
             throw new InvalidOperationException("El monto debe ser mayor a cero");
@@ -464,7 +464,7 @@ public class CashShiftService : ICashShiftService
             throw new InvalidOperationException("No se pudieron leer los settings de la tienda");
 
         if (settingsResult.Value.RequireIndependentApprover && approverId == shift.CashierId)
-            throw new DomainValidationException("No puedes reconciliar tu propio turno");
+            throw new DomainValidationException("No podés reconciliar tu propio turno");
 
         shift.ReconciliationStatus = CashReconciliationStatus.Approved;
         shift.ApprovedByUserId = approverId;
@@ -518,7 +518,7 @@ public class CashShiftService : ICashShiftService
             throw new InvalidOperationException("No se pudieron leer los settings de la tienda");
 
         if (settingsResult.Value.RequireIndependentApprover && userId == shift.CashierId)
-            throw new DomainValidationException("No puedes reconciliar tu propio turno");
+            throw new DomainValidationException("No podés reconciliar tu propio turno");
 
         if (request.NewClosingBalance < 0)
             throw new DomainValidationException("El monto de cierre no puede ser negativo");

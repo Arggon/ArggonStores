@@ -2503,7 +2503,7 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
         Assert.Equal("cart-sync-failed", error.Code);
-        Assert.Equal("No se pudo guardar el carrito. Vuelve a intentarlo.", error.DisplayMessage);
+        Assert.Equal("No se pudo guardar el carrito. Volvé a intentarlo.", error.DisplayMessage);
     }
 
     // Issue #50: a CODED rejection keeps its dedicated Spanish message — the server
@@ -2651,7 +2651,7 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
         Assert.NotNull(_cart.CartError);
         Assert.Equal("cart-sync-failed", _cart.CartError!.Code);
-        Assert.Equal("No pudimos guardar tu carrito. Inténtalo de nuevo.", _cart.CartError.DisplayMessage);
+        Assert.Equal("No pudimos guardar tu carrito. Intentalo de nuevo.", _cart.CartError.DisplayMessage);
     }
 
     // Spec: "Generic sync failure" — a successful retry clears the cart-level error.

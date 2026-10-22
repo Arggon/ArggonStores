@@ -21,7 +21,7 @@ else
            (bug-storefront-session-budgets-lockout): explain it and offer the retry. *@
         <div data-testid="account-restore-failed" class="mx-auto mb-4 max-w-md rounded-2xl border border-error/30 bg-error/10 p-6 shadow-md">
             <h2 class="font-headline text-lg font-bold text-on-surface">No pudimos restaurar tu sesión</h2>
-            <p class="mt-1 text-sm text-on-surface-variant">@(CustomerSession.RestoreError ?? "Vuelve a intentarlo en unos segundos.")</p>
+            <p class="mt-1 text-sm text-on-surface-variant">@(CustomerSession.RestoreError ?? "Volvé a intentarlo en unos segundos.")</p>
             <button type="button" data-testid="account-restore-retry" @onclick="RetryRestoreAsync" disabled="@isRetrying"
                     class="mt-4 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60"
                     style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
@@ -31,8 +31,8 @@ else
     }
 
     <div data-testid="account-auth-gate" class="mx-auto max-w-md rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-md">
-        <h2 class="font-headline text-xl font-bold text-on-surface">Inicia sesión</h2>
-        <p class="mt-1 text-sm text-on-surface-variant">Necesitas una cuenta para ver esta página.</p>
+        <h2 class="font-headline text-xl font-bold text-on-surface">Iniciá sesión</h2>
+        <p class="mt-1 text-sm text-on-surface-variant">Necesitás una cuenta para ver esta página.</p>
 
         <div class="mt-4 flex flex-col gap-3">
             <input data-testid="account-login-email" type="email" value="@email"
@@ -56,8 +56,8 @@ else
             </button>
 
             <p class="text-sm text-on-surface-variant">
-                ¿No tienes cuenta?
-                <a href="@AppRoutes.AccountRegister" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Regístrate</a>
+                ¿No tenés cuenta?
+                <a href="@AppRoutes.AccountRegister" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Registrate</a>
             </p>
         </div>
     </div>
@@ -144,7 +144,7 @@ else
         }
         catch (Exception)
         {
-            error = "No se pudo iniciar sesión. Intenta de nuevo.";
+            error = "No se pudo iniciar sesión. Intentá de nuevo.";
         }
         finally
         {

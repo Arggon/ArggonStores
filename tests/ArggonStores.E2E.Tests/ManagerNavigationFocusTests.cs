@@ -66,8 +66,8 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
         // Walk the normal in-app path: POS header link into the manager area, then the
         // sidebar "Pedidos" link. Both are router navigations (no document reload), so
         // no init script replays and the session stays the one the app authenticated.
-        await Page.GetByLabel("Gestión de Inventario").ClickAsync();
-        await AssertFocusedHeadingAsync("Panel de Inventario");
+        await Page.GetByLabel("Gestión de inventario").ClickAsync();
+        await AssertFocusedHeadingAsync("Panel de inventario");
 
         await Page.GetByRole(AriaRole.Link, new() { Name = "Pedidos" }).ClickAsync();
         await AssertFocusedHeadingAsync("Pedidos");
@@ -85,9 +85,9 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
         // At 390x844 the manager sidebar is off-canvas, so the reachable client-side
         // path into manager pages is the POS header link; the heading must still take
         // the focus without painting a ring.
-        await Page.GetByLabel("Gestión de Inventario").ClickAsync();
+        await Page.GetByLabel("Gestión de inventario").ClickAsync();
 
-        await AssertFocusedHeadingAsync("Panel de Inventario");
+        await AssertFocusedHeadingAsync("Panel de inventario");
     }
 
     // Hard-loading a route needs a live session in localStorage BEFORE the document runs.
@@ -102,7 +102,7 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
 
     private async Task AssertFocusedHeadingAsync(string expectedHeading)
     {
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         // FocusOnNavigate focuses the <h1> right after the route renders; wait for the
         // expected heading to actually hold the focus before reading the live DOM.

@@ -1,4 +1,5 @@
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 
 namespace ArggonStores.E2E.Tests;
@@ -16,9 +17,22 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
 
     public HttpClient ApiClient => _apiClient ??= App.CreateHttpClient("api");
 
-    public static TimeSpan DefaultTimeout =>
+    // task-e2e-split-startup-and-assert-timeouts: two budgets instead of one.
+    // StartupTimeout covers environment-bound waits — AppHost build/start, the
+    // pos resource turning healthy, and the WASM runtime boot in the browser —
+    // and stays long in CI (cold containers, cold runtime download).
+    public static TimeSpan StartupTimeout =>
         Environment.GetEnvironmentVariable("CI") is not null
             ? TimeSpan.FromMinutes(5)
+            : TimeSpan.FromSeconds(30);
+
+    // AssertionTimeout bounds every Playwright Expect / WaitFor and every polling
+    // deadline once the app is up, so a real assertion failure in CI fails in
+    // ~30 s instead of burning the 5 min startup budget. Override with
+    // E2E_ASSERTION_TIMEOUT_SECONDS (positive integer) for slow local boxes.
+    public static TimeSpan AssertionTimeout =>
+        int.TryParse(Environment.GetEnvironmentVariable("E2E_ASSERTION_TIMEOUT_SECONDS"), out var seconds) && seconds > 0
+            ? TimeSpan.FromSeconds(seconds)
             : TimeSpan.FromSeconds(30);
 
     public async Task InitializeAsync()
@@ -40,14 +54,31 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
                 "Parameters:mercadopago-webhook-secret=e2e-test-webhook-secret",
                 "Parameters:pos-origin=http://localhost:8080",
             ])
-            .WaitAsync(DefaultTimeout);
+            .WaitAsync(StartupTimeout);
 
-        var app = await appHost.BuildAsync().WaitAsync(DefaultTimeout);
-        await app.StartAsync().WaitAsync(DefaultTimeout);
+        // The AppHost gives Postgres a named data volume (WithDataVolume) so local
+        // dev keeps its data. Under the test builder that name is stable across
+        // runs on the same agent, so seeded stock (e.g. "Leche Entera 1L") was
+        // consumed run after run until storefront search and checkout tests
+        // failed. Strip volume mounts so every E2E run starts from a fresh seed.
+        foreach (var resource in appHost.Resources)
+        {
+            var volumes = resource.Annotations
+                .OfType<ContainerMountAnnotation>()
+                .Where(m => m.Type == ContainerMountType.Volume)
+                .ToList();
+            foreach (var volume in volumes)
+            {
+                resource.Annotations.Remove(volume);
+            }
+        }
+
+        var app = await appHost.BuildAsync().WaitAsync(StartupTimeout);
+        await app.StartAsync().WaitAsync(StartupTimeout);
 
         await app.ResourceNotifications
             .WaitForResourceHealthyAsync("pos", CancellationToken.None)
-            .WaitAsync(DefaultTimeout);
+            .WaitAsync(StartupTimeout);
 
         _app = app;
     }

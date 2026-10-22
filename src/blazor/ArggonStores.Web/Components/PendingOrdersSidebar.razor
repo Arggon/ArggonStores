@@ -5,13 +5,14 @@
 @inject IDateTimeZoneService DateTimeZone
 @inject IKeyboardShortcutService KeyboardShortcutService
 @using ArggonStores.Web.Helpers
+@using Microsoft.AspNetCore.Components.Sections
 @implements IAsyncDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
     <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-on-dark flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">receipt_long</span>
-            Pedidos Online
+            Pedidos online
         </h2>
         <OrdersHubStatusChip />
     </div>
@@ -77,7 +78,7 @@
                                 }
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="text-[11px] text-primary-fixed font-medium">Ver Detalle</span>
+                                <span class="text-[11px] text-primary-fixed font-medium">Ver detalle</span>
                                 <span class="text-[10px] text-on-dark-muted">@FormatTime(order.CreatedAt)</span>
                             </div>
                         </div>
@@ -86,7 +87,7 @@
                     @* task-sidebar-cards-cleanup: cards are pure info cards — the
                        clickable header above is the only interaction and opens the
                        detail modal (OpenDetail), which owns every action
-                       (Pagar/Entregar/Imprimir Recibo/Cancelar with the in-modal
+                       (Pagar/Entregar/Imprimir recibo/Cancelar with the in-modal
                        confirmation flow). The old per-card action footer is gone. *@
                 </div>
             }
@@ -94,6 +95,26 @@
     </div>
 </div>
 
+@* bug #689: on phones the sidebar lives inside the POS drawer, whose slide-in
+   translate makes it the containing block for `fixed` descendants — the detail
+   and receipt modals rendered inside the 240px drawer instead of the viewport.
+   Under PosLayout (which cascades PosOverlayOutlet) the overlays are projected
+   into the layout-root SectionOutlet, outside the drawer, so `fixed inset-0`
+   resolves against the viewport at every width. Rendered standalone (no layout,
+   e.g. component tests) they stay inline. *@
+@if (UseOverlayOutlet)
+{
+    <SectionContent SectionName="@PosOverlaySection.Name">
+        @Overlays
+    </SectionContent>
+}
+else
+{
+    @Overlays
+}
+
+@code {
+    private RenderFragment Overlays => @<text>
 @if (showReceiptModal && receiptSale != null)
 {
     <div class="fixed inset-0 z-50 bg-on-dark/40 flex items-center justify-center" @onclick="CloseReceipt">
@@ -103,8 +124,12 @@
     </div>
 }
 
-@if (showDetailModal && detailOrder != null)
+@if (showDetailModal && detailOrder is { } order)
 {
+    @* bug #689 Esc NRE: the overlay is projected through a SectionOutlet, so on Escape
+       ModalDialog can re-render its stale ChildContent after CloseDetail nulled
+       detailOrder but before the outlet drops it. Bind the order to a local so
+       a late render reads the captured value instead of the (now null) field. *@
     @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
        Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
        primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
@@ -117,31 +142,31 @@
         <ModalDialog Open="true"
                      LabelledBy="@detailTitleId"
                      Class="glass-modal rounded-xl p-6 w-full max-w-md max-h-[80vh] overflow-y-auto"
-                     OnClose="CloseDetail">
+                     OnClose="CloseDetailFromEscape">
             <div class="flex justify-between items-center mb-4">
-                <h3 id="@detailTitleId" class="text-lg font-bold text-on-surface">Detalle del Pedido</h3>
-                <button @onclick="CloseDetail" class="p-1 rounded hover:bg-surface-container transition-colors">
-                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                <h3 id="@detailTitleId" class="text-lg font-bold text-on-surface">Detalle del pedido</h3>
+                <button type="button" @onclick="CloseDetail" aria-label="Cerrar" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded hover:bg-surface-container transition-colors">
+                    <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">close</span>
                 </button>
             </div>
             <div class="space-y-3">
-                <div class="flex justify-between">
-                    <span class="text-sm text-on-surface-variant">Cliente</span>
-                    <span class="text-sm font-medium text-on-surface">@detailOrder.CustomerName</span>
+                <div class="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-start sm:gap-4">
+                    <span class="shrink-0 text-sm text-on-surface-variant">Cliente</span>
+                    <span class="min-w-0 sm:text-right break-words text-sm font-medium text-on-surface" data-testid="order-detail-customer">@order.CustomerName</span>
                 </div>
-                <div class="flex justify-between">
-                    <span class="text-sm text-on-surface-variant">Email</span>
-                    <span class="text-sm font-medium text-on-surface">@detailOrder.CustomerEmail</span>
+                <div class="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-start sm:gap-4">
+                    <span class="shrink-0 text-sm text-on-surface-variant">Email</span>
+                    <span class="min-w-0 sm:text-right break-all text-sm font-medium text-on-surface" data-testid="order-detail-email">@order.CustomerEmail</span>
                 </div>
-                <div class="flex justify-between">
-                    <span class="text-sm text-on-surface-variant">Total</span>
-                    <span class="text-sm font-bold text-on-surface">@FormatMoney(detailOrder.Total)</span>
+                <div class="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-start sm:gap-4">
+                    <span class="shrink-0 text-sm text-on-surface-variant">Total</span>
+                    <span class="text-sm font-bold text-on-surface">@FormatMoney(order.Total)</span>
                 </div>
-                <div class="flex justify-between">
-                    <span class="text-sm text-on-surface-variant">Estado</span>
-                    <span class="flex items-center gap-1">
-                        <span class="text-sm font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(detailOrder.PaymentStatus)">@OrderStatusDisplay.GetPaymentStatusLabel(detailOrder.PaymentStatus)</span>
-                        @if (IsCashOrder(detailOrder))
+                <div class="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-start sm:gap-4">
+                    <span class="shrink-0 text-sm text-on-surface-variant">Estado</span>
+                    <span class="flex flex-wrap sm:justify-end items-center gap-1">
+                        <span class="text-sm font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">@OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)</span>
+                        @if (IsCashOrder(order))
                         {
                             <span data-testid="order-cash-badge" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-secondary-container text-on-secondary-container">
                                 Efectivo
@@ -151,11 +176,11 @@
                 </div>
                 <div class="border-t border-outline-variant/20 pt-3 mt-3">
                     <p class="text-xs font-semibold text-on-surface-variant mb-2">Productos</p>
-                    @foreach (var item in detailOrder.Items)
+                    @foreach (var item in order.Items)
                     {
-                        <div class="flex justify-between text-sm">
-                            <span>@item.ProductName x @Formatting.FormatQuantityValue(item.Quantity)</span>
-                            <span class="font-medium">@FormatMoney(item.LineTotal)</span>
+                        <div class="flex justify-between items-start gap-4 text-sm">
+                            <span class="min-w-0 break-words">@item.ProductName x @Formatting.FormatQuantityValue(item.Quantity)</span>
+                            <span class="shrink-0 font-medium">@FormatMoney(item.LineTotal)</span>
                         </div>
                     }
                 </div>
@@ -172,7 +197,7 @@
                 <div class="mt-6 space-y-3">
                     <p class="text-sm text-on-surface font-medium">@ConfirmPrompt</p>
                     <div class="flex gap-2">
-                        <button class="flex-1 py-2 rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
+                        <button class="flex-1 min-h-[44px] py-2 rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
                                 @onclick="() => confirmingAction = null">Volver</button>
                         <button class="@ConfirmButtonClass"
                                 @onclick="ConfirmFromDetail"
@@ -183,22 +208,24 @@
             else
             {
                 <div class="mt-6 flex gap-2">
-                    @if (detailOrder.PaymentStatus == "Pending")
+                    @if (order.PaymentStatus == "Pending")
                     {
-                        <button class="flex-1 py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
-                                @onclick='() => ConfirmPay(detailOrder.Id)'>Pagar</button>
+                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmPay(order.Id)'>Pagar</button>
                     }
-                    @if (detailOrder.PaymentStatus == "Paid")
+                    @if (order.PaymentStatus == "Paid")
                     {
-                        <button class="flex-1 py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
-                                @onclick='() => ConfirmFulfill(detailOrder.Id)'>Entregar</button>
-                        <button class="flex-1 py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
-                                @onclick="async () => { var orderId = detailOrder.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir Recibo</button>
+                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmFulfill(order.Id)'>Entregar</button>
+                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                                @onclick="async () => { var orderId = order.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir recibo</button>
                     }
-                    <button class="px-3 py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
-                                @onclick='() => ConfirmCancel(detailOrder.Id)'>Cancelar</button>
+                    <button class="px-3 min-h-[44px] py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
+                                @onclick='() => ConfirmCancel(order.Id)'>Cancelar</button>
                 </div>
             }
         </ModalDialog>
     </div>
+}
+    </text>;
 }

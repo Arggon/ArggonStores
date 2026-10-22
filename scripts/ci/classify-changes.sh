@@ -13,7 +13,17 @@
 #               Anything else (code, config, scripts, tests, this pipeline,
 #               an empty diff, a non-PR build) gives tests=true.
 #
-# Usage: scripts/ci/classify-changes.sh BUILD_REASON < paths
+# Merge-commit guard (#688, review of #681): tests=false additionally needs
+# HEAD to be a two-parent merge whose second parent is the PR's head commit,
+# i.e. the refs/pull/N/merge commit, so HEAD^1..HEAD really is the PR's whole
+# change set. Otherwise (a build of the PR head itself, a one-parent HEAD, a
+# merge of something else, a missing PR sha) HEAD^1..HEAD may be only the last
+# commit: a code PR ending in a board commit would look tracker-only. Fail closed.
+#
+# Usage: scripts/ci/classify-changes.sh BUILD_REASON [PR_SOURCE_SHA HEAD_PARENTS] < paths
+#   PR_SOURCE_SHA  $(System.PullRequest.SourceCommitId)
+#   HEAD_PARENTS   space-separated parents of HEAD (`git rev-list --parents -n 1 HEAD`
+#                  minus the first field)
 # Tests: scripts/tests/classify-changes.test.sh
 #
 # Never pipe into `grep -q` here: under `set -o pipefail`, grep -q exits at its
@@ -23,12 +33,18 @@
 set -euo pipefail
 
 reason="${1:-}"
+pr_sha="${2:-}"
+head_parents="${3:-}"
 paths="$(cat)"
+
+merge_ok=false
+read -r -a parents <<<"$head_parents" || true
+if [ -n "$pr_sha" ] && [ "${#parents[@]}" -eq 2 ] && [ "${parents[1]}" = "$pr_sha" ]; then merge_ok=true; fi
 
 web=false; gate=false; tests=true
 if grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)' <<<"$paths"; then web=true; fi
 if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|azure-pipelines\.yml$)' <<<"$paths"; then gate=true; fi
-if [ "$reason" = "PullRequest" ] && [ -n "$paths" ] \
+if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
   && ! grep -qvE '^(ArggonManager/|docs/.+\.md$)' <<<"$paths"; then
   tests=false
 fi
