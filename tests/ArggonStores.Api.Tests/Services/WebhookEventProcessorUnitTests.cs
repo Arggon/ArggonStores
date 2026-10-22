@@ -3,11 +3,13 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -18,21 +20,49 @@ public class WebhookEventProcessorUnitTests
     private static readonly Guid CartId = Guid.NewGuid();
     private static readonly Guid ProductId = Guid.NewGuid();
     private const string PaymentReference = "123456789";
+    private const string StoreCollectorId = "777000111";
+    private const string StoreUserId = "777000222";
+    private const string Currency = "ARS";
+    private const decimal OrderTotal = 110m;
+
+    private static Mock<IStoreMercadoPagoResolver> CreateResolver(string? collectorId = StoreCollectorId, string? userId = StoreUserId)
+    {
+        var resolver = new Mock<IStoreMercadoPagoResolver>();
+        resolver
+            .Setup(r => r.ResolveAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreMercadoPagoCredentials
+            {
+                AccessToken = "TEST_ACCESS_TOKEN",
+                CollectorId = collectorId,
+                UserId = userId
+            });
+        return resolver;
+    }
+
+    private static WebhookEventProcessor NewProcessor(
+        IMercadoPagoPaymentReader paymentReader,
+        IOrderService orderService,
+        IWebhookEventRepository webhookEventRepository,
+        IStoreMercadoPagoResolver? resolver = null) =>
+        new(
+            paymentReader,
+            orderService,
+            webhookEventRepository,
+            resolver ?? CreateResolver().Object,
+            Options.Create(new PosSettings { CurrencyCode = Currency }),
+            NullLogger<WebhookEventProcessor>.Instance);
 
     private static WebhookEventProcessor CreateProcessor(
         out Mock<IMercadoPagoPaymentReader> paymentReader,
         out Mock<IOrderService> orderService,
-        out Mock<IWebhookEventRepository> webhookEventRepository)
+        out Mock<IWebhookEventRepository> webhookEventRepository,
+        IStoreMercadoPagoResolver? resolver = null)
     {
         paymentReader = new Mock<IMercadoPagoPaymentReader>();
         orderService = new Mock<IOrderService>();
         webhookEventRepository = new Mock<IWebhookEventRepository>();
 
-        return new WebhookEventProcessor(
-            paymentReader.Object,
-            orderService.Object,
-            webhookEventRepository.Object,
-            NullLogger<WebhookEventProcessor>.Instance);
+        return NewProcessor(paymentReader.Object, orderService.Object, webhookEventRepository.Object, resolver);
     }
 
     private static WebhookEvent BuildClaimedWebhookEvent(string providerReference = PaymentReference)
@@ -48,10 +78,20 @@ public class WebhookEventProcessorUnitTests
         return webhookEvent;
     }
 
-    private static MercadoPagoPaymentDetails BuildPayment(string status, Guid? orderId) => new()
+    private static MercadoPagoPaymentDetails BuildPayment(
+        string status,
+        Guid? orderId,
+        decimal? amount = OrderTotal,
+        string? currency = Currency,
+        string? collectorId = StoreCollectorId,
+        string? id = PaymentReference) => new()
     {
+        Id = id,
         Status = status,
-        ExternalReference = orderId?.ToString()
+        ExternalReference = orderId?.ToString(),
+        TransactionAmount = amount,
+        CurrencyId = currency,
+        CollectorId = collectorId
     };
 
     // ── Success path ────────────────────────────────────────────────
@@ -68,7 +108,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EcommerceOrder());
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
 
         var result = await processor.ProcessAsync(webhookEvent);
 
@@ -214,7 +254,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EcommerceOrder());
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
         orderService
             .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InsufficientStockException("Stock insuficiente para el producto Leche."));
@@ -244,7 +284,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EcommerceOrder());
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
         orderService
             .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DomainValidationException("Insufficient stock for product Milk."));
@@ -271,7 +311,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EcommerceOrder());
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
         orderService
             .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DomainValidationException(validationMessage));
@@ -313,11 +353,7 @@ public class WebhookEventProcessorUnitTests
             new Mock<IOrderChangedPublisher>().Object,
             new Mock<IDbExceptionInspector>().Object);
 
-        var processor = new WebhookEventProcessor(
-            paymentReader.Object,
-            realOrderService,
-            webhookEventRepository.Object,
-            NullLogger<WebhookEventProcessor>.Instance);
+        var processor = NewProcessor(paymentReader.Object, realOrderService, webhookEventRepository.Object);
 
         var orderId = Guid.NewGuid();
         var order = BuildPendingPaymentOrder(orderId);
@@ -359,11 +395,166 @@ public class WebhookEventProcessorUnitTests
         unitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private static EcommerceOrder BuildPendingPaymentOrder(Guid orderId)
+    // ── Security #723: payment must belong to this store, order, amount and account ──
+
+    public static TheoryData<string, Func<Guid, MercadoPagoPaymentDetails>, string> MismatchedPayments() => new()
+    {
+        { "amount", id => BuildPayment("approved", id, amount: 1m), "amount" },
+        { "missing amount", id => BuildPayment("approved", id, amount: null), "amount" },
+        { "currency", id => BuildPayment("approved", id, currency: "USD"), "currency" },
+        { "missing currency", id => BuildPayment("approved", id, currency: null), "currency" },
+        { "collector", id => BuildPayment("approved", id, collectorId: "999999999"), "collector" },
+        { "missing collector", id => BuildPayment("approved", id, collectorId: null), "collector" },
+        { "payment id", id => BuildPayment("approved", id, id: "555"), "payment id" },
+        { "pending wrong amount", id => BuildPayment("pending", id, amount: 1m), "amount" },
+    };
+
+    [Theory]
+    [MemberData(nameof(MismatchedPayments))]
+    public async Task Process_PaymentNotMatchingOrderOrStore_IsRejectedAndOrderUntouched(
+        string caseName, Func<Guid, MercadoPagoPaymentDetails> buildPayment, string expectedReason)
+    {
+        _ = caseName;
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(buildPayment(orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsRetryableFailure);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.StartsWith("Rejected:", webhookEvent.LastError);
+        Assert.Contains(expectedReason, webhookEvent.LastError);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_ApprovedPaymentForAnotherStoresOrder_IsRejected()
+    {
+        // Repro from #723: tenant A's own approved payment carries victim B's order id.
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, storeId: Guid.NewGuid()));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.Contains("another store", webhookEvent.LastError);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_StoreWithoutMercadoPagoAccountIds_FailsClosed()
+    {
+        var processor = CreateProcessor(
+            out var paymentReader, out var orderService, out var webhookEventRepository,
+            CreateResolver(collectorId: null, userId: null).Object);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_CollectorMatchingStoreUserId_IsAccepted()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId, collectorId: StoreUserId, currency: "ars"));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        orderService.Verify(
+            s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_ApprovedPaymentForAlreadyPaidOrder_IsProcessedWithoutUpdating()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("pending", "Pending")]
+    [InlineData("rejected", "Failed")]
+    public async Task Process_NonApprovedStatus_NeverMarksPaid(string providerStatus, string expectedStatus)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment(providerStatus, orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        await processor.ProcessAsync(webhookEvent);
+
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, expectedStatus, It.IsAny<CancellationToken>()), Times.Once);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static EcommerceOrder BuildPendingPaymentOrder(
+        Guid orderId,
+        Guid? storeId = null,
+        EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment)
     {
         var order = new EcommerceOrder(
             orderId,
-            StoreId,
+            storeId ?? StoreId,
             CartId,
             "order-token",
             "Jane Doe",
@@ -380,8 +571,8 @@ public class WebhookEventProcessorUnitTests
             10m,
             110m,
             DateTime.UtcNow,
-            EcommerceOrderStatus.PendingPayment,
-            PaymentStatus.Pending,
+            status,
+            status == EcommerceOrderStatus.Paid ? PaymentStatus.Paid : PaymentStatus.Pending,
             null);
         order.Items =
         [
