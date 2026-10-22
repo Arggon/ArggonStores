@@ -189,7 +189,9 @@ public partial class StoreSettings
             var result = await StoreSettingsService.GetMercadoPagoAuthorizationUrlAsync();
             if (!string.IsNullOrEmpty(result.AuthorizationUrl))
             {
-                await JSRuntime.InvokeVoidAsync("window.open", result.AuthorizationUrl, "_blank", "noopener,noreferrer");
+                // Top-level navigation (not a popup or fetch): the API start endpoint sets the
+                // OAuth nonce cookie as a first-party response, then redirects to MercadoPago.
+                await JSRuntime.InvokeVoidAsync("window.location.assign", result.AuthorizationUrl);
             }
             else
             {

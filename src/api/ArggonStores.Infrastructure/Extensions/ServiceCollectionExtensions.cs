@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.MercadoPago;
@@ -118,6 +119,8 @@ public static class ServiceCollectionExtensions
         // (same SDK client pattern as PaymentClient, registered as a singleton).
         services.AddSingleton(_ => new OAuthClient());
         services.AddScoped<IMercadoPagoOAuthService, MercadoPagoOAuthService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IMercadoPagoOAuthStateStore, MercadoPagoOAuthStateStore>();
 
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
         services.AddScoped<IMercadoPagoPaymentReader, MercadoPagoPaymentReader>();
