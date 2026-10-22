@@ -114,6 +114,15 @@ export function isPointerOver(el) {
     return !!(hit && el.contains(hit));
 }
 
+// Pointer currently over el (ignores focus and stale state after blur/leave).
+function pointerOverNow(el) {
+    if (pointerGone) return false;
+    if (el.matches(':hover')) return true;
+    if (!lastPointer) return false;
+    const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
+    return !!(hit && el.contains(hit));
+}
+
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
 
 /**
@@ -124,7 +133,10 @@ const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
 export async function isHeldAfterEntrance(el) {
     if (isHeld(el)) return true;
     if (!el || !el.isConnected) return false;
-    const running = typeof el.getAnimations === 'function' && el.getAnimations().some(a => a.playState === 'running');
+    // A just-mounted toast may not have started its animation yet (getAnimations is
+    // empty but animation-name is set), so also wait in that case.
+    const running = (typeof el.getAnimations === 'function' && el.getAnimations().some(a => a.playState === 'running' || a.pending))
+        || (getComputedStyle(el).animationName || 'none') !== 'none' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (running) {
         await new Promise(res => {
             const done = () => { el.removeEventListener('animationend', done); clearTimeout(t); res(); };
@@ -229,6 +241,12 @@ export function avoidFocused(el) {
         if (!el.isConnected) return;
         const focused = focusTarget(el);
         if (!focused || el.contains(focused)) return;
+        // Never move a toast out from under a pointer that is holding it: the flip
+        // (and its restarted animation) made Chromium fire mouseleave ~17ms after
+        // keyboard focus moved to another control, dropping a real hover hold
+        // (Designer P2 on #713 round 5). The focused control may stay covered while
+        // the user deliberately hovers the toast; the pointer leaving re-checks.
+        if (pointerOverNow(el)) return;
         el.removeAttribute('data-toast-flip');
         const target = focused.getBoundingClientRect();
         if (isTooTallToAvoid(target, window.innerHeight)) return;

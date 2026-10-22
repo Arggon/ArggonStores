@@ -165,9 +165,12 @@
     // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
     // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
     // the args type (QA on #713: hover then leave never resumed).
-    // Contract (Gonzalo/Agent Lead, #713 round 5): while the pointer is really over
-    // the toast it holds indefinitely (WCAG 2.2.1 pause on hover). A window blur or
-    // the pointer leaving the document always releases that hold (PointerLeftWindow).
+    // Contract (Gonzalo/Agent Lead, #713 rounds 5-6): while the pointer is really
+    // over the toast OR focus is inside it, it holds indefinitely, past 10 s
+    // (WCAG 2.2.1 pause on hover/focus). When the pointer leaves, the window blurs
+    // or the pointer leaves the document, the pointer hold is released and the
+    // timer resumes (PointerLeftWindow); focus leaving releases the focus hold.
+    // The 10 s fallback only applies when neither hover nor focus is confirmed.
     private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; pointerGone = false; ConfirmHold(); return Pause(); }
     private Task OnMouseLeave() { isHovered = false; hoverConfirmed = false; return Resume(); }
 

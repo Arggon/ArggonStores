@@ -558,6 +558,30 @@ public class ToastTest : BunitContext
         Assert.False(closed);
     }
 
+    [Fact]
+    public async Task Dispose_CleansUpLeaveWatch()
+    {
+        // Reviewer nit on #713 round 5: the lifetime blur/leave watcher is detached on dispose.
+        JSInterop.Mode = JSRuntimeMode.Strict;
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.SetupModule("avoidFocused", _ => true);
+        module.SetupModule("watchLeave", _ => true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+
+        var cut = Render<Toast>(p =>
+        {
+            p.Add(x => x.Message, "Producto agregado al carrito.");
+            p.Add(x => x.Duration, 0);
+        });
+        cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchLeave"]));
+        Assert.Empty(module.Invocations["dispose"]);
+
+        await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
+
+        // One dispose for the placement handle, one for the leave watch.
+        cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["dispose"].Count));
+    }
+
     private IRenderedComponent<Toast> RenderStartPausedTimed(Action<bool> onPaused, Action onClose) => Render<Toast>(p =>
     {
         p.Add(x => x.Message, "Producto agregado al carrito.");
