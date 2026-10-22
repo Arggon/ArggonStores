@@ -1,6 +1,6 @@
 # Guía de uso de ArggonStores: índice (borrador)
 
-> Basado en el código de `dev` (864d69e6). Los capítulos marcados con ✏️ ya tienen borrador.
+> Basado en el código de `dev` (d37fc450). Los capítulos marcados con ✏️ ya tienen borrador.
 
 ## Parte 1: Dueño o encargado (Manager)
 1. ✏️ Primeros pasos: registrá tu tienda, entrá, configurala, cargá productos, vinculá Mercado Pago, hacé tu primera venta y compartí tu tienda online (`01-primeros-pasos-duenio.md`)
@@ -12,7 +12,7 @@
 7. Historial de ventas y anulaciones (`/inventory/sales-history`)
 8. Datos de la tienda (`/inventory/store-details`)
 9. Configuración de la tienda (`/inventory/store-settings`): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
-10. TODO: alta de cajeros y otros usuarios (no encontré pantalla ni endpoint)
+10. Usuarios: hoy no hay alta de cajeros desde la app (TODO cuando exista)
 
 ## Parte 2: Cajero (POS)
 1. Abrir el turno de caja

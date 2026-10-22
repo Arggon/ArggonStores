@@ -1,40 +1,64 @@
-# Getting started with ArggonStores (draft)
+# Getting started for shop owners (draft)
 
-> Draft based on `dev` (commit 864d69e6, 2026-10-22). Items marked **TODO** are unverified.
+> English mirror of `docs/es-AR/guia-usuario/01-primeros-pasos-duenio.md` (the source of truth). Based on `dev` (d37fc450). Items marked **TODO** are unverified.
 
-## What is ArggonStores?
-A platform for Argentine shops with three parts:
-- **Store manager** (`/inventory/...`): products, stock, prices, customers, orders, reports, cash shifts, store settings.
-- **Point of sale (POS)** (`/pos`): counter sales, card payments via Mercado Pago, barcode lookup.
-- **Online storefront and marketplace** (`https://<dominio-de-produccion>/storefront/{subdomain}`, `https://<dominio-de-produccion>/marketplace`): customers buy online and search products across stores.
+## 1. Register your store
+1. Go to **Comenzá a vender** (`/marketplace/start-selling`), then **Crear tienda** (`/marketplace/create-store`).
+2. Fill in:
+   - store name;
+   - **subdomain**: lowercase letters, digits and hyphens, no hyphen at either end, 3 to 63 characters, unique, and not a reserved name;
+   - address, phone, email, username and password.
+3. The store goes live right away, with no approval step. Your account becomes **Manager**, and you land on the store's public marketplace page.
 
-## Roles
-| Role | Can do (per code) |
-|---|---|
-| **Manager** | Everything: products, prices, stock, customers, reports, dashboard, settings, approve/adjust cash shifts, void sales. |
-| **Cashier** | Open/close own cash shift, cash pay-in/pay-out, sell, look up customers, view and update online order status. |
-| **Customer** | Storefront account: profile, addresses, order history, pay for orders. |
+## 2. Log in
+Go to `/login`. Managers can use the whole panel (`/inventory`).
 
-## 1. Create your store
-Go to `/marketplace/start-selling` → `/marketplace/create-store`. The registering user becomes **Manager**. TODO: subdomain rules, manual approval?
+> At large text sizes (for example, 200%), the side menu turns into a slide-out menu. Open it with **Menú de navegación**.
 
-## 2. Configure the store
-In **Store settings** (`/inventory/store-settings`), link Mercado Pago (OAuth), then enable card payments. TODO: other fields.
+## 3. Configure the store
+In **Configuración de la tienda** (`/inventory/store-settings`):
+- **Independent approver**: nobody approves or adjusts their own cash-shift closing.
+- **Home delivery**: when off, checkout offers in-store pickup only.
+- **Time zone**: used for cash-shift closings and displayed times. Defaults to the browser's time zone.
+- **Mercado Pago**: see step 5.
 
-## 3. Add products
-`/inventory/products`: categories and products (barcode, price, stock). Price changes are kept in a history.
+## 4. Add products
+Create categories first. Each product **requires**:
+- a name;
+- a price above 0;
+- a tax rate (0.21 = 21%);
+- an existing category.
 
-## 4. Sell at the counter (POS)
-Open `/pos`, **start your cash shift**, search or scan, optionally attach a customer, take cash or card, **end the shift**. The Manager approves or adjusts it in `/inventory/cash-reconciliation`.
+Barcode, description and stock are optional. Price changes are kept in a history. There is no bulk import.
 
-## 5. Handle online orders
-Online orders show up live in `/inventory/orders`; update their status there.
+## 5. Link Mercado Pago
+1. In settings, link your account; you authorize it on Mercado Pago. The authorization link is single-use and expires after a few minutes, so if it lapses, start again from the button.
+2. Then turn on **Cobrar con tarjeta (Mercado Pago)**.
 
-## 6. Track your numbers
-Dashboard (`/inventory`) and Reports (`/inventory/reports`), Managers only. TODO: report contents.
+The link renews automatically. If renewal keeps failing for more than 180 days, settings show a **Requiere reautorización** badge and a banner. Use **Reautorizar cuenta Mercado Pago** to authorize again.
 
-## Taxes
-Global taxes switch (`Features:Taxes:Enabled`). TODO: production value and receipt impact.
+## 6. First POS sale
+1. Open `/pos`.
+2. In **Abrir turno de caja**, enter the **Monto inicial**.
+3. Search or scan products, optionally attach a customer, and take cash or card.
+4. Give the customer a receipt:
+   - **Imprimir recibo térmico** prints to a USB thermal printer from the browser (WebUSB), with **Reintentar** on error;
+   - **Descargar PDF** downloads a PDF;
+   - you can reprint from **Historial de ventas** and from pending orders;
+   - there is no email or WhatsApp sending.
+5. Close the shift, then approve or adjust it in `/inventory/cash-reconciliation`.
 
-## Help
-TODO: support channel (SUPPORT.md still has placeholders). See also `/help`.
+TODO: which browsers support USB printing.
+
+## 7. Share your storefront
+- Storefront: `https://<dominio-de-produccion>/storefront/{your-subdomain}`
+- Marketplace page: `https://<dominio-de-produccion>/marketplace/stores/{your-subdomain}`
+
+TODO: real domain.
+
+## Cashiers
+The Cashier role exists, but **there is no way to create cashiers** in the app yet. The only staff users are:
+- the Manager who registered the store;
+- one initial user configured at installation, created only on an empty database.
+
+Managers can run the POS in the meantime. TODO: document cashier creation once it exists.
