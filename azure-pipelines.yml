@@ -329,7 +329,7 @@ stages:
         # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
         # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
-          displayName: Cache NuGet packages
+          displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
           inputs:
             key: 'nuget | "$(Agent.OS)" | Directory.Packages.props | **/*.csproj | nuget.config | global.json'
@@ -485,7 +485,7 @@ stages:
         # (~60 s per job). If the volume is ever empty, `dotnet build` restores from
         # nuget.org as usual (task-ci-self-hosted-skip-cache-restore).
         - task: Cache@2
-          displayName: Cache NuGet packages
+          displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
           inputs:
             key: 'nuget | "$(Agent.OS)" | Directory.Packages.props | **/*.csproj | nuget.config | global.json'
