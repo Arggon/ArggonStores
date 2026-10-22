@@ -13,9 +13,9 @@
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-glow-top-left">
     </div>
 
-    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-32 md:pb-28">
+    <div class="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 pt-20 pb-16 md:pt-32 md:pb-28">
         <div class="max-w-2xl">
-            <h1 class="font-headline text-5xl md:text-7xl lg:text-[5rem] font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
+            <h1 class="font-headline text-[length:min(3rem,calc(10vw_+_1rem))] [overflow-wrap:anywhere] md:text-7xl lg:text-[5rem] font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
                 <span class="block">Tu mercado,</span>
                 <span class="block">en un solo<br class="hidden md:block" /></span>
                 <span class="block">lugar.</span>
@@ -25,13 +25,13 @@
             </p>
 
             <div class="max-w-xl mb-8">
-                <div class="glass-search-dark rounded-full px-6 py-4 flex items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
-                    <span class="material-symbols-outlined text-on-dark/40 text-xl">search</span>
+                <div class="glass-search-dark rounded-full px-6 py-4 flex w-full min-w-0 items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
+                    <span class="material-symbols-outlined shrink-0 text-on-dark/40 text-xl">search</span>
                     <input type="text"
                            placeholder="Buscar tiendas o productos..."
                            @bind="searchQuery"
                            @onkeyup="HandleSearchKey"
-                           class="flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
+                           class="w-full min-w-0 flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
                 </div>
             </div>
 
@@ -63,10 +63,10 @@
     </div>
 </section>
 
-<section class="max-w-[1400px] mx-auto px-6 py-16 md:py-24">
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-16 md:py-24">
     <div class="mb-10">
         <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Explorá</p>
-        <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">Tiendas destacadas</h2>
+        <h2 class="font-headline text-[length:min(1.875rem,calc(6vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-bold text-on-surface tracking-tight max-md:leading-tight">Tiendas destacadas</h2>
     </div>
 
     @if (isLoading)
@@ -121,10 +121,10 @@
 </section>
 
 <section class="bg-surface-container-low py-16 md:py-24">
-    <div class="max-w-[1400px] mx-auto px-6">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-6">
         <div class="text-center mb-14">
             <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Proceso</p>
-            <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">Cómo funciona</h2>
+            <h2 class="font-headline text-[length:min(1.875rem,calc(6vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-bold text-on-surface tracking-tight max-md:leading-tight">Cómo funciona</h2>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 relative">
@@ -169,8 +169,8 @@
     <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none bg-glow-center">
     </div>
 
-    <div class="relative z-10 max-w-xl mx-auto px-6 text-center">
-        <h2 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-tight mb-4">
+    <div class="relative z-10 max-w-xl mx-auto px-4 sm:px-6 text-center">
+        <h2 class="font-headline text-[length:min(2.25rem,calc(7vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-extrabold text-on-dark tracking-tight leading-tight mb-4">
             ¿Tenés un negocio?
         </h2>
         <p class="text-lg text-on-dark/60 leading-relaxed mb-8">

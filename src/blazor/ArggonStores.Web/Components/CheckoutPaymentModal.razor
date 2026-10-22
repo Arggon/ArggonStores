@@ -6,14 +6,14 @@
            semantics half instead of the ModalSheet sheet/centered tree. *@
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
+                     Class="w-full max-w-lg min-w-0 max-h-full overflow-y-auto p-4 sm:p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
                      OnClose="OnCancelInternal">
             <h2 id="@titleId" class="sr-only">@dialogTitle</h2>
 
             @if (Step == CheckoutModalStep.Method)
             {
                 <div class="text-center mb-6">
-                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
+                    <p class="text-[length:min(2.25rem,11vw)] leading-[1.11] font-headline font-extrabold text-primary [overflow-wrap:anywhere]">@FormatMoney(Total)</p>
                     <p class="text-sm text-on-surface-variant mt-1">Seleccioná el método de pago</p>
                 </div>
 
@@ -57,7 +57,7 @@
 
                 <div class="text-center mb-6">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Monto a pagar</p>
-                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
+                    <p class="text-[length:min(2.25rem,11vw)] leading-[1.11] font-headline font-extrabold text-primary [overflow-wrap:anywhere]">@FormatMoney(Total)</p>
                 </div>
 
                 <div class="mb-4">

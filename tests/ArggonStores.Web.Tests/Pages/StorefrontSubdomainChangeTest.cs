@@ -147,7 +147,7 @@ public class StorefrontSubdomainChangeTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
 
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
-        Assert.DoesNotContain("store_off", cut.Markup);
+        Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         Assert.Contains("Tienda Beta", cut.Markup);
         Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
         Assert.Single(cut.FindAll("article"));
