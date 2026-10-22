@@ -271,6 +271,8 @@ stages:
           displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
         - bash: ./scripts/tests/classify-changes.test.sh
           displayName: Run the changed-path classifier harness (hermetic; bash only)
+        - bash: ./scripts/tests/playwright-chromium-ready.test.sh
+          displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -502,9 +504,22 @@ stages:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
+        # arggon-box only: skip the install (apt --with-deps + download check) when the
+        # EXACT chromium + headless-shell revisions in the built Playwright's browsers.json
+        # are in the persistent PLAYWRIGHT_BROWSERS_PATH with INSTALLATION_COMPLETE. A
+        # Microsoft.Playwright bump or a partial download answers ready=false, so the
+        # install below runs (scripts/ci/playwright-chromium-ready.sh).
+        - bash: |
+            set -euo pipefail
+            verdict="$(./scripts/ci/playwright-chromium-ready.sh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)")"
+            echo "$verdict"
+            if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
+          displayName: Playwright chromium (exact revision) installed?
+          # Hosted agents keep the unconditional install: a restored cache still needs --with-deps (apt).
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.Name'], 'arggon-box'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['PW_HAVE'], 'true'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
