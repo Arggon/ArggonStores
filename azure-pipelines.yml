@@ -454,7 +454,7 @@ stages:
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
-    # (available on the self-hosted Default agent), exactly as on GitHub Actions; the image is
+    # (the self-hosted Default agent has Docker; CI never uses a hosted agent); the image is
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
