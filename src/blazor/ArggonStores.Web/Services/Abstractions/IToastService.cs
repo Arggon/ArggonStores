@@ -59,6 +59,8 @@ public interface IToastService
     /// is persistent.
     /// </summary>
     void PauseAutoDismiss() { }
+    /// <summary>True while hover/focus holds the current toast; survives replacement by a new Show.</summary>
+    bool IsAutoDismissPaused => false;
     /// <summary>Resumes a paused auto-dismiss with the remaining time (at least 1 s).</summary>
     void ResumeAutoDismiss() { }
 }

@@ -358,7 +358,9 @@ h1, h2, h3, .font-headline {
   background-size: 1000px 100%;
 }
 
-/* Toast slide-in */
+/* Toast entrance/exit (task-toast-focus-followups): mobile-first so the
+   vertical motion below 1024px does not depend on an override winning the
+   cascade; the side slide applies only from 1024px (toast sits top-right). */
 @keyframes toast-slide-in {
   from { transform: translateX(100%); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
@@ -367,9 +369,6 @@ h1, h2, h3, .font-headline {
   from { transform: translateX(0); opacity: 1; }
   to   { transform: translateX(100%); opacity: 0; }
 }
-.animate-toast-in  { animation: toast-slide-in 0.3s var(--spring-bezier-enter) forwards; }
-.animate-toast-out { animation: toast-slide-out 0.2s var(--spring-bezier-press) forwards; }
-/* Below 1024px the toast sits bottom-center: slide vertically instead. */
 @keyframes toast-rise-in {
   from { transform: translateY(100%); opacity: 0; }
   to   { transform: translateY(0); opacity: 1; }
@@ -378,9 +377,11 @@ h1, h2, h3, .font-headline {
   from { transform: translateY(0); opacity: 1; }
   to   { transform: translateY(100%); opacity: 0; }
 }
-@media (max-width: 1023.98px) {
-  .toast-placement.animate-toast-in  { animation-name: toast-rise-in; }
-  .toast-placement.animate-toast-out { animation-name: toast-sink-out; }
+.animate-toast-in  { animation: toast-rise-in 0.3s var(--spring-bezier-enter) forwards; }
+.animate-toast-out { animation: toast-sink-out 0.2s var(--spring-bezier-press) forwards; }
+@media (min-width: 1024px) {
+  .animate-toast-in  { animation-name: toast-slide-in; }
+  .animate-toast-out { animation-name: toast-slide-out; }
 }
 
 /* Toast placement (task-toast-responsive-placement): bottom-center on small

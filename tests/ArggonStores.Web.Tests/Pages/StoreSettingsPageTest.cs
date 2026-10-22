@@ -402,6 +402,24 @@ public class StoreSettingsPageTest : BunitContext
         Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
     }
 
+    [Fact]
+    public void SuccessfulSave_RestoresFocusToSaveButton()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='store-settings-save']")));
+
+        cut.Find("[data-testid='store-settings-save']").Click();
+
+        // The disabled-while-saving button dropped focus to <body>; it is focused again.
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1)));
+    }
+
     // task-layout-200-percent-font: at 360px/200% font long words pushed the card
     // wider than the viewport and Guardar started at x=-90.
     [Fact]
