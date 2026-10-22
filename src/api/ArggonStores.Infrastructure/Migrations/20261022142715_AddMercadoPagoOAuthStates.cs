@@ -17,6 +17,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     StateHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    BrowserNonceHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     StoreId = table.Column<Guid>(type: "uuid", nullable: false),
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),

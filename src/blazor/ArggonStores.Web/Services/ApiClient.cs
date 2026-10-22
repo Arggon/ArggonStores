@@ -5,6 +5,7 @@ using System.Text.Json;
 using ArggonStores.Shared;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components.WebAssembly.Http;
 using Microsoft.AspNetCore.Components;
 
 namespace ArggonStores.Web.Services;
@@ -21,6 +22,12 @@ public class ApiClient(
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
     {
         var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct);
+        return await HandleResponseAsync<T>(response);
+    }
+
+    public async Task<T> GetWithBrowserCredentialsAsync<T>(string endpoint, CancellationToken ct = default)
+    {
+        var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct, includeBrowserCredentials: true);
         return await HandleResponseAsync<T>(response);
     }
 
@@ -87,9 +94,9 @@ public class ApiClient(
         return await HandleResponseAsync<T>(response);
     }
 
-    private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content, CancellationToken ct, bool includeBrowserCredentials = false)
     {
-        var request = CreateRequest(method, endpoint, content);
+        var request = CreateRequest(method, endpoint, content, includeBrowserCredentials);
         AttachToken(request);
         var response = await http.SendAsync(request, ct);
 
@@ -98,7 +105,7 @@ public class ApiClient(
             var refreshed = await TryRefreshAsync();
             if (refreshed)
             {
-                request = CreateRequest(method, endpoint, content);
+                request = CreateRequest(method, endpoint, content, includeBrowserCredentials);
                 AttachToken(request);
                 response = await http.SendAsync(request, ct);
 
@@ -131,12 +138,19 @@ public class ApiClient(
         return await tokenManager.RefreshAsync();
     }
 
-    private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content)
+    private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content, bool includeBrowserCredentials = false)
     {
-        return new HttpRequestMessage(method, endpoint)
+        var request = new HttpRequestMessage(method, endpoint)
         {
             Content = content
         };
+        if (includeBrowserCredentials)
+        {
+            // The API is cross-origin to the WASM app; without credentials=include the
+            // browser drops Set-Cookie from the response.
+            request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
+        }
+        return request;
     }
 
     private void AttachToken(HttpRequestMessage request)

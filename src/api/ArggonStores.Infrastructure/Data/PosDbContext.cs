@@ -214,6 +214,9 @@ public class PosDbContext : DbContext
         });
 
         // ── MercadoPagoOAuthState (Security #724) ───────────────────────────
+        // NOTE (ADR 0008): this table MUST be exempt from the future tenant (StoreId)
+        // query filter / RLS. The anonymous OAuth callback looks rows up by state hash
+        // with no store context, and the purge sweeps all stores.
         modelBuilder.Entity<MercadoPagoOAuthState>(entity =>
         {
             entity.HasKey(s => s.Id);
@@ -224,6 +227,10 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(s => s.StateHash)
                 .IsUnique();
+
+            entity.Property(s => s.BrowserNonceHash)
+                .IsRequired()
+                .HasMaxLength(64);
 
             entity.HasIndex(s => s.ExpiresAt);
 

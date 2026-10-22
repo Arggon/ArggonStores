@@ -47,7 +47,9 @@ public class StoreSettingsService : IStoreSettingsService
     public Task<MercadoPagoOAuthAuthorizationUrlDto> GetMercadoPagoAuthorizationUrlAsync(CancellationToken ct = default)
     {
         var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
-        return _apiClient.GetAsync<MercadoPagoOAuthAuthorizationUrlDto>(
+        // Credentials included: the API sets the __Host- OAuth nonce cookie on its own
+        // origin, which MercadoPago's callback redirect returns to (Security #724).
+        return _apiClient.GetWithBrowserCredentialsAsync<MercadoPagoOAuthAuthorizationUrlDto>(
             $"/api/stores/{storeId}/settings/mercadopago/oauth/authorize", ct);
     }
 }

@@ -106,9 +106,19 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
+    /// <summary>
+    /// Name of the browser-binding nonce cookie for the MercadoPago OAuth flow (Security #724).
+    /// The <c>__Host-</c> prefix pins it to the API origin (Secure, Path=/, no Domain), which is
+    /// where MercadoPago's top-level redirect lands the callback.
+    /// </summary>
+    internal const string MercadoPagoOAuthNonceCookie = "__Host-mp_oauth_nonce";
+
+    private const int MaxLoggedOAuthErrorLength = 200;
+
     [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     public async Task<ActionResult<MercadoPagoOAuthAuthorizationUrlDto>> GetMercadoPagoAuthorizationUrl(Guid id)
     {
         if (User.GetUserId() is not { } userId)
@@ -118,13 +128,21 @@ public class StoresController : ControllerBase
 
         // Security #724: bind the OAuth round-trip to this Manager and store with a
         // random, single-use, expiring state instead of the raw store id.
-        var state = await _mercadoPagoOAuthStateStore.IssueAsync(id, userId, HttpContext.RequestAborted);
-        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, state, HttpContext.RequestAborted);
+        // The state is also bound to this browser: a random nonce goes into an HttpOnly
+        // __Host- cookie on the API origin (only its hash is stored), and the callback
+        // requires it. A state link sent to another browser therefore cannot link that
+        // browser's MercadoPago account to this store (reverse account-linking CSRF).
+        // The WASM client fetches this endpoint with credentials included, so the
+        // cross-origin response is allowed to set the cookie.
+        var issued = await _mercadoPagoOAuthStateStore.IssueAsync(id, userId, HttpContext.RequestAborted);
+        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, issued.State, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
             return this.ToActionResult(result.FirstError);
         }
+
+        Response.Cookies.Append(MercadoPagoOAuthNonceCookie, issued.BrowserNonce, BuildOAuthNonceCookieOptions(forDelete: false));
         return Ok(result.Value);
     }
 
@@ -139,21 +157,30 @@ public class StoresController : ControllerBase
     {
         var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
 
+        // The nonce cookie is single use: clear it on every outcome, success or failure.
+        var browserNonce = Request.Cookies[MercadoPagoOAuthNonceCookie];
+        Response.Cookies.Delete(MercadoPagoOAuthNonceCookie, BuildOAuthNonceCookieOptions(forDelete: true));
+
         if (!string.IsNullOrWhiteSpace(error))
         {
             _logger.LogWarning(
                 "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
-                error, error_description);
+                SanitizeForLog(error), SanitizeForLog(error_description));
+            // Burn the state too, so it cannot be reused with a code later.
+            await _mercadoPagoOAuthStateStore.ConsumeAsync(state, null, HttpContext.RequestAborted);
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
 
         // MercadoPago echoes back the opaque `state` issued on the authorize URL.
-        // It is consumed exactly once here (Security #724): a forged, tampered,
-        // replayed or expired state is rejected before any code exchange.
-        var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, HttpContext.RequestAborted);
+        // It is consumed exactly once here (Security #724) and must come back in the same
+        // browser that started the flow (nonce cookie). A forged, tampered, replayed or
+        // expired state, or a missing or mismatched cookie, is rejected before any code exchange.
+        var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, browserNonce, HttpContext.RequestAborted);
         if (grant is null)
         {
-            _logger.LogWarning("MercadoPago OAuth callback rejected: state is invalid, expired or already used.");
+            _logger.LogWarning(
+                "MercadoPago OAuth callback rejected: state is invalid, expired or already used, or the browser nonce cookie is {CookieStatus}.",
+                string.IsNullOrEmpty(browserNonce) ? "missing" : "present");
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
 
@@ -354,6 +381,34 @@ public class StoresController : ControllerBase
     {
         var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
+    }
+
+    private CookieOptions BuildOAuthNonceCookieOptions(bool forDelete) => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Lax, // MP returns with a top-level GET redirect
+        Path = "/",
+        IsEssential = true,
+        MaxAge = forDelete ? null : IMercadoPagoOAuthStateStore.Lifetime
+    };
+
+    /// <summary>Strips control characters and caps length of provider-supplied query text before logging.</summary>
+    internal static string? SanitizeForLog(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var trimmed = value.Length > MaxLoggedOAuthErrorLength ? value[..MaxLoggedOAuthErrorLength] : value;
+        return string.Create(trimmed.Length, trimmed, (span, src) =>
+        {
+            for (var i = 0; i < src.Length; i++)
+            {
+                span[i] = char.IsControl(src[i]) || char.GetUnicodeCategory(src[i]) is System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator ? '_' : src[i];
+            }
+        });
     }
 
     private static string AppendQuery(string uri, string key, string value)
