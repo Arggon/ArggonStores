@@ -553,7 +553,9 @@ stages:
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
-  # Parameters: variable group `arggonstores-prod` (secrets marked secret).
+  # Parameters: variable group `arggonstores-prod` (secrets marked secret), referenced
+  # ONLY here: the pipeline-level variables and the CI stage never see it (#725).
+  # Agent: Microsoft-hosted ubuntu-latest (job `pool` below), not the self-hosted pool.
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
@@ -566,6 +568,13 @@ stages:
       - deployment: deploy
         displayName: deploy
         environment: production
+        # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
+        # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
+        # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
+        # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
+        # The pipeline-level `pool: Default` still applies to every CI job.
+        pool:
+          vmImage: ubuntu-latest
         timeoutInMinutes: 55
         # Audit only (task-ci-master-reuse-pr-result): empty when ci/e2e ran here.
         variables:
@@ -586,10 +595,11 @@ stages:
                   displayName: Which build tested this tree
                 - checkout: self
                   fetchDepth: 1
+                # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
                 - task: UseDotNet@2
                   inputs:
                     packageType: sdk
-                    version: 10.0.x
+                    useGlobalJson: true
                 - task: NodeTool@0
                   inputs:
                     versionSpec: 22.x
