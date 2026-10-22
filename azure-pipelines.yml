@@ -454,7 +454,7 @@ stages:
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
-    # (preinstalled on ubuntu-latest), exactly as on GitHub Actions; the image is
+    # (available on the self-hosted Default agent), exactly as on GitHub Actions; the image is
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
@@ -567,7 +567,7 @@ stages:
         value: '0'
       # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
       - name: ASPIRE_CLI_VERSION
-        value: '13.4.6'
+        value: '13.5.0'
     jobs:
       - deployment: deploy
         displayName: deploy
