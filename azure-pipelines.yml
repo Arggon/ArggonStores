@@ -14,9 +14,13 @@
 
 # master push: CI stage, then the production deploy stage (needs Gonzalo's approval
 # on the `production` environment). PRs never deploy.
+# dev push: CI stage only (post-merge signal on the integration branch). The deploy
+# stage's condition requires refs/heads/master, and pr_result (master-reuse) is
+# master-only, so a dev push always runs the full ci + e2e and never deploys.
 trigger:
+  batch: true  # one queued dev/master build per branch at a time (1 self-hosted job)
   branches:
-    include: [master]
+    include: [master, dev]
 
 pr:
   branches:
