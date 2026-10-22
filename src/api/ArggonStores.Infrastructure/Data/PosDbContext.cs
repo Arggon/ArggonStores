@@ -17,6 +17,7 @@ public class PosDbContext : DbContext
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<MercadoPagoOAuthState> MercadoPagoOAuthStates => Set<MercadoPagoOAuthState>();
     public DbSet<EcommerceCart> EcommerceCarts => Set<EcommerceCart>();
     public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
@@ -210,6 +211,34 @@ public class PosDbContext : DbContext
 
             entity.Property(u => u.CreatedAt)
                 .IsRequired();
+        });
+
+        // ── MercadoPagoOAuthState (Security #724) ───────────────────────────
+        modelBuilder.Entity<MercadoPagoOAuthState>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.StateHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(s => s.StateHash)
+                .IsUnique();
+
+            entity.HasIndex(s => s.ExpiresAt);
+
+            entity.Property(s => s.CreatedAt).IsRequired();
+            entity.Property(s => s.ExpiresAt).IsRequired();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(s => s.StoreId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ── RefreshToken ─────────────────────────────────────────────────────

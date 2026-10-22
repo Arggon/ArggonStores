@@ -32,6 +32,7 @@ public class StoresController : ControllerBase
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsService _storeSettingsService;
     private readonly IMercadoPagoOAuthService _mercadoPagoOAuthService;
+    private readonly IMercadoPagoOAuthStateStore _mercadoPagoOAuthStateStore;
     private readonly IOptions<MercadoPagoApplicationSettings> _mercadoPagoApplicationOptions;
     private readonly ILogger<StoresController> _logger;
 
@@ -43,6 +44,7 @@ public class StoresController : ControllerBase
         IStockVersionService stockVersionService,
         IStoreSettingsService storeSettingsService,
         IMercadoPagoOAuthService mercadoPagoOAuthService,
+        IMercadoPagoOAuthStateStore mercadoPagoOAuthStateStore,
         IOptions<MercadoPagoApplicationSettings> mercadoPagoApplicationOptions,
         ILogger<StoresController> logger)
     {
@@ -53,6 +55,7 @@ public class StoresController : ControllerBase
         _stockVersionService = stockVersionService;
         _storeSettingsService = storeSettingsService;
         _mercadoPagoOAuthService = mercadoPagoOAuthService;
+        _mercadoPagoOAuthStateStore = mercadoPagoOAuthStateStore;
         _mercadoPagoApplicationOptions = mercadoPagoApplicationOptions;
         _logger = logger;
     }
@@ -108,7 +111,15 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<MercadoPagoOAuthAuthorizationUrlDto>> GetMercadoPagoAuthorizationUrl(Guid id)
     {
-        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, HttpContext.RequestAborted);
+        if (User.GetUserId() is not { } userId)
+        {
+            return Forbid();
+        }
+
+        // Security #724: bind the OAuth round-trip to this Manager and store with a
+        // random, single-use, expiring state instead of the raw store id.
+        var state = await _mercadoPagoOAuthStateStore.IssueAsync(id, userId, HttpContext.RequestAborted);
+        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, state, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
@@ -136,15 +147,20 @@ public class StoresController : ControllerBase
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
 
-        // MercadoPago echoes back the `state` parameter we sent on the authorize
-        // URL; it carries the storeId because the redirect_uri must stay static.
-        if (!Guid.TryParse(state, out var storeId))
+        // MercadoPago echoes back the opaque `state` issued on the authorize URL.
+        // It is consumed exactly once here (Security #724): a forged, tampered,
+        // replayed or expired state is rejected before any code exchange.
+        var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, HttpContext.RequestAborted);
+        if (grant is null)
         {
-            _logger.LogWarning(
-                "MercadoPago OAuth callback missing or invalid storeId in state. State: {State}",
-                state);
+            _logger.LogWarning("MercadoPago OAuth callback rejected: state is invalid, expired or already used.");
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
+
+        var storeId = grant.StoreId;
+        _logger.LogInformation(
+            "MercadoPago OAuth callback accepted for store {StoreId}, initiated by user {UserId}.",
+            storeId, grant.UserId);
 
         var result = await _mercadoPagoOAuthService.HandleAuthorizationCallbackAsync(storeId, code ?? string.Empty, HttpContext.RequestAborted);
         if (result.IsError)
