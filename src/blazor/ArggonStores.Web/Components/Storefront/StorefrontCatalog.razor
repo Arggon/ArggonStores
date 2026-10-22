@@ -150,7 +150,7 @@
                         </EmptyState>
                     }
 
-                    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-6">
+                    <div class="grid grid-cols-1 gap-6 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_1.5rem)/2_-_1px))),1fr))] xl:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_3rem)/3_-_1px))),1fr))]">
                         @if (DataPlane.Products != null)
                         {
                             @foreach (var product in DataPlane.Products)
