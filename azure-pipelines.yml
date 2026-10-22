@@ -336,7 +336,8 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          timeoutInMinutes: 5
         - bash: dotnet build
           displayName: Build
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
@@ -492,7 +493,8 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          timeoutInMinutes: 5
         - bash: dotnet build
           displayName: Build
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
