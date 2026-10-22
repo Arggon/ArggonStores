@@ -16,6 +16,7 @@ public interface IMercadoPagoOAuthService
     /// </summary>
     Task<ErrorOr<MercadoPagoOAuthAuthorizationUrlDto>> GetAuthorizationUrlAsync(
         Guid storeId,
+        string state,
         CancellationToken cancellationToken = default);
 
     /// <summary>

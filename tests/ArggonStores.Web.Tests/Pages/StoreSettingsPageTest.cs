@@ -67,6 +67,51 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
+    // bug #717 P2: [overflow-wrap:anywhere] split words mid-word at 360px/200%
+    // ("Ingr|esar"); text containers use break-words (overflow-wrap: break-word).
+    [Fact]
+    public void TextContainers_UseBreakWords_NotOverflowWrapAnywhere()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+        Assert.DoesNotContain("overflow-wrap:anywhere", cut.Markup, StringComparison.Ordinal);
+        Assert.True(cut.FindAll(".break-words").Count >= 6);
+    }
+
+    // #718 round 2 P1: break-words on the flex <button> did not wrap its label
+    // (232px of text in a 166px overflow-hidden button at 360/200%). The label is
+    // its own shrinkable span and the Button's inner flex wrapper may shrink too;
+    // buttons go full width below sm.
+    [Fact]
+    public void MercadoPagoButtons_LabelsAreShrinkableWrappingSpans()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+        var buttons = cut.FindAll("[data-testid='mp-btn']");
+        Assert.Equal(2, buttons.Count);
+        foreach (var b in buttons)
+        {
+            Assert.Contains("w-full", b.ClassList);
+            Assert.Contains("sm:w-auto", b.ClassList);
+            Assert.Contains("[&>span]:min-w-0", b.ClassList);
+            var label = b.QuerySelector("[data-testid='mp-btn-label']");
+            Assert.NotNull(label);
+            Assert.Contains("min-w-0", label!.ClassList);
+            Assert.Contains("break-words", label.ClassList);
+        }
+        Assert.Contains("Ingresar credenciales manualmente", buttons[1].TextContent);
+        var h1 = cut.Find("h1");
+        Assert.Equal("es", h1.GetAttribute("lang"));
+        Assert.Contains("@max-3xl:hyphens-auto", h1.ClassList);
+        Assert.All(buttons, b => Assert.Contains("@max-3xl:hyphens-auto", b.QuerySelector("[data-testid='mp-btn-label']")!.ClassList));
+    }
+
     [Fact]
     public void ConfiguredStore_RendersMaskedCredentials_NotPlaintext()
     {

@@ -24,6 +24,9 @@ public class ApiClient(
         return await HandleResponseAsync<T>(response);
     }
 
+    public string ResolveApiUrl(string path) =>
+        http.BaseAddress is { } baseAddress ? new Uri(baseAddress, path).ToString() : path;
+
     public async Task<T> PostAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
@@ -131,13 +134,11 @@ public class ApiClient(
         return await tokenManager.RefreshAsync();
     }
 
-    private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content)
-    {
-        return new HttpRequestMessage(method, endpoint)
+    private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content) =>
+        new(method, endpoint)
         {
             Content = content
         };
-    }
 
     private void AttachToken(HttpRequestMessage request)
     {

@@ -66,6 +66,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 
     public async Task<ErrorOr<MercadoPagoOAuthAuthorizationUrlDto>> GetAuthorizationUrlAsync(
         Guid storeId,
+        string state,
         CancellationToken cancellationToken = default)
     {
         var app = _appSettings.Value;
@@ -113,11 +114,11 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
-        // The SDK's GetAuthorizationURLAsync does not support a `state` parameter,
-        // but we must not embed the storeId in the static redirect_uri. Append the
-        // storeId as `state` so MercadoPago echoes it back on the callback, letting
-        // us identify which store the authorization code belongs to.
-        authorizationUrl = AppendState(authorizationUrl, storeId);
+        // The SDK's GetAuthorizationURLAsync does not support a `state` parameter.
+        // Append the opaque, single-use state issued by IMercadoPagoOAuthStateStore
+        // (Security #724); MercadoPago echoes it back on the callback, where it is
+        // consumed to recover the store. Never put the raw storeId here.
+        authorizationUrl = AppendState(authorizationUrl, state);
 
         return new MercadoPagoOAuthAuthorizationUrlDto { AuthorizationUrl = authorizationUrl };
     }
@@ -542,10 +543,10 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         return null;
     }
 
-    private static string AppendState(string authorizationUrl, Guid storeId)
+    private static string AppendState(string authorizationUrl, string state)
     {
         var separator = authorizationUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
-        return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(storeId.ToString())}";
+        return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(state)}";
     }
 
     /// <summary>Normalized OAuth credential shared by the SDK and REST paths.</summary>

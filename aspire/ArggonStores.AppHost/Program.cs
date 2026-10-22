@@ -168,6 +168,15 @@ if (forwardedHeadersKnownNetwork is not null)
     api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
 }
 
+// Production currency: the deployed stores sell in Argentine pesos. Pin it on the
+// ACA `api` env so prod never depends on whatever the PosSettings.CurrencyCode
+// code default happens to be. Publish mode only, so local
+// dev and the E2E AppHost keep the appsettings/code default.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    api.WithEnvironment("PosSettings__CurrencyCode", "ARS");
+}
+
 // ═══════════════════════════════════════════
 // Blazor WASM POS
 // Local development only: the WASM DevServer serves the SPA on a local dev port.
