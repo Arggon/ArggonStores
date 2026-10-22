@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using ArggonStores.Application.MercadoPago;
@@ -21,9 +22,10 @@ using Moq;
 namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
-/// Security #724: the anonymous MercadoPago OAuth callback must only accept a
-/// state it issued itself to a Manager of the store — random, single-use, expiring.
-/// The raw store id that dev used as <c>state</c> must be rejected.
+/// Security #724: authorize issues a one-time 60 s ticket; the anonymous start endpoint redeems
+/// it once (top-level navigation), sets the per-store <c>__Host-</c> nonce cookie first-party and
+/// redirects to MercadoPago; the anonymous callback only accepts a state it issued, once, in the
+/// browser holding that cookie. The raw store id that dev used as <c>state</c> must be rejected.
 /// </summary>
 public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests>>, IAsyncLifetime
 {
@@ -31,9 +33,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     private static readonly Guid OtherStoreId = Guid.Parse("7a240000-0000-0000-0000-000000000002");
     private static readonly Guid ManagerId = Guid.Parse("7a240000-0000-0000-0000-0000000000a1");
     private static readonly Guid DisabledManagerId = Guid.Parse("7a240000-0000-0000-0000-0000000000a2");
+    private static readonly Guid OtherManagerId = Guid.Parse("7a240000-0000-0000-0000-0000000000a3");
 
     private const string CallbackPath = "/api/stores/settings/mercadopago/oauth/callback";
-    private const string NonceCookie = "__Host-mp_oauth_nonce";
+    private const string CookiePrefix = "__Host-mp_oauth_nonce_";
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests> _fixture;
     private readonly Mock<IMercadoPagoOAuthService> _oauthService = new();
@@ -72,6 +75,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
             .WithStore(StoreId, "OAuth State Store", "Calle 1", "oauth-state-store")
             .WithStore(OtherStoreId, "OAuth Victim Store", "Calle 2", "oauth-victim-store")
             .WithUser(ManagerId, "oauth-manager", "Test123!", "OAuth Manager", UserRole.Manager, StoreId)
+            .WithUser(OtherManagerId, "oauth-manager-b", "Test123!", "OAuth Manager B", UserRole.Manager, OtherStoreId)
             .WithUser(DisabledManagerId, "oauth-manager-off", "Test123!", "OAuth Manager Off", UserRole.Manager, StoreId, isActive: false)
             .SaveAsync(_fixture.ConnectionString);
     }
@@ -82,83 +86,281 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         await _factory.DisposeAsync();
     }
 
-    [Fact]
-    public async Task Authorize_IssuesOpaqueStateBoundToManagerAndStore()
-    {
-        var (state, nonce) = await AuthorizeAsync();
+    // ── Step 1: authorize issues a one-time ticket ─────────────────────────
 
-        Assert.False(Guid.TryParse(state, out _));
-        Assert.DoesNotContain(StoreId.ToString(), state, StringComparison.OrdinalIgnoreCase);
+    [Fact]
+    public async Task Authorize_IssuesOpaqueTicketBoundToManagerAndStore_AndSetsNoCookie()
+    {
+        using var response = await SendAuthorizeAsync(StoreId);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // Cross-site in prod: authorize must not rely on Set-Cookie.
+        Assert.DoesNotContain(SetCookieHeaders(response), h => h.StartsWith(CookiePrefix, StringComparison.Ordinal));
+
+        var ticket = TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
+        Assert.False(Guid.TryParse(ticket, out _));
+        Assert.Equal(43, ticket.Length);
 
         await using var context = _fixture.CreateContext();
         var row = await context.MercadoPagoOAuthStates.SingleAsync();
         Assert.Equal(StoreId, row.StoreId);
         Assert.Equal(ManagerId, row.UserId);
-        Assert.Null(row.ConsumedAt);
-        Assert.NotEqual(state, row.StateHash);
-        Assert.Equal(64, row.BrowserNonceHash.Length);
-        Assert.NotEqual(nonce, row.BrowserNonceHash);
-        Assert.NotEqual(row.StateHash, row.BrowserNonceHash);
-        Assert.InRange(row.ExpiresAt - row.CreatedAt, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(10));
+        Assert.Equal(64, row.TicketHash.Length);
+        Assert.NotEqual(ticket, row.TicketHash);
+        Assert.Null(row.StateHash);
+        Assert.Null(row.BrowserNonceHash);
+        Assert.Null(row.StartedAt);
+        Assert.InRange(row.ExpiresAt - row.CreatedAt, TimeSpan.FromSeconds(59), TimeSpan.FromSeconds(60));
+        _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Reviewer Medium: a Manager targeting another store gets 403 and no row is created.
+    [Fact]
+    public async Task Authorize_ForAnotherStore_Returns403_AndCreatesNoTicket()
+    {
+        using var response = await SendAuthorizeAsync(OtherStoreId);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.False(await context.MercadoPagoOAuthStates.AnyAsync());
+    }
+
+    // Security P3: rate limit per Manager and store, enforced in the database.
+    [Fact]
+    public async Task Authorize_OverThePerManagerStoreLimit_Returns429()
+    {
+        for (var i = 0; i < IMercadoPagoOAuthStateStore.MaxIssuesPerWindow; i++)
+        {
+            using var ok = await SendAuthorizeAsync(StoreId);
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+
+        using var limited = await SendAuthorizeAsync(StoreId);
+        Assert.Equal((HttpStatusCode)429, limited.StatusCode);
+        Assert.True(limited.Headers.Contains("Retry-After"));
     }
 
     [Fact]
-    public async Task Authorize_SetsHostPrefixedNonceCookie_WithSecureFlags()
+    public async Task Authorize_Again_RevokesTheEarlierTicket()
     {
-        using var response = await SendAuthorizeAsync(StoreId);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var first = await AuthorizeAsync();
+        await AuthorizeAsync();
 
-        var setCookie = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(NonceCookie + "=", StringComparison.Ordinal));
+        using var response = await _client.GetAsync(StartPath(StoreId, first));
+        AssertRedirect(response, "error");
+        AssertNonceCookieCleared(response, StoreId);
+    }
+
+    // ── Step 2: start redeems the ticket, sets the cookie, redirects to MP ───
+
+    [Fact]
+    public async Task Start_WithValidTicket_SetsFirstPartyHostCookie_AndRedirectsToMercadoPago()
+    {
+        var ticket = await AuthorizeAsync();
+
+        using var response = await _client.GetAsync(StartPath(StoreId, ticket));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("https://auth.mercadopago.com/authorization?state=", response.Headers.Location!.OriginalString);
+        Assert.NotNull(_capturedState);
+        _oauthService.Verify(s => s.GetAuthorizationUrlAsync(StoreId, _capturedState!, It.IsAny<CancellationToken>()), Times.Once);
+
+        var setCookie = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(CookieName(StoreId) + "=", StringComparison.Ordinal));
         var lower = setCookie.ToLowerInvariant();
         Assert.Contains("path=/", lower);
         Assert.Contains("secure", lower);
         Assert.Contains("httponly", lower);
         Assert.Contains("samesite=lax", lower);
         Assert.DoesNotContain("domain=", lower);
-        // 32 random bytes, base64url without padding.
-        Assert.Equal(43, CookieValue(setCookie).Length);
-    }
+        Assert.Equal(43, CookieValue(setCookie, StoreId).Length);
 
-    // Reviewer Medium: a Manager targeting another store gets 403 and no state row is created.
-    [Fact]
-    public async Task Authorize_ForAnotherStore_Returns403_AndCreatesNoState()
-    {
-        using var response = await SendAuthorizeAsync(OtherStoreId);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.DoesNotContain(SetCookieHeaders(response), h => h.StartsWith(NonceCookie + "=", StringComparison.Ordinal));
         await using var context = _fixture.CreateContext();
-        Assert.False(await context.MercadoPagoOAuthStates.AnyAsync());
-        _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        var row = await context.MercadoPagoOAuthStates.SingleAsync();
+        Assert.NotNull(row.StartedAt);
+        Assert.NotEqual(_capturedState, row.StateHash);
+        Assert.NotEqual(row.StateHash, row.BrowserNonceHash);
+        Assert.InRange(row.ExpiresAt - row.StartedAt!.Value, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(10));
     }
 
     [Fact]
-    public async Task Authorize_Again_RevokesTheEarlierUnconsumedState()
+    public async Task Start_WithReusedTicket_IsRejected()
     {
-        var (first, firstNonce) = await AuthorizeAsync();
-        await AuthorizeAsync();
-
-        await using (var context = _fixture.CreateContext())
+        var ticket = await AuthorizeAsync();
+        using (var first = await _client.GetAsync(StartPath(StoreId, ticket)))
         {
-            Assert.Equal(1, await context.MercadoPagoOAuthStates.CountAsync());
+            Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
         }
 
-        var response = await CallbackAsync(first, "code-old", firstNonce);
-        AssertRedirect(response, "error");
-        AssertNonceCookieCleared(response);
-        _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        using var reuse = await _client.GetAsync(StartPath(StoreId, ticket));
+        AssertRedirect(reuse, "error");
+        AssertNonceCookieCleared(reuse, StoreId);
+        _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Start_WithTicketForAnotherStore_IsRejected_AndDoesNotBurnIt()
+    {
+        var ticket = await AuthorizeAsync();
+
+        using var wrongStore = await _client.GetAsync(StartPath(OtherStoreId, ticket));
+        AssertRedirect(wrongStore, "error");
+        Assert.DoesNotContain(SetCookieHeaders(wrongStore), h => h.StartsWith(CookieName(OtherStoreId) + "=", StringComparison.Ordinal) && CookieValue(h, OtherStoreId).Length > 0);
+        _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        using var rightStore = await _client.GetAsync(StartPath(StoreId, ticket));
+        Assert.Equal(HttpStatusCode.Redirect, rightStore.StatusCode);
+        Assert.StartsWith("https://auth.mercadopago.com/", rightStore.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task Start_WithExpiredTicket_ReturnsNull()
+    {
+        string ticket;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            ticket = (await NewStore(scope, TimeSpan.Zero).IssueTicketAsync(StoreId, ManagerId))!;
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var store = NewStore(scope, IMercadoPagoOAuthStateStore.TicketLifetime + TimeSpan.FromSeconds(1));
+            Assert.Null(await store.StartAsync(StoreId, ticket));
+        }
+    }
+
+    // Wrong Manager: the ticket's initiator is no longer an active Manager of the store.
+    [Fact]
+    public async Task Start_WhenInitiatorIsNoLongerActiveManager_ReturnsNull_AndBurnsTicket()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
+        var ticket = (await store.IssueTicketAsync(StoreId, DisabledManagerId))!;
+
+        Assert.Null(await store.StartAsync(StoreId, ticket));
+
+        await using var context = _fixture.CreateContext();
+        Assert.NotNull((await context.MercadoPagoOAuthStates.SingleAsync()).ConsumedAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-a-ticket")]
+    public async Task Start_WithMissingOrForgedTicket_IsRejected(string? ticket)
+    {
+        var url = ticket is null
+            ? $"/api/stores/{StoreId}/settings/mercadopago/oauth/start"
+            : StartPath(StoreId, ticket);
+        using var response = await _client.GetAsync(url);
+
+        AssertRedirect(response, "error");
+        AssertNonceCookieCleared(response, StoreId);
+    }
+
+    [Fact]
+    public async Task Start_Concurrently_RedeemsExactlyOnce()
+    {
+        string ticket;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            ticket = (await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>().IssueTicketAsync(StoreId, ManagerId))!;
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            using var scope = _factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>().StartAsync(StoreId, ticket);
+        }));
+
+        var issued = Assert.Single(results, r => r is not null);
+        Assert.Equal(StoreId, issued!.StoreId);
+        Assert.Equal(ManagerId, issued.UserId);
+    }
+
+    // ── End to end with a real cookie jar (Reviewer: no hand-injected Cookie header) ──
+
+    [Fact]
+    public async Task FullFlow_WithBrowserCookieJar_LinksStore_UsingTheCookieTheServerSet()
+    {
+        using var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        var ticket = await AuthorizeAsync(browser, StoreId);
+        using var start = await browser.GetAsync(StartPath(StoreId, ticket));
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        var state = StateFromLocation(start);
+
+        // The callback request carries only what the cookie jar stored from the start response.
+        using var callback = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(state)}&code=code-jar");
+        AssertRedirect(callback, "success");
+        AssertNonceCookieCleared(callback, StoreId);
+        _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(StoreId, "code-jar", It.IsAny<CancellationToken>()), Times.Once);
+
+        // Another browser (empty jar) cannot complete a flow with a leaked state link.
+        var ticket2 = await AuthorizeAsync(browser, StoreId);
+        using var start2 = await browser.GetAsync(StartPath(StoreId, ticket2));
+        var state2 = StateFromLocation(start2);
+        using var victim = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+            BaseAddress = new Uri("https://localhost")
+        });
+        using var victimCallback = await victim.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(state2)}&code=victim-code");
+        AssertRedirect(victimCallback, "error");
+        _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "victim-code", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Reviewer Low: a flow for a second store in the same browser must not overwrite the
+    // first store's nonce cookie (cookies are named per store).
+    [Fact]
+    public async Task TwoStoresInOneBrowser_BothFlowsComplete()
+    {
+        using var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        var ticketA = await AuthorizeAsync(browser, StoreId);
+        using var startA = await browser.GetAsync(StartPath(StoreId, ticketA));
+        var stateA = StateFromLocation(startA);
+
+        var ticketB = await AuthorizeAsync(browser, OtherStoreId, OtherManagerId);
+        using var startB = await browser.GetAsync(StartPath(OtherStoreId, ticketB));
+        var stateB = StateFromLocation(startB);
+
+        using var callbackA = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(stateA)}&code=code-a");
+        AssertRedirect(callbackA, "success");
+        using var callbackB = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(stateB)}&code=code-b");
+        AssertRedirect(callbackB, "success");
+
+        _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(StoreId, "code-a", It.IsAny<CancellationToken>()), Times.Once);
+        _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(OtherStoreId, "code-b", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // ── Step 3: callback (existing cases) ───────────────────────────────────
 
     // Reviewer High / Security #724 login CSRF: the state link replayed in a browser that
     // does not hold the initiator's nonce cookie must not exchange the code.
     [Fact]
     public async Task Callback_WithoutNonceCookie_IsRejectedWithoutCodeExchange_AndStateIsBurned()
     {
-        var (state, nonce) = await AuthorizeAsync();
+        var (state, nonce) = await StartFlowAsync();
 
         var response = await CallbackAsync(state, "victim-code", cookie: null);
         AssertRedirect(response, "error");
-        AssertNonceCookieCleared(response);
+        AssertNonceCookieCleared(response, StoreId);
+
+        // QA: a valid state with no cookie fails closed and is burned in the database.
+        await using (var context = _fixture.CreateContext())
+        {
+            Assert.NotNull((await context.MercadoPagoOAuthStates.SingleAsync()).ConsumedAt);
+        }
 
         // The state is burned: the right cookie afterwards does not resurrect it.
         var retry = await CallbackAsync(state, "code-1", nonce);
@@ -169,13 +371,13 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [Fact]
     public async Task Callback_WithWrongNonceCookie_IsRejectedWithoutCodeExchange()
     {
-        var (state, nonce) = await AuthorizeAsync();
+        var (state, nonce) = await StartFlowAsync();
         var wrong = (nonce[0] == 'A' ? 'B' : 'A') + nonce[1..];
 
         var response = await CallbackAsync(state, "victim-code", wrong);
 
         AssertRedirect(response, "error");
-        AssertNonceCookieCleared(response);
+        AssertNonceCookieCleared(response, StoreId);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -183,12 +385,13 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [Fact]
     public async Task Callback_WithNonceFromAnotherFlow_IsRejected()
     {
-        var (state, _) = await AuthorizeAsync();
+        var (state, _) = await StartFlowAsync();
         string otherNonce;
         using (var scope = _factory.Services.CreateScope())
         {
-            otherNonce = (await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>()
-                .IssueAsync(StoreId, DisabledManagerId)).BrowserNonce;
+            var store = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
+            var ticket = (await store.IssueTicketAsync(OtherStoreId, OtherManagerId))!;
+            otherNonce = (await store.StartAsync(OtherStoreId, ticket))!.BrowserNonce;
         }
 
         var response = await CallbackAsync(state, "c", otherNonce);
@@ -200,12 +403,12 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [Fact]
     public async Task Callback_WithProviderError_ClearsCookie_AndBurnsState()
     {
-        var (state, nonce) = await AuthorizeAsync();
+        var (state, nonce) = await StartFlowAsync();
 
         var response = await _client.SendAsync(CallbackRequest(
             $"{CallbackPath}?state={Uri.EscapeDataString(state)}&error=access_denied&error_description=line1%0D%0Afake-log-line", nonce));
         AssertRedirect(response, "error");
-        AssertNonceCookieCleared(response);
+        AssertNonceCookieCleared(response, StoreId);
 
         var retry = await CallbackAsync(state, "code-1", nonce);
         AssertRedirect(retry, "error");
@@ -215,16 +418,15 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [Fact]
     public async Task Callback_WithIssuedState_LinksThatStoreOnce_AndReplayIsRejected()
     {
-        var (state, nonce) = await AuthorizeAsync();
+        var (state, nonce) = await StartFlowAsync();
 
         var first = await CallbackAsync(state, "code-1", nonce);
         AssertRedirect(first, "success");
-        AssertNonceCookieCleared(first);
+        AssertNonceCookieCleared(first, StoreId);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(StoreId, "code-1", It.IsAny<CancellationToken>()), Times.Once);
 
         var replay = await CallbackAsync(state, "attacker-code", nonce);
         AssertRedirect(replay, "error");
-        AssertNonceCookieCleared(replay);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "attacker-code", It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -248,14 +450,13 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         var response = await _client.SendAsync(CallbackRequest(url, "some-nonce"));
 
         AssertRedirect(response, "error");
-        AssertNonceCookieCleared(response);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Callback_WithTamperedState_IsRejected()
     {
-        var (state, nonce) = await AuthorizeAsync();
+        var (state, nonce) = await StartFlowAsync();
         var tampered = (state[0] == 'A' ? 'B' : 'A') + state[1..];
 
         var response = await CallbackAsync(tampered, "c", nonce);
@@ -271,24 +472,26 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         using (var scope = _factory.Services.CreateScope())
         {
             var store = NewStore(scope, TimeSpan.Zero);
-            issued = await store.IssueAsync(StoreId, ManagerId);
+            issued = (await store.StartAsync(StoreId, (await store.IssueTicketAsync(StoreId, ManagerId))!))!;
         }
 
         using (var scope = _factory.Services.CreateScope())
         {
             var store = NewStore(scope, IMercadoPagoOAuthStateStore.Lifetime + TimeSpan.FromSeconds(1));
-            Assert.Null(await store.ConsumeAsync(issued.State, issued.BrowserNonce));
+            Assert.Null(await store.ConsumeAsync(issued.State, _ => issued.BrowserNonce));
         }
     }
 
-    // Reviewer Low / Security P3-2: expired rows are purged without issuing a new state.
+    // Reviewer Low / Security P3-2: expired rows are purged without issuing a new ticket.
     [Fact]
     public async Task PurgeExpired_RemovesOldRows_KeepsLiveOnes()
     {
         using (var scope = _factory.Services.CreateScope())
         {
-            await NewStore(scope, TimeSpan.FromDays(-3)).IssueAsync(StoreId, DisabledManagerId);
-            await NewStore(scope, TimeSpan.Zero).IssueAsync(StoreId, ManagerId);
+            // Live row first: issuing also purges, so issuing the live row after the old one
+            // would purge the old row before the explicit purge below (build 197 failure).
+            await NewStore(scope, TimeSpan.Zero).IssueTicketAsync(StoreId, ManagerId);
+            await NewStore(scope, TimeSpan.FromDays(-3)).IssueTicketAsync(StoreId, DisabledManagerId);
         }
 
         using (var scope = _factory.Services.CreateScope())
@@ -302,49 +505,72 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
     [Fact]
-    public async Task Consume_WhenInitiatorIsNoLongerActiveManager_ReturnsNull()
-    {
-        using var scope = _factory.Services.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
-        var issued = await store.IssueAsync(StoreId, DisabledManagerId);
-
-        Assert.Null(await store.ConsumeAsync(issued.State, issued.BrowserNonce));
-    }
-
-    [Fact]
     public async Task Consume_Concurrently_GrantsExactlyOnce()
     {
         MercadoPagoOAuthStateIssue issued;
         using (var scope = _factory.Services.CreateScope())
         {
-            issued = await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>().IssueAsync(StoreId, ManagerId);
+            var store = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
+            issued = (await store.StartAsync(StoreId, (await store.IssueTicketAsync(StoreId, ManagerId))!))!;
         }
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
         {
             using var scope = _factory.Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>().ConsumeAsync(issued.State, issued.BrowserNonce);
+            return await scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>().ConsumeAsync(issued.State, _ => issued.BrowserNonce);
         }));
 
         var grant = Assert.Single(results, r => r is not null);
         Assert.Equal(new MercadoPagoOAuthStateGrant(StoreId, ManagerId), grant);
     }
 
-    private async Task<(string State, string Nonce)> AuthorizeAsync()
+    private Task<string> AuthorizeAsync() => AuthorizeAsync(_client, StoreId);
+
+    private static async Task<string> AuthorizeAsync(HttpClient client, Guid storeId, Guid? managerId = null)
     {
-        using var response = await SendAuthorizeAsync(StoreId);
+        using var response = await SendAuthorizeAsync(client, storeId, managerId ?? ManagerId);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(_capturedState);
-        var cookie = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(NonceCookie + "=", StringComparison.Ordinal));
-        return (_capturedState!, CookieValue(cookie));
+        return TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
     }
 
-    private async Task<HttpResponseMessage> SendAuthorizeAsync(Guid storeId)
+    /// <summary>Authorize plus the real start redirect; returns the state and the cookie the server set.</summary>
+    private async Task<(string State, string Nonce)> StartFlowAsync()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await _client.GetAsync(StartPath(StoreId, ticket));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var cookie = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(CookieName(StoreId) + "=", StringComparison.Ordinal));
+        return (StateFromLocation(response), CookieValue(cookie, StoreId));
+    }
+
+    private Task<HttpResponseMessage> SendAuthorizeAsync(Guid storeId) => SendAuthorizeAsync(_client, storeId, ManagerId);
+
+    private static async Task<HttpResponseMessage> SendAuthorizeAsync(HttpClient client, Guid storeId, Guid managerId)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{storeId}/settings/mercadopago/oauth/authorize");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ManagerToken());
-        return await _client.SendAsync(request);
+        var managerStore = managerId == OtherManagerId ? OtherStoreId : StoreId;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ManagerToken(managerId, managerStore));
+        return await client.SendAsync(request);
     }
+
+    private static string StartPath(Guid storeId, string ticket) =>
+        $"/api/stores/{storeId}/settings/mercadopago/oauth/start?ticket={Uri.EscapeDataString(ticket)}";
+
+    private static string TicketFrom(MercadoPagoOAuthAuthorizationUrlDto? dto)
+    {
+        Assert.NotNull(dto);
+        Assert.Contains("/settings/mercadopago/oauth/start?ticket=", dto!.AuthorizationUrl);
+        return Uri.UnescapeDataString(dto.AuthorizationUrl.Split("ticket=")[1]);
+    }
+
+    private static string StateFromLocation(HttpResponseMessage response)
+    {
+        var location = response.Headers.Location!.OriginalString;
+        Assert.StartsWith("https://auth.mercadopago.com/authorization?state=", location);
+        return Uri.UnescapeDataString(location.Split("state=")[1]);
+    }
+
+    private static string CookieName(Guid storeId) => CookiePrefix + storeId.ToString("N");
 
     private Task<HttpResponseMessage> CallbackAsync(string state, string code, string? cookie) =>
         _client.SendAsync(CallbackRequest($"{CallbackPath}?state={Uri.EscapeDataString(state)}&code={code}", cookie));
@@ -354,7 +580,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (cookie is not null)
         {
-            request.Headers.Add("Cookie", $"{NonceCookie}={cookie}");
+            request.Headers.Add("Cookie", $"{CookieName(StoreId)}={cookie}");
         }
         return request;
     }
@@ -362,14 +588,14 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     private static IEnumerable<string> SetCookieHeaders(HttpResponseMessage response) =>
         response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [];
 
-    private static string CookieValue(string setCookie) =>
-        setCookie[(NonceCookie.Length + 1)..].Split(';')[0];
+    private static string CookieValue(string setCookie, Guid storeId) =>
+        setCookie[(CookieName(storeId).Length + 1)..].Split(';')[0];
 
-    private static void AssertNonceCookieCleared(HttpResponseMessage response)
+    private static void AssertNonceCookieCleared(HttpResponseMessage response, Guid storeId)
     {
-        var header = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(NonceCookie + "=", StringComparison.Ordinal));
+        var header = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(CookieName(storeId) + "=", StringComparison.Ordinal));
         var lower = header.ToLowerInvariant();
-        Assert.Equal(string.Empty, CookieValue(header));
+        Assert.Equal(string.Empty, CookieValue(header, storeId));
         Assert.Contains("expires=thu, 01 jan 1970", lower);
         Assert.Contains("path=/", lower);
         Assert.Contains("secure", lower);
@@ -384,15 +610,15 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Contains($"oauth={outcome}", response.Headers.Location!.OriginalString);
     }
 
-    private static string ManagerToken()
+    private static string ManagerToken(Guid managerId, Guid storeId)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"));
         var claims = new List<Claim>
         {
-            new("UserId", ManagerId.ToString()),
+            new("UserId", managerId.ToString()),
             new("Username", "oauth-manager"),
             new(ClaimTypes.Role, "Manager"),
-            new("StoreId", StoreId.ToString()),
+            new("StoreId", storeId.ToString()),
             new(JwtRegisteredClaimNames.Sub, "oauth-manager"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };

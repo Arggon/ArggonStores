@@ -16,12 +16,14 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    StateHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    BrowserNonceHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    TicketHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    StateHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    BrowserNonceHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     StoreId = table.Column<Guid>(type: "uuid", nullable: false),
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     ExpiresAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    StartedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     ConsumedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
@@ -56,6 +58,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 name: "IX_MercadoPagoOAuthStates_StoreId",
                 table: "MercadoPagoOAuthStates",
                 column: "StoreId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MercadoPagoOAuthStates_TicketHash",
+                table: "MercadoPagoOAuthStates",
+                column: "TicketHash",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_MercadoPagoOAuthStates_UserId",

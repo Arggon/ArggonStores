@@ -215,21 +215,29 @@ public class PosDbContext : DbContext
 
         // ── MercadoPagoOAuthState (Security #724) ───────────────────────────
         // NOTE (ADR 0008): this table MUST be exempt from the future tenant (StoreId)
-        // query filter / RLS. The anonymous OAuth callback looks rows up by state hash
-        // with no store context, and the purge sweeps all stores.
+        // query filter / RLS. The anonymous OAuth start and callback look rows up by ticket
+        // or state hash with no store context, and the purge sweeps all stores.
         modelBuilder.Entity<MercadoPagoOAuthState>(entity =>
         {
             entity.HasKey(s => s.Id);
 
-            entity.Property(s => s.StateHash)
+            // One-time start ticket (hash only), returned by the authenticated authorize call
+            // and redeemed by the top-level GET .../oauth/start navigation.
+            entity.Property(s => s.TicketHash)
                 .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(s => s.TicketHash)
+                .IsUnique();
+
+            // State and browser nonce exist only once the ticket has been redeemed.
+            entity.Property(s => s.StateHash)
                 .HasMaxLength(64);
 
             entity.HasIndex(s => s.StateHash)
                 .IsUnique();
 
             entity.Property(s => s.BrowserNonceHash)
-                .IsRequired()
                 .HasMaxLength(64);
 
             entity.HasIndex(s => s.ExpiresAt);

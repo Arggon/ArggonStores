@@ -525,7 +525,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("BrowserNonceHash")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
@@ -538,13 +537,20 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("StateHash")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TicketHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -557,6 +563,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("StoreId");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
