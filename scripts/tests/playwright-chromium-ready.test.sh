@@ -31,5 +31,14 @@ expect "missing browsers.json" ready=false "$t/nope.json"
 reset; mkjson 1234 1234
 expect "missing browsers path" ready=false "$t/b.json" "$t/nope"
 
+# Regression (QA on build 188): the pipeline step runs the checker under `set -euo
+# pipefail` inside $(...). A not-ready verdict must exit 0 so the step stays green
+# and the install step runs; only a genuinely broken checker may fail the step.
+step() { bash -c 'set -euo pipefail; v="$("$0" "$1" "$2")"; echo "$v"' "$sut" "$@" 2>/dev/null; }
+reset; mkjson 1234 1234; mkdir_c chromium-1248 done; mkdir_c chromium_headless_shell-1248 done
+if got="$(step "$t/b.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((pass+1)); echo "ok   not-ready under set -e: exit 0, ready=false"; else fail=$((fail+1)); echo "FAIL not-ready under set -e: rc/verdict '$got'"; fi
+reset
+if got="$(step "$t/nope.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((pass+1)); echo "ok   missing json under set -e: exit 0, ready=false"; else fail=$((fail+1)); echo "FAIL missing json under set -e: '$got'"; fi
+
 echo; echo "playwright-chromium-ready: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
