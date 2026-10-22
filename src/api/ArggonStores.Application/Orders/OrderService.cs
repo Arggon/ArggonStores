@@ -475,60 +475,70 @@ public class OrderService : IOrderService
         }
         else
         {
-            order.TransitionTo(newStatus);
-            order.SetProcessedBy(processedByUserId);
-
-            if (newStatus == EcommerceOrderStatus.Cancelled
-                && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
+            // QA round-3 blocker (#746): cancel, expiry and every other transition take
+            // the same row lock as the paid path and require the committed status to
+            // still be the one validated above, so a concurrent Mark-as-Paid and cancel
+            // serialize: exactly one wins, the loser gets a 409.
+            stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                stockMutated = true;
+                _unitOfWork.ClearChangeTracker();
 
-                foreach (var item in order.Items)
+                var committed = await _orderRepository.LockStatusForUpdateAsync(id, ct);
+                ThrowIfStatusMoved(committed, oldStatus);
+
+                order = await _orderRepository.GetWithItemsAsync(id, ct)
+                    ?? throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
+
+                order.TransitionTo(newStatus);
+                order.SetProcessedBy(processedByUserId);
+
+                var mutated = false;
+
+                if (newStatus == EcommerceOrderStatus.Cancelled
+                    && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
                 {
-                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId, item.ProductId, cancellationToken);
-                    if (inventory != null)
-                    {
-                        inventory.RestoreStock(item.Quantity);
-                        _storeInventoryRepository.Update(inventory);
+                    mutated = true;
 
-                        await _stockMovementRepository.AddAsync(new StockMovement
+                    foreach (var item in order.Items)
+                    {
+                        var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId, item.ProductId, ct);
+                        if (inventory != null)
                         {
-                            Id = Guid.NewGuid(),
-                            ProductId = item.ProductId,
-                            StoreId = orderStoreId,
-                            Quantity = item.Quantity,
-                            Type = MovementType.Inbound,
-                            CreatedAt = now,
-                            UserId = parsedProcessedByUserId,
-                            Notes = $"Order {order.OrderToken} cancelled"
-                        }, cancellationToken);
+                            inventory.RestoreStock(item.Quantity);
+                            _storeInventoryRepository.Update(inventory);
+
+                            await _stockMovementRepository.AddAsync(new StockMovement
+                            {
+                                Id = Guid.NewGuid(),
+                                ProductId = item.ProductId,
+                                StoreId = orderStoreId,
+                                Quantity = item.Quantity,
+                                Type = MovementType.Inbound,
+                                CreatedAt = now,
+                                UserId = parsedProcessedByUserId,
+                                Notes = $"Order {order.OrderToken} cancelled"
+                            }, ct);
+                        }
+                    }
+
+                    var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
+                    if (sale is not null && sale.Status == SaleStatus.Completed)
+                    {
+                        sale.Void();
+                        _saleRepository.Update(sale);
                     }
                 }
 
-                var sale = await _saleRepository.GetByExternalIdAsync(order.Id, cancellationToken);
-                if (sale is not null && sale.Status == SaleStatus.Completed)
+                if (newStatus == EcommerceOrderStatus.Cancelled
+                    && oldStatus == EcommerceOrderStatus.PendingPayment
+                    && order.StockReserved)
                 {
-                    sale.Void();
-                    _saleRepository.Update(sale);
+                    mutated = await ReleaseReservationAsync(order, parsedProcessedByUserId, now, "cancelled", ct);
                 }
-            }
 
-            if (newStatus == EcommerceOrderStatus.Cancelled
-                && oldStatus == EcommerceOrderStatus.PendingPayment
-                && order.StockReserved)
-            {
-                // Release the reservation and persist the cancellation atomically.
-                stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
-                {
-                    var released = await ReleaseReservationAsync(order, parsedProcessedByUserId, now, "cancelled", ct);
-                    await _unitOfWork.SaveChangesAsync(ct);
-                    return released;
-                }, cancellationToken);
-            }
-            else
-            {
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
+                await _unitOfWork.SaveChangesAsync(ct);
+                return mutated;
+            }, cancellationToken);
         }
 
         if (stockMutated)
@@ -665,26 +675,32 @@ public class OrderService : IOrderService
         }
         else
         {
-            order.ApplyPaymentStatus(mappedPaymentStatus, now);
-
-            paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
-
-            if (mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved)
+            // QA round-3 blocker (#746): non-paid payment updates serialize on the same
+            // row lock and status re-check as every other order transition.
+            stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
+                _unitOfWork.ClearChangeTracker();
+
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                ThrowIfStatusMoved(committed, expectedStatus);
+
+                order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+                paymentTransaction = order.PaymentTransactions.SingleOrDefault()
+                    ?? throw new DomainValidationException("Payment transaction not found.");
+
+                order.ApplyPaymentStatus(mappedPaymentStatus, now);
+
+                paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
                 // Rejected payment: give the reserved stock back in the same
                 // transaction as the status change. A later approval (MercadoPago
                 // retry) finds no reservation and deducts atomically again.
-                stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
-                {
-                    var released = await ReleaseReservationAsync(order, null, now, "payment failed", ct);
-                    await _unitOfWork.SaveChangesAsync(ct);
-                    return released;
-                }, cancellationToken);
-            }
-            else
-            {
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
+                var released = mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved
+                    && await ReleaseReservationAsync(order, null, now, "payment failed", ct);
+
+                await _unitOfWork.SaveChangesAsync(ct);
+                return released;
+            }, cancellationToken);
         }
 
         if (stockMutated)
@@ -729,6 +745,18 @@ public class OrderService : IOrderService
         }
     }
 
+    /// <summary>
+    /// Non-paid transitions (#746 round 4): the committed status must still equal the one
+    /// validated before the transaction; any change or a missing row is a 409.
+    /// </summary>
+    private static void ThrowIfStatusMoved(EcommerceOrderStatus? committed, EcommerceOrderStatus expected)
+    {
+        if (committed is null || committed.Value != expected)
+        {
+            throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
+        }
+    }
+
     private async Task<EcommerceOrder> ReloadWithItemsAndTransactionsAsync(Guid orderId, CancellationToken ct)
     {
         var order = await _orderRepository.GetWithTransactionsAsync(orderId, ct)
@@ -761,11 +789,12 @@ public class OrderService : IOrderService
         {
             _unitOfWork.ClearChangeTracker();
             var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
-            if (committed == EcommerceOrderStatus.Cancelled)
-            {
-                await MarkPaymentTransactionPaidAsync(orderId, providerReference, now, ct);
-            }
 
+            // Reviewer low (#746): the order left Cancelled before we locked it; never
+            // flag a refund on a stale read, surface the conflict (409) instead.
+            ThrowIfStatusMoved(committed, EcommerceOrderStatus.Cancelled);
+
+            await MarkPaymentTransactionPaidAsync(orderId, providerReference, now, ct);
             return true;
         }, cancellationToken);
 
@@ -813,9 +842,10 @@ public class OrderService : IOrderService
                 await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, null, cancellationToken);
                 cancelled++;
             }
-            catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or DbUpdateException)
+            catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or OrderConcurrencyException or DbUpdateException)
             {
-                // The order moved on concurrently (paid, failed, cancelled): its
+                // The order moved on concurrently (paid, failed, cancelled; under the
+                // row lock that is an OrderConcurrencyException and the sweep skips it): its
                 // reservation was consumed by that path, nothing to expire.
             }
         }

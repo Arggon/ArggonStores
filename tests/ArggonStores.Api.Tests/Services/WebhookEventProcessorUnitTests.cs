@@ -118,7 +118,68 @@ public class WebhookEventProcessorUnitTests
         orderService.Verify(
             s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()),
             Times.Once);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // #746 round 4: the outcome is persisted through SaveOutcomeAsync (by id), so a
+    // ChangeTracker.Clear() in the payment transaction cannot drop it. Capture the
+    // status at the moment it is written.
+    [Fact]
+    public async Task Process_ApprovedPayment_PersistsProcessedOutcomeForThisEvent()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+        WebhookEventStatus? persisted = null;
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+        webhookEventRepository
+            .Setup(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()))
+            .Callback<WebhookEvent, CancellationToken>((e, _) => persisted = e.Status)
+            .Returns(Task.CompletedTask);
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, persisted);
+        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_PaidAfterCancellation_PersistsFailedRefundRequiredOutcome_NotRetryable()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+        WebhookEventStatus? persisted = null;
+        string? persistedError = null;
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+        orderService
+            .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PaymentAfterCancellationException(orderId, PaymentReference));
+        webhookEventRepository
+            .Setup(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()))
+            .Callback<WebhookEvent, CancellationToken>((e, _) => { persisted = e.Status; persistedError = e.LastError; })
+            .Returns(Task.CompletedTask);
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsRetryableFailure);
+        Assert.Equal(WebhookEventStatus.Failed, persisted);
+        Assert.StartsWith(PaymentAfterCancellationException.RefundRequiredMarker + ":", persistedError);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -177,7 +238,7 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
         Assert.Contains("Unmapped payment status", webhookEvent.LastError);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -239,7 +300,7 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
         Assert.Contains($"unknown order {orderId}", webhookEvent.LastError);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── Transient failures ──────────────────────────────────────────
@@ -262,7 +323,7 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(exception.Message, result.Error);
         Assert.Equal(WebhookEventStatus.Processing, webhookEvent.Status);
         Assert.Null(webhookEvent.LastError);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     public static TheoryData<Exception> TransientExceptions() => new()
@@ -301,7 +362,7 @@ public class WebhookEventProcessorUnitTests
         Assert.Contains("Stock insuficiente", result.Error);
         Assert.Equal(WebhookEventStatus.Processing, webhookEvent.Status);
         Assert.Null(webhookEvent.LastError);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -326,7 +387,7 @@ public class WebhookEventProcessorUnitTests
         Assert.False(result.Succeeded);
         Assert.False(result.IsRetryableFailure);
         Assert.StartsWith(PaymentAfterCancellationException.RefundRequiredMarker, webhookEvent.LastError);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -376,7 +437,7 @@ public class WebhookEventProcessorUnitTests
         Assert.False(result.Succeeded);
         Assert.False(result.IsRetryableFailure);
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -404,7 +465,7 @@ public class WebhookEventProcessorUnitTests
         Assert.False(result.IsRetryableFailure);
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
         Assert.Contains(validationMessage, webhookEvent.LastError);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── Replay idempotency ──────────────────────────────────────────

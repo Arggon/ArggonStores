@@ -451,6 +451,139 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(PaymentStatus.Paid, transaction.Status);
     }
 
+    // #746 round 4 (QA round-3 blocker 2 / P2): the payment transaction clears the
+    // ChangeTracker, which detached the claimed event, so its outcome was never written
+    // and the row stayed Processing until the lease expired (then refetched from MP).
+    // These run the real claim -> process path and assert the persisted row.
+    private async Task<WebhookEvent> ClaimPersistedEventAsync(IServiceProvider services, string paymentId)
+    {
+        var repository = services.GetRequiredService<IWebhookEventRepository>();
+        Assert.True(await repository.AddAsync(new WebhookEvent(Guid.NewGuid(), "MercadoPago", paymentId, "{}", DateTime.UtcNow, StoreId)));
+        var claimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5));
+        return Assert.Single(claimed, e => e.ProviderReference == paymentId);
+    }
+
+    private async Task<WebhookEvent> LoadPersistedEventAsync(Guid id)
+    {
+        await using var context = _fixture.CreateContext();
+        return await context.WebhookEvents.AsNoTracking().SingleAsync(e => e.Id == id);
+    }
+
+    [Fact]
+    public async Task Processor_ApprovedPayment_PersistsProcessed()
+    {
+        Guid eventId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var webhookEvent = await ClaimPersistedEventAsync(scope.ServiceProvider, "54321");
+            eventId = webhookEvent.Id;
+            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+            Assert.True((await processor.ProcessAsync(webhookEvent)).Succeeded);
+        }
+
+        var stored = await LoadPersistedEventAsync(eventId);
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Null(stored.LockedUntil);
+        Assert.NotNull(stored.ProcessedAt);
+    }
+
+    [Fact]
+    public async Task Processor_PaidAfterCancel_PersistsFailedRefundRequired_AndIsNeverReclaimed()
+    {
+        await using var factory = CancelBeforeLockFactory();
+        Guid eventId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var webhookEvent = await ClaimPersistedEventAsync(scope.ServiceProvider, "54321");
+            eventId = webhookEvent.Id;
+            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+            var result = await processor.ProcessAsync(webhookEvent);
+            Assert.False(result.IsRetryableFailure);
+        }
+
+        var stored = await LoadPersistedEventAsync(eventId);
+        Assert.Equal(WebhookEventStatus.Failed, stored.Status);
+        Assert.StartsWith(ArggonStores.Domain.Exceptions.PaymentAfterCancellationException.RefundRequiredMarker + ":", stored.LastError);
+        Assert.Null(stored.LockedUntil);
+        await AssertStillCancelledNoSaleStockUnchangedAsync();
+
+        // Even after the lease would have expired, the dispatcher never claims it again.
+        using var claimScope = factory.Services.CreateScope();
+        var repository = claimScope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+        var reclaimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow.AddMinutes(10), TimeSpan.FromMinutes(5));
+        Assert.DoesNotContain(reclaimed, e => e.Id == eventId);
+    }
+
+    // QA round-3 blocker 1 (#746): cancel racing Mark-as-Paid. Both now serialize on the
+    // order row lock with a status re-check, so the end state is always consistent:
+    // Cancelled with no completed sale and stock restored, or Paid with one sale.
+    [Fact]
+    public async Task CancelAndManualMarkPaidConcurrently_EndStateIsConsistent()
+    {
+        for (var round = 0; round < 12; round++)
+        {
+            if (round > 0)
+            {
+                await _fixture.ResetDatabaseAsync();
+                await using (var seed = _fixture.CreateContext())
+                {
+                    await SeedTestDataAsync(seed);
+                }
+
+                await SeedStoreCredentialsAsync();
+            }
+
+            await ReserveSeededOrderAsync();
+
+            async Task<bool> RunAsync(string status)
+            {
+                using var scope = _factory.Services.CreateScope();
+                var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+                try
+                {
+                    await orders.UpdateOrderStatusAsync(OrderId, status, null, StoreId);
+                    return true;
+                }
+                catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
+                                               or ArggonStores.Domain.Exceptions.InvalidStatusException)
+                {
+                    return false;
+                }
+            }
+
+            var outcomes = await Task.WhenAll(
+                RunAsync(nameof(EcommerceOrderStatus.Cancelled)),
+                RunAsync(nameof(EcommerceOrderStatus.Paid)));
+            var cancelWon = outcomes[0];
+            var paidWon = outcomes[1];
+            Assert.True(cancelWon || paidWon, $"round {round}: neither request won");
+
+            await using var context = _fixture.CreateContext();
+            var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+            var completedSales = await context.Sales.CountAsync(s => s.OrderId == OrderId && s.Status == SaleStatus.Completed);
+            var stock = (await context.StoreInventories.AsNoTracking().SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId)).Stock;
+
+            if (order.Status == EcommerceOrderStatus.Cancelled)
+            {
+                Assert.True(cancelWon, $"round {round}: cancelled but the cancel request failed");
+                Assert.Equal(0, completedSales);
+                Assert.Equal(100m, stock);
+                Assert.False(order.StockReserved);
+                if (!paidWon)
+                {
+                    Assert.NotEqual(PaymentStatus.Paid, order.PaymentStatus);
+                }
+            }
+            else
+            {
+                Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+                Assert.True(paidWon && !cancelWon, $"round {round}: paid but cancel also reported success");
+                Assert.Equal(1, completedSales);
+                Assert.Equal(99m, stock);
+            }
+        }
+    }
+
     // Security #723 end to end through the real processor, repositories and DB:
     // store B's verified webhook cannot pay store A's order, even though the payment
     // (from B's own MP lookup) carries A's order id as external_reference.
@@ -916,6 +1049,11 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
 
         public Task SaveAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

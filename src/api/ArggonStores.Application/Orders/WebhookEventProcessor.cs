@@ -58,7 +58,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
                 ex.OrderId);
             var error = $"{PaymentAfterCancellationException.RefundRequiredMarker}: payment approved after order {ex.OrderId} was cancelled or expired; refund it in MercadoPago.";
             webhookEvent.MarkFailed(error);
-            await _webhookEventRepository.SaveAsync(cancellationToken);
+            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.PermanentFailure(error);
         }
         catch (Exception ex) when (IsTransient(ex))
@@ -78,7 +78,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
             var error = $"Permanent failure: {ex.Message}";
             webhookEvent.MarkFailed(error);
-            await _webhookEventRepository.SaveAsync(cancellationToken);
+            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.PermanentFailure(error);
         }
     }
@@ -157,7 +157,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
                 orderId,
                 webhookEvent.ProviderReference);
             webhookEvent.MarkProcessed();
-            await _webhookEventRepository.SaveAsync(cancellationToken);
+            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.Processed;
         }
 
@@ -170,7 +170,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         await _orderService.UpdatePaymentStatusAsync(orderId, webhookEvent.ProviderReference, mappedPaymentStatus.ToString(), cancellationToken);
 
         webhookEvent.MarkProcessed();
-        await _webhookEventRepository.SaveAsync(cancellationToken);
+        await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
 
         _logger.LogInformation(
             "MercadoPago webhook event processed for {ProviderReference}.",
@@ -270,7 +270,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             reason);
 
         webhookEvent.MarkFailed(reason);
-        await _webhookEventRepository.SaveAsync(cancellationToken);
+        await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
     }
 
     // Mirrors the mapping previously inlined in MercadoPagoWebhookController.TryMapPaymentStatus.

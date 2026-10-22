@@ -98,7 +98,7 @@ public class WebhookEventProcessingServiceTests
             Times.Exactly(2));
         Assert.All(events, e => Assert.Equal(WebhookEventStatus.Processed, e.Status));
         repository.Verify(
-            r => r.SaveAsync(It.IsAny<CancellationToken>()),
+            r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
         repository.Verify(
             r => r.ClaimPendingAsync(10, It.IsAny<DateTime>(), TimeSpan.FromMinutes(5), It.IsAny<CancellationToken>()),
@@ -133,7 +133,7 @@ public class WebhookEventProcessingServiceTests
         Assert.NotNull(webhookEvent.NextRetryAt);
         Assert.InRange(webhookEvent.NextRetryAt!.Value, before, upperBound);
         repository.Verify(
-            r => r.SaveAsync(It.IsAny<CancellationToken>()),
+            r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -156,7 +156,7 @@ public class WebhookEventProcessingServiceTests
         Assert.Null(webhookEvent.NextRetryAt);
         Assert.Contains("Exceeded max attempts", webhookEvent.LastError);
         repository.Verify(
-            r => r.SaveAsync(It.IsAny<CancellationToken>()),
+            r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -179,7 +179,7 @@ public class WebhookEventProcessingServiceTests
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
         Assert.Null(webhookEvent.NextRetryAt);
         repository.Verify(
-            r => r.SaveAsync(It.IsAny<CancellationToken>()),
+            r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 

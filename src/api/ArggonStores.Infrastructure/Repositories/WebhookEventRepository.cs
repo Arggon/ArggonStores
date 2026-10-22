@@ -81,6 +81,27 @@ public class WebhookEventRepository : IWebhookEventRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+    {
+        var entry = _context.Entry(webhookEvent);
+        if (entry.State == EntityState.Detached)
+        {
+            // #746 round 4: the payment transaction clears the ChangeTracker, which
+            // detaches the claimed event, so a plain SaveChanges silently wrote nothing
+            // and the row stayed Processing until its lease expired. Reload by id and
+            // copy the outcome onto the tracked row.
+            var stored = await _context.WebhookEvents.FindAsync([webhookEvent.Id], cancellationToken);
+            if (stored is null)
+            {
+                return;
+            }
+
+            _context.Entry(stored).CurrentValues.SetValues(webhookEvent);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)
     {
         return await _context.WebhookEvents
