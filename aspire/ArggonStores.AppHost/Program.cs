@@ -169,8 +169,8 @@ if (forwardedHeadersKnownNetwork is not null)
 }
 
 // Production currency: the deployed stores sell in Argentine pesos. Pin it on the
-// ACA `api` env instead of relying on the PosSettings.CurrencyCode code default
-// (USD on dev today; PR #746 moves the default to ARS). Publish mode only, so local
+// ACA `api` env so prod never depends on whatever the PosSettings.CurrencyCode
+// code default happens to be. Publish mode only, so local
 // dev and the E2E AppHost keep the appsettings/code default.
 if (builder.ExecutionContext.IsPublishMode)
 {
