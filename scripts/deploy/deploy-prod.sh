@@ -13,11 +13,12 @@ RG="$AZURE_RESOURCE_GROUP"
 # #725: the deploy runs on a clean Microsoft-hosted agent. The pipeline installs the
 # SDK (UseDotNet@2, global.json), Node and the Aspire CLI first; these guards keep the
 # script self-sufficient if a step is skipped or the script is run elsewhere.
-ASPIRE_CLI_VERSION="${ASPIRE_CLI_VERSION:-13.4.6}"
+# ASPIRE_CLI_VERSION comes from the deploy stage variable (the single pin).
 for tool in az dotnet jq curl npm; do
   command -v "$tool" >/dev/null || { echo "Required tool '$tool' not found on this agent" >&2; exit 1; }
 done
 if ! command -v aspire >/dev/null; then
+  : "${ASPIRE_CLI_VERSION:?ASPIRE_CLI_VERSION must be set (azure-pipelines.yml deploy stage)}"
   echo "== Install Aspire CLI $ASPIRE_CLI_VERSION (not on PATH)"
   dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION"
   export PATH="$HOME/.dotnet/tools:$PATH"
