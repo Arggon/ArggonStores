@@ -87,8 +87,8 @@ public class StorefrontPaymentReturnTest : BunitContext
         // The page swaps the catalog grid for the neutral not-found state — no
         // payment outcome is asserted from the query-string status.
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden Pagada", cut.Markup);
-        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
@@ -131,8 +131,8 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         // Catalog grid renders instead of the order confirmation.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
-        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido creado", cut.Markup);
 
         // URL must be left untouched: nothing to clean up.
         Assert.Contains("foo_orderId=abc-123", Nav.Uri);
@@ -180,8 +180,8 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         // Catalog grid renders — no payment-return confirmation of either flavor.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
-        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido creado", cut.Markup);
 
         // URL rewritten without the orphan orderId.
         cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
@@ -205,7 +205,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
 
         cut.WaitForAssertion(() =>
         {
@@ -237,8 +237,8 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         // Catalog grid renders — no payment-return confirmation, no not-found guidance.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
-        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
 
         // URL rewritten without the orphan paymentStatus.
@@ -264,7 +264,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
 
         cut.WaitForAssertion(() =>
@@ -293,8 +293,8 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
-        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
 
         cut.WaitForAssertion(() =>
@@ -324,7 +324,7 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("paymentStatus", Nav.Uri));
         Assert.Contains("Manzanas", cut.Markup);
-        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
@@ -358,7 +358,7 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         Assert.DoesNotContain("Manzanas", cut.Markup);
 
         // Cleanup strips both params (replace navigation, no history entry).
@@ -371,7 +371,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         // Once-only: extra renders after the URL was cleaned must not re-process
         // the same return — the order-status fetch happened exactly one time.
         cut.Render();
-        Assert.Contains("Estado del Pedido", cut.Markup);
+        Assert.Contains("Estado del pedido", cut.Markup);
         _storefrontService.Verify(
             s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()),
             Times.Once);
@@ -395,7 +395,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
 
         // Token removed exactly for this order's key — unrelated keys untouched.
         cut.WaitForAssertion(() =>
@@ -427,7 +427,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         _storefrontService.Verify(
             s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()), Times.Once);
 
@@ -454,7 +454,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
 
         cut.WaitForAssertion(() =>
         {
@@ -479,7 +479,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden Pagada", cut.Markup);
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -510,7 +510,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden Pagada", cut.Markup);
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         _storefrontService.Verify(
@@ -545,7 +545,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Pago Fallido", cut.Markup);
+        Assert.DoesNotContain("Pago fallido", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         logger.Verify(
@@ -585,7 +585,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=success");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Orden Pagada. ¡Gracias!", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Orden pagada. ¡Gracias!", cut.Markup));
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
         Assert.Contains(orderId.ToString()[..8], cut.Markup);

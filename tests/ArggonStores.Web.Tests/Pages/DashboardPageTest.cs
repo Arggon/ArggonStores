@@ -150,8 +150,8 @@ public class DashboardPageTest : BunitContext
         Assert.Contains("+2,5%", cut.Markup);
         Assert.Contains("Manzanas", cut.Markup);
         Assert.Contains("Leche", cut.Markup);
-        Assert.Contains("Sin Stock", cut.Markup);
-        Assert.Contains("Stock Bajo", cut.Markup);
+        Assert.Contains("Sin stock", cut.Markup);
+        Assert.Contains("Stock bajo", cut.Markup);
         Assert.Contains("Plátanos", cut.Markup);
         Assert.Contains("Inbound", cut.Markup);
         Assert.Contains("Frutas", cut.Markup);
@@ -232,8 +232,8 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("No hay alertas de Stock", cut.Markup));
-        Assert.DoesNotContain("Alertas Críticas", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("No hay alertas de stock", cut.Markup));
+        Assert.DoesNotContain("Alertas críticas", cut.Markup);
         Assert.Contains("No hay movimientos recientes", cut.Markup);
         Assert.Contains("Sin datos", cut.Markup);
     }
@@ -247,7 +247,7 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("Alertas Críticas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Alertas críticas", cut.Markup));
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Stock Bajo", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Stock bajo", cut.Markup));
 
         Assert.Contains("bg-warning-container", cut.Markup);
         Assert.Contains("text-on-warning-container", cut.Markup);
@@ -291,8 +291,8 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Stock Bajo", cut.Markup));
-        Assert.DoesNotContain("Sin Stock", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("Stock bajo", cut.Markup));
+        Assert.DoesNotContain("Sin stock", cut.Markup);
     }
 
     [Fact]
@@ -317,8 +317,8 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Sin Stock", cut.Markup));
-        Assert.DoesNotContain("Stock Bajo", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("Sin stock", cut.Markup));
+        Assert.DoesNotContain("Stock bajo", cut.Markup);
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Valor del Inventario", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Valor del inventario", cut.Markup));
 
         Assert.DoesNotContain("Estable", cut.Markup);
     }

@@ -26,7 +26,7 @@ public class ModalDialogTest : BunitContext
             parameters
                 .Add(p => p.LabelledBy, "modal-dialog-title")
                 .Add(p => p.OnClose, () => _closeCount++)
-                .AddChildContent("<h2 id=\"modal-dialog-title\">Editar Producto</h2><input id=\"field\" />");
+                .AddChildContent("<h2 id=\"modal-dialog-title\">Editar producto</h2><input id=\"field\" />");
             configure?.Invoke(parameters);
         });
     }
@@ -42,7 +42,7 @@ public class ModalDialogTest : BunitContext
         Assert.Equal("modal-dialog-title", dialog.GetAttribute("aria-labelledby"));
         Assert.Null(dialog.GetAttribute("aria-label"));
         Assert.Equal("modal-dialog-title", cut.Find("h2").GetAttribute("id"));
-        Assert.Contains("Editar Producto", cut.Markup);
+        Assert.Contains("Editar producto", cut.Markup);
     }
 
     [Fact]

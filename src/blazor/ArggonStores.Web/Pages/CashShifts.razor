@@ -7,12 +7,12 @@
 @using Microsoft.Extensions.Logging
 @inject ILogger<CashShifts> Logger
 
-<PageTitle>Turnos de Caja - ArggonStores Manager</PageTitle>
+<PageTitle>Turnos de caja - ArggonStores Manager</PageTitle>
 
 <div class="p-2 lg:p-6 animate-fade-in">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center mb-6">
         <div>
-            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Turnos de Caja</h1>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Turnos de caja</h1>
             <p class="text-on-surface-variant">Historial de turnos de caja y reportes.</p>
         </div>
         <div class="grid grid-cols-1 items-center gap-4">
@@ -54,7 +54,7 @@
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Apertura</th>
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cierre</th>
-                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Monto Inicial</th>
+                            <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Monto inicial</th>
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Esperado</th>
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Final</th>
                             <th class="text-start px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
@@ -259,7 +259,7 @@
             {
                 // Never keep the previous page's rows on screen as if they were the
                 // filtered result: surface the failure (bug-cash-shifts-date-filter-500s).
-                loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+                loadError = "No se pudieron cargar los turnos. Intentá de nuevo más tarde.";
                 return;
             }
 
@@ -267,7 +267,7 @@
         }
         catch (Exception ex)
         {
-            loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+            loadError = "No se pudieron cargar los turnos. Intentá de nuevo más tarde.";
             Logger.LogWarning(ex, "Error loading cash shifts page {Page}", currentPage);
         }
         finally

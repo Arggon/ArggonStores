@@ -16,7 +16,14 @@
 #      (triggerInfo pr.isFork must be exactly "False") SUCCEEDED.
 #   3. That build's tested commit (the refs/pull/N/merge commit) has exactly
 #      the same git tree as HEAD, so the code, tests and this pipeline file are
-#      byte-identical to what was tested.
+#      byte-identical to what was tested. The PR build records that tree as the
+#      build tag `tested-tree-<sha>` (the `changes` job), so this job needs no
+#      GitHub credential: the repo is private and the old `git fetch` of the
+#      tested commit needed `persistCredentials: true`, which left the GitHub
+#      token in .git/config on the shared self-hosted box (#688). Exactly one
+#      such tag must exist and equal HEAD's tree; if the tested commit happens
+#      to be in the local clone, its real tree must match too. Nothing is
+#      fetched. A PR build without the tag (older than #688) never counts.
 #   4. That build really ran the suites: its `Test` and `Run E2E tests` steps
 #      SUCCEEDED (a short-circuited / skipped run never counts).
 # The deploy stage and its `production` approval are untouched.
@@ -71,12 +78,15 @@ result="$(printf '%s' "$candidate" | jq -r '.result')"
 tested_sha="$(printf '%s' "$candidate" | jq -r '.sourceVersion')"
 [ "$result" = "succeeded" ] || decide false "" "latest PR build $build_id for $pr_head is '$result'"
 
-# The tested merge commit must have the very same tree as HEAD.
-if ! git cat-file -e "${tested_sha}^{commit}" 2>/dev/null; then
-  git fetch --quiet --no-tags --depth=1 origin "$tested_sha" 2>/dev/null \
-    || decide false "" "cannot fetch tested commit $tested_sha"
+# The tested merge commit must have the very same tree as HEAD. Read the tree
+# the PR build recorded for itself (build tag); never fetch (no credential).
+tags="$(printf '%s' "$candidate" | jq -r '[(.tags // [])[] | select(type == "string" and test("^tested-tree-[0-9a-f]{40}$"))] | if length == 1 then .[0] else "" end' 2>/dev/null)"
+[ -n "$tags" ] || decide false "" "PR build $build_id has no single tested-tree tag (built before #688?)"
+tested_tree="${tags#tested-tree-}"
+if git cat-file -e "${tested_sha}^{commit}" 2>/dev/null; then
+  local_tree="$(git rev-parse "${tested_sha}^{tree}" 2>/dev/null)" || decide false "" "cannot read tree of $tested_sha"
+  [ "$local_tree" = "$tested_tree" ] || decide false "" "PR build $build_id tag says $tested_tree but $tested_sha has tree $local_tree"
 fi
-tested_tree="$(git rev-parse "${tested_sha}^{tree}" 2>/dev/null)" || decide false "" "cannot read tree of $tested_sha"
 [ "$tested_tree" = "$head_tree" ] \
   || decide false "" "tree differs from PR build $build_id ($tested_tree vs $head_tree): master moved after that build"
 

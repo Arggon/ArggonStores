@@ -154,7 +154,7 @@ export function buildReceiptCommands(data) {
 
   // Footer
   chunks.push(buildCenter());
-  chunks.push(buildText(data.footerMessage || 'Gracias por su compra!'));
+  chunks.push(buildText(data.footerMessage || '¡Gracias por tu compra!'));
 
   // Cut
   chunks.push(buildCut());

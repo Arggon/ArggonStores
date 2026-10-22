@@ -81,7 +81,7 @@ public class PerStoreDisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabase
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("MercadoPago is disabled.", await response.Content.ReadAsStringAsync());
+        Assert.Equal("Mercado Pago no está disponible en este momento.", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class PerStoreDisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabase
         var response = await _client.PostAsJsonAsync("/api/sales/payment-preference", request);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("MercadoPago is disabled.", await response.Content.ReadAsStringAsync());
+        Assert.Equal("Mercado Pago no está disponible en este momento.", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

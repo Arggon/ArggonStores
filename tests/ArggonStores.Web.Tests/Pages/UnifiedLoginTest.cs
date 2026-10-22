@@ -76,7 +76,7 @@ public class UnifiedLoginTest : BunitContext
     {
         _apiClient
             .Setup(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()))
-            .ThrowsAsync(new ApiException(429, null, "Demasiados intentos. Intente nuevamente en 15 minutos"))
+            .ThrowsAsync(new ApiException(429, null, "Demasiados intentos. Intentá nuevamente en 15 minutos"))
             .Callback(() => _attemptOrder.Add("staff"));
     }
 
@@ -124,7 +124,7 @@ public class UnifiedLoginTest : BunitContext
     {
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new CustomerApiException("Demasiados intentos. Intente nuevamente en 15 minutos"))
+            .ThrowsAsync(new CustomerApiException("Demasiados intentos. Intentá nuevamente en 15 minutos"))
             .Callback(() => _attemptOrder.Add("customer"));
     }
 
@@ -267,7 +267,7 @@ public class UnifiedLoginTest : BunitContext
 
         var cut = SubmitLoginForm("admin");
 
-        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intentá de nuevo.", cut.Markup));
         Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
         Assert.Equal(["staff"], _attemptOrder);
         _accountClient.Verify(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -280,7 +280,7 @@ public class UnifiedLoginTest : BunitContext
 
         var cut = SubmitLoginForm("jane@test.com");
 
-        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intentá de nuevo.", cut.Markup));
         Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
         Assert.Equal(["customer"], _attemptOrder);
         _apiClient.Verify(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()), Times.Never);
@@ -298,7 +298,7 @@ public class UnifiedLoginTest : BunitContext
 
         var cut = SubmitLoginForm("admin2");
 
-        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intentá de nuevo.", cut.Markup));
         Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
         Assert.Equal(["staff", "customer"], _attemptOrder);
     }
@@ -311,7 +311,7 @@ public class UnifiedLoginTest : BunitContext
         // staff attempt) would be wrong.
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new CustomerCsrfUnavailableException("No pudimos verificar tu sesión. Vuelve a intentarlo en unos segundos."))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("No pudimos verificar tu sesión. Volvé a intentarlo en unos segundos."))
             .Callback(() => _attemptOrder.Add("customer"));
 
         var cut = SubmitLoginForm("jane@test.com");
@@ -331,12 +331,12 @@ public class UnifiedLoginTest : BunitContext
         SetupStaffInvalidCredentials();
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intente nuevamente en 60 segundos"))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intentá nuevamente en 60 segundos"))
             .Callback(() => _attemptOrder.Add("customer"));
 
         var cut = SubmitLoginForm("admin2");
 
-        cut.WaitForAssertion(() => Assert.Contains("Demasiados intentos. Intente nuevamente en 60 segundos", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Demasiados intentos. Intentá nuevamente en 60 segundos", cut.Markup));
         Assert.Equal(["staff", "customer"], _attemptOrder);
         Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
     }
@@ -428,7 +428,7 @@ public class UnifiedLoginTest : BunitContext
 
         Assert.Equal("login-username", username.GetAttribute("id"));
         Assert.Equal("login-password", password.GetAttribute("id"));
-        Assert.Equal("Usuario o Email", cut.Find("label[for='login-username']").TextContent);
+        Assert.Equal("Usuario o email", cut.Find("label[for='login-username']").TextContent);
         Assert.Equal("Contraseña", cut.Find("label[for='login-password']").TextContent);
     }
 

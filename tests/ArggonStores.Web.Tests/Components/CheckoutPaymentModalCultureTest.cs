@@ -52,7 +52,7 @@ public class CheckoutPaymentModalCultureTest : BunitContext
         => cut.Find("[data-testid='checkout-cash-input']");
 
     private static IElement CompleteButton(IRenderedComponent<CheckoutPaymentModal> cut)
-        => cut.FindAll("button").First(b => b.TextContent.Contains("Completar Venta"));
+        => cut.FindAll("button").First(b => b.TextContent.Contains("Completar venta"));
 
     [Theory]
     [InlineData("10.5")]

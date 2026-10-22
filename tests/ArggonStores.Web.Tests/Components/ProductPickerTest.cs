@@ -68,7 +68,7 @@ public class ProductPickerTest : BunitContext
         var cut = RenderOpen();
 
         cut.WaitForAssertion(() => Assert.Contains("Arroz", cut.Markup));
-        Assert.Contains("Catálogo Global de Productos", cut.Markup);
+        Assert.Contains("Catálogo global de productos", cut.Markup);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class ProductPickerTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Catálogo Global de Productos", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Catálogo global de productos", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]

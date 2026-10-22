@@ -13,37 +13,37 @@
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-glow-top-left">
     </div>
 
-    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-32 md:pb-28">
+    <div class="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 pt-20 pb-16 md:pt-32 md:pb-28">
         <div class="max-w-2xl">
-            <h1 class="font-headline text-5xl md:text-7xl lg:text-[5rem] font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
+            <h1 class="font-headline text-[length:min(3rem,calc(10vw_+_1rem))] [overflow-wrap:anywhere] md:text-7xl lg:text-[5rem] font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
                 <span class="block">Tu mercado,</span>
                 <span class="block">en un solo<br class="hidden md:block" /></span>
                 <span class="block">lugar.</span>
             </h1>
             <p class="font-body text-lg text-on-dark/60 max-w-xl leading-relaxed mb-8">
-                Descubre tiendas locales, productos frescos y entrega directa. Todo desde una sola plataforma.
+                Descubrí tiendas locales y comprá en varias desde un solo lugar.
             </p>
 
             <div class="max-w-xl mb-8">
-                <div class="glass-search-dark rounded-full px-6 py-4 flex items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
-                    <span class="material-symbols-outlined text-on-dark/40 text-xl">search</span>
+                <div class="glass-search-dark rounded-full px-6 py-4 flex w-full min-w-0 items-center gap-3 transition-all duration-300 focus-within:bg-white/15 focus-within:border-primary hover:scale-[1.01]">
+                    <span class="material-symbols-outlined shrink-0 text-on-dark/40 text-xl">search</span>
                     <input type="text"
                            placeholder="Buscar tiendas o productos..."
                            @bind="searchQuery"
                            @onkeyup="HandleSearchKey"
-                           class="flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
+                           class="w-full min-w-0 flex-1 bg-transparent border-none outline-none text-on-dark placeholder:text-on-dark/40 font-body text-lg" />
                 </div>
             </div>
 
             <div class="flex gap-4 flex-wrap">
                 <Button Variant="gradient" Size="lg" OnClick="SearchStores">
                     <span class="material-symbols-outlined mr-2 text-lg">storefront</span>
-                    Explorar Tiendas
+                    Explorar tiendas
                 </Button>
                 <a href="/marketplace/start-selling"
                    class="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-white/20 text-on-dark/80 hover:border-white/40 hover:text-on-dark font-medium text-base transition-all duration-300 hover:-translate-y-0.5">
                     <span class="material-symbols-outlined text-lg">add_business</span>
-                    Crear Mi Tienda
+                    Crear mi tienda
                 </a>
             </div>
         </div>
@@ -63,10 +63,10 @@
     </div>
 </section>
 
-<section class="max-w-[1400px] mx-auto px-6 py-16 md:py-24">
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-16 md:py-24">
     <div class="mb-10">
-        <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Explora</p>
-        <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">Tiendas Destacadas</h2>
+        <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Explorá</p>
+        <h2 class="font-headline text-[length:min(1.875rem,calc(6vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-bold text-on-surface tracking-tight max-md:leading-tight">Tiendas destacadas</h2>
     </div>
 
     @if (isLoading)
@@ -111,7 +111,7 @@
                         <div class="flex-1"></div>
                     }
                     <span class="font-headline text-sm font-semibold text-primary inline-flex items-center gap-1.5 group-hover:gap-2.5 transition-all duration-300">
-                        Visitar Tienda
+                        Visitar tienda
                         <span class="material-symbols-outlined text-base">arrow_forward</span>
                     </span>
                 </a>
@@ -121,10 +121,10 @@
 </section>
 
 <section class="bg-surface-container-low py-16 md:py-24">
-    <div class="max-w-[1400px] mx-auto px-6">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-6">
         <div class="text-center mb-14">
             <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Proceso</p>
-            <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">Cómo funciona</h2>
+            <h2 class="font-headline text-[length:min(1.875rem,calc(6vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-bold text-on-surface tracking-tight max-md:leading-tight">Cómo funciona</h2>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 relative">
@@ -134,32 +134,32 @@
                 <div class="w-18 h-18 rounded-full bg-surface-container-lowest border-2 border-outline-variant/40 flex items-center justify-center mx-auto mb-5 relative z-10 group-hover:border-primary group-hover:bg-primary transition-all duration-300 group-hover:scale-110 card-spring">
                     <span class="font-headline text-lg font-extrabold text-primary group-hover:text-on-dark transition-colors">01</span>
                 </div>
-                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Explora</h3>
-                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Descubre tiendas locales cerca de ti con productos de calidad.</p>
+                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Explorá</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Descubrí tiendas locales cerca de vos.</p>
             </div>
 
             <div class="text-center group">
                 <div class="w-18 h-18 rounded-full bg-surface-container-lowest border-2 border-outline-variant/40 flex items-center justify-center mx-auto mb-5 relative z-10 group-hover:border-primary group-hover:bg-primary transition-all duration-300 group-hover:scale-110 card-spring">
                     <span class="font-headline text-lg font-extrabold text-primary group-hover:text-on-dark transition-colors">02</span>
                 </div>
-                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Elige</h3>
-                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Selecciona productos frescos de múltiples tiendas en un solo carrito.</p>
+                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Elegí</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Elegí productos de varias tiendas en un solo carrito.</p>
             </div>
 
             <div class="text-center group">
                 <div class="w-18 h-18 rounded-full bg-surface-container-lowest border-2 border-outline-variant/40 flex items-center justify-center mx-auto mb-5 relative z-10 group-hover:border-primary group-hover:bg-primary transition-all duration-300 group-hover:scale-110 card-spring">
                     <span class="font-headline text-lg font-extrabold text-primary group-hover:text-on-dark transition-colors">03</span>
                 </div>
-                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Recibe</h3>
-                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Entrega rápida y segura directamente a tu puerta.</p>
+                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Recibí</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Recibilo en tu casa o retiralo en la tienda, según lo que ofrezca cada una.</p>
             </div>
 
             <div class="text-center group">
                 <div class="w-18 h-18 rounded-full bg-surface-container-lowest border-2 border-outline-variant/40 flex items-center justify-center mx-auto mb-5 relative z-10 group-hover:border-primary group-hover:bg-primary transition-all duration-300 group-hover:scale-110 card-spring">
                     <span class="font-headline text-lg font-extrabold text-primary group-hover:text-on-dark transition-colors">04</span>
                 </div>
-                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Disfruta</h3>
-                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Productos frescos en tu mesa, con la calidad que mereces.</p>
+                <h3 class="font-headline text-lg font-bold text-on-surface mb-2">Disfrutá</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed max-w-[220px] mx-auto">Seguí tus pedidos desde tu cuenta.</p>
             </div>
         </div>
     </div>
@@ -169,16 +169,16 @@
     <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none bg-glow-center">
     </div>
 
-    <div class="relative z-10 max-w-xl mx-auto px-6 text-center">
-        <h2 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-tight mb-4">
-            ¿Tienes un negocio?
+    <div class="relative z-10 max-w-xl mx-auto px-4 sm:px-6 text-center">
+        <h2 class="font-headline text-[length:min(2.25rem,calc(7vw_+_0.75rem))] [overflow-wrap:anywhere] md:text-5xl font-extrabold text-on-dark tracking-tight leading-tight mb-4">
+            ¿Tenés un negocio?
         </h2>
         <p class="text-lg text-on-dark/60 leading-relaxed mb-8">
-            Crea tu tienda online en minutos. Sin costos ocultos, sin complicaciones.
+            Creá tu tienda online en minutos. Sin costos ocultos, sin complicaciones.
         </p>
         <a href="/marketplace/start-selling"
            class="inline-flex items-center gap-2.5 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-lg transition-all duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-xl">
-            Crear Mi Tienda: 3 meses gratis
+            Crear mi tienda: 3 meses gratis
             <span class="material-symbols-outlined text-xl">arrow_forward</span>
         </a>
     </div>
@@ -221,7 +221,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load marketplace stores for homepage");
-            loadError = "No se pudieron cargar las tiendas. Intenta de nuevo más tarde.";
+            loadError = "No se pudieron cargar las tiendas. Intentá de nuevo más tarde.";
         }
         finally
         {

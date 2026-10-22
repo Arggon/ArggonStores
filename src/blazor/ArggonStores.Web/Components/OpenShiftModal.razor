@@ -13,10 +13,10 @@
     <Toast Message="@errorMessage" Type="ToastType.Error" OnClose="() => errorMessage = null" />
 }
 
-<ModalSheet Show="isVisible" Title="Abrir Turno de Caja" OnClose="Close">
+<ModalSheet Show="isVisible" Title="Abrir turno de caja" OnClose="Close">
     <div class="space-y-5">
         <div>
-            <label class="block text-base font-medium text-on-surface/70 mb-2">Monto Inicial</label>
+            <label class="block text-base font-medium text-on-surface/70 mb-2">Monto inicial</label>
             <input type="number"
                    @ref="initialBalanceInputRef"
                    value="@openingBalanceInput"
@@ -57,7 +57,7 @@
             }
             else
             {
-                <span>Abrir Turno</span>
+                <span>Abrir turno</span>
             }
         </button>
     </div>

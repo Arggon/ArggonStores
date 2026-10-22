@@ -110,7 +110,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
 
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
-        Assert.Contains("Ver Ecommerce", link.TextContent);
+        Assert.Contains("Ver tienda online", link.TextContent);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
 
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
-        Assert.DoesNotContain("Ver Ecommerce", cut.Markup);
+        Assert.DoesNotContain("Ver tienda online", cut.Markup);
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
@@ -203,7 +203,7 @@ public class ManagerLayoutTest : BunitContext
         // Retry re-invokes the same load path and recovers: chip gone, link shown.
         Assert.Empty(cut.FindAll("[data-testid='store-subdomain-retry']"));
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
-        Assert.Contains("Ver Ecommerce", link.TextContent);
+        Assert.Contains("Ver tienda online", link.TextContent);
         store.Verify(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -434,7 +434,7 @@ public class ManagerLayoutTest : BunitContext
         _auth.Setup(a => a.Logout()).Returns(Task.CompletedTask);
 
         _authIsAuthenticated = false;
-        await cut.InvokeAsync(() => cut.Find("button[title='Cerrar Sesión']").Click());
+        await cut.InvokeAsync(() => cut.Find("button[title='Cerrar sesión']").Click());
 
         var nav = Services.GetRequiredService<BunitNavigationManager>();
         var navigation = Assert.Single(nav.History);

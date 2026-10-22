@@ -3,7 +3,7 @@
 @inject IDateTimeZoneService DateTimeZone
 
 <ModalSheet Show="@(Report is not null)"
-            Title="Reporte de Turno"
+            Title="Reporte de turno"
             Subtitle="@SubtitleText"
             DesktopMaxWidthClass="md:max-w-2xl"
             OnClose="OnClose">
@@ -29,7 +29,7 @@
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
                     <span class="material-symbols-outlined text-primary text-[20px]">point_of_sale</span>
-                    <span class="text-sm text-on-surface">Ventas en Efectivo</span>
+                    <span class="text-sm text-on-surface">Ventas en efectivo</span>
                 </div>
                 <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(report.Summary.TotalCashPayments)</span>
             </div>
@@ -59,13 +59,13 @@
 
     <div class="border-t border-outline-variant/20 pt-4">
         <div class="flex justify-between items-center mb-2">
-            <span class="text-sm text-on-surface-variant">Balance Esperado</span>
+            <span class="text-sm text-on-surface-variant">Balance esperado</span>
             <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(shift.ExpectedBalance)</span>
         </div>
         @if (shift.ClosingBalance.HasValue)
         {
             <div class="flex justify-between items-center mb-2">
-                <span class="text-sm text-on-surface-variant">Balance Final Declarado</span>
+                <span class="text-sm text-on-surface-variant">Balance final declarado</span>
                 <span class="text-sm font-bold text-on-surface">@MoneyFormat.Format(shift.ClosingBalance.Value)</span>
             </div>
             <div class="flex justify-between items-center">

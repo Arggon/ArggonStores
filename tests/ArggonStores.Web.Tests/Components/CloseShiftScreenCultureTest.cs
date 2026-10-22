@@ -62,7 +62,7 @@ public class CloseShiftScreenCultureTest : BunitContext
     }
 
     private static void Submit(IRenderedComponent<CloseShiftScreen> cut)
-        => cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar Cierre")).Click();
+        => cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar cierre")).Click();
 
     [Theory]
     [InlineData("es-AR")]

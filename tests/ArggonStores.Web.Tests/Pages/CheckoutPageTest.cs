@@ -115,7 +115,7 @@ public class CheckoutPageTest : BunitContext
     {
         var cut = Render<Checkout>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _dateTimeZoneService.Verify(
             s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
@@ -153,7 +153,7 @@ public class CheckoutPageTest : BunitContext
     {
         var cut = Render<Checkout>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _checkoutFacade.Verify(
             f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
@@ -176,7 +176,7 @@ public class CheckoutPageTest : BunitContext
     {
         var cut = Render<Checkout>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _dateTimeZoneService.Verify(
             s => s.Format(
@@ -253,7 +253,7 @@ public class CheckoutPageTest : BunitContext
     {
         var product = UnitProduct();
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         var modal = await OpenUnitModalAsync(cut, product);
         Assert.True(modal.Instance.Show);
@@ -297,7 +297,7 @@ public class CheckoutPageTest : BunitContext
             }));
         // NOTE: only `layout.Markup` is valid across a fault — the Checkout subtree is
         // discarded once the boundary trips, disposing its IRenderedComponent.
-        layout.WaitForAssertion(() => Assert.Contains("Turno Abierto", layout.Markup));
+        layout.WaitForAssertion(() => Assert.Contains("Turno abierto", layout.Markup));
         return layout;
     }
 
@@ -313,7 +313,7 @@ public class CheckoutPageTest : BunitContext
     {
         var product = WeightProduct();
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         var modal = await OpenWeightModalAsync(cut, product);
         Assert.True(modal.Instance.Show);
@@ -426,7 +426,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(facade.Object);
 
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         // Open the payment modal on the cash step, as the real flow does.
         cut.Find("#pos-pay-now").Click();
@@ -454,7 +454,7 @@ public class CheckoutPageTest : BunitContext
     public void QuickAdd_OutOfStockRefusal_ShowsStockNotice_ExactlyOnce()
     {
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _quickAddService.Raise(s => s.OutOfStockRefused += null);
 
@@ -473,7 +473,7 @@ public class CheckoutPageTest : BunitContext
     {
         var product = UnitProduct();
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         var modal = await OpenUnitModalAsync(cut, product);
         _cartState
             .Setup(x => x.AddItem(product, null, It.IsAny<int>()))
@@ -491,7 +491,7 @@ public class CheckoutPageTest : BunitContext
     {
         var product = WeightProduct();
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         var modal = await OpenWeightModalAsync(cut, product);
         _cartState
             .Setup(x => x.AddItem(product, It.IsAny<decimal?>(), It.IsAny<int>()))
@@ -513,7 +513,7 @@ public class CheckoutPageTest : BunitContext
     {
         var product = UnitProduct() with { Stock = 0 };
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         var search = cut.FindComponent<ProductSearch>();
         await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnOutOfStock.InvokeAsync(product));
@@ -539,7 +539,7 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
 
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "5001234567891");
 
@@ -565,7 +565,7 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
 
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "5001234567891");
 
@@ -587,7 +587,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(productService.Object);
 
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
 
@@ -613,7 +613,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(productService.Object);
 
         var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "771001"); // starts processing
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "771002"); // overlaps → discarded
@@ -654,7 +654,7 @@ public class CheckoutPageTest : BunitContext
 
         cut.Find("[data-testid='shift-retry']").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
         // Exactly the initial probe + one explicit retry.
         _checkoutFacade.Verify(
@@ -675,6 +675,21 @@ public class CheckoutPageTest : BunitContext
         Assert.Contains("Reintentar", cut.Markup);
         Assert.DoesNotContain("Abrí tu turno", cut.Markup);
         Assert.Empty(cut.FindComponents<ProductSearch>());
+    }
+
+    // issue #693: the API now answers 204 for no open shift, which the query
+    // cache surfaces as a successful null result — still the closed-shift gate.
+    [Fact]
+    public void ShiftLoadNoContent_NullSuccess_ShowsClosedShiftGate_NotErrorState()
+    {
+        _checkoutFacade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, false, null, false));
+
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Abrí tu turno", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
     }
 
     [Fact]

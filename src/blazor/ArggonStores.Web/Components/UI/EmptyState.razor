@@ -1,7 +1,7 @@
 @namespace ArggonStores.Web.Components.UI
 
-<div class="flex flex-col items-center justify-center py-16 text-center animate-fade-in">
-    <span class="material-symbols-outlined text-6xl text-on-surface-variant mb-4 opacity-50">@Icon</span>
+<div class="flex min-w-0 flex-col items-center justify-center py-16 text-center animate-fade-in [overflow-wrap:anywhere]">
+    <span class="material-symbols-outlined text-6xl text-on-surface-variant mb-4 opacity-50 w-[1em] max-w-full overflow-hidden">@Icon</span>
     <h3 class="text-xl font-headline font-semibold text-on-surface mb-2">@Title</h3>
     @if (!string.IsNullOrEmpty(Description))
     {

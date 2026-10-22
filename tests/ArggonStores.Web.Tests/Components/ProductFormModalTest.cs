@@ -84,7 +84,7 @@ public class ProductFormModalTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Editar Producto", Cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Editar producto", Cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.StoreId, Guid.Parse(StoreId))
             .Add(c => c.OnDelete, EventCallback.Factory.Create(this, () => deleted = true)));
 
-        var deleteButton = Cut.FindAll("button").First(b => b.TextContent.Contains("Eliminar Producto"));
+        var deleteButton = Cut.FindAll("button").First(b => b.TextContent.Contains("Eliminar producto"));
         deleteButton.Click();
 
         Assert.True(deleted);
@@ -211,7 +211,7 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.Mode, ProductFormModal.FormMode.Add)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-        Assert.DoesNotContain(Cut.FindAll("button"), b => b.TextContent.Contains("Eliminar Producto"));
+        Assert.DoesNotContain(Cut.FindAll("button"), b => b.TextContent.Contains("Eliminar producto"));
     }
 
     [Fact]

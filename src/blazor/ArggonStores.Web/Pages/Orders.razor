@@ -15,7 +15,7 @@
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
-            <p class="text-on-surface-variant">Gestiona los pedidos de tu tienda.</p>
+            <p class="text-on-surface-variant">Gestioná los pedidos de tu tienda.</p>
         </div>
         <div class="flex items-center gap-4">
             <select aria-label="Filtrar por estado" @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
@@ -43,7 +43,7 @@
     {
         @* KPI scope honesty (task-orders-kpi-cards-labelled-as-page-totals): the
            list endpoint returns TotalCount across all pages for the current
-           filter, so "Total Pedidos" reads that real total — while the
+           filter, so "Total pedidos" reads that real total — while the
            per-status counts and the money sum have no server aggregation, so
            their cards say "en esta página" instead of dressing page-scoped
            values up as totals. *@
@@ -54,7 +54,7 @@
                         <span class="material-symbols-outlined text-[20px]">orders</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Total Pedidos</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Total pedidos</p>
                         <p class="text-xl font-bold font-headline text-on-surface" data-testid="orders-kpi-total">@totalCount</p>
                     </div>
                 </div>
@@ -288,7 +288,7 @@
            the storefront's recoverable error state names the failure and offers
            "Reintentar", which re-runs LoadOrders with the current filters/page. *@
         <div data-testid="orders-load-failed">
-            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intenta de nuevo más tarde.">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intentá de nuevo más tarde.">
                 <button type="button" data-testid="orders-retry"
                         class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                         @onclick="LoadOrders">
@@ -318,7 +318,7 @@
                      OnClose="CloseOrderDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 id="@orderDetailTitleId" class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
+                    <h2 id="@orderDetailTitleId" class="text-xl font-bold text-on-surface">Detalles del pedido</h2>
                     <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
                 </div>
                 <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -328,7 +328,7 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <div>
-                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Información del Cliente</h3>
+                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Información del cliente</h3>
                     <div class="bg-surface-container/30 p-4 rounded-lg">
                         <p class="text-on-surface font-medium">@selectedOrder.CustomerName</p>
                         <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerEmail</p>
@@ -336,7 +336,7 @@
                     </div>
                 </div>
                 <div>
-                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Detalles de Envío</h3>
+                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Detalles de envío</h3>
                     <div class="bg-surface-container/30 p-4 rounded-lg">
                         <p class="text-on-surface font-medium">@selectedOrder.FulfillmentMethod</p>
                         <p class="text-on-surface-variant text-sm">@(selectedOrder.ShippingAddressLine1 ?? "—") @(selectedOrder.City) @(selectedOrder.StateOrProvince) @(selectedOrder.PostalCode)</p>
@@ -416,7 +416,7 @@
     private readonly string orderDetailTitleId = $"order-detail-title-{Guid.NewGuid():N}";
     // Real total across all pages for the current filter (task-orders-kpi-cards-
     // labelled-as-page-totals): the API's PaginatedResponse.TotalCount. The KPI
-    // row's "Total Pedidos" card reads this — never orders.Count, which is only
+    // row's "Total pedidos" card reads this — never orders.Count, which is only
     // the current page's rows.
     private int totalCount;
     private bool isLoadingOrders;
@@ -474,7 +474,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
-            ordersLoadError = "No se pudieron cargar los pedidos. Intenta de nuevo más tarde.";
+            ordersLoadError = "No se pudieron cargar los pedidos. Intentá de nuevo más tarde.";
         }
         finally
         {

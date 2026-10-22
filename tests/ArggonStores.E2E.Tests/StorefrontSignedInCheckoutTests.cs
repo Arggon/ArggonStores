@@ -20,7 +20,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
     public async Task SignedInCustomer_Checkout_OrderAppearsInAccountOrders()
     {
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-signed-in-{Guid.NewGuid():N}@example.com";
 
         await RegisterCustomerAsync(email, timeout);
@@ -61,7 +61,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
 
         var orderId = await ReadOrderIdAsync(orderResponse);
-        await Expect(Page.GetByText("Pedido Creado")).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Expect(Page.GetByText("Pedido creado")).ToBeVisibleAsync(new() { Timeout = timeout });
 
         // The reported symptom: the order was invisible in the account history.
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");
@@ -79,7 +79,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         // so the payment-preference endpoint fails closed — the page must surface that
         // outcome instead of navigating away or fabricating success.
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-order-detail-{Guid.NewGuid():N}@example.com";
 
         await RegisterCustomerAsync(email, timeout);

@@ -100,7 +100,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
 
     private static CartLineError GenericCartError() =>
         new(Code: "cart-sync-failed",
-            DisplayMessage: "No pudimos guardar tu carrito. Inténtalo de nuevo.",
+            DisplayMessage: "No pudimos guardar tu carrito. Intentalo de nuevo.",
             ServerQuantity: null);
 
     [Fact]
@@ -147,7 +147,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
         var cut = RenderWithItems(item);
         _lineErrors[item.ProductId] = new CartLineError(
             Code: "cart-sync-failed",
-            DisplayMessage: "No se pudo guardar el carrito. Vuelve a intentarlo.",
+            DisplayMessage: "No se pudo guardar el carrito. Volvé a intentarlo.",
             ServerQuantity: null);
         _cartState.Raise(c => c.OnChange += null);
 

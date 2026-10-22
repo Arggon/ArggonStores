@@ -188,7 +188,7 @@ public class OrdersPageTest : BunitContext
 
         cut.Find("[data-testid^='order-card-']").Click();
 
-        Assert.Contains("Detalles del Pedido", cut.Markup);
+        Assert.Contains("Detalles del pedido", cut.Markup);
         Assert.Contains(FormattedBuenosAires, cut.Markup);
         Assert.DoesNotContain("2026-08-01T00", cut.Markup);
         Assert.DoesNotContain("+00:00", cut.Markup);
@@ -226,7 +226,7 @@ public class OrdersPageTest : BunitContext
         // in one statement.
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
 
-        Assert.Contains("Detalles del Pedido", cut.Markup);
+        Assert.Contains("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class OrdersPageTest : BunitContext
 
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown("ArrowDown"));
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public class OrdersPageTest : BunitContext
         // handler of their own for bUnit to dispatch on.
         cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
     [Theory]
@@ -270,7 +270,7 @@ public class OrdersPageTest : BunitContext
         // rationale as the desktop-row tests).
         cut.InvokeAsync(() => MobileCard(cut).KeyDown(key));
 
-        Assert.Contains("Detalles del Pedido", cut.Markup);
+        Assert.Contains("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public class OrdersPageTest : BunitContext
 
         cut.InvokeAsync(() => MobileCard(cut).KeyDown("ArrowDown"));
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public class OrdersPageTest : BunitContext
         // handler of their own for bUnit to dispatch on.
         cut.InvokeAsync(() => MobileCard(cut).QuerySelector(".mt-2.pt-2")!.KeyDown("Enter"));
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
     // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
@@ -441,7 +441,7 @@ public class OrdersPageTest : BunitContext
 
     // ---- KPI scope honesty (task-orders-kpi-cards-labelled-as-page-totals) -
     // The list endpoint returns TotalCount across all pages for the current
-    // filter, so the "Total Pedidos" card reads that real total; the
+    // filter, so the "Total pedidos" card reads that real total; the
     // per-status counts and the money sum have no server aggregation, so
     // their cards say "en esta página" instead of dressing page-scoped values
     // up as totals. Pinned with a multi-page dataset (the QA triage's 82
@@ -606,7 +606,7 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
         cut.Find("[data-testid^='order-card-']").Click();
-        Assert.Contains("Detalles del Pedido", cut.Markup);
+        Assert.Contains("Detalles del pedido", cut.Markup);
         return cut;
     }
 
@@ -619,7 +619,7 @@ public class OrdersPageTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Detalles del Pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Detalles del pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]
@@ -630,7 +630,7 @@ public class OrdersPageTest : BunitContext
         await cut.InvokeAsync(() =>
             cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
@@ -640,6 +640,6 @@ public class OrdersPageTest : BunitContext
 
         cut.Find(".backdrop-blur-md").Click();
 
-        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 }

@@ -28,7 +28,7 @@
     <div class="flex flex-row lg:flex-col gap-3 mt-2">
         <button type="button" class="lg:flex-1 md:p-4 text-base font-bold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed" @onclick="OnPreviewClick" disabled="@(CartState.Items.Count == 0)">
             <span class="material-symbols-outlined text-[18px] mr-2">preview</span>
-            Vista Previa
+            Vista previa
         </button>
 
         <button id="pos-pay-now" type="button" class="lg:flex-1 p-2 md:p-4 text-xl font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed" @onclick="OnPayClick" disabled="@(CartState.Items.Count == 0)">

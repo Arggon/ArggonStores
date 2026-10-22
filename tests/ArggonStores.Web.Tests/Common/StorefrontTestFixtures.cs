@@ -143,7 +143,7 @@ public static class StorefrontTestFixtures
 
     /// <summary>
     /// Locates the aside cart checkout trigger by its stable test id
-    /// <c>checkout-open</c> (task-issue-62): the "Finalizar Compra" text
+    /// <c>checkout-open</c> (task-issue-62): the "Finalizar compra" text
     /// predicate duplicated across cart/checkout tests (task-issue-19) broke
     /// whenever the label copy changed.
     /// </summary>

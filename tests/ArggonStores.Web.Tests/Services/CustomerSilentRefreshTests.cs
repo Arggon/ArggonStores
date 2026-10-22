@@ -306,7 +306,7 @@ public class CustomerSilentRefreshTests
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
             Json(HttpStatusCode.OK, new AntiforgeryTokenResponse { Token = "csrf", HeaderName = "X-CSRF-TOKEN" }));
         handler.On(HttpMethod.Post, "api/account/refresh", () =>
-            Json(HttpStatusCode.TooManyRequests, new { error = "Demasiados intentos. Intente nuevamente en 45 segundos", retryAfter = 45 }));
+            Json(HttpStatusCode.TooManyRequests, new { error = "Demasiados intentos. Intentá nuevamente en 45 segundos", retryAfter = 45 }));
 
         state.ApplySignIn("stale-token", AnyCustomer());
 
@@ -316,7 +316,7 @@ public class CustomerSilentRefreshTests
         Assert.True(state.IsAuthenticated); // not a session kill
         Assert.True(state.IsRefreshFailureRecoverable);
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 45 segundos", state.RestoreError);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 45 segundos", state.RestoreError);
         Assert.Equal(1, handler.RefreshPosts); // 429 is not CSRF-shaped: no immediate retry
     }
 

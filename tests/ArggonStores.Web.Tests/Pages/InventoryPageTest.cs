@@ -171,11 +171,11 @@ public class InventoryPageTest : BunitContext
         Assert.Contains(">Editar</th>", cut.Markup);
         Assert.DoesNotContain(">Edit</th>", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
-        Assert.Contains("Total de Productos", cut.Markup);
+        Assert.Contains("Total de productos", cut.Markup);
     }
 
     // ---- Summary-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
-    // The "Total de Productos" summary card is display-only, so it renders the
+    // The "Total de productos" summary card is display-only, so it renders the
     // plain Card class set (shadow-card + transition) — never the opt-in hover
     // pop (lift + spring shadow) that signals interactivity. Each card is
     // pinned by its own deterministic selector: the summary card by its
@@ -292,7 +292,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.Find("button[title=\"Editar producto\"]").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Editar Producto", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar producto", cut.Markup));
 
         cut.Find("#pfm-name").Input("Manzanas Premium");
 
@@ -324,11 +324,11 @@ public class InventoryPageTest : BunitContext
 
         var cut = Render<Inventory>();
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Agregar Producto")).Click();
-        cut.WaitForAssertion(() => Assert.Contains("Catálogo Global de Productos", cut.Markup));
+        cut.FindAll("button").First(b => b.TextContent.Contains("Agregar producto")).Click();
+        cut.WaitForAssertion(() => Assert.Contains("Catálogo global de productos", cut.Markup));
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar nuevo")).Click();
-        cut.WaitForAssertion(() => Assert.Contains("Código de Barras", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Código de barras", cut.Markup));
 
         cut.Find("#pfm-name").Input("Nuevo Producto");
         cut.Find("#pfm-price").Input("15.50");
@@ -353,7 +353,7 @@ public class InventoryPageTest : BunitContext
 
         var cut = Render<Inventory>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal($"{product.Stock}", stockInput.GetAttribute("value"));
     }
@@ -373,7 +373,7 @@ public class InventoryPageTest : BunitContext
 
         var cut = Render<Inventory>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Objetivo", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Objetivo", cut.Markup));
         var searchBox = cut.Find("input[placeholder=\"Buscar por nombre o código...\"]");
         Assert.Equal(target.Barcode, searchBox.GetAttribute("value"));
     }
@@ -392,7 +392,7 @@ public class InventoryPageTest : BunitContext
 
         var cut = Render<Inventory>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Producto Sin Código", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Producto Sin Código", cut.Markup));
         var searchBox = cut.Find("input[placeholder=\"Buscar por nombre o código...\"]");
         Assert.Equal(target.Name, searchBox.GetAttribute("value"));
     }
@@ -406,8 +406,8 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-        Assert.DoesNotContain("Editar Stock:", cut.Markup);
-        Assert.DoesNotContain(cut.FindAll(".glass-modal"), m => m.TextContent.Contains("Editar Stock"));
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
+        Assert.DoesNotContain(cut.FindAll(".glass-modal"), m => m.TextContent.Contains("Editar stock"));
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         JSInterop.VerifyFocusAsyncInvoke();
     }
@@ -439,7 +439,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         stockInput.Input("15");
@@ -449,7 +449,7 @@ public class InventoryPageTest : BunitContext
             _inventoryService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
                 It.Is<UpdateInventoryDto>(d => d.Stock == 15), It.IsAny<CancellationToken>()), Times.Once));
 
-        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
         Assert.Contains("Stock actualizado", cut.Markup);
         Assert.Contains("15", cut.FindAll("tbody tr")[0].TextContent);
     }
@@ -467,7 +467,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         stockInput.Input("15");
@@ -491,7 +491,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.FindAll("tbody tr")[0].Children[2].Click();
-        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar precio: Manzanas", cut.Markup));
 
         var priceInput = cut.Find(".glass-modal input[type=\"number\"]");
         priceInput.Input("12.50");
@@ -501,7 +501,7 @@ public class InventoryPageTest : BunitContext
             _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
                 It.Is<UpdateStoreProductPriceRequest>(r => r.Price == 12.50m), It.IsAny<CancellationToken>()), Times.Once));
 
-        Assert.DoesNotContain("Editar Precio:", cut.Markup);
+        Assert.DoesNotContain("Editar precio:", cut.Markup);
         Assert.Contains("Precio actualizado", cut.Markup);
         Assert.Contains("$12,50", cut.FindAll("tbody tr")[0].TextContent);
     }
@@ -519,7 +519,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.FindAll("tbody tr")[0].Children[2].Click();
-        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar precio: Manzanas", cut.Markup));
 
         var priceInput = cut.Find(".glass-modal input[type=\"number\"]");
         priceInput.Input("12.5");
@@ -529,7 +529,7 @@ public class InventoryPageTest : BunitContext
             _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
                 It.Is<UpdateStoreProductPriceRequest>(r => r.Price == 12.50m), It.IsAny<CancellationToken>()), Times.Once));
 
-        Assert.DoesNotContain("Editar Precio:", cut.Markup);
+        Assert.DoesNotContain("Editar precio:", cut.Markup);
     }
 
     [Fact]
@@ -542,11 +542,11 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.FindAll("tbody tr")[0].Children[2].Click();
-        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar precio: Manzanas", cut.Markup));
 
         cut.Find(".glass-modal input[type=\"number\"]").KeyDown(Key.Escape);
 
-        Assert.DoesNotContain("Editar Precio:", cut.Markup);
+        Assert.DoesNotContain("Editar precio:", cut.Markup);
         _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateStoreProductPriceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -561,11 +561,11 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         cut.Find(".glass-modal input[type=\"number\"]").KeyDown(Key.Escape);
 
-        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
         _inventoryService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -580,7 +580,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal("85", stockInput.GetAttribute("value"));
@@ -597,7 +597,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Queso", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Queso", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Queso", cut.Markup));
 
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal("15.35", stockInput.GetAttribute("value"));
@@ -616,7 +616,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
         stockInput.Input("");
@@ -626,7 +626,7 @@ public class InventoryPageTest : BunitContext
         // an empty commit on this save-guarded modal is a parse rejection — the
         // inline role="alert" explains it, the field keeps the raw (emptied) text
         // instead of the old silent revert to the current stock, and no save fires.
-        Assert.Contains("Editar Stock: Manzanas", cut.Markup);
+        Assert.Contains("Editar stock: Manzanas", cut.Markup);
         var rejectedInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal("", rejectedInput.GetAttribute("value"));
         Assert.Equal("true", rejectedInput.GetAttribute("aria-invalid"));
@@ -648,7 +648,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         OpenStockModalForFirstProduct(cut);
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
 
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
     }
@@ -679,7 +679,7 @@ public class InventoryPageTest : BunitContext
         // in one statement.
         cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[2].KeyDown(key));
 
-        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar precio: Manzanas", cut.Markup));
     }
 
     [Theory]
@@ -697,7 +697,7 @@ public class InventoryPageTest : BunitContext
 
         cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[3].KeyDown(key));
 
-        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Editar stock: Manzanas", cut.Markup));
     }
 
     [Fact]
@@ -715,8 +715,8 @@ public class InventoryPageTest : BunitContext
             row.Children[3].KeyDown("ArrowDown");
         });
 
-        Assert.DoesNotContain("Editar Precio:", cut.Markup);
-        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        Assert.DoesNotContain("Editar precio:", cut.Markup);
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
     }
 
     // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory

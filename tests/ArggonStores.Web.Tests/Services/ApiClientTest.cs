@@ -57,6 +57,19 @@ public class ApiClientTest
         Assert.Equal(statusCode, ex.StatusCode);
     }
 
+    // issue #693: GET /api/cash/current-shift answers 204 No Content when no
+    // shift is open; the client must read that as a successful null result
+    // (no ApiException, so the query cache reports IsError=false, Data=null).
+    [Fact]
+    public async Task GetAsync_204NoContent_ReturnsNull_DoesNotThrow()
+    {
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var result = await _apiClient.GetAsync<ArggonStores.Shared.CashShift.CashShiftResponse>("/api/cash/current-shift");
+
+        Assert.Null(result);
+    }
+
     [Fact]
     public async Task GetAsync_401_NoAccessToken_ThrowsApiException()
     {
@@ -397,7 +410,7 @@ public class ApiClientTest
     {
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
         {
-            Content = new StringContent("{\"error\":\"Demasiados intentos. Intente nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
+            Content = new StringContent("{\"error\":\"Demasiados intentos. Intentá nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
         };
         response.Headers.Add("Retry-After", "900");
         _handler.AddResponse(response);
@@ -405,7 +418,7 @@ public class ApiClientTest
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetRawAsync("/test"));
 
         Assert.Equal(429, ex.StatusCode);
-        Assert.Equal("Demasiados intentos. Intente nuevamente en 15 minutos", ex.Message);
+        Assert.Equal("Demasiados intentos. Intentá nuevamente en 15 minutos", ex.Message);
         Assert.Equal("900", ex.RetryAfter);
     }
 

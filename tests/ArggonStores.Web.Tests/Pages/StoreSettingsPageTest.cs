@@ -113,7 +113,7 @@ public class StoreSettingsPageTest : BunitContext
 
         var cut = Render<StoreSettings>();
 
-        cut.WaitForAssertion(() => Assert.Contains("Requiere re-autorización", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Requiere reautorización", cut.Markup));
         Assert.Contains("Reautorizar cuenta Mercado Pago", cut.Markup);
     }
 
@@ -235,5 +235,203 @@ public class StoreSettingsPageTest : BunitContext
         Assert.Equal("false", toggled[0].GetAttribute("aria-checked"));
         Assert.Equal("false", cut.Find("[data-testid='delivery-enabled-switch']").GetAttribute("aria-checked"));
         Assert.Equal("false", toggled[2].GetAttribute("aria-checked"));
+    }
+
+    [Fact]
+    public void EnablingCardWithoutLinkedAccount_ShowsFieldLevelMessageAtSwitch()
+    {
+        RegisterSettingsService(new StoreSettingsDto
+        {
+            StoreId = StoreId,
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = false,
+            MercadoPagoConfigured = false,
+            MercadoPagoPublicKeyMasked = string.Empty
+        });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Null(mpSwitch.GetAttribute("aria-invalid"));
+        Assert.Null(mpSwitch.GetAttribute("aria-describedby"));
+
+        mpSwitch.Click();
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var toggled = cut.Find("[data-testid='mercadopago-enabled-switch']");
+            Assert.Equal("true", toggled.GetAttribute("aria-invalid"));
+            var describedBy = toggled.GetAttribute("aria-describedby");
+            Assert.False(string.IsNullOrEmpty(describedBy));
+            var error = cut.Find($"#{describedBy}");
+            Assert.Equal(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, error.TextContent.Trim());
+            Assert.Contains("Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago", error.TextContent);
+        });
+        Assert.DoesNotContain("Corregí los errores antes de guardar.", cut.Markup);
+        // Toast is generic so screen readers don't hear the field message twice.
+        Assert.Contains("No se pudo guardar. Revisá los errores.", cut.Markup);
+        Assert.Single(cut.FindAll("*"), e => e.ChildElementCount == 0
+            && e.TextContent.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage));
+        _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // Turning the switch off clears the field error and its ARIA wiring.
+        cut.Find("[data-testid='mercadopago-enabled-switch']").Click();
+        var off = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Null(off.GetAttribute("aria-invalid"));
+        Assert.Null(off.GetAttribute("aria-describedby"));
+    }
+
+    [Fact]
+    public void ApiRejectsCardWithoutLinkedAccount_MapsCodeToFieldLevelMessage()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        var problemBody = JsonSerializer.Serialize(new
+        {
+            type = "about:blank",
+            title = "Bad Request",
+            status = 400,
+            detail = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage,
+            code = StoreSettingsErrorCodes.MercadoPagoNotLinked
+        });
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<object>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(400, problemBody, null));
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+            Assert.Equal("true", mpSwitch.GetAttribute("aria-invalid"));
+            Assert.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage,
+                cut.Find($"#{mpSwitch.GetAttribute("aria-describedby")}").TextContent);
+        });
+    }
+
+    [Fact]
+    public void AlreadyOnStoreWithoutLinkedAccount_CanSaveUnrelatedSettings()
+    {
+        RegisterSettingsService(new StoreSettingsDto
+        {
+            StoreId = StoreId,
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = true,
+            MercadoPagoConfigured = false,
+            MercadoPagoPublicKeyMasked = string.Empty
+        });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
+        var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Null(mpSwitch.GetAttribute("aria-invalid"));
+        Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
+    }
+
+    [Fact]
+    public void ReauthorizationNotice_UsesVoseoCopy()
+    {
+        RegisterSettingsService(ConfiguredSettings() with
+        {
+            MercadoPagoOAuthConfigured = true,
+            MercadoPagoOAuthNeedsReAuthorization = true
+        });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Contains(
+            "La conexión con tu cuenta venció. Reautorizá la cuenta para que ArggonStores pueda renovar el acceso automáticamente.",
+            cut.Markup));
+    }
+
+    [Fact]
+    public void SuccessfulSave_RefreshesStoredCardsOnState_ForLaterOffToOnChecks()
+    {
+        // Loaded off with stored credentials; the reload after saving comes back off and
+        // without credentials (stale/edge snapshot). The PUT response says it is now on,
+        // so turning the switch back on must not be treated as an off-to-on change.
+        var initial = ConfiguredSettings() with { MercadoPagoEnabled = false };
+        var reloaded = initial with { MercadoPagoConfigured = false, MercadoPagoPublicKeyMasked = string.Empty };
+        RegisterSettingsService(initial);
+        _cache
+            .SetupSequence(c => c.GetOrFetchAsync(
+                It.IsAny<string>(),
+                It.IsAny<Func<Task<StoreSettingsDto>>>(),
+                It.IsAny<QueryOptions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(initial, isLoading: false, isError: false, error: null, isStale: false))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false));
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<object>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(initial with { MercadoPagoEnabled = true });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='mercadopago-enabled-switch']")));
+
+        cut.Find("[data-testid='mercadopago-enabled-switch']").Click();
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
+
+        // The stale reload shows the switch off again; turning it back on is the
+        // off-to-on case that must now use the saved (on) baseline.
+        var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
+        Assert.Equal("false", mpSwitch.GetAttribute("aria-checked"));
+        mpSwitch.Click();
+        Assert.Equal("true", cut.Find("[data-testid='mercadopago-enabled-switch']").GetAttribute("aria-checked"));
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
+            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        Assert.DoesNotContain(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage, cut.Markup);
+    }
+
+    [Fact]
+    public void SuccessfulSave_RestoresFocusToSaveButton()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='store-settings-save']")));
+
+        cut.Find("[data-testid='store-settings-save']").Click();
+
+        // The disabled-while-saving button dropped focus to <body>; it is focused again.
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1)));
+    }
+
+    // task-layout-200-percent-font: at 360px/200% font long words pushed the card
+    // wider than the viewport and Guardar started at x=-90.
+    [Fact]
+    public void Layout_TextBlocksShrinkAndWrap_SoSaveBarStaysOnScreen()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("h1")));
+
+        Assert.Contains("min-w-0", cut.Find("h1").ParentElement!.GetAttribute("class"));
+        var saveBar = cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).ParentElement!;
+        Assert.Contains("flex-wrap", saveBar.GetAttribute("class"));
     }
 }

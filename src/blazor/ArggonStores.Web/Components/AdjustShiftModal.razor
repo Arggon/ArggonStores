@@ -12,7 +12,7 @@
     <Toast Message="@errorMessage" Type="ToastType.Error" OnClose="() => errorMessage = null" />
 }
 
-<ModalSheet Show="@(isVisible && Shift != null)" Title="Ajustar Cierre de Caja" OnClose="Close">
+<ModalSheet Show="@(isVisible && Shift != null)" Title="Ajustar cierre de caja" OnClose="Close">
 @if (Shift is { } shift)
 {
     <div class="mb-6 p-4 bg-surface-container rounded-xl space-y-2">
@@ -21,11 +21,11 @@
             <span class="font-medium text-on-surface">@shift.CashierName</span>
         </div>
         <div class="flex justify-between text-sm">
-            <span class="text-on-surface-variant">Saldo Esperado</span>
+            <span class="text-on-surface-variant">Saldo esperado</span>
             <span class="font-medium text-on-surface">@MoneyFormat.Format(shift.ExpectedBalance)</span>
         </div>
         <div class="flex justify-between text-sm">
-            <span class="text-on-surface-variant">Declarado Actual</span>
+            <span class="text-on-surface-variant">Declarado actual</span>
             <span class="font-medium text-on-surface">@(shift.ClosingBalance is decimal __v ? MoneyFormat.Format(__v) : "-")</span>
         </div>
         @if (shift.Difference.HasValue)
@@ -41,7 +41,7 @@
 
     <div class="space-y-5">
         <div>
-            <label class="block text-base font-medium text-on-surface/70 mb-2">Nuevo Saldo de Cierre</label>
+            <label class="block text-base font-medium text-on-surface/70 mb-2">Nuevo saldo de cierre</label>
             <input type="number"
                    value="@newClosingBalanceInput"
                    @oninput="HandleNewClosingBalanceInput"
@@ -80,7 +80,7 @@
             }
             else
             {
-                <span>Ajustar Cierre</span>
+                <span>Ajustar cierre</span>
             }
         </button>
     </div>

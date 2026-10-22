@@ -55,7 +55,7 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
     /// (no server-provided reason was available).
     /// </summary>
     public const string DefaultRestoreErrorMessage =
-        "No pudimos restaurar tu sesión. Revisa tu conexión e inténtalo de nuevo.";
+        "No pudimos restaurar tu sesión. Revisá tu conexión e intentalo de nuevo.";
 
     public CustomerSessionState(
         HttpClient httpClient,

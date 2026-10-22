@@ -90,16 +90,16 @@ public class StorefrontPaymentRedirectHostValidationTest : BunitContext
         cut.Find("[data-testid='checkout-shipping-state']").Input("Pichincha");
 
         cut.Find("[data-testid='checkout-confirm']").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Pagar Ahora", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar Ahora")).Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
         // No navigation happened: the URI stays on the Blazor app, and the
         // recoverable payment-error state is shown instead.
         Assert.DoesNotContain(LookalikeInitPoint, Nav.Uri);
         cut.WaitForAssertion(() => Assert.Contains("no es válido", cut.Markup));
         // The recoverable state keeps the pay-now action available for a retry.
-        Assert.Contains("Pagar Ahora", cut.Markup);
+        Assert.Contains("Pagar ahora", cut.Markup);
     }
 
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();

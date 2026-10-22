@@ -163,7 +163,7 @@ public class CheckoutCardPaymentTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Pago con Tarjeta", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Pago con tarjeta", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]

@@ -10,6 +10,8 @@
                Message="@currentToast.Message"
                Type="@currentToast.Type"
                Duration="0"
-               OnClose="HandleToastClose" />
+               StartPaused="@ToastService.IsAutoDismissPaused"
+               OnClose="HandleToastClose"
+               OnPausedChanged="HandlePausedChanged" />
     </div>
 }

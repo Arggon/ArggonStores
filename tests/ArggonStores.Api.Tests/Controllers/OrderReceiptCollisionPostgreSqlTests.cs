@@ -167,7 +167,7 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
                         It.IsAny<Guid?>(),
                         It.IsAny<CancellationToken>()))
                     .ThrowsAsync(new ReceiptNumberConflictException(
-                        "No se pudo asignar un número de recibo único después de varios intentos. Reintente la operación."));
+                        "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación."));
 
                 services.RemoveAll<IOrderService>();
                 services.AddSingleton<IOrderService>(orderService.Object);

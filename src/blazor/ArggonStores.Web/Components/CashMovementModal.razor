@@ -13,7 +13,7 @@
     <Toast Message="@errorMessage" Type="ToastType.Error" OnClose="() => errorMessage = null" />
 }
 
-<ModalSheet Show="isVisible" Title="@(mode == "payin" ? "Ingreso a Caja" : "Retiro de Caja")" OnClose="Close">
+<ModalSheet Show="isVisible" Title="@(mode == "payin" ? "Ingreso a caja" : "Retiro de caja")" OnClose="Close">
     <div class="space-y-5">
         <div>
             <label class="block text-base font-medium text-on-surface/70 mb-2">Monto</label>

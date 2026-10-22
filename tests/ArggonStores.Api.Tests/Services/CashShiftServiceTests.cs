@@ -90,7 +90,7 @@ public class CashShiftServiceTests
         var result = await service.StartShiftAsync(Guid.NewGuid(), cashierId, new StartShiftRequest { OpeningBalance = 100m });
 
         Assert.True(result.IsError);
-        Assert.Equal("Ya tienes un turno abierto", result.FirstError.Description);
+        Assert.Equal("Ya tenés un turno abierto", result.FirstError.Description);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class CashShiftServiceTests
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Ya tienes un turno abierto", result.FirstError.Description);
+        Assert.Equal("Ya tenés un turno abierto", result.FirstError.Description);
     }
 
     // ── EndShiftAsync ───────────────────────────────────────────────
@@ -163,7 +163,7 @@ public class CashShiftServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.EndShiftAsync(Guid.NewGuid(), new EndShiftRequest { ClosingBalance = 100m }));
 
-        Assert.Equal("No tienes un turno abierto", ex.Message);
+        Assert.Equal("No tenés un turno abierto", ex.Message);
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public class CashShiftServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.PayInAsync(Guid.NewGuid(), new PayInRequest { Amount = 50m }));
 
-        Assert.Equal("No tienes un turno abierto", ex.Message);
+        Assert.Equal("No tenés un turno abierto", ex.Message);
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public class CashShiftServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.PayOutAsync(Guid.NewGuid(), new PayOutRequest { Amount = 50m }));
 
-        Assert.Equal("No tienes un turno abierto", ex.Message);
+        Assert.Equal("No tenés un turno abierto", ex.Message);
     }
 
     [Fact]
@@ -658,7 +658,7 @@ public class CashShiftServiceTests
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.ApproveAsync(shift.Id, shift.StoreId, cashierId));
 
-        Assert.Equal("No puedes reconciliar tu propio turno", ex.Message);
+        Assert.Equal("No podés reconciliar tu propio turno", ex.Message);
     }
 
     [Fact]
@@ -884,7 +884,7 @@ public class CashShiftServiceTests
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.AdjustAsync(shift.Id, shift.StoreId, cashierId, new AdjustShiftRequest { NewClosingBalance = 95m }));
 
-        Assert.Equal("No puedes reconciliar tu propio turno", ex.Message);
+        Assert.Equal("No podés reconciliar tu propio turno", ex.Message);
     }
 
     [Fact]
