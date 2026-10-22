@@ -307,6 +307,100 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(99m, inventory.Stock);
     }
 
+    // Regression for QA's #746 blocker at 3eb7751a: with StockReserved set, the
+    // reservation consume (a bulk UPDATE on the order row) ran in the same
+    // transaction as the tracked order update. Every approved webhook and every
+    // manual "Marcar como Pagado" then failed with a concurrency conflict.
+    private async Task ReserveSeededOrderAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"EcommerceOrders\" SET \"StockReserved\" = TRUE WHERE \"Id\" = {OrderId}");
+        // A reservation already took the unit out of stock.
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"StoreInventories\" SET \"Stock\" = 99 WHERE \"StoreId\" = {StoreId} AND \"ProductId\" = {ProductId}");
+    }
+
+    private async Task AssertPaidOnceWithReservationConsumedAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+        Assert.False(order.StockReserved);
+        Assert.Equal(1, await context.Sales.CountAsync(s => s.OrderId == OrderId));
+        var inventory = await context.StoreInventories.AsNoTracking().SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId);
+        Assert.Equal(99m, inventory.Stock);
+    }
+
+    private async Task<ArggonStores.Application.Orders.WebhookEventProcessingResult> ProcessEventAsync(string paymentId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+        var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", paymentId, "{}", DateTime.UtcNow, StoreId);
+        webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+        var result = await processor.ProcessAsync(webhookEvent);
+        Assert.True(result.Succeeded || result.IsRetryableFailure, webhookEvent.LastError);
+        return result;
+    }
+
+    [Fact]
+    public async Task Processor_ApprovedPaymentForReservedOrder_PaysOnceAndConsumesReservation()
+    {
+        await ReserveSeededOrderAsync();
+
+        Assert.True((await ProcessEventAsync("54321")).Succeeded);
+        // A second approved payment for the same order is a no-op.
+        Assert.True((await ProcessEventAsync("54322")).Succeeded);
+
+        await AssertPaidOnceWithReservationConsumedAsync();
+    }
+
+    [Fact]
+    public async Task ManualMarkPaid_ReservedOrder_Succeeds_ThenWebhookIsNoOp()
+    {
+        await ReserveSeededOrderAsync();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+            var dto = await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+            Assert.Equal(nameof(EcommerceOrderStatus.Paid), dto.Status.ToString());
+        }
+
+        Assert.True((await ProcessEventAsync("54321")).Succeeded);
+
+        await AssertPaidOnceWithReservationConsumedAsync();
+    }
+
+    [Fact]
+    public async Task ManualMarkPaidAndWebhookConcurrently_ReservedOrder_PayOnce()
+    {
+        await ReserveSeededOrderAsync();
+
+        async Task ManualAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+            try
+            {
+                await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+            }
+            catch (ArggonStores.Domain.Exceptions.InvalidStatusException)
+            {
+                // The webhook won and the order is already Paid.
+            }
+        }
+
+        var webhook = ProcessEventAsync("54321");
+        await Task.WhenAll(webhook, ManualAsync());
+        if (!(await webhook).Succeeded)
+        {
+            Assert.True((await ProcessEventAsync("54321")).Succeeded);
+        }
+
+        await AssertPaidOnceWithReservationConsumedAsync();
+    }
+
     // Security #723 end to end through the real processor, repositories and DB:
     // store B's verified webhook cannot pay store A's order, even though the payment
     // (from B's own MP lookup) carries A's order id as external_reference.
