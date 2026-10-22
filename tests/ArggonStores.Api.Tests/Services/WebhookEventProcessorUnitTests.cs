@@ -642,13 +642,20 @@ public class WebhookEventProcessorUnitTests
             .SetupSequence(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending)
             .ReturnsAsync(paidByWinner);
+        // The row lock taken inside the transaction sees the winner's committed Paid.
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DbUpdateConcurrencyException("xmin changed"));
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
 
         var result = await orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid));
 
         Assert.Equal(orderId, result.Id);
+        saleService.Verify(
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
         unitOfWork.Verify(
             u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()),
@@ -670,7 +677,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Cancelled));
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DbUpdateConcurrencyException("xmin changed"));
+            .ThrowsAsync(new DbUpdateConcurrencyException("order changed concurrently"));
 
         await Assert.ThrowsAsync<OrderConcurrencyException>(
             () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));

@@ -425,6 +425,10 @@ public class OrderService : IOrderService
                     {
                         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                         {
+                            // Security P2-1 (#746): lock the order row first; a concurrent
+                            // writer that already committed Paid makes this a no-op.
+                            await EnsureNotPaidConcurrentlyAsync(order.Id, ct);
+
                             order.TransitionTo(newStatus);
                             order.SetProcessedBy(processedByUserId);
 
@@ -585,6 +589,10 @@ public class OrderService : IOrderService
                     {
                         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                         {
+                            // Security P2-1 (#746): lock the order row first; a concurrent
+                            // writer that already committed Paid makes this a no-op.
+                            await EnsureNotPaidConcurrentlyAsync(order.Id, ct);
+
                             order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
                             paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
@@ -664,8 +672,22 @@ public class OrderService : IOrderService
         || _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.ExternalIdUniqueIndexName);
 
     private bool IsConcurrentOrderWrite(Exception ex) =>
-        ex is DbUpdateConcurrencyException
+        ex is ConcurrentPaidTransitionException or DbUpdateConcurrencyException
         || (ex is DbUpdateException dbEx && IsDuplicateOrderSale(dbEx));
+
+    private async Task EnsureNotPaidConcurrentlyAsync(Guid orderId, CancellationToken ct)
+    {
+        var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+        if (committed is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
+        {
+            throw new ConcurrentPaidTransitionException();
+        }
+    }
+
+    /// <summary>Raised inside the paid transaction when another writer already paid the order.</summary>
+    private sealed class ConcurrentPaidTransitionException : Exception
+    {
+    }
 
     /// <summary>
     /// Paid transition lost a race (Security P2-1, #746). If the winner left the order
