@@ -4,8 +4,8 @@
 #
 # Ported from GitHub Actions (ci.yml ci/e2e jobs, css-bundle.yml, merge-pr-harness.yml,
 # arggon.yml tasks-validate). The GitHub Actions `deploy` fallback (ci.yml) was removed:
-# this pipeline's `deploy` stage is the only production deploy path. GitHub keeps only
-# the manual postgres-start/stop fallbacks (schedule: Azure Automation).
+# this pipeline's `deploy` stage is the only production deploy path. The postgres-start/stop
+# workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
 #
 # Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
 # master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
