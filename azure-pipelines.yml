@@ -3,8 +3,9 @@
 # Setup + check names: ArggonManager/docs/runbooks/azure-pipelines.md
 #
 # Ported from GitHub Actions (ci.yml ci/e2e jobs, css-bundle.yml, merge-pr-harness.yml,
-# arggon.yml tasks-validate). GitHub Actions keeps only `deploy` (master push, OIDC)
-# and the Postgres crons.
+# arggon.yml tasks-validate). The GitHub Actions `deploy` fallback (ci.yml) was removed:
+# this pipeline's `deploy` stage is the only production deploy path. GitHub keeps only
+# the manual postgres-start/stop fallbacks (schedule: Azure Automation).
 #
 # Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
 # master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
@@ -532,8 +533,8 @@ stages:
             targetPath: $(Build.ArtifactStagingDirectory)/e2e-traces
             artifact: e2e-traces
 
-  # Production deploy (ported from .github/workflows/ci.yml `deploy`, now a manual
-  # fallback there). Only on a master push, only after CI passed, and only after
+  # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
+  # removed; this stage is the only deploy path). Only on a master push, only after CI passed, and only after
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
