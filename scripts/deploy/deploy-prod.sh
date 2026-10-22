@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Production deploy for ArggonStores (task-deploy-azure-pipelines). Ported 1:1 from
-# the GitHub Actions `deploy` job in .github/workflows/ci.yml. Runs inside AzureCLI@2
+# the former GitHub Actions `deploy` job (.github/workflows/ci.yml, removed). Runs inside AzureCLI@2
 # (az already logged in through the WIF service connection). Inputs come from the
 # `arggonstores-prod` variable group as env vars; secrets are never echoed.
 # DRY_RUN=1: resolve everything and check the identity/resources, but don't deploy,
