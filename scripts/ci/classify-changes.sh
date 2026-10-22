@@ -9,7 +9,9 @@
 #               (merge-pr-harness runs)
 #   tests=false ONLY for a PullRequest build with a non-empty change set whose
 #               every path is tracker/docs prose: ArggonManager/**, docs/**/*.md,
-#               a repo-root *.md (README, CHANGELOG, ...) or .github/ISSUE_TEMPLATE/**.
+#               a repo-root *.md other than README.md / AGENTS.md / CLAUDE.md
+#               (those drive agents, arggon doctor and managed docs, so they always
+#               test), or .github/ISSUE_TEMPLATE/**.
 #               Then ci/e2e short-circuit their steps but still post SUCCESS.
 #               Anything else (code, config, scripts, tests, this pipeline,
 #               an empty diff, a non-PR build) gives tests=true.
@@ -46,7 +48,8 @@ web=false; gate=false; tests=true
 if grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)' <<<"$paths"; then web=true; fi
 if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|azure-pipelines\.yml$)' <<<"$paths"; then gate=true; fi
 if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
-  && ! grep -qvE '^(ArggonManager/|docs/.+\.md$|[^/]+\.md$|\.github/ISSUE_TEMPLATE/)' <<<"$paths"; then
+  && ! grep -qvE '^(ArggonManager/|docs/.+\.md$|[^/]+\.md$|\.github/ISSUE_TEMPLATE/)' <<<"$paths" \
+  && ! grep -qE '^(README|AGENTS|CLAUDE)\.md$' <<<"$paths"; then
   tests=false
 fi
 
