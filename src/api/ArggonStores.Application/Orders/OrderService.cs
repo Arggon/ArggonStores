@@ -437,7 +437,7 @@ public class OrderService : IOrderService
 
                         break;
                     }
-                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
+                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && attempt < MaxReceiptNumberingAttempts)
                     {
                         // The transaction rolled back: drop every tracked (never
                         // persisted) entity so the retry inserts a clean graph,
@@ -448,6 +448,13 @@ public class OrderService : IOrderService
                         _orderRepository.Update(order);
                     }
                 }
+            }
+            catch (Exception ex) when (IsConcurrentOrderWrite(ex))
+            {
+                // A concurrent writer (second replica, second approved payment for
+                // the same order, or the manual status endpoint) already moved the
+                // order: our deduction and sale rolled back with the transaction.
+                return await ResolveConcurrentPaidTransitionAsync(order.Id, ex, cancellationToken);
             }
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
@@ -591,7 +598,7 @@ public class OrderService : IOrderService
 
                         break;
                     }
-                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
+                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && attempt < MaxReceiptNumberingAttempts)
                     {
                         // The transaction rolled back: drop every tracked (never
                         // persisted) entity so the retry inserts a clean graph,
@@ -602,6 +609,13 @@ public class OrderService : IOrderService
                         _orderRepository.Update(order);
                     }
                 }
+            }
+            catch (Exception ex) when (IsConcurrentOrderWrite(ex))
+            {
+                // A concurrent writer (second replica, second approved payment for
+                // the same order, or the manual status endpoint) already moved the
+                // order: our deduction and sale rolled back with the transaction.
+                return await ResolveConcurrentPaidTransitionAsync(order.Id, ex, cancellationToken);
             }
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
@@ -643,6 +657,32 @@ public class OrderService : IOrderService
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
+    }
+
+    private bool IsDuplicateOrderSale(DbUpdateException ex) =>
+        _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.OrderIdUniqueIndexName)
+        || _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.ExternalIdUniqueIndexName);
+
+    private bool IsConcurrentOrderWrite(Exception ex) =>
+        ex is DbUpdateConcurrencyException
+        || (ex is DbUpdateException dbEx && IsDuplicateOrderSale(dbEx));
+
+    /// <summary>
+    /// Paid transition lost a race (Security P2-1, #746). If the winner left the order
+    /// Paid (or already Fulfilled) the request is an idempotent no-op: exactly one sale
+    /// and one stock deduction exist. Anything else is a retryable conflict.
+    /// </summary>
+    private async Task<EcommerceOrderDto> ResolveConcurrentPaidTransitionAsync(Guid orderId, Exception ex, CancellationToken cancellationToken)
+    {
+        _unitOfWork.ClearChangeTracker();
+        var current = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken);
+        if (current is { Status: EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled })
+        {
+            return MapOrder(current);
+        }
+
+        throw new OrderConcurrencyException(
+            "El pedido fue modificado por otra operación. Reintentá.", ex);
     }
 
     public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)

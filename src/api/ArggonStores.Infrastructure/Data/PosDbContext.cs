@@ -375,7 +375,16 @@ public class PosDbContext : DbContext
                 .IsRequired();
 
             entity.HasIndex(s => s.ExternalId)
-                .IsUnique();
+                .IsUnique()
+                .HasDatabaseName(Sale.ExternalIdUniqueIndexName);
+
+            // One sale per e-commerce order (Security P2-1, #746): concurrent "paid"
+            // transitions for the same order cannot both create a sale. POS sales
+            // have no OrderId, hence the filter.
+            entity.HasIndex(s => s.OrderId)
+                .IsUnique()
+                .HasFilter("\"OrderId\" IS NOT NULL")
+                .HasDatabaseName(Sale.OrderIdUniqueIndexName);
 
             entity.Property(s => s.ReceiptNumber)
                 .IsRequired()
@@ -540,6 +549,13 @@ public class PosDbContext : DbContext
             entity.ToTable("EcommerceOrders");
 
             entity.HasKey(o => o.Id);
+
+            // Optimistic concurrency via the PostgreSQL `xmin` system column (same
+            // pattern as EcommerceCart/CashShift): two writers that both read the order
+            // as PendingPayment cannot both mark it Paid (Security P2-1, #746). The
+            // loser gets DbUpdateConcurrencyException and its transaction (stock
+            // deduction + sale) rolls back.
+            entity.Property<uint>("xmin").IsRowVersion();
 
             entity.HasIndex(o => o.StoreId);
 

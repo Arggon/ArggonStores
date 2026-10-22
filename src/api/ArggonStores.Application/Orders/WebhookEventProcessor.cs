@@ -109,6 +109,15 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
+        // Store-level checks first (id, receiving account, currency): they need only the
+        // MP payment truth and this store's credentials, so a payment that is not this
+        // store's never causes an order lookup at all.
+        var storeFailure = await VerifyPaymentAgainstStoreAsync(webhookEvent, storeId, payment, cancellationToken);
+        if (storeFailure is not null)
+        {
+            return await RejectAsync(webhookEvent, orderId, storeId, storeFailure, cancellationToken);
+        }
+
         var order = await _orderService.GetOrderEntityByIdAsync(orderId, cancellationToken);
 
         if (order is null)
@@ -120,18 +129,10 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         // Security #723: the payment truth must belong to THIS store and THIS order.
         // Any mismatch is a permanent, logged rejection; the order is never touched.
-        var verificationFailure = await VerifyPaymentAgainstOrderAsync(
-            webhookEvent, storeId, payment, order, cancellationToken);
+        var verificationFailure = VerifyPaymentAgainstOrder(storeId, payment, order);
         if (verificationFailure is not null)
         {
-            _logger.LogWarning(
-                "Rejected MercadoPago payment {ProviderReference} for order {OrderId} of store {StoreId}: {Reason}",
-                webhookEvent.ProviderReference,
-                orderId,
-                storeId,
-                verificationFailure);
-            await MarkFailedPermanentlyAsync(webhookEvent, $"Rejected: {verificationFailure}", cancellationToken);
-            return WebhookEventProcessingResult.PermanentFailure($"Rejected: {verificationFailure}");
+            return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
         }
 
         // Idempotency: a re-delivered approval for an order that is already paid is a
@@ -165,22 +166,43 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         return WebhookEventProcessingResult.Processed;
     }
 
-    private async Task<string?> VerifyPaymentAgainstOrderAsync(
+    private async Task<WebhookEventProcessingResult> RejectAsync(
+        WebhookEvent webhookEvent,
+        Guid orderId,
+        Guid storeId,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogWarning(
+            "Rejected MercadoPago payment {ProviderReference} for order {OrderId} of store {StoreId}: {Reason}",
+            webhookEvent.ProviderReference,
+            orderId,
+            storeId,
+            reason);
+        await MarkFailedPermanentlyAsync(webhookEvent, $"Rejected: {reason}", cancellationToken);
+        return WebhookEventProcessingResult.PermanentFailure($"Rejected: {reason}");
+    }
+
+    /// <summary>
+    /// Checks that need only the MP payment (fetched with the store's token) and the
+    /// store's credentials: the payment id, the receiving account and the currency.
+    /// </summary>
+    private async Task<string?> VerifyPaymentAgainstStoreAsync(
         WebhookEvent webhookEvent,
         Guid storeId,
         MercadoPagoPaymentDetails payment,
-        EcommerceOrder order,
         CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(payment.Id)
-            && !string.Equals(payment.Id.Trim(), webhookEvent.ProviderReference.Trim(), StringComparison.Ordinal))
+        // Security P3-1: the MP API must return the payment id, and it must be the
+        // notified (signed) one.
+        if (string.IsNullOrWhiteSpace(payment.Id))
         {
-            return $"payment id '{payment.Id}' does not match notified id '{webhookEvent.ProviderReference}'.";
+            return "MercadoPago returned a payment without an id.";
         }
 
-        if (order.StoreId != storeId)
+        if (!string.Equals(payment.Id.Trim(), webhookEvent.ProviderReference.Trim(), StringComparison.Ordinal))
         {
-            return $"order belongs to another store ({order.StoreId}).";
+            return $"payment id '{payment.Id}' does not match notified id '{webhookEvent.ProviderReference}'.";
         }
 
         var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeId, cancellationToken);
@@ -199,11 +221,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return $"payment collector '{payment.CollectorId}' is not the store's MercadoPago account.";
         }
 
-        if (payment.TransactionAmount is not { } amount || amount != order.Total)
-        {
-            return $"payment amount {payment.TransactionAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"} does not equal order total {order.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
-        }
-
         if (!string.Equals(payment.CurrencyId?.Trim(), _expectedCurrency, StringComparison.OrdinalIgnoreCase))
         {
             return $"payment currency '{payment.CurrencyId}' is not '{_expectedCurrency}'.";
@@ -211,6 +228,26 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         return null;
     }
+
+    private static string? VerifyPaymentAgainstOrder(Guid storeId, MercadoPagoPaymentDetails payment, EcommerceOrder order)
+    {
+        if (order.StoreId != storeId)
+        {
+            return $"order belongs to another store ({order.StoreId}).";
+        }
+
+        // Security P3-2: compare at 2 decimals (MP amounts are cents) so a Total with
+        // extra tax-computation decimals does not fail a legitimate payment forever.
+        if (payment.TransactionAmount is not { } amount
+            || RoundMoney(amount) != RoundMoney(order.Total))
+        {
+            return $"payment amount {payment.TransactionAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"} does not equal order total {order.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
+        }
+
+        return null;
+    }
+
+    internal static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private async Task MarkFailedPermanentlyAsync(WebhookEvent webhookEvent, string reason, CancellationToken cancellationToken)
     {

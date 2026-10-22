@@ -512,6 +512,11 @@ public class StorefrontController : ControllerBase
             _logger.LogWarning(ex, "Receipt number conflict converting order {OrderId} to sale", id);
             return Conflict(ex.Message);
         }
+        catch (OrderConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Concurrent update of order {OrderId}", id);
+            return Conflict(ex.Message);
+        }
         catch (InvalidStatusException ex)
         {
             _logger.LogWarning(ex, "Invalid status transition for order {OrderId}", id);

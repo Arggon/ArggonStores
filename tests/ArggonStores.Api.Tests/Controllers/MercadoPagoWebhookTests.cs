@@ -159,10 +159,12 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
+    // 24-hour window (#746 round 2): MP retries after an outage on our side keep the
+    // original signature, so only signatures older (or newer) than 24 h are rejected.
     [Theory]
-    [InlineData(-10)]
-    [InlineData(-6)]
-    [InlineData(10)]
+    [InlineData(-24 * 60 - 10)]
+    [InlineData(-3 * 24 * 60)]
+    [InlineData(24 * 60 + 10)]
     public async Task Webhook_SignatureTimestampOutsideWindow_Returns403AndStoresNothing(int minutesFromNow)
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
@@ -180,11 +182,14 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
-    [Fact]
-    public async Task Webhook_SignatureTimestampWithinWindow_Returns200()
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(-120)]
+    [InlineData(-23 * 60)]
+    public async Task Webhook_SignatureTimestampWithinWindow_Returns200(int minutesFromNow)
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddMinutes(-3));
+        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddMinutes(minutesFromNow));
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -194,6 +199,112 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Webhook_TwoHourOldRetry_IsStoredForProcessing()
+    {
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.updated\",\"data\":{\"id\":\"54321\"}}";
+        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddHours(-2));
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
+        request.Headers.Add("x-request-id", "req-123");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        var stored = await context.WebhookEvents.SingleAsync();
+        Assert.Equal("54321", stored.ProviderReference);
+    }
+
+    [Fact]
+    public async Task Webhook_MalformedJson_Returns400AndStoresNothing()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
+        request.Content = new StringContent("{\"topic\":\"payment\",", Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", "ts=1234567890,v1=whatever");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.Equal(0, await context.WebhookEvents.CountAsync());
+    }
+
+    // Security P2-1 (#746 round 2): two different approved payments that both carry
+    // this order's external_reference, processed concurrently (as two API replicas
+    // would), produce exactly one Sale and one stock deduction.
+    [Fact]
+    public async Task Processor_TwoConcurrentApprovedPaymentsForSameOrder_CreateOneSaleAndOneDeduction()
+    {
+        async Task<ArggonStores.Application.Orders.WebhookEventProcessingResult> ProcessAsync(string paymentId)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+            var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", paymentId, "{}", DateTime.UtcNow, StoreId);
+            webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+            return await processor.ProcessAsync(webhookEvent);
+        }
+
+        var results = await Task.WhenAll(ProcessAsync("54321"), ProcessAsync("54322"));
+
+        // A loser may come back as a retryable failure (it is retried and then sees
+        // the order paid); it must never be a second sale.
+        Assert.Contains(results, r => r.Succeeded);
+        foreach (var retry in results.Where(r => !r.Succeeded))
+        {
+            Assert.True(retry.IsRetryableFailure);
+        }
+        if (results.Any(r => !r.Succeeded))
+        {
+            Assert.True((await ProcessAsync("54322")).Succeeded);
+        }
+
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.SingleAsync(o => o.Id == OrderId);
+        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+        Assert.Equal(1, await context.Sales.CountAsync(s => s.OrderId == OrderId));
+        var inventory = await context.StoreInventories.SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId);
+        Assert.Equal(99m, inventory.Stock);
+    }
+
+    // The manual status endpoint path (UpdateOrderStatusAsync) racing the webhook.
+    [Fact]
+    public async Task ManualPaidAndWebhookPaidConcurrently_CreateOneSaleAndOneDeduction()
+    {
+        async Task WebhookAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+            var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreId);
+            webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+            await processor.ProcessAsync(webhookEvent);
+        }
+
+        async Task ManualAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+            try
+            {
+                await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+            }
+            catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
+                                           or ArggonStores.Domain.Exceptions.InvalidStatusException)
+            {
+                // Lost the race to the webhook: a 409/400, never a second sale.
+            }
+        }
+
+        await Task.WhenAll(WebhookAsync(), ManualAsync());
+
+        await using var context = _fixture.CreateContext();
+        Assert.Equal(1, await context.Sales.CountAsync(s => s.OrderId == OrderId));
+        var inventory = await context.StoreInventories.SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId);
+        Assert.Equal(99m, inventory.Stock);
     }
 
     // Security #723 end to end through the real processor, repositories and DB:
@@ -567,7 +678,13 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             MercadoPago.Http.IRetryStrategy retryStrategy,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(200, new Dictionary<string, string>(), content));
+            // Echo the requested payment id (GET /v1/payments/{id}) so tests can use
+            // several payment ids that all point at the same order.
+            var requestedId = request.Url?.Split('?')[0].TrimEnd('/').Split('/').LastOrDefault();
+            var body = long.TryParse(requestedId, out _)
+                ? content.Replace("\"id\":54321", $"\"id\":{requestedId}", StringComparison.Ordinal)
+                : content;
+            return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(200, new Dictionary<string, string>(), body));
         }
     }
 
@@ -587,7 +704,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
                     external_reference = orderIdStr,
                     status = "approved",
                     transaction_amount = 55m,
-                    currency_id = "USD",
+                    currency_id = "ARS",
                     collector_id = long.Parse(TestCollectorId)
                 });
 

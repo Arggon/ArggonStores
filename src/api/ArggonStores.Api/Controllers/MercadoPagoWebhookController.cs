@@ -18,10 +18,15 @@ public class MercadoPagoWebhookController : ControllerBase
     private const string MercadoPagoProvider = "MercadoPago";
 
     /// <summary>
-    /// Maximum age (and clock-skew allowance) of the signed <c>ts</c> (Security P2-6):
-    /// older signatures are treated as replays and rejected.
+    /// Maximum age (and clock-skew allowance) of the signed <c>ts</c> (Security P2-6).
+    /// 24 hours, not minutes: MercadoPago re-delivers with the ORIGINAL signature after
+    /// an outage on our side, and a short window would leave paid orders pending. A
+    /// replay inside the window is harmless: the webhook is only a trigger (status,
+    /// amount, currency and collector are re-fetched from MP with the store's token),
+    /// the body id must equal the signed id, and the inbox dedupes on the payment id.
+    /// Outages longer than 24 h are covered by the reconcile follow-up issue.
     /// </summary>
-    internal static readonly TimeSpan SignatureMaxAge = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan SignatureMaxAge = TimeSpan.FromHours(24);
 
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
@@ -61,7 +66,16 @@ public class MercadoPagoWebhookController : ControllerBase
             Request.Body.Position = 0;
         }
 
-        var notification = ParseNotification(rawBody);
+        MercadoPagoWebhookNotification? notification;
+        try
+        {
+            notification = ParseNotification(rawBody);
+        }
+        catch (JsonException)
+        {
+            _logger.LogWarning("MercadoPago webhook rejected: malformed JSON body.");
+            return BadRequest();
+        }
 
         // Resolve the owning store before touching the event store (design D4): the
         // `cliente` notification-URL parameter is authoritative when present; otherwise
@@ -95,9 +109,9 @@ public class MercadoPagoWebhookController : ControllerBase
         if (!IsFresh(signedTimestamp))
         {
             _logger.LogWarning(
-                "MercadoPago webhook rejected for store {StoreId}: signature timestamp outside the {MaxAgeMinutes}-minute window.",
+                "MercadoPago webhook rejected for store {StoreId}: signature timestamp outside the {MaxAgeHours}-hour window.",
                 storeId,
-                SignatureMaxAge.TotalMinutes);
+                SignatureMaxAge.TotalHours);
             return Forbid();
         }
 

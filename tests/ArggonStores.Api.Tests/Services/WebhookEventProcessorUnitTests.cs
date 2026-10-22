@@ -442,6 +442,7 @@ public class WebhookEventProcessorUnitTests
         { "missing collector", id => BuildPayment("approved", id, collectorId: null), "collector" },
         { "payment id", id => BuildPayment("approved", id, id: "555"), "payment id" },
         { "pending wrong amount", id => BuildPayment("pending", id, amount: 1m), "amount" },
+        { "missing payment id", id => BuildPayment("approved", id, id: null), "without an id" },
     };
 
     [Theory]
@@ -580,6 +581,118 @@ public class WebhookEventProcessorUnitTests
 
         orderService.Verify(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, expectedStatus, It.IsAny<CancellationToken>()), Times.Once);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ── Round 2 (#746): ordering, P3-1/P3-2 and concurrency ──────────
+
+    [Fact]
+    public async Task Process_PaymentForAnotherAccount_IsRejectedBeforeLoadingTheOrder()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId, collectorId: "999999999"));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("collector", webhookEvent.LastError);
+        orderService.Verify(s => s.GetOrderEntityByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        orderService.Verify(
+            s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(110.004)]
+    [InlineData(109.995)]
+    public async Task Process_AmountEqualAtTwoDecimals_IsAccepted(double paidAmount)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId, amount: (decimal)paidAmount));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded, webhookEvent.LastError);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_LosesConcurrentPaidRace_IsNoOpWhenOrderEndedPaid()
+    {
+        var (orderService, orderRepository, unitOfWork, saleService) = CreateRealOrderService();
+        var orderId = Guid.NewGuid();
+        var pending = BuildPendingPaymentOrder(orderId);
+        var paidByWinner = BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid);
+
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        orderRepository
+            .SetupSequence(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending)
+            .ReturnsAsync(paidByWinner);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("xmin changed"));
+
+        var result = await orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid));
+
+        Assert.Equal(orderId, result.Id);
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
+        unitOfWork.Verify(
+            u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_ConcurrentWriteLeavesOrderUnpaid_ThrowsOrderConcurrencyException()
+    {
+        var (orderService, orderRepository, unitOfWork, _) = CreateRealOrderService();
+        var orderId = Guid.NewGuid();
+        var pending = BuildPendingPaymentOrder(orderId);
+
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        orderRepository
+            .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Cancelled));
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("xmin changed"));
+
+        await Assert.ThrowsAsync<OrderConcurrencyException>(
+            () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
+    }
+
+    private static (OrderService Service, Mock<IOrderRepository> OrderRepository, Mock<IUnitOfWork> UnitOfWork, Mock<ISaleService> SaleService) CreateRealOrderService()
+    {
+        var orderRepository = new Mock<IOrderRepository>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        var saleService = new Mock<ISaleService>();
+        var service = new OrderService(
+            orderRepository.Object,
+            new Mock<ISaleRepository>().Object,
+            new Mock<IStoreInventoryRepository>().Object,
+            new Mock<IStockMovementRepository>().Object,
+            unitOfWork.Object,
+            new Mock<ICartRepository>().Object,
+            saleService.Object,
+            new Mock<IStockVersionService>().Object,
+            new Mock<IOrderChangedPublisher>().Object,
+            new Mock<IDbExceptionInspector>().Object);
+        return (service, orderRepository, unitOfWork, saleService);
     }
 
     private static EcommerceOrder BuildPendingPaymentOrder(
