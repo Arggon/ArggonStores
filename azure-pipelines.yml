@@ -31,9 +31,10 @@ pr:
   drafts: false
   autoCancel: true
 
-# Self-hosted agent (Docker container 'ado-agent-arggon' on the box, pool Default):
-# the org has no billing, so Microsoft-hosted jobs get no parallelism; the free tier
-# includes 1 self-hosted parallel job.
+# Agents (#725): every CI job runs on the self-hosted pool Default (Docker container
+# 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
+# alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
+# Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
 pool:
   name: Default
 
@@ -553,7 +554,9 @@ stages:
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
-  # Parameters: variable group `arggonstores-prod` (secrets marked secret).
+  # Parameters: variable group `arggonstores-prod` (secrets marked secret), referenced
+  # ONLY here: the pipeline-level variables and the CI stage never see it (#725).
+  # Agent: Microsoft-hosted ubuntu-24.04 (job `pool` below), not the self-hosted pool.
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
@@ -562,38 +565,41 @@ stages:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
+      # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
+      - name: ASPIRE_CLI_VERSION
+        value: '13.4.6'
     jobs:
       - deployment: deploy
         displayName: deploy
         environment: production
+        # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
+        # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
+        # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
+        # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
+        # The pipeline-level `pool: Default` still applies to every CI job.
+        pool:
+          vmImage: ubuntu-24.04
         timeoutInMinutes: 55
-        # Audit only (task-ci-master-reuse-pr-result): empty when ci/e2e ran here.
-        variables:
-          REUSED: $[ stageDependencies.ci.pr_result.outputs['match.reused'] ]
-          REUSED_BUILD: $[ stageDependencies.ci.pr_result.outputs['match.build'] ]
+        # #753 F1: the deploy job reads NO output of a self-hosted job. The former
+        # "Which build tested this tree" step pasted pr_result's outputs into bash on
+        # this VM as raw macros (injection from a poisoned agent). It was audit only;
+        # the same information is in this build's pr-result job log and its
+        # tested-tree tag, so the step was removed.
         strategy:
           runOnce:
             deploy:
               steps:
-                # Audit trail on the approval/deploy log: which run tested this tree.
-                - bash: |
-                    if [ "$(REUSED)" = "true" ]; then
-                      echo "ci/e2e were not re-run on this master push: the identical tree passed them in PR build $(REUSED_BUILD)"
-                      echo "  $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(REUSED_BUILD)"
-                    else
-                      echo "ci/e2e ran in this build ($(Build.BuildId))."
-                    fi
-                  displayName: Which build tested this tree
                 - checkout: self
                   fetchDepth: 1
+                # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
                 - task: UseDotNet@2
                   inputs:
                     packageType: sdk
-                    version: 10.0.x
+                    useGlobalJson: true
                 - task: NodeTool@0
                   inputs:
                     versionSpec: 22.x
-                - bash: dotnet tool install -g Aspire.Cli --version 13.4.6 && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+                - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
                 - task: AzureCLI@2
                   displayName: Deploy, smoke-test and publish the POS
@@ -616,6 +622,7 @@ stages:
                     ADMIN_USERNAME: $(ADMIN_USERNAME)
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
                     DRY_RUN: $(DEPLOY_DRY_RUN)
+                    ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
