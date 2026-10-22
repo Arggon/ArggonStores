@@ -7,17 +7,23 @@
 # this pipeline's `deploy` stage is the only production deploy path. GitHub keeps only
 # the manual postgres-start/stop fallbacks (schedule: Azure Automation).
 #
-# Triggers: PRs to dev and master, plus master pushes (CI stage, then the deploy
-# stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
+# Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
+# master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
 # Pipelines exposes no documented draft variable for GitHub PRs, so the whole
 # pipeline waits until the PR is ready for review (incl. release PRs to master).
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push: CI stage, then the production deploy stage (needs Gonzalo's approval
 # on the `production` environment). PRs never deploy.
+# dev push: CI stage only (post-merge signal on the integration branch). The deploy
+# stage's condition requires refs/heads/master, and pr_result (master-reuse) is
+# master-only, so a dev push always runs the full ci + e2e and never deploys.
 trigger:
+  # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
+  # dev batch can delay a master (deploy) build until it finishes.
+  batch: true
   branches:
-    include: [master]
+    include: [master, dev]
 
 pr:
   branches:
