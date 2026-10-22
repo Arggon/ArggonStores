@@ -101,26 +101,26 @@ export function isHeld(el) {
     return lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
 }
 
-/**
- * Pointer-only hold check (focus ignored): :hover, or a hit-test of the last
- * pointer position while the window has focus. Used when focus leaves a toast
- * whose pointer hold was never confirmed, and before the 10s fallback releases.
- */
-export function isPointerOver(el) {
-    if (!el || !el.isConnected || pointerGone || !document.hasFocus()) return false;
+// Shared pointer hit-test (focus ignored): :hover, or a hit-test of the last
+// pointer position. False after a blur/leave until a new real pointer event
+// (pointerGone). avoidFocused uses this directly: during a hover the window has
+// focus anyway, and a flip must never move the toast out from under the pointer.
+function pointerOverNow(el) {
+    if (!el || !el.isConnected || pointerGone) return false;
     if (el.matches(':hover')) return true;
     if (!lastPointer) return false;
     const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
     return !!(hit && el.contains(hit));
 }
 
-// Pointer currently over el (ignores focus and stale state after blur/leave).
-function pointerOverNow(el) {
-    if (pointerGone) return false;
-    if (el.matches(':hover')) return true;
-    if (!lastPointer) return false;
-    const hit = document.elementFromPoint(lastPointer.x, lastPointer.y);
-    return !!(hit && el.contains(hit));
+/**
+ * Pointer-only hold check (focus ignored): pointerOverNow, and additionally only
+ * while the window has focus (Chromium keeps :hover after a blur). Used when focus
+ * leaves a toast whose pointer hold was never confirmed, and before the 10s
+ * fallback releases.
+ */
+export function isPointerOver(el) {
+    return document.hasFocus() && pointerOverNow(el);
 }
 
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
@@ -133,19 +133,21 @@ const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
 export async function isHeldAfterEntrance(el) {
     if (isHeld(el)) return true;
     if (!el || !el.isConnected) return false;
-    // A just-mounted toast may not have started its animation yet (getAnimations is
-    // empty but animation-name is set), so also wait in that case.
-    const running = (typeof el.getAnimations === 'function' && el.getAnimations().some(a => a.playState === 'running' || a.pending))
-        || (getComputedStyle(el).animationName || 'none') !== 'none' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (running) {
+    // Only wait while an entrance animation is actually running or pending
+    // (Reviewer nit on #713 round 6). A just-mounted toast may not have created its
+    // animation yet, so after two frames look once more before giving up.
+    const animating = () => typeof el.getAnimations === 'function'
+        && el.getAnimations().some(a => a.pending || a.playState === 'running');
+    if (!animating()) {
+        await nextFrame();
+        await nextFrame();
+    }
+    if (el.isConnected && animating()) {
         await new Promise(res => {
             const done = () => { el.removeEventListener('animationend', done); clearTimeout(t); res(); };
             const t = setTimeout(done, 1000);
             el.addEventListener('animationend', done);
         });
-    } else {
-        await nextFrame();
-        await nextFrame();
     }
     return isHeld(el);
 }
@@ -245,7 +247,8 @@ export function avoidFocused(el) {
         // (and its restarted animation) made Chromium fire mouseleave ~17ms after
         // keyboard focus moved to another control, dropping a real hover hold
         // (Designer P2 on #713 round 5). The focused control may stay covered while
-        // the user deliberately hovers the toast; the pointer leaving re-checks.
+        // the user deliberately hovers the toast; leaving the toast, the document or
+        // the window re-checks (see the listeners below).
         if (pointerOverNow(el)) return;
         el.removeAttribute('data-toast-flip');
         const target = focused.getBoundingClientRect();
@@ -263,6 +266,16 @@ export function avoidFocused(el) {
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, scrollOpts);
     el.addEventListener('animationend', check);
+    // The flip is skipped while the pointer holds the toast, so re-check once the
+    // pointer leaves it, the document or the window (Designer P1 on #713 round 6,
+    // WCAG 2.4.11: the focused control stayed covered until dismissal). The module
+    // pointerLost listeners run first, so pointerOverNow is already false here.
+    const onDocOut = (e) => { if (!e.relatedTarget) schedule(); };
+    el.addEventListener('mouseleave', schedule);
+    el.addEventListener('pointerleave', schedule);
+    document.addEventListener('pointerleave', schedule);
+    document.documentElement.addEventListener('mouseout', onDocOut);
+    window.addEventListener('blur', schedule);
     promote(el);
     // Covers focus that was already on a control before the toast mounted.
     check();
@@ -274,6 +287,11 @@ export function avoidFocused(el) {
             window.removeEventListener('resize', schedule);
             window.removeEventListener('scroll', schedule, scrollOpts);
             el.removeEventListener('animationend', check);
+            el.removeEventListener('mouseleave', schedule);
+            el.removeEventListener('pointerleave', schedule);
+            document.removeEventListener('pointerleave', schedule);
+            document.documentElement.removeEventListener('mouseout', onDocOut);
+            window.removeEventListener('blur', schedule);
             restoreFocus();
         }
     };
