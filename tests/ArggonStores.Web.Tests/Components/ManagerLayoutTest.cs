@@ -259,7 +259,7 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal(10, _escapePriority);
         Assert.False(_escapeCanExecute!());
 
-        cut.Find("header button.md\\:hidden").Click();
+        cut.Find(DrawerToggle).Click();
         Assert.True(_escapeCanExecute!());
         Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
 
@@ -277,6 +277,28 @@ public class ManagerLayoutTest : BunitContext
     // drives activate/deactivate directly instead of via the ModalDialog
     // component.
     private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
+
+    // bug #717: the drawer/static switch is a container query on #layout-manager
+    // (@3xl = 48rem, resolved against the live root font size), not the md media
+    // query, so at 200% text the 15rem sidebar collapses into the drawer at 768px.
+    [Fact]
+    public void Sidebar_StaticSwitch_IsContainerQuery_NotViewportMediaQuery()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Contains("@container", cut.Find("#layout-manager").ClassList);
+        var aside = cut.Find("#manager-mobile-nav").ClassList;
+        Assert.Contains("@3xl:static", aside);
+        Assert.Contains("@3xl:translate-x-0", aside);
+        Assert.Contains("@3xl:top-0", aside);
+        Assert.Contains("fixed", aside);
+        Assert.DoesNotContain(aside, c => c.StartsWith("md:"));
+        var toggle = cut.Find(DrawerToggle).ClassList;
+        Assert.Contains("@3xl:hidden", toggle);
+        Assert.DoesNotContain("md:hidden", toggle);
+    }
 
     [Fact]
     public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()

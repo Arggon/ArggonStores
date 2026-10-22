@@ -67,6 +67,20 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
+    // bug #717 P2: [overflow-wrap:anywhere] split words mid-word at 360px/200%
+    // ("Ingr|esar"); text containers use break-words (overflow-wrap: break-word).
+    [Fact]
+    public void TextContainers_UseBreakWords_NotOverflowWrapAnywhere()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+        Assert.DoesNotContain("overflow-wrap:anywhere", cut.Markup, StringComparison.Ordinal);
+        Assert.True(cut.FindAll(".break-words").Count >= 6);
+    }
+
     [Fact]
     public void ConfiguredStore_RendersMaskedCredentials_NotPlaintext()
     {
