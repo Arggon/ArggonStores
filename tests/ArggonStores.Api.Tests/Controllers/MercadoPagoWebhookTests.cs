@@ -385,9 +385,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             {
                 await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
             }
-            catch (ArggonStores.Domain.Exceptions.InvalidStatusException)
+            catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.InvalidStatusException
+                                           or ArggonStores.Domain.Exceptions.OrderConcurrencyException)
             {
-                // The webhook won and the order is already Paid.
+                // The webhook won (400) or the row lock saw it commit first (409).
             }
         }
 
@@ -399,6 +400,55 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
 
         await AssertPaidOnceWithReservationConsumedAsync();
+    }
+
+    // Reviewer blocker / Security P2-b (#746): a cancel commits after the order was
+    // loaded but before the paid transaction takes the row lock.
+    private MercadoPagoWebhookTestFactory CancelBeforeLockFactory() =>
+        new(_fixture.ConnectionString, cancelBeforeLock: true);
+
+    private async Task AssertStillCancelledNoSaleStockUnchangedAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+        Assert.Equal(EcommerceOrderStatus.Cancelled, order.Status);
+        Assert.Equal(0, await context.Sales.CountAsync(s => s.OrderId == OrderId));
+        var inventory = await context.StoreInventories.AsNoTracking().SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId);
+        Assert.Equal(100m, inventory.Stock);
+    }
+
+    [Fact]
+    public async Task ManualMarkPaid_CancelCommittedBetweenLoadAndLock_Returns409NoSaleStockUnchanged()
+    {
+        await using var factory = CancelBeforeLockFactory();
+        using var scope = factory.Services.CreateScope();
+        var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+
+        await Assert.ThrowsAsync<ArggonStores.Domain.Exceptions.OrderConcurrencyException>(
+            () => orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId));
+
+        await AssertStillCancelledNoSaleStockUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task Webhook_PaidAfterCancelBetweenLoadAndLock_StaysCancelledAndFlagsRefund()
+    {
+        await using var factory = CancelBeforeLockFactory();
+        using var scope = factory.Services.CreateScope();
+        var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+        var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreId);
+        webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsRetryableFailure);
+        Assert.StartsWith(ArggonStores.Domain.Exceptions.PaymentAfterCancellationException.RefundRequiredMarker, webhookEvent.LastError);
+        await AssertStillCancelledNoSaleStockUnchangedAsync();
+
+        await using var context = _fixture.CreateContext();
+        var transaction = await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.EcommerceOrderId == OrderId);
+        Assert.Equal(PaymentStatus.Paid, transaction.Status);
     }
 
     // Security #723 end to end through the real processor, repositories and DB:
@@ -782,15 +832,31 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    private sealed class MercadoPagoWebhookTestFactory(string connectionString)
-        : IntegrationTestFactory(connectionString)
+    private sealed class MercadoPagoWebhookTestFactory : IntegrationTestFactory
     {
+        private readonly string _lockConnectionString;
+        private readonly bool _cancelBeforeLock;
+
+        public MercadoPagoWebhookTestFactory(string connectionString, bool cancelBeforeLock = false)
+            : base(connectionString)
+        {
+            _lockConnectionString = connectionString;
+            _cancelBeforeLock = cancelBeforeLock;
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
 
             builder.ConfigureServices(services =>
             {
+                if (_cancelBeforeLock)
+                {
+                    var lockConnectionString = _lockConnectionString;
+                    services.AddScoped<IOrderRepository>(sp => new CancelBeforeLockOrderRepository(
+                        sp.GetRequiredService<PosDbContext>(), lockConnectionString));
+                }
+
                 var orderIdStr = OrderId.ToString();
                 var paymentResponse = JsonSerializer.Serialize(new
                 {
@@ -805,6 +871,31 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
                 services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                     new StubWebhookHttpClient(paymentResponse)));
             });
+        }
+    }
+
+    /// <summary>
+    /// Commits a cancel on a separate connection right before the first row lock, i.e.
+    /// after the service loaded the PendingPayment order (#746 race).
+    /// </summary>
+    private sealed class CancelBeforeLockOrderRepository(PosDbContext context, string connectionString)
+        : ArggonStores.Infrastructure.Repositories.OrderRepository(context)
+    {
+        private bool _cancelled;
+
+        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+        {
+            if (!_cancelled)
+            {
+                _cancelled = true;
+                var options = new DbContextOptionsBuilder<PosDbContext>().UseNpgsql(connectionString).Options;
+                await using var other = new PosDbContext(options);
+                await other.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE \"EcommerceOrders\" SET \"Status\" = {(int)EcommerceOrderStatus.Cancelled} WHERE \"Id\" = {orderId}",
+                    cancellationToken);
+            }
+
+            return await base.LockStatusForUpdateAsync(orderId, cancellationToken);
         }
     }
 

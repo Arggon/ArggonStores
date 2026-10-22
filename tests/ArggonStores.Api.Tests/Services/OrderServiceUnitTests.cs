@@ -69,6 +69,10 @@ public class OrderServiceUnitTests
         inventoryRepository
             .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        // The paid transition re-checks the committed status under the row lock (#746).
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         var service = new OrderService(
             orderRepository.Object,

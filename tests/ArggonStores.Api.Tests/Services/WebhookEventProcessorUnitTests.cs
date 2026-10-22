@@ -304,6 +304,53 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Process_PaymentAfterCancellation_IsPermanentAndFlagsRefund()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+        orderService
+            .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PaymentAfterCancellationException(orderId, PaymentReference));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsRetryableFailure);
+        Assert.StartsWith(PaymentAfterCancellationException.RefundRequiredMarker, webhookEvent.LastError);
+        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_OrderConcurrencyConflict_IsRetryable()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+        orderService
+            .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OrderConcurrencyException("conflict"));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.IsRetryableFailure);
+    }
+
     // A plain DomainValidationException whose message happens to contain the old
     // "Insufficient stock" copy must NOT be retried: only the typed exception is
     // transient (spec-result-error-handling-092).
@@ -399,6 +446,9 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
@@ -656,7 +706,7 @@ public class WebhookEventProcessorUnitTests
         saleService.Verify(
             s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.AtLeastOnce);
         unitOfWork.Verify(
             u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -681,6 +731,115 @@ public class WebhookEventProcessorUnitTests
 
         await Assert.ThrowsAsync<OrderConcurrencyException>(
             () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
+    }
+
+    // Reviewer blocker / Security P2-b (#746): a cancel or expiry committed between the
+    // load and the row lock must win. No sale, no stock change, the payment is flagged.
+    [Fact]
+    public async Task UpdatePaymentStatus_CancelCommittedBeforeLock_ThrowsPaymentAfterCancellation_NoSaleNoStock()
+    {
+        var (orderService, orderRepository, unitOfWork, saleService) = CreateRealOrderService();
+        var orderId = Guid.NewGuid();
+
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.Cancelled);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        var ex = await Assert.ThrowsAsync<PaymentAfterCancellationException>(
+            () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
+
+        Assert.Equal(orderId, ex.OrderId);
+        saleService.Verify(
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        orderRepository.Verify(r => r.TryConsumeStockReservationAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_LockedRowMissing_ThrowsOrderConcurrencyException()
+    {
+        var (orderService, orderRepository, unitOfWork, saleService) = CreateRealOrderService();
+        var orderId = Guid.NewGuid();
+
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EcommerceOrderStatus?)null);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        await Assert.ThrowsAsync<OrderConcurrencyException>(
+            () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
+        saleService.Verify(
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    // Security P2-a (#746): EnableRetryOnFailure re-runs the transaction delegate. Each
+    // attempt must clear the tracker and reload the order, never reuse the graph the
+    // failed attempt already mutated.
+    [Fact]
+    public async Task UpdatePaymentStatus_ExecutionStrategyRetry_ReloadsOrderAndPaysOnce()
+    {
+        var (orderService, orderRepository, unitOfWork, saleService) = CreateRealOrderService();
+        var orderId = Guid.NewGuid();
+        var loaded = new List<EcommerceOrder>();
+
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var fresh = BuildPendingPaymentOrder(orderId);
+                loaded.Add(fresh);
+                return fresh;
+            });
+        orderRepository
+            .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
+        // Reserved order: the paid transition consumes the reservation.
+        orderRepository
+            .Setup(r => r.TryConsumeStockReservationAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>(async (operation, ct) =>
+            {
+                // First attempt mutates, then the commit "fails transiently"; the
+                // strategy re-runs the same delegate.
+                await operation(ct);
+                return await operation(ct);
+            });
+        var saleOrders = new List<EcommerceOrder>();
+        saleService
+            .Setup(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<EcommerceOrder, string?, CancellationToken>((o, _, _) => saleOrders.Add(o));
+
+        var result = await orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid));
+
+        Assert.Equal(nameof(EcommerceOrderStatus.Paid), result.Status);
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.AtLeast(2));
+        Assert.Equal(2, saleOrders.Count);
+        Assert.NotSame(saleOrders[0], saleOrders[1]);
+        // Each attempt started from a freshly loaded PendingPayment order.
+        Assert.Contains(saleOrders[1], loaded);
     }
 
     private static (OrderService Service, Mock<IOrderRepository> OrderRepository, Mock<IUnitOfWork> UnitOfWork, Mock<ISaleService> SaleService) CreateRealOrderService()

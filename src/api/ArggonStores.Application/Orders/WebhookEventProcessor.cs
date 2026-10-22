@@ -48,6 +48,19 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         {
             throw;
         }
+        catch (PaymentAfterCancellationException ex)
+        {
+            // Paid after cancel/expiry (#746): the order stays Cancelled with no sale and
+            // no stock change. Terminal, never retried; the event carries the refund flag.
+            _logger.LogWarning(
+                "MercadoPago payment {ProviderReference} was approved after order {OrderId} was cancelled or expired; the order stays cancelled and the payment needs a refund.",
+                webhookEvent.ProviderReference,
+                ex.OrderId);
+            var error = $"{PaymentAfterCancellationException.RefundRequiredMarker}: payment approved after order {ex.OrderId} was cancelled or expired; refund it in MercadoPago.";
+            webhookEvent.MarkFailed(error);
+            await _webhookEventRepository.SaveAsync(cancellationToken);
+            return WebhookEventProcessingResult.PermanentFailure(error);
+        }
         catch (Exception ex) when (IsTransient(ex))
         {
             _logger.LogWarning(
@@ -292,6 +305,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             or System.Net.Sockets.SocketException
             or DbUpdateException
             or System.Data.Common.DbException
-            or InsufficientStockException;
+            or InsufficientStockException
+            // Security P2-a (#746): a lost race on the order row is retryable (bounded by
+            // the dispatcher's retry budget), never a permanent drop of a real approval.
+            or OrderConcurrencyException;
     }
 }
