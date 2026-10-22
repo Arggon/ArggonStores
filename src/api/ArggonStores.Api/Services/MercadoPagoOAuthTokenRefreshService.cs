@@ -53,6 +53,7 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
             do
             {
                 await RefreshDueStoresAsync(stoppingToken);
+                await PurgeExpiredOAuthStatesAsync(stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -96,6 +97,28 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {
             _logger.LogError(ex, "Failed to refresh MercadoPago OAuth tokens");
+        }
+    }
+
+    /// <summary>
+    /// Sweeps expired or consumed OAuth link states (Security #724, P3-2) so the table stays
+    /// small even when nobody starts a new flow.
+    /// </summary>
+    private async Task PurgeExpiredOAuthStatesAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var stateStore = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
+            var purged = await stateStore.PurgeExpiredAsync(stoppingToken);
+            if (purged > 0)
+            {
+                _logger.LogInformation("Purged {Count} expired MercadoPago OAuth link states", purged);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            _logger.LogError(ex, "Failed to purge expired MercadoPago OAuth link states");
         }
     }
 

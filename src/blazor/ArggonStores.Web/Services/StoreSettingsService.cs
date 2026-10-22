@@ -47,7 +47,18 @@ public class StoreSettingsService : IStoreSettingsService
     public Task<MercadoPagoOAuthAuthorizationUrlDto> GetMercadoPagoAuthorizationUrlAsync(CancellationToken ct = default)
     {
         var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
-        return _apiClient.GetAsync<MercadoPagoOAuthAuthorizationUrlDto>(
+        // Security #724: the API returns a one-time start ticket URL (relative to the API).
+        // The page navigates the top-level window there, so the API sets its nonce cookie
+        // first-party (POS and API are different sites in production).
+        return GetStartUrlAsync(storeId, ct);
+    }
+
+    private async Task<MercadoPagoOAuthAuthorizationUrlDto> GetStartUrlAsync(Guid storeId, CancellationToken ct)
+    {
+        var dto = await _apiClient.GetAsync<MercadoPagoOAuthAuthorizationUrlDto>(
             $"/api/stores/{storeId}/settings/mercadopago/oauth/authorize", ct);
+        return string.IsNullOrEmpty(dto.AuthorizationUrl)
+            ? dto
+            : dto with { AuthorizationUrl = _apiClient.ResolveApiUrl(dto.AuthorizationUrl) };
     }
 }

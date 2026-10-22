@@ -5,8 +5,8 @@
   Automation account's system-assigned managed identity. No secrets.
 
 .DESCRIPTION
-  Replaces the GitHub-cron workflows postgres-stop.yml / postgres-start.yml
-  (task-ci-trim-free-tier). Setup: ArggonManager/docs/runbooks/postgres-schedule-azure-automation.md
+  Replaces the GitHub workflows postgres-stop.yml / postgres-start.yml
+  (task-ci-trim-free-tier; deleted in task-ci-remove-gha-oidc-prod). Setup: ArggonManager/docs/runbooks/postgres-schedule-azure-automation.md
 
   * Idempotent: Stop on a Stopped server and Start on a Ready server are no-ops.
   * Transitional states (Starting/Stopping/Updating/...) are waited out (max ~15 min).

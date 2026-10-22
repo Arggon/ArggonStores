@@ -3,20 +3,27 @@
 # Setup + check names: ArggonManager/docs/runbooks/azure-pipelines.md
 #
 # Ported from GitHub Actions (ci.yml ci/e2e jobs, css-bundle.yml, merge-pr-harness.yml,
-# arggon.yml tasks-validate). GitHub Actions keeps only `deploy` (master push, OIDC)
-# and the Postgres crons.
+# arggon.yml tasks-validate). The GitHub Actions `deploy` fallback (ci.yml) was removed:
+# this pipeline's `deploy` stage is the only production deploy path. The postgres-start/stop
+# workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
 #
-# Triggers: PRs to dev and master, plus master pushes (CI stage, then the deploy
-# stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
+# Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
+# master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
 # Pipelines exposes no documented draft variable for GitHub PRs, so the whole
 # pipeline waits until the PR is ready for review (incl. release PRs to master).
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push: CI stage, then the production deploy stage (needs Gonzalo's approval
 # on the `production` environment). PRs never deploy.
+# dev push: CI stage only (post-merge signal on the integration branch). The deploy
+# stage's condition requires refs/heads/master, and pr_result (master-reuse) is
+# master-only, so a dev push always runs the full ci + e2e and never deploys.
 trigger:
+  # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
+  # dev batch can delay a master (deploy) build until it finishes.
+  batch: true
   branches:
-    include: [master]
+    include: [master, dev]
 
 pr:
   branches:
@@ -24,9 +31,10 @@ pr:
   drafts: false
   autoCancel: true
 
-# Self-hosted agent (Docker container 'ado-agent-arggon' on the box, pool Default):
-# the org has no billing, so Microsoft-hosted jobs get no parallelism; the free tier
-# includes 1 self-hosted parallel job.
+# Agents (#725): every CI job runs on the self-hosted pool Default (Docker container
+# 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
+# alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
+# Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
 pool:
   name: Default
 
@@ -264,6 +272,8 @@ stages:
           displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
         - bash: ./scripts/tests/classify-changes.test.sh
           displayName: Run the changed-path classifier harness (hermetic; bash only)
+        - bash: ./scripts/tests/playwright-chromium-ready.test.sh
+          displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -495,9 +505,22 @@ stages:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
+        # arggon-box only: skip the install (apt --with-deps + download check) when the
+        # EXACT chromium + headless-shell revisions in the built Playwright's browsers.json
+        # are in the persistent PLAYWRIGHT_BROWSERS_PATH with INSTALLATION_COMPLETE. A
+        # Microsoft.Playwright bump or a partial download answers ready=false, so the
+        # install below runs (scripts/ci/playwright-chromium-ready.sh).
+        - bash: |
+            set -euo pipefail
+            verdict="$(./scripts/ci/playwright-chromium-ready.sh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)")"
+            echo "$verdict"
+            if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
+          displayName: Playwright chromium (exact revision) installed?
+          # Hosted agents keep the unconditional install: a restored cache still needs --with-deps (apt).
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.Name'], 'arggon-box'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['PW_HAVE'], 'true'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
@@ -526,12 +549,14 @@ stages:
             targetPath: $(Build.ArtifactStagingDirectory)/e2e-traces
             artifact: e2e-traces
 
-  # Production deploy (ported from .github/workflows/ci.yml `deploy`, now a manual
-  # fallback there). Only on a master push, only after CI passed, and only after
+  # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
+  # removed; this stage is the only deploy path). Only on a master push, only after CI passed, and only after
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
-  # Parameters: variable group `arggonstores-prod` (secrets marked secret).
+  # Parameters: variable group `arggonstores-prod` (secrets marked secret), referenced
+  # ONLY here: the pipeline-level variables and the CI stage never see it (#725).
+  # Agent: Microsoft-hosted ubuntu-24.04 (job `pool` below), not the self-hosted pool.
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
@@ -540,38 +565,41 @@ stages:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
+      # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
+      - name: ASPIRE_CLI_VERSION
+        value: '13.4.6'
     jobs:
       - deployment: deploy
         displayName: deploy
         environment: production
+        # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
+        # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
+        # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
+        # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
+        # The pipeline-level `pool: Default` still applies to every CI job.
+        pool:
+          vmImage: ubuntu-24.04
         timeoutInMinutes: 55
-        # Audit only (task-ci-master-reuse-pr-result): empty when ci/e2e ran here.
-        variables:
-          REUSED: $[ stageDependencies.ci.pr_result.outputs['match.reused'] ]
-          REUSED_BUILD: $[ stageDependencies.ci.pr_result.outputs['match.build'] ]
+        # #753 F1: the deploy job reads NO output of a self-hosted job. The former
+        # "Which build tested this tree" step pasted pr_result's outputs into bash on
+        # this VM as raw macros (injection from a poisoned agent). It was audit only;
+        # the same information is in this build's pr-result job log and its
+        # tested-tree tag, so the step was removed.
         strategy:
           runOnce:
             deploy:
               steps:
-                # Audit trail on the approval/deploy log: which run tested this tree.
-                - bash: |
-                    if [ "$(REUSED)" = "true" ]; then
-                      echo "ci/e2e were not re-run on this master push: the identical tree passed them in PR build $(REUSED_BUILD)"
-                      echo "  $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(REUSED_BUILD)"
-                    else
-                      echo "ci/e2e ran in this build ($(Build.BuildId))."
-                    fi
-                  displayName: Which build tested this tree
                 - checkout: self
                   fetchDepth: 1
+                # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
                 - task: UseDotNet@2
                   inputs:
                     packageType: sdk
-                    version: 10.0.x
+                    useGlobalJson: true
                 - task: NodeTool@0
                   inputs:
                     versionSpec: 22.x
-                - bash: dotnet tool install -g Aspire.Cli --version 13.4.6 && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+                - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
                 - task: AzureCLI@2
                   displayName: Deploy, smoke-test and publish the POS
@@ -594,6 +622,7 @@ stages:
                     ADMIN_USERNAME: $(ADMIN_USERNAME)
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
                     DRY_RUN: $(DEPLOY_DRY_RUN)
+                    ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh

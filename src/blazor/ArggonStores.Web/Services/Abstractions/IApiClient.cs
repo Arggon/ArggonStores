@@ -9,6 +9,11 @@ public interface IApiClient : IDisposable
 {
     /// <summary>Sends an authenticated GET request and deserializes the response.</summary>
     Task<T> GetAsync<T>(string url, CancellationToken ct = default);
+    /// <summary>
+    /// Resolves an API-relative path (e.g. the MercadoPago OAuth start URL) to an absolute URL on
+    /// the API origin, for top-level browser navigation. Test doubles return the path unchanged.
+    /// </summary>
+    string ResolveApiUrl(string path) => path;
     /// <summary>Sends an authenticated POST request with a JSON body and deserializes the response.</summary>
     Task<T> PostAsync<T>(string url, object body, CancellationToken ct = default);
     /// <summary>Sends an authenticated PUT request with a JSON body and deserializes the response.</summary>

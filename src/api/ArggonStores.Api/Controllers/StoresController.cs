@@ -32,6 +32,7 @@ public class StoresController : ControllerBase
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsService _storeSettingsService;
     private readonly IMercadoPagoOAuthService _mercadoPagoOAuthService;
+    private readonly IMercadoPagoOAuthStateStore _mercadoPagoOAuthStateStore;
     private readonly IOptions<MercadoPagoApplicationSettings> _mercadoPagoApplicationOptions;
     private readonly ILogger<StoresController> _logger;
 
@@ -43,6 +44,7 @@ public class StoresController : ControllerBase
         IStockVersionService stockVersionService,
         IStoreSettingsService storeSettingsService,
         IMercadoPagoOAuthService mercadoPagoOAuthService,
+        IMercadoPagoOAuthStateStore mercadoPagoOAuthStateStore,
         IOptions<MercadoPagoApplicationSettings> mercadoPagoApplicationOptions,
         ILogger<StoresController> logger)
     {
@@ -53,6 +55,7 @@ public class StoresController : ControllerBase
         _stockVersionService = stockVersionService;
         _storeSettingsService = storeSettingsService;
         _mercadoPagoOAuthService = mercadoPagoOAuthService;
+        _mercadoPagoOAuthStateStore = mercadoPagoOAuthStateStore;
         _mercadoPagoApplicationOptions = mercadoPagoApplicationOptions;
         _logger = logger;
     }
@@ -103,20 +106,93 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
+    /// <summary>
+    /// Prefix of the browser-binding nonce cookie for the MercadoPago OAuth flow (Security #724).
+    /// The full name is <c>{prefix}{storeId:N}</c>: one cookie per store, so a second flow for
+    /// another store in the same browser does not overwrite the first one's nonce. The
+    /// <c>__Host-</c> prefix pins it to the API origin (Secure, Path=/, no Domain).
+    /// </summary>
+    internal const string MercadoPagoOAuthNonceCookiePrefix = "__Host-mp_oauth_nonce_";
+
+    internal static string MercadoPagoOAuthNonceCookieName(Guid storeId) =>
+        MercadoPagoOAuthNonceCookiePrefix + storeId.ToString("N");
+
+    private const int MaxLoggedOAuthErrorLength = 200;
+
+    /// <summary>
+    /// Step 1 (authenticated, called by the POS with fetch): issues a one-time ticket bound to this
+    /// Manager and store, valid for 60 s, and returns the API start URL (relative to the API origin).
+    /// No cookie is set here: in production the POS and the API are different sites, so a cookie
+    /// set on this cross-site fetch response would be blocked or partitioned by the browser.
+    /// </summary>
     [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     public async Task<ActionResult<MercadoPagoOAuthAuthorizationUrlDto>> GetMercadoPagoAuthorizationUrl(Guid id)
     {
-        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, HttpContext.RequestAborted);
+        if (User.GetUserId() is not { } userId)
+        {
+            return Forbid();
+        }
+
+        // Per Manager and store rate limit (Security P3); the shared policy above is per IP only.
+        var ticket = await _mercadoPagoOAuthStateStore.IssueTicketAsync(id, userId, HttpContext.RequestAborted);
+        if (ticket is null)
+        {
+            Response.Headers.RetryAfter = ((int)IMercadoPagoOAuthStateStore.IssueWindow.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Problem(
+                statusCode: StatusCodes.Status429TooManyRequests,
+                detail: "Demasiados intentos de conexión con Mercado Pago. Intentá nuevamente en unos minutos.");
+        }
+
+        return Ok(new MercadoPagoOAuthAuthorizationUrlDto
+        {
+            AuthorizationUrl = $"/api/stores/{id}/settings/mercadopago/oauth/start?ticket={Uri.EscapeDataString(ticket)}"
+        });
+    }
+
+    /// <summary>
+    /// Step 2 (anonymous, reached by a top-level navigation from the POS): redeems the ticket once,
+    /// creates the random state, sets the per-store <c>__Host-</c> nonce cookie as a first-party
+    /// response, and 302s to MercadoPago. Any failure clears that store's nonce cookie.
+    /// </summary>
+    /// <remarks>
+    /// Residual risk: a ticket leaked to another browser within its 60 s, single-use window could
+    /// still start a flow there. The short TTL and single use bound it; the owner-notification
+    /// follow-up (task-mp-oauth-owner-notification) covers detection.
+    /// </remarks>
+    [HttpGet("{id:guid}/settings/mercadopago/oauth/start")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    public async Task<IActionResult> StartMercadoPagoOAuth(Guid id, [FromQuery] string? ticket)
+    {
+        var failureUri = AppendQuery(_mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri, "oauth", "error");
+        var cookieName = MercadoPagoOAuthNonceCookieName(id);
+
+        var issued = await _mercadoPagoOAuthStateStore.StartAsync(id, ticket, HttpContext.RequestAborted);
+        if (issued is null)
+        {
+            _logger.LogWarning("MercadoPago OAuth start rejected for store {StoreId}: ticket is invalid, expired, already used or for another store.", id);
+            Response.Cookies.Delete(cookieName, BuildOAuthNonceCookieOptions(forDelete: true));
+            return Redirect(failureUri);
+        }
+
+        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(issued.StoreId, issued.State, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
-            return this.ToActionResult(result.FirstError);
+            // Burn the fresh state so it can never complete.
+            await _mercadoPagoOAuthStateStore.ConsumeAsync(issued.State, _ => null, HttpContext.RequestAborted);
+            Response.Cookies.Delete(cookieName, BuildOAuthNonceCookieOptions(forDelete: true));
+            return Redirect(failureUri);
         }
-        return Ok(result.Value);
+
+        Response.Cookies.Append(cookieName, issued.BrowserNonce, BuildOAuthNonceCookieOptions(forDelete: false));
+        return Redirect(result.Value.AuthorizationUrl);
     }
 
+    /// <summary>Step 3 (anonymous): MercadoPago's redirect back with <c>code</c> and <c>state</c>.</summary>
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -128,23 +204,43 @@ public class StoresController : ControllerBase
     {
         var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
 
+        // The nonce cookie is single use. The state tells which store's cookie it is; that cookie
+        // is cleared on every outcome once the state is known. Other stores' cookies are left alone.
+        Guid? cookieStoreId = null;
+        string? NonceFor(Guid storeId)
+        {
+            cookieStoreId = storeId;
+            return Request.Cookies[MercadoPagoOAuthNonceCookieName(storeId)];
+        }
+
         if (!string.IsNullOrWhiteSpace(error))
         {
             _logger.LogWarning(
                 "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
-                error, error_description);
+                SanitizeForLog(error), SanitizeForLog(error_description));
+            // Burn the state too, so it cannot be reused with a code later.
+            await _mercadoPagoOAuthStateStore.ConsumeAsync(state, storeId => { cookieStoreId = storeId; return null; }, HttpContext.RequestAborted);
+            DeleteNonceCookie(cookieStoreId);
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
 
-        // MercadoPago echoes back the `state` parameter we sent on the authorize
-        // URL; it carries the storeId because the redirect_uri must stay static.
-        if (!Guid.TryParse(state, out var storeId))
+        // MercadoPago echoes back the opaque `state` created at the start step.
+        // It is consumed exactly once here (Security #724) and must come back in the same
+        // browser that started the flow (nonce cookie). A forged, tampered, replayed or
+        // expired state, or a missing or mismatched cookie, is rejected before any code exchange.
+        var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, NonceFor, HttpContext.RequestAborted);
+        DeleteNonceCookie(cookieStoreId);
+        if (grant is null)
         {
             _logger.LogWarning(
-                "MercadoPago OAuth callback missing or invalid storeId in state. State: {State}",
-                state);
+                "MercadoPago OAuth callback rejected: state is invalid, expired or already used, or the browser nonce cookie is missing or wrong.");
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
+
+        var storeId = grant.StoreId;
+        _logger.LogInformation(
+            "MercadoPago OAuth callback accepted for store {StoreId}, initiated by user {UserId}.",
+            storeId, grant.UserId);
 
         var result = await _mercadoPagoOAuthService.HandleAuthorizationCallbackAsync(storeId, code ?? string.Empty, HttpContext.RequestAborted);
         if (result.IsError)
@@ -155,6 +251,14 @@ public class StoresController : ControllerBase
 
         redirectUri = _mercadoPagoApplicationOptions.Value.OAuthSuccessRedirectUri;
         return Redirect(AppendQuery(redirectUri, "oauth", "success"));
+    }
+
+    private void DeleteNonceCookie(Guid? storeId)
+    {
+        if (storeId is { } id)
+        {
+            Response.Cookies.Delete(MercadoPagoOAuthNonceCookieName(id), BuildOAuthNonceCookieOptions(forDelete: true));
+        }
     }
 
     [HttpGet("subdomain/{subdomain}")]
@@ -338,6 +442,34 @@ public class StoresController : ControllerBase
     {
         var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
+    }
+
+    private CookieOptions BuildOAuthNonceCookieOptions(bool forDelete) => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Lax, // set on a top-level navigation; MP returns with a top-level GET redirect
+        Path = "/",
+        IsEssential = true,
+        MaxAge = forDelete ? null : IMercadoPagoOAuthStateStore.Lifetime
+    };
+
+    /// <summary>Strips control characters and caps length of provider-supplied query text before logging.</summary>
+    internal static string? SanitizeForLog(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var trimmed = value.Length > MaxLoggedOAuthErrorLength ? value[..MaxLoggedOAuthErrorLength] : value;
+        return string.Create(trimmed.Length, trimmed, (span, src) =>
+        {
+            for (var i = 0; i < src.Length; i++)
+            {
+                span[i] = char.IsControl(src[i]) || char.GetUnicodeCategory(src[i]) is System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator ? '_' : src[i];
+            }
+        });
     }
 
     private static string AppendQuery(string uri, string key, string value)

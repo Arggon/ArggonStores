@@ -32,6 +32,13 @@ R=PullRequest
 expect "empty diff runs tests"                    $R "web=false gate=false tests=true" </dev/null
 expect "board-only PR skips tests"                $R "web=false gate=false tests=false" < <(board 3)
 expect "docs/**/*.md-only PR skips tests"         $R "web=false gate=false tests=false" < <(printf '%s\n' docs/a.md docs/sub/b.md)
+expect "root *.md-only PR skips tests"            $R "web=false gate=false tests=false" < <(printf '%s\n' CHANGELOG.md CONTRIBUTING.md)
+expect "root AGENTS.md runs tests"                $R "web=false gate=false tests=true" < <(echo AGENTS.md)
+expect "root CLAUDE.md runs tests"                $R "web=false gate=false tests=true" < <(echo CLAUDE.md)
+expect "CHANGELOG.md + README.md runs tests"      $R "web=false gate=false tests=true" < <(printf '%s\n' CHANGELOG.md README.md)
+expect "issue-template-only PR skips tests"       $R "web=false gate=false tests=false" < <(echo .github/ISSUE_TEMPLATE/bug-report.yml)
+expect "nested non-docs *.md runs tests"          $R "web=false gate=false tests=true" < <(echo src/api/README.md)
+expect "root *.md + workflow runs tests"          $R "web=false gate=false tests=true" < <(printf '%s\n' README.md .github/workflows/arggon.yml)
 expect "5000 board paths skip tests"              $R "web=false gate=false tests=false" < <(board 5000)
 expect "5000 paths, one code file first"          $R "web=false gate=false tests=true" < <({ code 1; board 4999; })
 expect "5000 paths, one code file last"           $R "web=false gate=false tests=true" < <({ board 4999; code 1; })

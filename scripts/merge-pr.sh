@@ -197,7 +197,7 @@ check_bucket() {
 }
 
 not_passing="$(echo "$checks_json" | jq -r '[.[] | select(.bucket != "pass")] | .[] | "\(.bucket) \(.name)"')"
-# `skipping` is a job's own condition (ci.yml's `deploy` never runs on a pull
+# `skipping` is a job's own condition (e.g. a deploy job that never runs on a pull
 # request), not a failure: it is reported separately instead of blocking.
 failing="$(echo "$not_passing" | grep -vE '^(pending|skipping) ' || true)"
 pending="$(echo "$not_passing" | grep '^pending ' || true)"
@@ -214,7 +214,7 @@ $(printf '  %s\n' "$failing")
 A red check is never merged (PR #514 shipped a stale Tailwind bundle this way)."
 fi
 if [ -n "$skipped" ]; then
-  # Conditional jobs (ci.yml's `deploy`) report SKIPPED on pull_request and are
+  # Conditional jobs (e.g. a master-only deploy job) report SKIPPED on pull_request and are
   # not failures; they are listed so a skip is never mistaken for a pass.
   echo "note: skipped by their own job conditions (not failures):"
   printf '  %s\n' "$skipped"

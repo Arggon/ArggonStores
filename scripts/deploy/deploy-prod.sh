@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Production deploy for ArggonStores (task-deploy-azure-pipelines). Ported 1:1 from
-# the GitHub Actions `deploy` job in .github/workflows/ci.yml. Runs inside AzureCLI@2
+# the former GitHub Actions `deploy` job (.github/workflows/ci.yml, removed). Runs inside AzureCLI@2
 # (az already logged in through the WIF service connection). Inputs come from the
 # `arggonstores-prod` variable group as env vars; secrets are never echoed.
 # DRY_RUN=1: resolve everything and check the identity/resources, but don't deploy,
@@ -9,6 +9,20 @@ set -euo pipefail
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_SUBSCRIPTION_ID:?}" "${AZURE_LOCATION:?}"
 DRY_RUN="${DRY_RUN:-0}"
 RG="$AZURE_RESOURCE_GROUP"
+
+# #725: the deploy runs on a clean Microsoft-hosted agent. The pipeline installs the
+# SDK (UseDotNet@2, global.json), Node and the Aspire CLI first; these guards keep the
+# script self-sufficient if a step is skipped or the script is run elsewhere.
+# ASPIRE_CLI_VERSION comes from the deploy stage variable (the single pin).
+for tool in az dotnet jq curl npm; do
+  command -v "$tool" >/dev/null || { echo "Required tool '$tool' not found on this agent" >&2; exit 1; }
+done
+if ! command -v aspire >/dev/null; then
+  : "${ASPIRE_CLI_VERSION:?ASPIRE_CLI_VERSION must be set (azure-pipelines.yml deploy stage)}"
+  echo "== Install Aspire CLI $ASPIRE_CLI_VERSION (not on PATH)"
+  dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION"
+  export PATH="$HOME/.dotnet/tools:$PATH"
+fi
 
 echo "== Confirm Azure identity"
 az account show --query "{subscription:id, user:user.name}" -o json
@@ -43,7 +57,22 @@ echo "== Deploy to Azure (aspire deploy)"
   # platform-wide marketplace app credentials used for the OAuth onboarding flow.
   export Parameters__mercadopago_client_id="$MERCADOPAGO_CLIENT_ID"
   export Parameters__mercadopago_client_secret="$MERCADOPAGO_CLIENT_SECRET"
-  export Parameters__mercadopago_redirect_uri="${MERCADOPAGO_REDIRECT_URI:-${POS_ORIGIN}/inventory/store-settings}"
+  # MercadoPago must send the OAuth code+state to the API callback (Security #724), not to a
+  # POS page (the POS never forwards them). Default to the API callback on the Container App
+  # FQDN; an explicit MERCADOPAGO_REDIRECT_URI still wins, but warn when it is not the callback.
+  # The value must also match the Redirect URL registered on the MercadoPago app.
+  MP_CALLBACK_PATH="/api/stores/settings/mercadopago/oauth/callback"
+  if [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ]; then
+    api_fqdn="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null || true)"
+    [ -n "$api_fqdn" ] || { echo "MERCADOPAGO_REDIRECT_URI unset and API FQDN not found" >&2; exit 1; }
+    MERCADOPAGO_REDIRECT_URI="https://${api_fqdn}${MP_CALLBACK_PATH}"
+  fi
+  case "$MERCADOPAGO_REDIRECT_URI" in
+    *"$MP_CALLBACK_PATH") ;;
+    *) echo "##vso[task.logissue type=warning]MERCADOPAGO_REDIRECT_URI does not end with ${MP_CALLBACK_PATH}; MercadoPago account linking will fail." ;;
+  esac
+  echo "MercadoPago redirect URI: $MERCADOPAGO_REDIRECT_URI"
+  export Parameters__mercadopago_redirect_uri="$MERCADOPAGO_REDIRECT_URI"
   export Parameters__mercadopago_platform_access_token="$MERCADOPAGO_PLATFORM_ACCESS_TOKEN"
   export Parameters__mercadopago_webhook_secret="$MERCADOPAGO_WEBHOOK_SECRET"
   export Parameters__mercadopago_global_fallback="false"
