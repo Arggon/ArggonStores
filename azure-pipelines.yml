@@ -495,9 +495,19 @@ stages:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
+        # Skip the install (apt --with-deps + version check) on arggon-box when chromium is
+        # already in its persistent PLAYWRIGHT_BROWSERS_PATH. Playwright's own version check still runs at test start, so a stale
+        # browser fails loudly rather than silently.
+        - bash: |
+            if compgen -G "$(PLAYWRIGHT_BROWSERS_PATH)/chromium-*" >/dev/null && compgen -G "$(PLAYWRIGHT_BROWSERS_PATH)/chromium_headless_shell-*" >/dev/null; then
+              echo "##vso[task.setvariable variable=PW_HAVE]true"; echo "chromium present, skipping install"
+            fi
+          displayName: Playwright browsers present?
+          # arggon-box only: a hosted agent restoring the cache still needs --with-deps (apt).
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.Name'], 'arggon-box'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['PW_HAVE'], 'true'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
