@@ -75,11 +75,11 @@
            against the initial 16px, so at 200% text the 15rem (480px) sidebar
            stayed static at 768px. Container queries use the live root font size:
            at 100% the breakpoint is still 768px, at 200% it is 1536px. *@
-        @* One markup tree, two presentations: on <md the drawer overlays the page
+        @* One markup tree, two presentations: below @3xl the drawer overlays the page
            behind a backdrop, so while open it follows the ARIA APG dialog pattern
            (role=dialog + aria-modal, focus moved in on open, returned to the
            toggle on close) — modal, not disclosure navigation, because the
-           backdrop blocks the rest of the page. On md+ it is the static sidebar
+           backdrop blocks the rest of the page. At @3xl and up it is the static sidebar
            and the dialog semantics are removed (role=null drops the attribute).
            The aside must stay mounted for the desktop presentation, so instead of
            composing the ModalDialog component (which unmounts its panel when
@@ -90,7 +90,7 @@
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
                aria-label="Menú de navegación"
-               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") @@3xl:translate-x-0 fixed @@3xl:static z-50 @@3xl:z-auto top-14 @@3xl:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") @@3xl:translate-x-0 fixed @@3xl:static z-50 @@3xl:z-auto top-14 @@3xl:top-0 bottom-0 w-[min(15rem,85vw)] bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
             <div class="p-4 border-b border-white/10">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">

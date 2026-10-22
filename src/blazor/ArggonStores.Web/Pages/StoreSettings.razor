@@ -12,7 +12,7 @@
         <div class="flex items-center gap-3 min-w-0">
             <span class="material-symbols-outlined text-on-surface-variant shrink-0">settings</span>
             <div class="min-w-0 break-words">
-                <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la tienda</h1>
+                <h1 lang="es" class="@@max-3xl:hyphens-auto text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la tienda</h1>
                 <p class="text-on-surface-variant">Configurá las preferencias de gestión de tu tienda.</p>
             </div>
         </div>
@@ -161,13 +161,13 @@
                 }
 
                 <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="max-w-full whitespace-normal text-center break-words">
+                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="w-full sm:w-auto max-w-full whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full" data-testid="mp-btn">
                         <span class="material-symbols-outlined text-[18px] mr-1">link</span>
-                        @(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")
+                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-label">@(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")</span>
                     </Button>
-                    <Button Variant="secondary" OnClick="ToggleManualForm" class="max-w-full whitespace-normal text-center break-words">
+                    <Button Variant="secondary" OnClick="ToggleManualForm" class="w-full sm:w-auto max-w-full whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full" data-testid="mp-btn">
                         <span class="material-symbols-outlined text-[18px] mr-1">keyboard</span>
-                        @(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")
+                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-label">@(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")</span>
                     </Button>
                 </div>
 

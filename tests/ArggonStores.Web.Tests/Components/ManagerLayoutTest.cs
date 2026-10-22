@@ -300,6 +300,20 @@ public class ManagerLayoutTest : BunitContext
         Assert.DoesNotContain("md:hidden", toggle);
     }
 
+    // #718 round 2 P2: w-60 (15rem) is 480px at 200% text and overflowed a 360px
+    // viewport; the drawer is capped at 85vw.
+    [Fact]
+    public void Drawer_Width_IsCappedToViewport()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        var aside = cut.Find("#manager-mobile-nav").ClassList;
+        Assert.Contains("w-[min(15rem,85vw)]", aside);
+        Assert.DoesNotContain("w-60", aside);
+    }
+
     [Fact]
     public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()
     {
