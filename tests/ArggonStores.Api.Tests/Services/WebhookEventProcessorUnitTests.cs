@@ -85,14 +85,14 @@ public class WebhookEventProcessorUnitTests
         string? currency = Currency,
         string? collectorId = StoreCollectorId,
         string? id = PaymentReference) => new()
-    {
-        Id = id,
-        Status = status,
-        ExternalReference = orderId?.ToString(),
-        TransactionAmount = amount,
-        CurrencyId = currency,
-        CollectorId = collectorId
-    };
+        {
+            Id = id,
+            Status = status,
+            ExternalReference = orderId?.ToString(),
+            TransactionAmount = amount,
+            CurrencyId = currency,
+            CollectorId = collectorId
+        };
 
     // ── Success path ────────────────────────────────────────────────
 
