@@ -42,7 +42,7 @@ check() { # name expected-exit actual-exit [grep-must] [grep-must-not]
 am() { (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" "$@" scripts/deploy/apply-migrations.sh "${MODE}") >"$T/stdout" 2>&1; echo $?; }
 run_am() { : > "$T/log"; local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; cat "$T/stdout" "$T/log" > "$T/out"; check "$name" "$want" "$rc" "${MUST:-}" "${MUSTNOT:-}"; MUST=""; MUSTNOT=""; }
 
-MODE=apply MUST='bundle --connection .*Command Timeout=0' MUSTNOT='S3cr3tP4ss.*(echo|^Host)' run_am "apply: success, timeout appended" 0 PROD_DB_CONNECTION_STRING="$SECRET"
+MODE=apply MUST='^bundle ' run_am "apply: success" 0 PROD_DB_CONNECTION_STRING="$SECRET"
 MODE=apply MUST='ENV_CONN=.*Command Timeout=0$' run_am "apply: ConnectionStrings__DefaultConnection exported" 0 PROD_DB_CONNECTION_STRING="$SECRET"
 MODE=apply MUST='Timeout=0' MUSTNOT='Timeout=30' run_am "apply: existing Command Timeout overridden" 0 PROD_DB_CONNECTION_STRING="$SECRET;Command Timeout=30"
 MODE=apply MUST='-r linux-x64' run_am "apply: self-contained linux-x64 bundle" 0 PROD_DB_CONNECTION_STRING="$SECRET"
@@ -56,6 +56,23 @@ MODE=bogus run_am "usage error exits 2" 2
 # Leak check: the password must never reach stdout/stderr (only the fake's own argv log).
 MODE=apply run_am "apply: password not printed by the script" 0 PROD_DB_CONNECTION_STRING="$SECRET"
 if grep -q S3cr3tP4ss "$T/stdout"; then fail=$((fail+1)); echo "FAIL password printed"; else pass=$((pass+1)); echo "ok   password absent from script output"; fi
+
+# #821 review: the secret must never be in any fake tool's argv (ps and /proc/*/cmdline).
+# ENV_CONN lines are the fake's own env dump, not argv, so they are excluded.
+argv_clean() { # name mode extra-env...
+  local name="$1"; MODE="$2"; shift 2; : > "$T/log"; am PROD_DB_CONNECTION_STRING="$SECRET" "$@" >/dev/null
+  if grep -v '^ENV_CONN=' "$T/log" | grep -q S3cr3tP4ss; then fail=$((fail+1)); echo "FAIL $name: secret in argv"; grep -v '^ENV_CONN=' "$T/log" | sed 's/S3cr3tP4ss/<SECRET>/; s/^/     /'
+  elif ! grep -q "${ARGV_EXPECT}" "$T/log"; then fail=$((fail+1)); echo "FAIL $name: expected call not made"
+  else pass=$((pass+1)); echo "ok   $name"; fi
+}
+ARGV_EXPECT='ef migrations list' argv_clean "argv: list path has no secret" list
+ARGV_EXPECT='ef migrations bundle' argv_clean "argv: build path has no secret" apply
+ARGV_EXPECT='^bundle ' argv_clean "argv: run path has no secret" apply
+EF_BUNDLE_DIR= ; : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" TMPDIR="$T/tmp" PROD_DB_CONNECTION_STRING="$SECRET" bash -c 'mkdir -p "$TMPDIR"; scripts/deploy/apply-migrations.sh apply' >/dev/null 2>&1)
+if [ -z "$(ls -A "$T/tmp")" ]; then pass=$((pass+1)); echo "ok   apply: mktemp bundle dir removed on exit"; else fail=$((fail+1)); echo "FAIL bundle dir left behind"; fi
+# setsecret must also cover the rewritten string (existing Command Timeout replaced).
+MODE=apply run_am "apply: setsecret for raw value" 0 PROD_DB_CONNECTION_STRING="$SECRET;Command Timeout=30" TF_BUILD=True
+if grep -qF "##vso[task.setsecret]$SECRET;Command Timeout=0" "$T/stdout"; then pass=$((pass+1)); echo "ok   apply: setsecret for rewritten value"; else fail=$((fail+1)); echo "FAIL rewritten value not masked"; fi
 
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \

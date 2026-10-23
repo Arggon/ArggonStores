@@ -34,7 +34,10 @@ case "$conn" in
   *[Cc]ommand[[:space:]]*[Tt]imeout*) conn="$(printf '%s' "$conn" | sed -E 's/[Cc]ommand[[:space:]]*[Tt]imeout[[:space:]]*=[^;]*/Command Timeout=0/')" ;;
   *) conn="${conn%;};Command Timeout=0" ;;
 esac
-# PosDbContextFactory reads this even when --connection is passed (#799 QA P3).
+if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$conn"; fi
+# No --connection anywhere (#821 review): argv is visible in ps and /proc on the shared agent.
+# dotnet ef and the bundle both build the context through PosDbContextFactory, which
+# reads this variable.
 export ConnectionStrings__DefaultConnection="$conn"
 unset PROD_DB_CONNECTION_STRING
 
@@ -42,11 +45,11 @@ unset PROD_DB_CONNECTION_STRING
 
 if [ "$mode" = "list" ]; then
   echo "== Migrations against prod (read-only; pending = no '(Applied)')"
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color --connection "$ConnectionStrings__DefaultConnection"
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color
   exit 0
 fi
 
-dir="${EF_BUNDLE_DIR:-$(mktemp -d)}"
+if [ -n "${EF_BUNDLE_DIR:-}" ]; then dir="$EF_BUNDLE_DIR"; else dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT; fi
 bundle="$dir/efbundle"
 echo "== Build EF migrations bundle (self-contained linux-x64)"
 "$DOTNET" ef migrations bundle -p "$EF_PROJECT" -s "$EF_STARTUP" \
@@ -54,7 +57,7 @@ echo "== Build EF migrations bundle (self-contained linux-x64)"
 [ -x "$bundle" ] || { echo "EF bundle was not produced at $bundle" >&2; exit 1; }
 
 echo "== Apply EF migrations bundle to prod"
-if ! "$bundle" --connection "$ConnectionStrings__DefaultConnection" --no-color; then
+if ! "$bundle" --no-color; then
   echo "##vso[task.logissue type=error]EF migrations bundle failed; deploy stopped. Re-run from a new process after checking for INVALID indexes (docs/runbooks/migrate-before-deploy.md)." >&2
   exit 1
 fi

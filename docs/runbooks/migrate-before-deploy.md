@@ -28,6 +28,14 @@ The connection string is never echoed, the scripts never use `set -x`, and it is
 with `##vso[task.setsecret]` on top of ADO's secret masking. It is unset before `aspire deploy`.
 Applying an already-applied set is a no-op, so re-running a deploy is safe.
 
+The connection string is only passed through the environment (`ConnectionStrings__DefaultConnection`,
+read by `PosDbContextFactory`), never as `--connection`, so it never appears in `ps` or
+`/proc/*/cmdline` on the agent.
+
+**First use:** right after adding `PROD_DB_CONNECTION_STRING`, run the pipeline manually
+with `DEPLOY_DRY_RUN=1` to confirm `migrations list` connects (firewall, credentials) before
+the first real master deploy relies on it.
+
 `DRY_RUN=1` never writes: with the secret present it only runs `dotnet ef migrations list`
 (read-only; pending ones have no "(Applied)" marker).
 
