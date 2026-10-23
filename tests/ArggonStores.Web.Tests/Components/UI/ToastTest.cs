@@ -133,6 +133,15 @@ public class ToastTest : BunitContext
     }
 
     [Fact]
+    public void MessageText_IsSpanishAndHyphenated()
+    {
+        var cut = RenderTimed(0, () => { });
+        var text = cut.Find(".toast-placement > div");
+        Assert.Equal("es", text.GetAttribute("lang"));
+        Assert.Contains("hyphens-auto", text.ClassList);
+    }
+
+    [Fact]
     public void DefaultDuration_IsFiveSeconds()
     {
         Assert.Equal(5000, new Toast().Duration);
