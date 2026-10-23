@@ -60,10 +60,11 @@ stages:
     # job; css-bundle, merge-pr-harness and e2e read it as dependencies.ci.outputs.
     - job: css_bundle
       displayName: css-bundle
-      # After ci, which sets diff.* in its first steps; runs even if ci's build or
-      # tests fail later, so the drift gate still reports.
+      # After ci, which sets diff.* in its first step (run-everything defaults first,
+      # so an empty/failed detection runs this job). Runs even if ci failed later;
+      # skipped only when ci itself was skipped (master pr-result reuse) or canceled.
       dependsOn: ci
-      condition: and(not(canceled()), eq(dependencies.ci.outputs['diff.web'], 'true'))
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.web'], 'false'))
       timeoutInMinutes: 10
       steps:
         - checkout: self
@@ -100,7 +101,7 @@ stages:
     - job: merge_pr_harness
       displayName: merge-pr-harness
       dependsOn: ci
-      condition: and(not(canceled()), eq(dependencies.ci.outputs['diff.gate'], 'true'))
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.gate'], 'false'))
       timeoutInMinutes: 5
       steps:
         - checkout: self
@@ -113,6 +114,8 @@ stages:
           displayName: Run the changed-path classifier harness (hermetic; bash only)
         - bash: ./scripts/tests/playwright-chromium-ready.test.sh
           displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
+        - bash: ./scripts/tests/ci-diff-step.test.sh
+          displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -155,6 +158,16 @@ stages:
           fetchDepth: 0
         - bash: |
             set -euo pipefail
+            # Fail closed (QA #814): emit run-everything defaults FIRST, so a later
+            # error leaves web/gate/tests=true (the final values below override them).
+            # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
+            # step and job still runs; the last ci step then fails the job (red), so a
+            # broken detection never ends green or "succeeded with issues".
+            # Harness: scripts/tests/ci-diff-step.test.sh.
+            echo "##vso[task.setvariable variable=web;isOutput=true]true"
+            echo "##vso[task.setvariable variable=gate;isOutput=true]true"
+            echo "##vso[task.setvariable variable=tests;isOutput=true]true"
+            trap 'rc=$?; echo "##vso[task.logissue type=error]Path detection failed (rc=$rc): running every step and job; ci will fail at the end."; echo "##vso[task.setvariable variable=DIFF_FAILED]true"; exit 0' ERR
             # --no-renames lists both sides of a rename, so moving a file out of
             # src/ (or into the web project) still counts. The rules, and why the
             # list is never piped into `grep -q`, live in
@@ -188,9 +201,6 @@ stages:
               echo "##vso[build.addbuildtag]tested-tree-$(git rev-parse 'HEAD^{tree}')"
             fi
           name: diff
-          # Fail closed, as when this was the `changes` job: if classification errors,
-          # the outputs stay empty and every later step and job runs.
-          continueOnError: true
           displayName: Changed paths
           env:
             PR_SOURCE_SHA: $(System.PullRequest.SourceCommitId)
@@ -446,6 +456,13 @@ stages:
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Path detection failed earlier (its trap set DIFF_FAILED and ran everything):
+        # fail ci now, after every step ran, so the check is red, not green.
+        - bash: |
+            echo "##vso[task.logissue type=error]The Changed paths step failed; see its log. Everything ran as a fail-safe, but this build is red until detection works."
+            exit 1
+          displayName: Path detection failed (fail the job)
+          condition: and(not(canceled()), eq(variables['DIFF_FAILED'], 'true'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
     # (the self-hosted Default agent has Docker; CI never uses a hosted agent); the image is

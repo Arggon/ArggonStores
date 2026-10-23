@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Classify a PR's changed paths for the path-filtered checks of azure-pipelines.yml
-# (`changes` job, step `diff`). Reads newline-separated paths on stdin, as from
+# (`ci` job, step `diff`). Reads newline-separated paths on stdin, as from
 # `git diff --name-only --no-renames HEAD^1 HEAD` (both sides of a rename), and
 # prints `web=…`, `gate=…`, `tests=…` lines:
 #
