@@ -193,6 +193,144 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
         Assert.Empty(await RestoreMovementsAsync(orderId));
     }
 
+    [Theory]
+    [InlineData(PaymentReversal.Refunded, "refunded", OrderAttentionReason.Refunded)]
+    [InlineData(PaymentReversal.ChargedBack, "charged_back", OrderAttentionReason.ChargedBack)]
+    public async Task FullReversal_OnFulfilledOrder_FlagsAndRecordsAmount_StatusAndStockUnchanged(
+        PaymentReversal reversal, string providerStatus, OrderAttentionReason expectedReason)
+    {
+        var orderId = await SeedPaidOrderAsync("7701");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                .UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Fulfilled), null, StoreId);
+        }
+
+        await ReverseAsync(orderId, "7701", reversal, providerStatus);
+        var (first, _) = await LoadAsync(orderId);
+        await ReverseAsync(orderId, "7701", reversal, providerStatus);
+
+        var (order, rows) = await LoadAsync(orderId);
+        Assert.Equal(EcommerceOrderStatus.Fulfilled, order.Status);
+        Assert.Equal(expectedReason, order.AttentionReason);
+        Assert.True(order.NeedsAttention);
+        Assert.Equal(first.AttentionRaisedAt, order.AttentionRaisedAt);
+        Assert.Null(order.StockRestoredAt);
+        var row = Assert.Single(rows);
+        Assert.Equal(PaymentStatus.Refunded, row.Status);
+        Assert.Equal(providerStatus, row.ProviderStatus);
+        Assert.Equal(row.Amount, row.RefundedAmount);
+        Assert.Equal(InitialStock - Quantity, await StockAsync());
+        Assert.Empty(await RestoreMovementsAsync(orderId));
+        Assert.Equal(SaleStatus.Completed, await SaleStatusAsync(orderId));
+    }
+
+    [Fact]
+    public async Task Refund_OnCancelledRefundRequiredOrder_RecordsRefund_AutoResolvesFlag_NoStockChange()
+    {
+        var orderId = await SeedOrderAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                .UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, StoreId);
+        }
+
+        await Assert.ThrowsAsync<ArggonStores.Domain.Exceptions.PaymentAfterCancellationException>(() => ApproveAsync(orderId, "7801"));
+        var (flagged, _) = await LoadAsync(orderId);
+        Assert.Equal(OrderAttentionReason.RefundRequired, flagged.AttentionReason);
+        Assert.True(flagged.NeedsAttention);
+        var stockBefore = await StockAsync();
+
+        await ReverseAsync(orderId, "7801", PaymentReversal.Refunded, "refunded");
+        var (first, _) = await LoadAsync(orderId);
+        await ReverseAsync(orderId, "7801", PaymentReversal.Refunded, "refunded");
+
+        var (order, rows) = await LoadAsync(orderId);
+        Assert.Equal(EcommerceOrderStatus.Cancelled, order.Status);
+        Assert.Equal(OrderAttentionReason.RefundRequired, order.AttentionReason);
+        Assert.False(order.NeedsAttention);
+        Assert.NotNull(order.AttentionResolvedAt);
+        Assert.Null(order.AttentionResolvedBy);
+        Assert.Equal(first.AttentionResolvedAt, order.AttentionResolvedAt);
+        var row = Assert.Single(rows, r => r.ProviderPaymentId == "7801");
+        Assert.Equal(PaymentStatus.Refunded, row.Status);
+        Assert.Equal(row.Amount, row.RefundedAmount);
+        Assert.Equal(stockBefore, await StockAsync());
+        Assert.Empty(await RestoreMovementsAsync(orderId));
+    }
+
+    [Fact]
+    public async Task Refund_OnCancelledOrderWithoutRefundRequired_IsIgnored()
+    {
+        var orderId = await SeedOrderAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                .UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, StoreId);
+        }
+
+        await ReverseAsync(orderId, "7901", PaymentReversal.Refunded, "refunded");
+
+        var (order, rows) = await LoadAsync(orderId);
+        Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
+        Assert.Null(Assert.Single(rows).ProviderPaymentId);
+    }
+
+    [Fact]
+    public async Task RefundRacingCancel_RestoresStockExactlyOnce()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var orderId = await SeedPaidOrderAsync($"{round}8001");
+
+            async Task CancelAsync()
+            {
+                using var scope = _factory.Services.CreateScope();
+                await Task.Yield();
+                try
+                {
+                    await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                        .UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, StoreId);
+                }
+                catch (ArggonStores.Domain.Exceptions.OrderConcurrencyException)
+                {
+                    // The refund won: Refunded -> Cancelled is not a valid transition.
+                }
+                catch (ArggonStores.Domain.Exceptions.InvalidStatusException)
+                {
+                }
+            }
+
+            await Task.WhenAll(CancelAsync(), ReverseAsync(orderId, $"{round}8001", PaymentReversal.Refunded, "refunded"));
+
+            var (order, _) = await LoadAsync(orderId);
+            Assert.Contains(order.Status, new[] { EcommerceOrderStatus.Cancelled, EcommerceOrderStatus.Refunded });
+            Assert.NotNull(order.StockRestoredAt);
+            Assert.Single(await RestoreMovementsAsync(orderId));
+            Assert.Equal(InitialStock, await StockAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Refund_WithPaymentIdOfAnotherOrderInSameStore_IsIgnored()
+    {
+        var orderA = await SeedPaidOrderAsync("8101");
+        var orderB = await SeedPaidOrderAsync("8102");
+
+        await ReverseAsync(orderB, "8101", PaymentReversal.Refunded, "refunded");
+
+        var (b, bRows) = await LoadAsync(orderB);
+        Assert.Equal(EcommerceOrderStatus.Paid, b.Status);
+        Assert.Equal(OrderAttentionReason.None, b.AttentionReason);
+        Assert.Equal(PaymentStatus.Paid, Assert.Single(bRows).Status);
+        var (a, aRows) = await LoadAsync(orderA);
+        Assert.Equal(EcommerceOrderStatus.Paid, a.Status);
+        Assert.Equal(PaymentStatus.Paid, Assert.Single(aRows).Status);
+        Assert.Empty(await RestoreMovementsAsync(orderA));
+        Assert.Empty(await RestoreMovementsAsync(orderB));
+        Assert.Equal(InitialStock - (2 * Quantity), await StockAsync());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private async Task ReverseAsync(Guid orderId, string paymentId, PaymentReversal reversal, string providerStatus, decimal? refundedAmount = null)

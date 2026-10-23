@@ -627,7 +627,7 @@ public class OrderService : IOrderService
                     // claim is the primary guard (one winner per order, same transaction as
                     // the stock writes); the partial unique index on StockMovements
                     // (EcommerceOrderId, ProductId, Reason) is the backstop.
-                    await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.OrderToken} cancelled", ct);
+                    await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.Id} cancelled", ct);
 
                     var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
                     if (sale is not null && sale.Status == SaleStatus.Completed)
@@ -880,6 +880,7 @@ public class OrderService : IOrderService
         EcommerceOrder? order = null;
         string? ignored = null;
         var refunded = false;
+        var autoResolved = false;
 
         try
         {
@@ -890,19 +891,20 @@ public class OrderService : IOrderService
                 audit.Clear();
                 ignored = null;
                 refunded = false;
+                autoResolved = false;
 
                 var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct)
                     ?? throw new OrderNotFoundException("Order not found.");
 
                 order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
-                ignored = ApplyPaymentReversalUnderLock(order, committed, paymentId, reversal, providerStatus, refundedAmount, now, audit, out refunded);
+                ignored = ApplyPaymentReversalUnderLock(order, committed, paymentId, reversal, providerStatus, refundedAmount, now, audit, out refunded, out autoResolved);
 
                 if (refunded)
                 {
                     // Exactly-once restore (#759 guard): the StockRestoredAt claim is the
                     // primary guard, the partial unique index on StockMovements the backstop.
                     var label = reversal == PaymentReversal.ChargedBack ? "chargeback" : "refund";
-                    await RestoreOrderStockOnceAsync(order, order.StoreId, null, now, $"Order {order.OrderToken} {label} (MercadoPago payment {paymentId})", ct);
+                    await RestoreOrderStockOnceAsync(order, order.StoreId, null, now, $"Order {order.Id} {label} (MercadoPago payment {paymentId})", ct);
 
                     var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
                     if (sale is not null && sale.Status == SaleStatus.Completed)
@@ -935,6 +937,18 @@ public class OrderService : IOrderService
 
         WriteAttentionAudit(audit);
 
+        if (autoResolved)
+        {
+            _logger.LogWarning(
+                "AUDIT order-attention-auto-resolved: order {OrderId} store {StoreId} resolved {ResolvedReason} automatically at {ResolvedAt:o}: MercadoPago {Reversal} of payment {ProviderPaymentId} on the cancelled order.",
+                order!.Id,
+                order.StoreId,
+                OrderAttentionReason.RefundRequired,
+                now,
+                reversal,
+                paymentId);
+        }
+
         if (refunded)
         {
             _logger.LogWarning(
@@ -947,7 +961,7 @@ public class OrderService : IOrderService
             await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
         }
 
-        if (refunded || audit.Count > 0)
+        if (refunded || autoResolved || audit.Count > 0)
         {
             await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
         }
@@ -969,20 +983,26 @@ public class OrderService : IOrderService
         decimal? refundedAmount,
         DateTime now,
         List<AttentionAuditEntry> audit,
-        out bool refunded)
+        out bool refunded,
+        out bool autoResolved)
     {
         refunded = false;
-
-        if (committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded))
-        {
-            return $"order is {committed}, not Paid.";
-        }
+        autoResolved = false;
 
         var isFullReversal = reversal is PaymentReversal.Refunded or PaymentReversal.ChargedBack;
-        if (isFullReversal && committed == EcommerceOrderStatus.Fulfilled)
+
+        // PM call 3 (#823): a Cancelled order flagged RefundRequired (paid after cancel) whose
+        // payment was refunded: record it and auto-resolve the flag. Stock is untouched,
+        // the cancellation already handled it.
+        var refundRequiredCancelled = isFullReversal
+            && committed == EcommerceOrderStatus.Cancelled
+            && order.NeedsAttention
+            && order.AttentionReason == OrderAttentionReason.RefundRequired;
+
+        if (!refundRequiredCancelled
+            && committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded))
         {
-            // Spec (#749): only a Paid order is refunded automatically.
-            return "order is Fulfilled, not Paid; no automatic refund.";
+            return $"order is {committed}, not Paid.";
         }
 
         var row = order.PaymentTransactions.FirstOrDefault(t => IsSamePayment(t, paymentId));
@@ -1018,10 +1038,21 @@ public class OrderService : IOrderService
             _ => OrderAttentionReason.PartialRefund
         };
 
+        if (refundRequiredCancelled)
+        {
+            autoResolved = order.AutoResolveAttention(OrderAttentionReason.RefundRequired, now);
+            return null;
+        }
+
+        // PM call 2 (#823): on a Fulfilled order a full reversal only flags (normal
+        // precedence) and records the amount above; no status or stock change.
         if (isFullReversal && committed == EcommerceOrderStatus.Paid)
         {
             // A double-charged order is still paid by its other payment: refunding the
             // extra charge flags the order but neither refunds it nor restores stock.
+            // Reviewer low (#823): a legacy Paid row with no provider payment id (pre-#759,
+            // not backfilled) does NOT count as "still paid" here, so such a double-charged
+            // order would be refunded and restored. Unlikely after the #759 backfill.
             var stillPaidByOther = order.PaymentTransactions.Any(t =>
                 !ReferenceEquals(t, row) && t.Status == PaymentStatus.Paid && HasProviderPaymentId(t));
             if (!stillPaidByOther)

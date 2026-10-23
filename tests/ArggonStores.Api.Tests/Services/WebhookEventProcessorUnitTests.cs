@@ -316,6 +316,32 @@ public class WebhookEventProcessorUnitTests
     }
 
     [Fact]
+    public async Task Process_Reversal_OrderConcurrencyException_IsRetryable_NotDeadLettered()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("refunded", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid));
+        orderService
+            .Setup(s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, PaymentReversal.Refunded, "refunded", It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OrderConcurrencyException("lost the restore race"));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.IsRetryableFailure);
+        Assert.NotEqual(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.NotEqual(WebhookEventStatus.Processed, webhookEvent.Status);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Process_InMediation_OnPendingOrder_KeepsPendingMapping()
     {
         var processor = CreateProcessor(out var paymentReader, out var orderService, out _);

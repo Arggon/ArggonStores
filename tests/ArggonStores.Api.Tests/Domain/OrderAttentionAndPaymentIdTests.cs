@@ -115,4 +115,21 @@ public class OrderAttentionAndPaymentIdTests
         row.RecordRefundedAmount(-1m);
         Assert.Equal(0m, row.RefundedAmount);
     }
+
+    [Fact]
+    public void AutoResolveAttention_OnlyResolvesTheExpectedActiveReason()
+    {
+        var order = NewOrder();
+        Assert.False(order.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        order.RaiseAttention(OrderAttentionReason.DoubleCharge, DateTime.UtcNow);
+        Assert.False(order.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        Assert.True(order.NeedsAttention);
+
+        var other = NewOrder();
+        other.RaiseAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow);
+        Assert.True(other.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        Assert.False(other.NeedsAttention);
+        Assert.Null(other.AttentionResolvedBy);
+        Assert.False(other.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+    }
 }

@@ -182,6 +182,24 @@ public class EcommerceOrder
         return true;
     }
 
+    /// <summary>
+    /// #749 (PM call 3): the system resolves an active flag on its own (no Manager), e.g. a
+    /// RefundRequired order whose payment was refunded in MercadoPago. Only when
+    /// <paramref name="expected"/> is the active reason. ResolvedBy stays null.
+    /// </summary>
+    public bool AutoResolveAttention(OrderAttentionReason expected, DateTime now)
+    {
+        if (!NeedsAttention || AttentionReason != expected)
+        {
+            return false;
+        }
+
+        AttentionResolvedAt = now;
+        AttentionResolvedBy = null;
+        UpdatedAt = now;
+        return true;
+    }
+
     public void MarkStockReserved()
     {
         StockReserved = true;
