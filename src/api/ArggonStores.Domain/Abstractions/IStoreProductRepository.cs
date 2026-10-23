@@ -10,4 +10,7 @@ public interface IStoreProductRepository : IRepository<StoreProduct>
     Task<List<StoreProduct>> GetByStoreAndProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
     Task RemoveProductFromStoreAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
+
+    /// <summary>True when the store has an active link to the product (issue #729 edit check).</summary>
+    Task<bool> ExistsActiveAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
 }

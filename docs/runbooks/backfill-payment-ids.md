@@ -25,7 +25,7 @@ The job does two things:
 The job uses `ConnectionStrings__DefaultConnection`, the same setting as the API. Set it explicitly in the shell you run from and check the host before doing anything:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require'
+export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0'
 psql "host=<prod-host> dbname=<db> user=<user> sslmode=require" -v ON_ERROR_STOP=1 -c 'select current_database(), inet_server_addr(), now();'
 ```
 
@@ -43,24 +43,69 @@ pg_restore --list "$DUMP" | grep '"PaymentTransactions"'
 
 If you use Azure Flexible Server backups instead, record the restore point time and confirm the latest automated backup is listed as completed in the portal.
 
-## 2. Apply the migrations as a separate step (Data B1, #734)
+## 2. Apply the migrations as a separate step (Data B1, #734, #786)
 
-The job needs the #759 columns (`ProviderPaymentId`, `AttentionReason`, `StockMovements.Reason`), so the migrations run **before** it, and **before** the new app version is rolled out. Use the migration bundle or `dotnet ef database update` against the target from step 0, with the new build:
+The job needs the #759 columns (`ProviderPaymentId`, `AttentionReason`, `StockMovements.Reason`), so the migrations run **before** it, and **before** the new app version is rolled out.
+
+**Preferred: an EF migration bundle** (#786). It is a single self-contained executable, so the operator box needs neither the .NET SDK, the `dotnet-ef` tool nor the source tree. Build it in CI or on a dev box from the exact commit being deployed:
 
 ```bash
-dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"
+dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api \
+  --self-contained -r linux-x64 -o efbundle-759 --force
 ```
+
+Before running it, list the migrations and check that the pending ones (no "(Applied)" marker / listed after the last applied one) are exactly the #759 migrations. Both commands are read-only:
+
+```bash
+./efbundle-759 --connection "$ConnectionStrings__DefaultConnection" --list
+# or, without a bundle:
+dotnet ef migrations list -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api \
+  --connection "$ConnectionStrings__DefaultConnection"
+```
+
+> **STOP. Do not apply to prod without Gonzalo's explicit OK** for this step, and only after the backup above is verified and automigrate is off (#734).
+>
+> - [ ] Gonzalo's OK for step 2 received (date/who): ________
+> - [ ] Backup verified
+> - [ ] `deploy-prod.sh` no longer sets `db_automigrate=true` (#734)
+
+Then apply:
+
+```bash
+./efbundle-759 --connection "$ConnectionStrings__DefaultConnection"
+```
+
+`Command Timeout=0` matters (#799 QA P2): with Npgsql's default 30s, `CREATE INDEX CONCURRENTLY` waiting on older transactions is cancelled and leaves an INVALID index. The design-time factory also sets no command timeout, but keep it in the string. `dotnet ef` and the bundle both build the context through `PosDbContextFactory`, which needs `ConnectionStrings__DefaultConnection` set even when `--connection` is passed (#799 QA P3): keep the export above in the same shell.
+
+Fallback, if no bundle is available: `dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"`.
+
+**Automigrate must be off for this deploy.** `deploy-prod.sh` still sets `db_automigrate=true` (line 98). That is a hard prerequisite to fix in #734 before the #759 prod deploy; until then the app would apply the migrations itself on startup instead of in this controlled step.
 
 The #759 migrations are:
 
 - `AddPaymentIdsAndOrderAttention`: one transaction, `lock_timeout` 5s, additive columns and NOT VALID constraints.
 - `ValidatePaymentIdConstraints`: VALIDATE outside a transaction. Safe to retry.
-- `AddAttentionAndRestoreIndexes`: CONCURRENTLY, under the advisory lock shared with the job and `lock_timeout`.
+- `AddAttentionAndRestoreIndexes`: CONCURRENTLY, outside a transaction.
+  - It takes advisory lock `7590001` (shared with the job) with `pg_try_advisory_lock`. If the job or another migration run holds it, it fails immediately with "Advisory lock 7590001 is held". Wait and retry.
   - It aborts if another index build is in progress on those tables.
-  - Leftovers are dropped with `DROP INDEX CONCURRENTLY` and rebuilt, then checked for `indisvalid`.
-  - Brief ACCESS EXCLUSIVE locks from the drops are bounded by `lock_timeout` (Data L8).
+  - `lock_timeout` is 5s for the lock and the drops only. Before each `CREATE INDEX CONCURRENTLY` it is set to `0`, because the build waits for every older transaction to finish (including a still-running `pg_dump` from step 1). Expect step 2 to wait while long transactions are open. Check `pg_stat_activity` (below) rather than cancelling it.
+  - Only INVALID leftovers are dropped (renamed to `<name>_inv786`, then `DROP INDEX CONCURRENTLY`). Valid copies are kept. All three are then checked for `indisvalid`.
 
-If a lock times out, retry step 2. The old app version keeps working against the new schema: the change is additive.
+**If step 2 fails, re-run it from a fresh process** (a new bundle or `dotnet ef` run, never a retry inside a session that is still open). On failure the advisory lock is not explicitly released. It is session-scoped, so it goes away when the failed process's connection closes. The old app version keeps working against the new schema: the change is additive.
+
+While it runs, see what the build is waiting on (read-only):
+
+```sql
+SELECT p.pid, c.relname, p.phase, p.blocks_done, p.blocks_total
+FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.relid;
+
+SELECT pid, now() - xact_start AS xact_age, state, left(query, 80)
+FROM pg_stat_activity WHERE xact_start IS NOT NULL ORDER BY xact_start LIMIT 10;
+```
+
+### Dev and staging databases that applied an earlier #781 head
+
+`20261023113530_ValidatePaymentIdConstraints` sorts before `20261023113542_AddAttentionAndRestoreIndexes`, but it was added to #781 later. A database that applied an earlier #781 head has 113542 but not 113530, and EF applies 113530 afterwards (out of order). This is harmless (VALIDATE is idempotent and doesn't depend on the indexes), and prod never ran #781, so prod applies them in order. If a dev database ends up in a confusing state, reset it (`dotnet ef database drop` then `update`) instead of editing `__EFMigrationsHistory`.
 
 ## 3. Dry run (right before the real run)
 
@@ -93,10 +138,38 @@ Manual SQL against prod: always use `psql -v ON_ERROR_STOP=1 -1 -f <file>` (no `
 - `GET /health` includes `payment_indexes` and it must be `Healthy`. `/health` is anonymous, so a `Degraded` result only says "need attention". The API log has a warning naming each index that is `Missing` or `Invalid`.
 - The API also logs a warning about 30 s after startup when any of the indexes is not valid.
 
+### Verification queries (after step 2 and after step 4)
+
+```sql
+-- all four #759 indexes valid (UX_... only after the job, step 4)
+SELECT c.relname, i.indisvalid, i.indisready
+FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+WHERE c.relname IN ('IX_EcommerceOrders_StoreId_AttentionReason', 'IX_EcommerceOrders_AttentionResolvedBy',
+                    'IX_StockMovements_EcommerceOrderId_ProductId_Reason', 'UX_PaymentTransactions_Provider_ProviderPaymentId');
+
+-- no INVALID index anywhere, no leftover renamed copies
+SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE NOT i.indisvalid;
+SELECT relname FROM pg_class WHERE relname LIKE '%\_inv786';
+
+-- constraints validated
+SELECT conname, convalidated FROM pg_constraint
+WHERE conname IN ('CK_PaymentTransactions_RefundedAmount', 'CK_EcommerceOrders_AttentionResolvedAfterRaised',
+                  'FK_EcommerceOrders_Users_AttentionResolvedBy');
+
+-- migrations recorded
+SELECT "MigrationId" FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '202610231135%' ORDER BY 1;
+```
+
 ## If an index build is interrupted
 
-An interrupted `CONCURRENTLY` build leaves an INVALID index. Re-run the job: under the advisory lock it drops the INVALID copy (`DROP INDEX CONCURRENTLY`) and rebuilds. A failed migration is not recorded as applied, so retrying step 2 rebuilds its indexes too. To do it by hand:
-`DROP INDEX CONCURRENTLY IF EXISTS "<name>";`, then re-run the job.
+An interrupted `CONCURRENTLY` build leaves an INVALID index. A failed migration is not recorded as applied, so re-running step 2 from a fresh process drops the INVALID copy and rebuilds it. Re-running the job does the same for all four indexes. To do it by hand (never on a valid index, which would briefly remove the backstop):
+
+```sql
+SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE NOT i.indisvalid;  -- confirm INVALID first
+DROP INDEX CONCURRENTLY IF EXISTS "<name>";   -- top level, not inside BEGIN/-1
+```
+
+Then re-run step 2 or the job.
 
 ## Until the job runs
 
@@ -110,4 +183,5 @@ Once prod has been backfilled and the index is valid, add a migration that runs 
 
 ## Rollback
 
-The Down migration of `AddPaymentIdsAndOrderAttention` is lossy: it drops every payment id and attention flag written after the deploy. In prod, restore from the backup in step 1 instead.
+- **Index migration only** (`AddAttentionAndRestoreIndexes`): its Down just runs `DROP INDEX CONCURRENTLY` on the three indexes and loses no data, but the app relies on the stock-restore backstop index, so only do it with the old app version running.
+- **Schema**: the Down migration of `AddPaymentIdsAndOrderAttention` is lossy: it drops every payment id and attention flag written after the deploy. In prod, restore from the backup in step 1 instead.

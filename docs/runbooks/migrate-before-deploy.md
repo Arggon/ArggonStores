@@ -6,7 +6,9 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 
 ## Gate
 
-`deploy-prod.sh` fails before `aspire deploy` unless `MIGRATIONS_APPLIED=yes`. There are two
+`deploy-prod.sh` fails before `aspire deploy` unless `MIGRATIONS_APPLIED=yes`. Only lowercase
+`yes` is accepted (`YES`, `Yes`, `true` or `1` fail the gate), including when running
+`deploy-prod.sh` by hand. There are two
 ways to satisfy it.
 
 ### Automated (default for master deploys, #820)
@@ -35,7 +37,9 @@ read by `PosDbContextFactory`), never as `--connection`, so it never appears in 
 **First use:** right after adding `PROD_DB_CONNECTION_STRING`, confirm that the read-only
 `migrations list` connects (firewall, credentials) before the first real master deploy relies
 on it. `DEPLOY_DRY_RUN` is fixed at `'0'` in the YAML (not settable at queue time), so either
-run `scripts/deploy/apply-migrations.sh list` from a trusted machine with the variable
+run `scripts/deploy/apply-migrations.sh list` from the repo root of a trusted machine (it
+needs the .NET SDK pinned by `global.json` and the repo's tools restored with
+`dotnet tool restore`; the script also runs the restore) with the variable
 exported (read it from Key Vault, not typed on the command line), or do a one-off DRY_RUN
 deploy with a reviewed change of `DEPLOY_DRY_RUN` to `'1'`.
 

@@ -74,6 +74,19 @@ public class PosDbContext : DbContext
             entity.HasIndex(p => p.Barcode)
                 .IsUnique();
 
+            entity.HasIndex(p => p.OwnerStoreId)
+                .HasFilter("\"OwnerStoreId\" IS NOT NULL");
+            entity.Property(p => p.OwnerType)
+                .HasColumnType("smallint")
+                .HasDefaultValue(OwnerType.Platform);
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(p => p.OwnerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_Products_OwnerType_OwnerStoreId",
+                "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)"));
+
             entity.Property(p => p.Name)
                 .IsRequired()
                 .HasMaxLength(200);
@@ -172,6 +185,19 @@ public class PosDbContext : DbContext
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(c => c.Id);
+
+            entity.HasIndex(c => c.OwnerStoreId)
+                .HasFilter("\"OwnerStoreId\" IS NOT NULL");
+            entity.Property(c => c.OwnerType)
+                .HasColumnType("smallint")
+                .HasDefaultValue(OwnerType.Platform);
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(c => c.OwnerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_Categories_OwnerType_OwnerStoreId",
+                "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)"));
 
             entity.Property(c => c.Name)
                 .IsRequired()

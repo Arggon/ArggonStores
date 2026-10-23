@@ -27,30 +27,33 @@
     else
     {
         <Card Hover="false">
-            <div class="flex items-center justify-between gap-6 p-6 border-b border-outline-variant/20">
-                <div class="flex-1 min-w-0 break-words">
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:p-6 border-b border-outline-variant/20" data-testid="settings-toggle-row-approver">
+                <div class="flex-1 basis-48 min-w-0 break-words">
                     <h2 class="text-base font-semibold text-on-surface">Exigir aprobador independiente</h2>
                     <p class="text-sm text-on-surface-variant">Exigir aprobador independiente para reconciliar cierres de caja. Cuando está activado, nadie puede aprobar o ajustar su propio cierre.</p>
                 </div>
                 <button type="button"
                         role="switch"
+                        aria-label="Exigir aprobador independiente"
+                        data-testid="independent-approver-switch"
                         aria-checked="@(settings.RequireIndependentApprover ? "true" : "false")"
-                        class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
+                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
                         @onclick="ToggleRequireIndependentApprover">
                     <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.RequireIndependentApprover ? "translate-x-7" : "translate-x-1")"></span>
                 </button>
             </div>
 
-            <div class="flex items-center justify-between gap-6 p-6 border-b border-outline-variant/20">
-                <div class="flex-1 min-w-0 break-words">
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:p-6 border-b border-outline-variant/20" data-testid="settings-toggle-row-delivery">
+                <div class="flex-1 basis-48 min-w-0 break-words">
                     <h2 class="text-base font-semibold text-on-surface">Ventas con envío a domicilio</h2>
                     <p class="text-sm text-on-surface-variant">Permite que la tienda en línea ofrezca entrega a domicilio. Cuando está desactivado, el checkout sólo ofrece retiro en tienda.</p>
                 </div>
                 <button type="button"
                         role="switch"
+                        aria-label="Ventas con envío a domicilio"
                         aria-checked="@(settings.DeliveryEnabled ? "true" : "false")"
                         data-testid="delivery-enabled-switch"
-                        class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.DeliveryEnabled ? "bg-primary" : "bg-surface-container-high")"
+                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.DeliveryEnabled ? "bg-primary" : "bg-surface-container-high")"
                         @onclick="ToggleDeliveryEnabled">
                     <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.DeliveryEnabled ? "translate-x-7" : "translate-x-1")"></span>
                 </button>
@@ -85,7 +88,7 @@
                 </div>
             </div>
 
-            <div class="p-6">
+            <div class="p-4 sm:p-6" data-testid="mp-section">
                 <div class="flex flex-wrap items-center justify-between gap-4">
                     <div class="flex items-center gap-3 min-w-0">
                         <span class="material-symbols-outlined text-primary shrink-0">payments</span>
@@ -108,8 +111,8 @@
                     }
                 </div>
 
-                <div class="mt-6 flex items-center justify-between gap-6 rounded-2xl bg-surface-container-low p-4">
-                    <div class="flex-1 min-w-0 break-words">
+                <div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-surface-container-low p-4" data-testid="settings-toggle-row-mercadopago">
+                    <div class="flex-1 basis-48 min-w-0 break-words">
                         <p class="text-sm font-medium text-on-surface">Cobrar con tarjeta (Mercado Pago)</p>
                         <p class="text-sm text-on-surface-variant">Habilitá la opción "Tarjeta (Mercado Pago)" en el checkout del POS y el pago en la tienda en línea.</p>
                     </div>
@@ -120,7 +123,7 @@
                             data-testid="mercadopago-enabled-switch"
                             aria-invalid="@(string.IsNullOrEmpty(formError) ? null : "true")"
                             aria-describedby="@(string.IsNullOrEmpty(formError) ? null : MercadoPagoEnabledErrorId)"
-                            class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
+                            class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
                             @onclick="ToggleMercadoPagoEnabled">
                         <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(mercadoPagoEnabled ? "translate-x-7" : "translate-x-1")"></span>
                     </button>
@@ -161,13 +164,13 @@
                 }
 
                 <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="w-full sm:w-auto max-w-full whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full" data-testid="mp-btn">
-                        <span class="material-symbols-outlined text-[18px] mr-1">link</span>
-                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-label">@(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")</span>
+                    <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="w-full sm:w-auto max-w-full max-sm:px-2 whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full [&>span]:flex-col [&>span]:gap-1 sm:[&>span]:flex-row" data-testid="mp-btn-oauth">
+                        <span class="material-symbols-outlined text-[18px] sm:mr-1">link</span>
+                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-oauth-label">@(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")</span>
                     </Button>
-                    <Button Variant="secondary" OnClick="ToggleManualForm" class="w-full sm:w-auto max-w-full whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full" data-testid="mp-btn">
-                        <span class="material-symbols-outlined text-[18px] mr-1">keyboard</span>
-                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-label">@(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")</span>
+                    <Button Variant="secondary" OnClick="ToggleManualForm" class="w-full sm:w-auto max-w-full max-sm:px-2 whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full [&>span]:flex-col [&>span]:gap-1 sm:[&>span]:flex-row" data-testid="mp-btn-manual">
+                        <span class="material-symbols-outlined text-[18px] sm:mr-1">keyboard</span>
+                        <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-manual-label">@(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")</span>
                     </Button>
                 </div>
 
@@ -201,7 +204,7 @@
 
             <div class="flex flex-wrap justify-end gap-3 px-4 sm:px-6 py-4 border-t border-outline-variant/20">
                 <Button @ref="saveButton" Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-settings-save">
-                    <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
+                    <span class="material-symbols-outlined text-[18px] sm:mr-1">save</span>Guardar
                 </Button>
             </div>
         </Card>

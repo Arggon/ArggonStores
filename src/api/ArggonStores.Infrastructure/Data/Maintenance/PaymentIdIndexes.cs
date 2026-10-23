@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using ArggonStores.Domain.Entities;
 using Npgsql;
 
@@ -84,7 +85,7 @@ public static class PaymentIdIndexes
     /// indisvalid. Connection must not be inside a transaction. Idempotent.
     /// </summary>
     public static async Task EnsureAsync(
-        NpgsqlConnection connection, ConcurrentIndexDefinition index, string lockTimeout, CancellationToken cancellationToken = default)
+        NpgsqlConnection connection, ConcurrentIndexDefinition index, string lockTimeout, CancellationToken cancellationToken = default, ILogger? logger = null)
     {
         await ExecAsync(connection, $"SET lock_timeout = '{lockTimeout.Replace("'", "''")}'", cancellationToken);
         await ExecAsync(connection, $"SELECT pg_advisory_lock({AdvisoryLockKey})", cancellationToken);
@@ -102,6 +103,9 @@ public static class PaymentIdIndexes
                 await ExecAsync(connection, index.DropConcurrentlySql, cancellationToken);
             }
 
+            // #786 L11: CREATE INDEX CONCURRENTLY waits for older transactions; that wait must not
+            // count against the short lock_timeout meant for the advisory lock and the drop.
+            await ExecAsync(connection, "SET lock_timeout = 0", cancellationToken);
             await ExecAsync(connection, index.CreateSql, cancellationToken);
             if ((await GetStatesAsync(connection, cancellationToken))[index.Name] != IndexState.Valid)
             {
@@ -110,8 +114,23 @@ public static class PaymentIdIndexes
         }
         finally
         {
-            await ExecAsync(connection, $"SELECT pg_advisory_unlock({AdvisoryLockKey})", CancellationToken.None);
-            await ExecAsync(connection, "RESET lock_timeout", CancellationToken.None);
+            // #786: cleanup must never mask the original exception (e.g. on a broken connection).
+            await TryCleanupAsync(connection, $"SELECT pg_advisory_unlock({AdvisoryLockKey})", logger);
+            await TryCleanupAsync(connection, "RESET lock_timeout", logger);
+        }
+    }
+
+    public static async Task<bool> TryCleanupAsync(NpgsqlConnection connection, string sql, ILogger? logger)
+    {
+        try
+        {
+            await ExecAsync(connection, sql, CancellationToken.None);
+            return true;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or ObjectDisposedException)
+        {
+            logger?.LogWarning(ex, "Payment-id index cleanup step failed; the session lock is released when the connection closes.");
+            return false;
         }
     }
 
