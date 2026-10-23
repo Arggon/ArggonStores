@@ -337,8 +337,13 @@ public class OrderAttentionResolveUnitTests
             Assert.DoesNotContain($"\"{key}\"", json, StringComparison.OrdinalIgnoreCase);
         }
 
-        Assert.DoesNotContain("111", json);
-        Assert.DoesNotContain("222", json);
+        // Match the payment ids as JSON values only: timestamps can contain "111"/"222" (flaky otherwise).
+        foreach (var id in new[] { "111", "222" })
+        {
+            Assert.DoesNotContain($"\"{id}\"", json);
+            Assert.DoesNotContain($":{id},", json);
+            Assert.DoesNotContain($":{id}}}", json);
+        }
         Assert.DoesNotContain("DoubleCharge", json);
     }
 }

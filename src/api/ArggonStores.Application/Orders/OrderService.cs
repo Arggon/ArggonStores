@@ -424,6 +424,9 @@ public class OrderService : IOrderService
             order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
             if (order.StoreId != storeId)
             {
+                // Defense in depth: the lock above already filters by store, so this cannot
+                // fire today. Tenant isolation: another store's order is indistinguishable
+                // from a missing one.
                 throw new OrderNotFoundException("Order not found.");
             }
 

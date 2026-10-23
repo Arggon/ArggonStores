@@ -290,8 +290,26 @@ public class OrdersAttentionPageTest : BunitContext
         var banner = cut.Find("[data-testid='order-attention-banner']");
         Assert.Contains("min-w-0", banner.ClassList);
         Assert.Contains("[overflow-wrap:anywhere]", cut.Find("[data-testid='order-attention-payment-111'] .font-mono").ClassList);
-        Assert.Contains("hidden", banner.QuerySelector(".material-symbols-outlined")!.ClassList);
-        Assert.Contains("sm:inline", banner.QuerySelector(".material-symbols-outlined")!.ClassList);
+        // Designer round 2 P1: the icon font class sets display on the icon itself, so the
+        // below-sm hide lives on a wrapper; overflow-wrap:anywhere only on the mono id, so the
+        // headline and the button wrap by words; tighter padding below sm.
+        var iconWrapper = cut.Find("[data-testid='order-attention-icon']");
+        Assert.Contains("hidden", iconWrapper.ClassList);
+        Assert.Contains("sm:inline-flex", iconWrapper.ClassList);
+        Assert.DoesNotContain("material-symbols-outlined", iconWrapper.ClassList);
+        Assert.DoesNotContain("[overflow-wrap:anywhere]", banner.ClassList);
+        Assert.All(banner.QuerySelectorAll("[class*='overflow-wrap:anywhere']"), e => Assert.Contains("font-mono", e.ClassList));
+        Assert.Contains("p-3", banner.ClassList);
+        Assert.Contains("sm:p-4", banner.ClassList);
+        var resolve = cut.Find("[data-testid='order-attention-resolve']");
+        Assert.Contains("whitespace-normal", resolve.ClassList);
+        Assert.Contains("break-normal", resolve.ClassList);
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("order-attention-banner", dialog.GetAttribute("aria-describedby"));
+        Assert.Equal("order-attention-banner", banner.Id);
+        Assert.Contains("p-4", dialog.ClassList);
+        Assert.Contains("sm:p-6", dialog.ClassList);
+        Assert.Contains("max-w-full", cut.Find("[data-testid='orders-attention-filter']").ClassList);
     }
 
     [Fact]
