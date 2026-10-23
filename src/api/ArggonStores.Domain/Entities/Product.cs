@@ -63,10 +63,14 @@ public class Product
     public bool IsActive { get; private set; }
 
     /// <summary>
-    /// Store that owns the catalog entry and is the only one allowed to edit or
-    /// delete it (issue #729). Null for legacy rows that could not be attributed
-    /// to a single store; those are read-only for every tenant.
+    /// Who owns the catalog entry (issue #729). <see cref="OwnerType.Store"/> rows can
+    /// only be edited or deleted by <see cref="OwnerStoreId"/>; <see cref="OwnerType.Platform"/>
+    /// rows (shared by several stores) are read-only for every store.
     /// </summary>
+    [JsonInclude]
+    public OwnerType OwnerType { get; private set; } = OwnerType.Platform;
+
+    /// <summary>Owning store; set exactly when <see cref="OwnerType"/> is <see cref="OwnerType.Store"/>.</summary>
     [JsonInclude]
     public Guid? OwnerStoreId { get; private set; }
 
@@ -96,10 +100,16 @@ public class Product
 
     public void AssignOwner(Guid storeId)
     {
+        OwnerType = OwnerType.Store;
         OwnerStoreId = storeId;
     }
 
-    public bool IsOwnedBy(Guid storeId) => OwnerStoreId == storeId;
+    /// <summary>
+    /// Deny by default: only a Store-owned row owned by <paramref name="storeId"/> qualifies.
+    /// Platform rows and any unknown owner type are denied to every store.
+    /// TODO(#729): a future platform-admin role should be able to manage Platform-owned products.
+    /// </summary>
+    public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 
     public void ChangeCategory(Guid categoryId)
     {

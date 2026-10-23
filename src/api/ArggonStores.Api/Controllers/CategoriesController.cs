@@ -1,5 +1,6 @@
 using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Categories;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Inventory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -89,6 +90,10 @@ public class CategoriesController : ControllerBase
 
             return Ok(updated);
         }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
+        }
         catch (CategoryOperationException ex)
         {
             return Rejected(ex, $"updating category {id}");
@@ -115,6 +120,10 @@ public class CategoriesController : ControllerBase
                 return NotFound();
 
             return NoContent();
+        }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
         }
         catch (CategoryOperationException ex)
         {

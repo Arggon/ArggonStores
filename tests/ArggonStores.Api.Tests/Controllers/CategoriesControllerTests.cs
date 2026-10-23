@@ -362,6 +362,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     private async Task SeedTestDataAsync()
     {
         await new TestDataBuilder()
+            .WithStore(TestStoreId, "Categories Test Store", "Test 729", "categories-729")
             .WithCategory(_rootCategoryId, "Food", ownerStoreId: TestStoreId)
             .WithCategory(_emptyRootId, "EmptyRoot", ownerStoreId: TestStoreId)
             .WithCategory(_subCategoryId, "Dairy", _rootCategoryId, TestStoreId)

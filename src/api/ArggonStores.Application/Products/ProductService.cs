@@ -261,11 +261,11 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        // Issue #729: only the owning store may edit the shared catalog row, and
-        // only while the product is linked to it. Anything else is a 404 so a
-        // Manager cannot probe for other stores' products.
-        if (!await CanManageAsync(product, storeId, cancellationToken))
+        // Issue #729: only the owning store may edit the catalog row, and only while
+        // it is still linked to it. An existing row the caller may not manage is a 403.
+        if (storeId is null)
             return null;
+        await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new DomainValidationException("Product name is required.");
@@ -335,12 +335,19 @@ public class ProductService : IProductService
         return await GetByIdAsync(id, storeId, cancellationToken);
     }
 
-    private async Task<bool> CanManageAsync(Product product, Guid? storeId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Deny by default (issue #729): the caller's store must own the product
+    /// (<see cref="OwnerType.Store"/>) and still be linked to it. Platform-owned rows,
+    /// other stores' rows and unknown owner types throw <see cref="CatalogOwnershipException"/> (403).
+    /// TODO(#729): allow a future platform-admin role to manage Platform-owned products.
+    /// </summary>
+    private async Task EnsureCanManageAsync(Product product, Guid storeId, CancellationToken cancellationToken)
     {
-        if (storeId is not { } callerStoreId || !product.IsOwnedBy(callerStoreId))
-            return false;
-
-        return await _storeProductRepository.ExistsAsync(callerStoreId, product.Id, cancellationToken);
+        if (!product.IsOwnedBy(storeId)
+            || !await _storeProductRepository.ExistsAsync(storeId, product.Id, cancellationToken))
+        {
+            throw new CatalogOwnershipException(nameof(Product), product.Id);
+        }
     }
 
     public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
@@ -349,8 +356,9 @@ public class ProductService : IProductService
         if (product is null)
             return false;
 
-        if (!await CanManageAsync(product, storeId, cancellationToken))
+        if (storeId is null)
             return false;
+        await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
         product.Deactivate();
 

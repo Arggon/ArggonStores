@@ -1,6 +1,8 @@
 using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -67,6 +69,7 @@ public class CategoryService : ICategoryService
             Id = Guid.NewGuid(),
             Name = name,
             ParentCategoryId = request.ParentCategoryId,
+            OwnerType = OwnerType.Store,
             OwnerStoreId = storeId
         };
 
@@ -83,9 +86,13 @@ public class CategoryService : ICategoryService
     public async Task<CategoryListDto?> UpdateAsync(Guid id, UpdateCategoryRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
-        // Issue #729: another store's (or a legacy shared) category is a 404.
-        if (category is null || category.OwnerStoreId != storeId)
+        if (category is null)
             return null;
+
+        // Issue #729: deny by default; another store's or a Platform category is a 403.
+        // TODO(#729): allow a future platform-admin role to manage Platform-owned categories.
+        if (!category.IsOwnedBy(storeId))
+            throw new CatalogOwnershipException(nameof(Category), id);
 
         var name = NormalizeName(request.Name);
         await EnsureWritableAsync(name, request.ParentCategoryId, excludeCategoryId: id, cancellationToken);
@@ -103,8 +110,11 @@ public class CategoryService : ICategoryService
         var categories = await _categoryRepository.GetWithChildrenAsync(cancellationToken);
         var category = categories.FirstOrDefault(c => c.Id == id);
 
-        if (category is null || category.OwnerStoreId != storeId)
+        if (category is null)
             return false;
+
+        if (!category.IsOwnedBy(storeId))
+            throw new CatalogOwnershipException(nameof(Category), id);
 
         if (category.Children.Count > 0)
             throw new CategoryOperationException(

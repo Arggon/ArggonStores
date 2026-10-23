@@ -86,7 +86,7 @@ public sealed class TestDataBuilder
         _seedActions.Add(async (context, _) =>
         {
             if (await context.Categories.AnyAsync(c => c.Id == id || (c.Name == name && c.ParentCategoryId == parentCategoryId))) return;
-            context.Categories.Add(new Category { Id = id, Name = name, ParentCategoryId = parentCategoryId, OwnerStoreId = ownerStoreId });
+            context.Categories.Add(new Category { Id = id, Name = name, ParentCategoryId = parentCategoryId, OwnerType = ownerStoreId is null ? OwnerType.Platform : OwnerType.Store, OwnerStoreId = ownerStoreId });
         });
         return this;
     }

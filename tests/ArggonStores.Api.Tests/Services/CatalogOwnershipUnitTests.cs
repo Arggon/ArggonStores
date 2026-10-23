@@ -4,6 +4,7 @@ using ArggonStores.Application.Products;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using Moq;
@@ -12,8 +13,9 @@ namespace ArggonStores.Tests.Services;
 
 /// <summary>
 /// Issue #729: only the store that owns a catalog product or category may edit or
-/// delete it. Every other caller gets the same "not found" answer (null/false,
-/// mapped to 404 by the controllers) as a row that does not exist.
+/// delete it. An existing row owned by another store, by the Platform or with an
+/// unknown owner type throws <see cref="CatalogOwnershipException"/> (403); a missing
+/// id still returns null/false (404).
 /// </summary>
 public class CatalogOwnershipUnitTests
 {
@@ -63,28 +65,48 @@ public class CatalogOwnershipUnitTests
     };
 
     [Fact]
-    public async Task UpdateProduct_LinkedButOwnedByAnotherStore_ReturnsNullAndLeavesProductUntouched()
+    public async Task UpdateProduct_LinkedButOwnedByAnotherStore_ThrowsOwnershipAndLeavesProductUntouched()
     {
         var product = NewProduct(owner: StoreB);
         var (service, _, unitOfWork) = CreateProductService(product, StoreA, StoreB);
 
-        var result = await service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA);
+        await Assert.ThrowsAsync<CatalogOwnershipException>(
+            () => service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA));
 
-        Assert.Null(result);
         Assert.Equal("Yerba", product.Name);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task UpdateProduct_LegacyUnownedProduct_ReturnsNull()
+    public async Task UpdateProduct_PlatformProduct_ThrowsOwnership()
     {
         var product = NewProduct(owner: null);
+        Assert.Equal(OwnerType.Platform, product.OwnerType);
         var (service, _, unitOfWork) = CreateProductService(product, StoreA);
 
-        var result = await service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA);
-
-        Assert.Null(result);
+        await Assert.ThrowsAsync<CatalogOwnershipException>(
+            () => service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA));
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_UnknownOwnerType_IsDeniedByDefault()
+    {
+        var product = NewProduct(owner: StoreA);
+        typeof(Product).GetProperty(nameof(Product.OwnerType))!.SetValue(product, (OwnerType)3);
+        var (service, _, _) = CreateProductService(product, StoreA);
+
+        await Assert.ThrowsAsync<CatalogOwnershipException>(
+            () => service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA));
+    }
+
+    [Fact]
+    public async Task UpdateProduct_MissingId_ReturnsNull()
+    {
+        var product = NewProduct(owner: StoreA);
+        var (service, _, _) = CreateProductService(product, StoreA);
+
+        Assert.Null(await service.UpdateAsync(Guid.NewGuid(), Hijack(product), Guid.NewGuid(), StoreA));
     }
 
     [Fact]
@@ -97,23 +119,23 @@ public class CatalogOwnershipUnitTests
     }
 
     [Fact]
-    public async Task SoftDeleteProduct_LinkedButOwnedByAnotherStore_ReturnsFalseAndStaysActive()
+    public async Task SoftDeleteProduct_LinkedButOwnedByAnotherStore_ThrowsOwnershipAndStaysActive()
     {
         var product = NewProduct(owner: StoreB);
         var (service, _, unitOfWork) = CreateProductService(product, StoreA, StoreB);
 
-        Assert.False(await service.SoftDeleteAsync(product.Id, StoreA));
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.SoftDeleteAsync(product.Id, StoreA));
         Assert.True(product.IsActive);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task SoftDeleteProduct_OwnedButNoLongerLinked_ReturnsFalse()
+    public async Task SoftDeleteProduct_OwnedButNoLongerLinked_ThrowsOwnership()
     {
         var product = NewProduct(owner: StoreA);
         var (service, _, _) = CreateProductService(product);
 
-        Assert.False(await service.SoftDeleteAsync(product.Id, StoreA));
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.SoftDeleteAsync(product.Id, StoreA));
         Assert.True(product.IsActive);
     }
 
@@ -158,8 +180,17 @@ public class CatalogOwnershipUnitTests
         }, StoreA));
 
         Assert.NotNull(added);
-        Assert.Equal(StoreA, added!.OwnerStoreId);
+        Assert.Equal(OwnerType.Store, added!.OwnerType);
+        Assert.Equal(StoreA, added.OwnerStoreId);
     }
+
+    private static Category NewCategory(Guid? owner) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Bebidas",
+        OwnerType = owner is null ? OwnerType.Platform : OwnerType.Store,
+        OwnerStoreId = owner
+    };
 
     private static (CategoryService Service, Mock<ICategoryRepository> Repository, Mock<IUnitOfWork> UnitOfWork) CreateCategoryService(Category category)
     {
@@ -174,22 +205,41 @@ public class CatalogOwnershipUnitTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task UpdateCategory_NotOwnedByCaller_ReturnsNullAndLeavesCategoryUntouched(bool legacyUnowned)
+    public async Task UpdateCategory_NotOwnedByCaller_ThrowsOwnershipAndLeavesCategoryUntouched(bool platform)
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Bebidas", OwnerStoreId = legacyUnowned ? null : StoreB };
+        var category = NewCategory(platform ? null : StoreB);
         var (service, _, unitOfWork) = CreateCategoryService(category);
 
-        var result = await service.UpdateAsync(category.Id, new UpdateCategoryRequest { Name = "Hijacked" }, StoreA);
+        await Assert.ThrowsAsync<CatalogOwnershipException>(
+            () => service.UpdateAsync(category.Id, new UpdateCategoryRequest { Name = "Hijacked" }, StoreA));
 
-        Assert.Null(result);
         Assert.Equal("Bebidas", category.Name);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
+    public async Task UpdateCategory_UnknownOwnerType_IsDeniedByDefault()
+    {
+        var category = NewCategory(StoreA);
+        category.OwnerType = (OwnerType)3;
+        var (service, _, _) = CreateCategoryService(category);
+
+        await Assert.ThrowsAsync<CatalogOwnershipException>(
+            () => service.UpdateAsync(category.Id, new UpdateCategoryRequest { Name = "Hijacked" }, StoreA));
+    }
+
+    [Fact]
+    public async Task UpdateCategory_MissingId_ReturnsNull()
+    {
+        var (service, _, _) = CreateCategoryService(NewCategory(StoreA));
+
+        Assert.Null(await service.UpdateAsync(Guid.NewGuid(), new UpdateCategoryRequest { Name = "X" }, StoreA));
+    }
+
+    [Fact]
     public async Task UpdateCategory_OwnedByCaller_Renames()
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Bebidas", OwnerStoreId = StoreA };
+        var category = NewCategory(StoreA);
         var (service, _, _) = CreateCategoryService(category);
 
         var result = await service.UpdateAsync(category.Id, new UpdateCategoryRequest { Name = "Gaseosas" }, StoreA);
@@ -201,19 +251,19 @@ public class CatalogOwnershipUnitTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DeleteCategory_NotOwnedByCaller_ReturnsFalseAndDoesNotRemove(bool legacyUnowned)
+    public async Task DeleteCategory_NotOwnedByCaller_ThrowsOwnershipAndDoesNotRemove(bool platform)
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Bebidas", OwnerStoreId = legacyUnowned ? null : StoreB };
+        var category = NewCategory(platform ? null : StoreB);
         var (service, repository, _) = CreateCategoryService(category);
 
-        Assert.False(await service.DeleteAsync(category.Id, StoreA));
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.DeleteAsync(category.Id, StoreA));
         repository.Verify(r => r.Remove(It.IsAny<Category>()), Times.Never);
     }
 
     [Fact]
     public async Task DeleteCategory_OwnedByCaller_Removes()
     {
-        var category = new Category { Id = Guid.NewGuid(), Name = "Bebidas", OwnerStoreId = StoreA };
+        var category = NewCategory(StoreA);
         var (service, repository, _) = CreateCategoryService(category);
 
         Assert.True(await service.DeleteAsync(category.Id, StoreA));
@@ -234,6 +284,10 @@ public class CatalogOwnershipUnitTests
         await service.CreateAsync(new CreateCategoryRequest { Name = "Almacén" }, StoreA);
 
         Assert.NotNull(added);
-        Assert.Equal(StoreA, added!.OwnerStoreId);
+        Assert.Equal(OwnerType.Store, added!.OwnerType);
+        Assert.Equal(StoreA, added.OwnerStoreId);
     }
+
+    [Fact(Skip = "Pending (#729): no platform-admin role exists yet; Platform-owned rows are read-only for every store.")]
+    public Task PlatformAdmin_CanEditPlatformOwnedProduct() => Task.CompletedTask;
 }

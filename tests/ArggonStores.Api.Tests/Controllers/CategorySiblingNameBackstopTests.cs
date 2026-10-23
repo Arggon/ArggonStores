@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Common;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Tests.Common;
@@ -210,10 +211,13 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
 
     private async Task SeedTestDataAsync()
     {
+        await new TestDataBuilder()
+            .WithStore(TestStoreId, "Backstop Test Store", "Test 730", "backstop-730")
+            .SaveAsync(_fixture.ConnectionString);
         await using var context = _fixture.CreateContext();
-        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop", OwnerStoreId = TestStoreId });
-        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot", OwnerStoreId = TestStoreId });
-        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId, OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop", OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot", OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId, OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
         await context.SaveChangesAsync();
     }
 

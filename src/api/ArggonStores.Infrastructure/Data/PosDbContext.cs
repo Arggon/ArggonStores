@@ -75,6 +75,16 @@ public class PosDbContext : DbContext
                 .IsUnique();
 
             entity.HasIndex(p => p.OwnerStoreId);
+            entity.Property(p => p.OwnerType)
+                .HasColumnType("smallint")
+                .HasDefaultValue(OwnerType.Platform);
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(p => p.OwnerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_Products_OwnerType_OwnerStoreId",
+                "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)"));
 
             entity.Property(p => p.Name)
                 .IsRequired()
@@ -176,6 +186,16 @@ public class PosDbContext : DbContext
             entity.HasKey(c => c.Id);
 
             entity.HasIndex(c => c.OwnerStoreId);
+            entity.Property(c => c.OwnerType)
+                .HasColumnType("smallint")
+                .HasDefaultValue(OwnerType.Platform);
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(c => c.OwnerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_Categories_OwnerType_OwnerStoreId",
+                "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)"));
 
             entity.Property(c => c.Name)
                 .IsRequired()
