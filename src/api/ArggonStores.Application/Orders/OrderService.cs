@@ -991,15 +991,13 @@ public class OrderService : IOrderService
 
         var isFullReversal = reversal is PaymentReversal.Refunded or PaymentReversal.ChargedBack;
 
-        // PM call 3 (#823): a Cancelled order flagged RefundRequired (paid after cancel) whose
-        // payment was refunded: record it and auto-resolve the flag. Stock is untouched,
-        // the cancellation already handled it.
-        var refundRequiredCancelled = isFullReversal
-            && committed == EcommerceOrderStatus.Cancelled
-            && order.NeedsAttention
-            && order.AttentionReason == OrderAttentionReason.RefundRequired;
+        // PM call 3 (#823): a Cancelled order whose payment was refunded: record the refund on
+        // the payment row, and auto-resolve an active RefundRequired flag (paid after cancel).
+        // QA P3 (#823): also when a Cancel won the race against the refund. Stock is
+        // untouched, the cancellation already handled it.
+        var cancelledRefund = isFullReversal && committed == EcommerceOrderStatus.Cancelled;
 
-        if (!refundRequiredCancelled
+        if (!cancelledRefund
             && committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded))
         {
             return $"order is {committed}, not Paid.";
@@ -1038,7 +1036,7 @@ public class OrderService : IOrderService
             _ => OrderAttentionReason.PartialRefund
         };
 
-        if (refundRequiredCancelled)
+        if (cancelledRefund)
         {
             autoResolved = order.AutoResolveAttention(OrderAttentionReason.RefundRequired, now);
             return null;

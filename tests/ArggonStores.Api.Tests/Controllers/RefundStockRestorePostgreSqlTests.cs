@@ -308,7 +308,39 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             Assert.NotNull(order.StockRestoredAt);
             Assert.Single(await RestoreMovementsAsync(orderId));
             Assert.Equal(InitialStock, await StockAsync());
+            // QA P3 (#823): whichever side wins, the refund lands on the payment row.
+            var (_, raceRows) = await LoadAsync(orderId);
+            var raceRow = Assert.Single(raceRows, r => r.ProviderPaymentId == $"{round}8001");
+            Assert.Equal(PaymentStatus.Refunded, raceRow.Status);
+            Assert.Equal(raceRow.Amount, raceRow.RefundedAmount);
         }
+    }
+
+    // QA P3 (#823): Cancel won before the refund arrived (no RefundRequired flag): the
+    // refund is still recorded on the payment row, with no stock or flag change.
+    [Fact]
+    public async Task Refund_OnCancelledPaidOrder_RecordsRowWithoutStockOrFlag()
+    {
+        var orderId = await SeedPaidOrderAsync("7951");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                .UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, StoreId);
+        }
+        var stockAfterCancel = await StockAsync();
+        var restoresAfterCancel = (await RestoreMovementsAsync(orderId)).Count;
+
+        await ReverseAsync(orderId, "7951", PaymentReversal.Refunded, "refunded");
+        await ReverseAsync(orderId, "7951", PaymentReversal.Refunded, "refunded");
+
+        var (order, rows) = await LoadAsync(orderId);
+        Assert.Equal(EcommerceOrderStatus.Cancelled, order.Status);
+        Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
+        var row = Assert.Single(rows, r => r.ProviderPaymentId == "7951");
+        Assert.Equal(PaymentStatus.Refunded, row.Status);
+        Assert.Equal(row.Amount, row.RefundedAmount);
+        Assert.Equal(stockAfterCancel, await StockAsync());
+        Assert.Equal(restoresAfterCancel, (await RestoreMovementsAsync(orderId)).Count);
     }
 
     [Fact]
