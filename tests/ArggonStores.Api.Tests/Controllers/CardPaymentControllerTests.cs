@@ -452,7 +452,7 @@ public class CardPaymentControllerTests : IClassFixture<PostgreSqlDatabaseFixtur
             throw new NotImplementedException();
         }
 
-        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
+        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default)
         {
             throw new NotImplementedException();
         }
