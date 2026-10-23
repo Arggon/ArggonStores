@@ -73,4 +73,10 @@ public class StoreProductRepository : Repository<StoreProduct>, IStoreProductRep
         return await _context.StoreProducts
             .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId, cancellationToken);
     }
+
+    public async Task<bool> ExistsActiveAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreProducts
+            .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId && sp.IsActive, cancellationToken);
+    }
 }

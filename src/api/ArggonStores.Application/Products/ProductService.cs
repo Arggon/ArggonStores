@@ -196,6 +196,11 @@ public class ProductService : IProductService
 
         ValidateTaxRate(request.TaxRate);
 
+        // Issue #729: a product created without a store would be Platform-owned and
+        // uneditable by anyone, so a store is required.
+        if (storeId is null)
+            throw new DomainValidationException("A store is required to create a product.");
+
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId, cancellationToken);
         if (!categoryExists)
             throw new DomainValidationException("Category not found.");
@@ -210,6 +215,8 @@ public class ProductService : IProductService
             request.TaxRate,
             request.CategoryId,
             now);
+
+        product.AssignOwner(storeId.Value);
 
         await _productRepository.AddAsync(product, cancellationToken);
 
@@ -258,8 +265,12 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
-            return null;
+        // Issue #729: only the owning store may edit the catalog row, and only while
+        // it is still linked to it. An existing row the caller may not manage is a 403.
+        // An existing product with no caller store is a 403 too; only a missing id is a 404.
+        if (storeId is null)
+            throw new CatalogOwnershipException(nameof(Product), id);
+        await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new DomainValidationException("Product name is required.");
@@ -329,14 +340,30 @@ public class ProductService : IProductService
         return await GetByIdAsync(id, storeId, cancellationToken);
     }
 
+    /// <summary>
+    /// Deny by default (issue #729): the caller's store must own the product
+    /// (<see cref="OwnerType.Store"/>) and still be actively linked to it (inactive links do not count, matching the backfill). Platform-owned rows,
+    /// other stores' rows and unknown owner types throw <see cref="CatalogOwnershipException"/> (403).
+    /// TODO(#729): allow a future platform-admin role to manage Platform-owned products.
+    /// </summary>
+    private async Task EnsureCanManageAsync(Product product, Guid storeId, CancellationToken cancellationToken)
+    {
+        if (!product.IsOwnedBy(storeId)
+            || !await _storeProductRepository.ExistsActiveAsync(storeId, product.Id, cancellationToken))
+        {
+            throw new CatalogOwnershipException(nameof(Product), product.Id);
+        }
+    }
+
     public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var product = await _productRepository.GetByIdAsync(id, cancellationToken);
         if (product is null)
             return false;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
-            return false;
+        if (storeId is null)
+            throw new CatalogOwnershipException(nameof(Product), id);
+        await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
         product.Deactivate();
 

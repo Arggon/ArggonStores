@@ -31,6 +31,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     private static readonly Guid ProductAId = Guid.Parse("44444444-aaaa-aaaa-aaaa-444444444444");
     private static readonly Guid ProductBId = Guid.Parse("55555555-bbbb-bbbb-bbbb-555555555555");
     private static readonly Guid TestCategoryId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private static readonly Guid CategoryBId = Guid.Parse("66666666-bbbb-bbbb-bbbb-666666666666");
 
     private readonly PostgreSqlDatabaseFixture<MultiTenantIsolationTests> _fixture;
     private readonly IntegrationTestFactory _factory;
@@ -433,7 +434,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     }
 
     [Fact]
-    public async Task UpdateProduct_StoreAManager_ForeignStoreProduct_Returns404AndUnchanged()
+    public async Task UpdateProduct_StoreAManager_ForeignStoreProduct_Returns403AndUnchanged()
     {
         SetAuthorization(StoreAUserId);
 
@@ -449,7 +450,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
                 CategoryId = TestCategoryId
             });
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -483,13 +484,13 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     }
 
     [Fact]
-    public async Task DeleteProduct_StoreAManager_ForeignStoreProduct_Returns404AndStillActive()
+    public async Task DeleteProduct_StoreAManager_ForeignStoreProduct_Returns403AndStillActive()
     {
         SetAuthorization(StoreAUserId);
 
         var response = await _client.DeleteAsync($"/api/products/{ProductBId}");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -499,6 +500,235 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         SetAuthorization(StoreBUserId);
         var storeBResponse = await _client.GetAsync($"/api/products/{ProductBId}");
         Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
+    }
+
+    // Issue #729: being linked to a product (shared catalog) must not grant the
+    // right to edit or delete the owning store's catalog row.
+    [Fact]
+    public async Task UpdateProduct_StoreAManager_LinkedButForeignOwnedProduct_Returns403AndUnchanged()
+    {
+        await LinkProductToStoreAsync(StoreAId, ProductBId);
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/products/{ProductBId}",
+            new UpdateProductRequest
+            {
+                Barcode = "9000000000002",
+                Name = "Hijacked",
+                Price = 1.00m,
+                UnitType = "Unit",
+                TaxRate = 0.10m,
+                CategoryId = TestCategoryId
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var product = await context.Products.AsNoTracking().SingleAsync(p => p.Id == ProductBId);
+        Assert.Equal("Product B1", product.Name);
+    }
+
+    [Fact]
+    public async Task DeleteProduct_StoreAManager_LinkedButForeignOwnedProduct_Returns403AndStillActive()
+    {
+        await LinkProductToStoreAsync(StoreAId, ProductBId);
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/products/{ProductBId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var product = await context.Products.AsNoTracking().SingleAsync(p => p.Id == ProductBId);
+        Assert.True(product.IsActive);
+    }
+
+    [Fact]
+    public async Task CreateProduct_StoreAManager_IsOwnedByStoreA()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PostAsJsonAsync("/api/products", new CreateProductRequest
+        {
+            Barcode = "9000000000729",
+            Name = "Owned Product",
+            Price = 5.00m,
+            UnitType = "Unit",
+            TaxRate = 0.10m,
+            CategoryId = TestCategoryId
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var product = await context.Products.AsNoTracking().SingleAsync(p => p.Id == created!.Id);
+        Assert.Equal(StoreAId, product.OwnerStoreId);
+    }
+
+    [Fact]
+    public async Task UpdateCategory_StoreAManager_ForeignStoreCategory_Returns403AndUnchanged()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/categories/{CategoryBId}",
+            new UpdateCategoryRequest { Name = "Hijacked" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var category = await context.Categories.AsNoTracking().SingleAsync(c => c.Id == CategoryBId);
+        Assert.Equal("Store B Category", category.Name);
+    }
+
+    [Fact]
+    public async Task DeleteCategory_StoreAManager_ForeignStoreCategory_Returns403AndStillExists()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/categories/{CategoryBId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Assert.True(await context.Categories.AnyAsync(c => c.Id == CategoryBId));
+    }
+
+    [Fact]
+    public async Task UpdateCategory_StoreBManager_OwnCategory_Returns200()
+    {
+        SetAuthorization(StoreBUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/categories/{CategoryBId}",
+            new UpdateCategoryRequest { Name = "Store B Renamed" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // Issue #729: a Platform-owned (shared) product is read-only for every store,
+    // but each linked store keeps managing its own price and stock for it.
+    private async Task<Guid> SeedPlatformProductLinkedToBothStoresAsync()
+    {
+        var productId = Guid.NewGuid();
+        await using var context = _fixture.CreateContext();
+        var product = new Product(productId, "9000000000800", "Platform Product", null, UnitType.Unit, 0.10m, TestCategoryId, DateTime.UtcNow);
+        Assert.Equal(OwnerType.Platform, product.OwnerType);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+        await LinkProductToStoreAsync(StoreAId, productId);
+        await LinkProductToStoreAsync(StoreBId, productId);
+        await using var inventoryContext = _fixture.CreateContext();
+        inventoryContext.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreAId, productId, 10m, 1, DateTime.UtcNow));
+        await inventoryContext.SaveChangesAsync();
+        return productId;
+    }
+
+    [Fact]
+    public async Task UpdateProduct_StoreAManager_PlatformProduct_Returns403AndUnchanged()
+    {
+        var productId = await SeedPlatformProductLinkedToBothStoresAsync();
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync($"/api/products/{productId}", new UpdateProductRequest
+        {
+            Barcode = "9000000000800",
+            Name = "Hijacked",
+            Price = 1.00m,
+            UnitType = "Unit",
+            TaxRate = 0.10m,
+            CategoryId = TestCategoryId
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        var product = await context.Products.AsNoTracking().SingleAsync(p => p.Id == productId);
+        Assert.Equal("Platform Product", product.Name);
+    }
+
+    [Fact]
+    public async Task DeleteProduct_StoreAManager_PlatformProduct_Returns403AndStillActive()
+    {
+        var productId = await SeedPlatformProductLinkedToBothStoresAsync();
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/products/{productId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.True((await context.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).IsActive);
+    }
+
+    [Fact]
+    public async Task PlatformProduct_LinkedStore_CanStillEditItsPriceAndStock()
+    {
+        var productId = await SeedPlatformProductLinkedToBothStoresAsync();
+        SetAuthorization(StoreAUserId);
+
+        var price = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/products/{productId}/price",
+            new UpdateStoreProductPriceRequest { Price = 42.00m });
+        var stock = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/inventory/{productId}",
+            new UpdateInventoryDto { Stock = 7, MinStock = 2 });
+
+        Assert.Equal(HttpStatusCode.OK, price.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, stock.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteProduct_MissingId_Returns404()
+    {
+        SetAuthorization(StoreAUserId);
+        var missing = Guid.NewGuid();
+
+        var update = await _client.PutAsJsonAsync($"/api/products/{missing}", new UpdateProductRequest
+        {
+            Barcode = "9000000000801",
+            Name = "Ghost",
+            Price = 1.00m,
+            UnitType = "Unit",
+            TaxRate = 0.10m,
+            CategoryId = TestCategoryId
+        });
+        var delete = await _client.DeleteAsync($"/api/products/{missing}");
+
+        Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteCategory_MissingId_Returns404()
+    {
+        SetAuthorization(StoreAUserId);
+        var missing = Guid.NewGuid();
+
+        var update = await _client.PutAsJsonAsync($"/api/categories/{missing}", new UpdateCategoryRequest { Name = "Ghost" });
+        var delete = await _client.DeleteAsync($"/api/categories/{missing}");
+
+        Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+    }
+
+    private async Task LinkProductToStoreAsync(Guid storeId, Guid productId)
+    {
+        await using var context = _fixture.CreateContext();
+        context.StoreProducts.Add(new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = storeId,
+            ProductId = productId,
+            AddedAt = DateTime.UtcNow,
+            IsActive = true
+        });
+        await context.SaveChangesAsync();
     }
 
     [Fact]
@@ -847,7 +1077,17 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         var category = new Category
         {
             Id = Guid.Parse("66666666-6666-6666-6666-666666666666"),
-            Name = "Test Category"
+            Name = "Test Category",
+            OwnerType = OwnerType.Store,
+            OwnerStoreId = StoreAId
+        };
+
+        var categoryB = new Category
+        {
+            Id = CategoryBId,
+            Name = "Store B Category",
+            OwnerType = OwnerType.Store,
+            OwnerStoreId = StoreBId
         };
 
         var storeA = new Store(StoreAId, "Store A", "123 Store A Ave", null, null, null, null, null, null, "store-a", now);
@@ -891,8 +1131,10 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         };
 
         var productA = new Product(ProductAId, "9000000000001", "Product A1", null, UnitType.Unit, 0.10m, category.Id, now, true);
+        productA.AssignOwner(StoreAId);
 
         var productB = new Product(ProductBId, "9000000000002", "Product B1", null, UnitType.Unit, 0.10m, category.Id, now, true);
+        productB.AssignOwner(StoreBId);
 
         var storeProductA = new StoreProduct
         {
@@ -968,7 +1210,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
             ]
         };
 
-        await context.Categories.AddAsync(category);
+        await context.Categories.AddRangeAsync(category, categoryB);
         await context.Stores.AddRangeAsync(storeA, storeB);
         await context.Users.AddRangeAsync(userA, userB, userWithoutStore);
         await context.Products.AddRangeAsync(productA, productB);

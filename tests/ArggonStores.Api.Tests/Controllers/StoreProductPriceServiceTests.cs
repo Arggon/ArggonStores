@@ -34,6 +34,7 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var category = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
         var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
         var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, category.Id, DateTime.UtcNow, true);
+        product.AssignOwner(store.Id);
         context.Categories.Add(category);
         context.Stores.Add(store);
         context.Products.Add(product);
