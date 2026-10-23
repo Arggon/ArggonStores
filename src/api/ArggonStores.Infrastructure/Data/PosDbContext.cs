@@ -74,7 +74,8 @@ public class PosDbContext : DbContext
             entity.HasIndex(p => p.Barcode)
                 .IsUnique();
 
-            entity.HasIndex(p => p.OwnerStoreId);
+            entity.HasIndex(p => p.OwnerStoreId)
+                .HasFilter("\"OwnerStoreId\" IS NOT NULL");
             entity.Property(p => p.OwnerType)
                 .HasColumnType("smallint")
                 .HasDefaultValue(OwnerType.Platform);
@@ -185,7 +186,8 @@ public class PosDbContext : DbContext
         {
             entity.HasKey(c => c.Id);
 
-            entity.HasIndex(c => c.OwnerStoreId);
+            entity.HasIndex(c => c.OwnerStoreId)
+                .HasFilter("\"OwnerStoreId\" IS NOT NULL");
             entity.Property(c => c.OwnerType)
                 .HasColumnType("smallint")
                 .HasDefaultValue(OwnerType.Platform);

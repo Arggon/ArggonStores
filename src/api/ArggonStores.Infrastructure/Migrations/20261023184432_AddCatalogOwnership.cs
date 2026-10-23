@@ -48,25 +48,38 @@ namespace ArggonStores.Infrastructure.Migrations
                 WHERE p."OwnerType" = 2
                   AND NOT EXISTS (SELECT 1 FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id" AND sp."IsActive");
 
+                -- H1 (DBA review): the new columns have no statistics yet, so a plain
+                -- UPDATE ... FROM (GROUP BY) gets a nested loop that re-aggregates Products
+                -- per category (>13 min at 500k products). Refresh stats and aggregate once
+                -- in a MATERIALIZED CTE (~0.7s at 500k).
+                ANALYZE "Products";
+                ANALYZE "Categories";
+
+                CREATE TEMP TABLE catalog_729_cat_agg ON COMMIT DROP AS
+                WITH agg AS MATERIALIZED (
+                    SELECT "CategoryId",
+                           COUNT(*) FILTER (WHERE "OwnerType" <> 1) AS non_store,
+                           COUNT(DISTINCT "OwnerStoreId") AS owners,
+                           MIN("OwnerStoreId"::text)::uuid AS "StoreId"
+                    FROM "Products"
+                    WHERE "IsActive"
+                    GROUP BY "CategoryId"
+                )
+                SELECT * FROM agg;
+
                 UPDATE "Categories" c
                 SET "OwnerType" = 1, "OwnerStoreId" = o."StoreId"
-                FROM (
-                    SELECT "CategoryId", MIN("OwnerStoreId"::text)::uuid AS "StoreId"
-                    FROM "Products"
-                    WHERE "CategoryId" IS NOT NULL AND "IsActive"
-                    GROUP BY "CategoryId"
-                    HAVING COUNT(*) FILTER (WHERE "OwnerType" <> 1) = 0
-                       AND COUNT(DISTINCT "OwnerStoreId") = 1
-                ) o
-                WHERE c."Id" = o."CategoryId" AND c."OwnerType" = 2 AND c."OwnerStoreId" IS NULL;
+                FROM catalog_729_cat_agg o
+                WHERE c."Id" = o."CategoryId" AND o.non_store = 0 AND o.owners = 1
+                  AND c."OwnerType" = 2 AND c."OwnerStoreId" IS NULL;
                 GET DIAGNOSTICS cat_single = ROW_COUNT;
 
+                -- L2: buckets come from the aggregate itself, not from "still Platform".
+                SELECT COUNT(*) INTO cat_mixed FROM catalog_729_cat_agg o
+                WHERE NOT (o.non_store = 0 AND o.owners = 1);
                 SELECT COUNT(*) INTO cat_empty FROM "Categories" c
-                WHERE c."OwnerType" = 2
-                  AND NOT EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id" AND p."IsActive");
-                SELECT COUNT(*) INTO cat_mixed FROM "Categories" c
-                WHERE c."OwnerType" = 2
-                  AND EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id" AND p."IsActive");
+                WHERE NOT EXISTS (SELECT 1 FROM catalog_729_cat_agg o WHERE o."CategoryId" = c."Id");
+                DROP TABLE catalog_729_cat_agg;
 
                 RAISE NOTICE 'Issue #729 backfill (single-linker fallback, no creator data): products store-owned=%, platform multi-store=%, platform unlinked=%', single_store, multi_store, unlinked;
                 RAISE NOTICE 'Issue #729 backfill: categories store-owned=%, platform mixed=%, platform empty=%', cat_single, cat_mixed, cat_empty;
@@ -76,6 +89,12 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // M1 (DBA review): this migration holds ACCESS EXCLUSIVE on Products and
+            // Categories until commit (catalog read outage, ~10s at 500k products). Fail
+            // fast instead of queueing behind a long transaction. See
+            // docs/runbooks/catalog-ownership-migration.md (Command Timeout=0 required).
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
             migrationBuilder.AddColumn<Guid>(
                 name: "OwnerStoreId",
                 table: "Products",
@@ -107,7 +126,8 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Products_OwnerStoreId",
                 table: "Products",
-                column: "OwnerStoreId");
+                column: "OwnerStoreId",
+                filter: "\"OwnerStoreId\" IS NOT NULL");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Products_OwnerType_OwnerStoreId",
@@ -117,7 +137,8 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Categories_OwnerStoreId",
                 table: "Categories",
-                column: "OwnerStoreId");
+                column: "OwnerStoreId",
+                filter: "\"OwnerStoreId\" IS NOT NULL");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Categories_OwnerType_OwnerStoreId",

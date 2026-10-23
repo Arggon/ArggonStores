@@ -164,7 +164,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerStoreId");
+                    b.HasIndex("OwnerStoreId")
+                        .HasFilter("\"OwnerStoreId\" IS NOT NULL");
 
                     b.HasIndex("ParentCategoryId");
 
@@ -718,7 +719,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("OwnerStoreId");
+                    b.HasIndex("OwnerStoreId")
+                        .HasFilter("\"OwnerStoreId\" IS NOT NULL");
 
                     b.ToTable("Products", t =>
                         {

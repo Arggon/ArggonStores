@@ -97,6 +97,16 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         Assert.Equal(before, await SnapshotAsync(context));
     }
 
+    [Fact]
+    public async Task OwnerStoreIdIndexes_ArePartial()
+    {
+        await using var context = CreateContext();
+        var defs = await context.Database.SqlQueryRaw<string>(
+            "SELECT indexdef AS \"Value\" FROM pg_indexes WHERE indexname IN ('IX_Products_OwnerStoreId', 'IX_Categories_OwnerStoreId')").ToListAsync();
+        Assert.Equal(2, defs.Count);
+        Assert.All(defs, d => Assert.Contains("WHERE (\"OwnerStoreId\" IS NOT NULL)", d));
+    }
+
     [Theory]
     [InlineData("Products", 1, false)]
     [InlineData("Products", 2, true)]
@@ -196,5 +206,36 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
             .Options;
 
         return new PosDbContext(options);
+    }
+}
+
+/// <summary>
+/// DBA review of #800 (H1/M1), no database needed: the category backfill must aggregate
+/// once (statistics refreshed + MATERIALIZED CTE) instead of a per-category nested loop,
+/// and the migration must fail fast on lock contention.
+/// </summary>
+public class CatalogOwnershipMigrationShapeTests
+{
+    [Fact]
+    public void Backfill_AggregatesCategoriesOnceWithFreshStatistics()
+    {
+        var sql = AddCatalogOwnership.BackfillSql;
+        Assert.Contains("AS MATERIALIZED", sql, StringComparison.Ordinal);
+        Assert.Contains("ANALYZE \"Products\"", sql, StringComparison.Ordinal);
+        Assert.True(sql.IndexOf("ANALYZE \"Products\"", StringComparison.Ordinal)
+            < sql.IndexOf("UPDATE \"Categories\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Up_SetsLockTimeoutFirst()
+    {
+        var builder = new Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
+        var migration = new AddCatalogOwnership();
+        typeof(AddCatalogOwnership)
+            .GetMethod("Up", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(migration, [builder]);
+
+        var first = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(builder.Operations[0]);
+        Assert.Contains("lock_timeout", first.Sql, StringComparison.Ordinal);
     }
 }
