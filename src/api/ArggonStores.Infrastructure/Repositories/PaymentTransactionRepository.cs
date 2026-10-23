@@ -14,6 +14,10 @@ public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPay
     public async Task<PaymentTransaction?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
         return await _context.PaymentTransactions
-            .FirstOrDefaultAsync(pt => pt.EcommerceOrderId == orderId, cancellationToken);
+            .Where(pt => pt.EcommerceOrderId == orderId)
+            // #759: an order can carry several rows (one per MP payment id); the
+            // preference row is the oldest one.
+            .OrderBy(pt => pt.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

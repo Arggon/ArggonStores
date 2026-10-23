@@ -37,7 +37,7 @@ public class WebhookEventRepository : IWebhookEventRepository
         TimeSpan leaseDuration,
         CancellationToken cancellationToken = default)
     {
-        var lockedUntil = now.Add(leaseDuration);
+        var lockedUntil = WebhookEvent.TruncateToMicroseconds(now.Add(leaseDuration));
 
         return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
@@ -66,6 +66,7 @@ public class WebhookEventRepository : IWebhookEventRepository
                     entry.Property(we => we.Status).CurrentValue = WebhookEventStatus.Processing;
                     entry.Property(we => we.LockedUntil).CurrentValue = lockedUntil;
                     entry.Property(we => we.UpdatedAt).CurrentValue = DateTime.UtcNow;
+                    webhookEvent.RecordClaim(lockedUntil);
                 }
             }
 
@@ -81,25 +82,52 @@ public class WebhookEventRepository : IWebhookEventRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+    public async Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-        var entry = _context.Entry(webhookEvent);
-        if (entry.State == EntityState.Detached)
+        // Security P3 (#759): conditional write. Only the worker still holding the lease
+        // it claimed (Status = Processing AND LockedUntil = claimed) may store the
+        // outcome; if the lease expired and another worker reclaimed the event, this
+        // write matches 0 rows and the newer outcome wins. Safe for an instance
+        // detached by the payment transaction's ChangeTracker.Clear() (#746 round 4):
+        // it is a set-based UPDATE by id, not a tracked SaveChanges.
+        var claimed = webhookEvent.ClaimedLeaseUntil;
+        if (claimed is null)
         {
-            // #746 round 4: the payment transaction clears the ChangeTracker, which
-            // detaches the claimed event, so a plain SaveChanges silently wrote nothing
-            // and the row stayed Processing until its lease expired. Reload by id and
-            // copy the outcome onto the tracked row.
-            var stored = await _context.WebhookEvents.FindAsync([webhookEvent.Id], cancellationToken);
-            if (stored is null)
-            {
-                return;
-            }
-
-            _context.Entry(stored).CurrentValues.SetValues(webhookEvent);
+            return false;
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        var status = webhookEvent.Status;
+        var retryCount = webhookEvent.RetryCount;
+        var nextRetryAt = webhookEvent.NextRetryAt;
+        var lockedUntil = webhookEvent.LockedUntil;
+        var lastError = webhookEvent.LastError;
+        var updatedAt = webhookEvent.UpdatedAt;
+        var processedAt = webhookEvent.ProcessedAt;
+
+        var affected = await _context.WebhookEvents
+            .Where(we => we.Id == webhookEvent.Id
+                && we.Status == WebhookEventStatus.Processing
+                && we.LockedUntil == claimed)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(we => we.Status, status)
+                    .SetProperty(we => we.RetryCount, retryCount)
+                    .SetProperty(we => we.NextRetryAt, nextRetryAt)
+                    .SetProperty(we => we.LockedUntil, lockedUntil)
+                    .SetProperty(we => we.LastError, lastError)
+                    .SetProperty(we => we.UpdatedAt, updatedAt)
+                    .SetProperty(we => we.ProcessedAt, processedAt),
+                cancellationToken);
+
+        // The outcome is in the database (or lost to a newer claim): never let a later
+        // SaveChanges on this context re-write the tracked copy unconditionally.
+        var entry = _context.Entry(webhookEvent);
+        if (entry.State != EntityState.Detached)
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        return affected == 1;
     }
 
     public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)

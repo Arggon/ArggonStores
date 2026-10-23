@@ -49,6 +49,28 @@ public class WebhookEvent
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? ProcessedAt { get; private set; }
 
+    /// <summary>
+    /// Not persisted. The lease this worker claimed the event with (Security P3, #759):
+    /// SaveOutcomeAsync only writes the outcome while the row is still Processing with
+    /// this exact LockedUntil, so a worker whose lease expired and was reclaimed by
+    /// another worker cannot overwrite the newer outcome.
+    /// </summary>
+    public DateTime? ClaimedLeaseUntil { get; private set; }
+
+    /// <summary>Remembers the claimed lease (see <see cref="ClaimedLeaseUntil"/>).</summary>
+    public void RecordClaim(DateTime lockedUntil)
+    {
+        ClaimedLeaseUntil = TruncateToMicroseconds(lockedUntil);
+    }
+
+    /// <summary>
+    /// PostgreSQL timestamptz keeps microseconds; .NET ticks are 100 ns. The lease is
+    /// truncated so the stored value equals the in-memory one for the conditional
+    /// SaveOutcomeAsync comparison.
+    /// </summary>
+    public static DateTime TruncateToMicroseconds(DateTime value) =>
+        new(value.Ticks - (value.Ticks % 10), value.Kind);
+
     public void MarkProcessing(DateTime lockedUntil)
     {
         if (Status != WebhookEventStatus.Pending)
@@ -62,7 +84,8 @@ public class WebhookEvent
         }
 
         Status = WebhookEventStatus.Processing;
-        LockedUntil = lockedUntil;
+        LockedUntil = TruncateToMicroseconds(lockedUntil);
+        ClaimedLeaseUntil = LockedUntil;
         UpdatedAt = DateTime.UtcNow;
     }
 
