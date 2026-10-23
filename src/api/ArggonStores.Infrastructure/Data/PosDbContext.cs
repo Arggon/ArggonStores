@@ -419,7 +419,16 @@ public class PosDbContext : DbContext
                 .IsRequired();
 
             entity.HasIndex(s => s.ExternalId)
-                .IsUnique();
+                .IsUnique()
+                .HasDatabaseName(Sale.ExternalIdUniqueIndexName);
+
+            // One sale per e-commerce order (Security P2-1, #746): concurrent "paid"
+            // transitions for the same order cannot both create a sale. POS sales
+            // have no OrderId, hence the filter.
+            entity.HasIndex(s => s.OrderId)
+                .IsUnique()
+                .HasFilter("\"OrderId\" IS NOT NULL")
+                .HasDatabaseName(Sale.OrderIdUniqueIndexName);
 
             entity.Property(s => s.ReceiptNumber)
                 .IsRequired()

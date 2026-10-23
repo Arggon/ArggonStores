@@ -253,11 +253,17 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
         var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
 
-        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
-        Assert.Equal(PaymentStatus.Paid, order.PaymentStatus);
         Assert.Equal("Paid", updatedOrder.Status);
         Assert.Equal("Paid", updatedOrder.PaymentStatus);
-        Assert.NotNull(order.PaidAt);
+
+        // #746: the paid transaction clears the ChangeTracker and reloads the order under
+        // the row lock, so the local instance is detached; assert the persisted row.
+        using var verifyScope = _factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var stored = await db.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(EcommerceOrderStatus.Paid, stored.Status);
+        Assert.Equal(PaymentStatus.Paid, stored.PaymentStatus);
+        Assert.NotNull(stored.PaidAt);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

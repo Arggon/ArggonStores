@@ -17,17 +17,31 @@ public class MercadoPagoWebhookController : ControllerBase
 {
     private const string MercadoPagoProvider = "MercadoPago";
 
+    /// <summary>
+    /// Maximum age (and clock-skew allowance) of the signed <c>ts</c> (Security P2-6).
+    /// 24 hours, not minutes: MercadoPago re-delivers with the ORIGINAL signature after
+    /// an outage on our side, and a short window would leave paid orders pending. A
+    /// replay inside the window is harmless: the webhook is only a trigger (status,
+    /// amount, currency and collector are re-fetched from MP with the store's token),
+    /// the body id must equal the signed id, and the inbox dedupes on the payment id.
+    /// Outages longer than 24 h are covered by the reconcile follow-up issue.
+    /// </summary>
+    internal static readonly TimeSpan SignatureMaxAge = TimeSpan.FromHours(24);
+
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
         IWebhookEventRepository webhookEventRepository,
         IStoreMercadoPagoResolver storeMercadoPagoResolver,
         IStoreSettingsRepository storeSettingsRepository,
+        TimeProvider timeProvider,
         ILogger<MercadoPagoWebhookController> logger)
     {
+        _timeProvider = timeProvider;
         _webhookEventRepository = webhookEventRepository;
         _storeMercadoPagoResolver = storeMercadoPagoResolver;
         _storeSettingsRepository = storeSettingsRepository;
@@ -52,7 +66,16 @@ public class MercadoPagoWebhookController : ControllerBase
             Request.Body.Position = 0;
         }
 
-        var notification = ParseNotification(rawBody);
+        MercadoPagoWebhookNotification? notification;
+        try
+        {
+            notification = ParseNotification(rawBody);
+        }
+        catch (JsonException)
+        {
+            _logger.LogWarning("MercadoPago webhook rejected: malformed JSON body.");
+            return BadRequest();
+        }
 
         // Resolve the owning store before touching the event store (design D4): the
         // `cliente` notification-URL parameter is authoritative when present; otherwise
@@ -75,9 +98,33 @@ public class MercadoPagoWebhookController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        if (!IsValidSignature(webhookSecret, rawBody))
+        if (!IsValidSignature(webhookSecret, rawBody, out var signedTimestamp))
         {
             return Forbid();
+        }
+
+        // Replay protection (Security P2-6): a valid signature only vouches for the
+        // query data.id and ts in its manifest. Reject stale signatures, and reject a
+        // body whose payment id differs from the signed one.
+        if (!IsFresh(signedTimestamp))
+        {
+            _logger.LogWarning(
+                "MercadoPago webhook rejected for store {StoreId}: signature timestamp outside the {MaxAgeHours}-hour window.",
+                storeId,
+                SignatureMaxAge.TotalHours);
+            return Forbid();
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification?.PaymentId))
+        {
+            var signedDataId = Request.Query["data.id"].ToString().Trim();
+            if (!string.Equals(signedDataId, notification.PaymentId.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning(
+                    "MercadoPago webhook rejected for store {StoreId}: body payment id is not the signed data.id.",
+                    storeId);
+                return Forbid();
+            }
         }
 
         if (notification is null
@@ -157,8 +204,33 @@ public class MercadoPagoWebhookController : ControllerBase
         return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
     }
 
-    private bool IsValidSignature(string webhookSecret, string rawBody)
+    private bool IsFresh(string signedTimestamp)
     {
+        if (!long.TryParse(signedTimestamp, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var raw))
+        {
+            return false;
+        }
+
+        // MercadoPago documents ts in seconds; accept milliseconds too.
+        DateTimeOffset signedAt;
+        try
+        {
+            signedAt = raw > 100_000_000_000L
+                ? DateTimeOffset.FromUnixTimeMilliseconds(raw)
+                : DateTimeOffset.FromUnixTimeSeconds(raw);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+
+        var age = _timeProvider.GetUtcNow() - signedAt;
+        return age.Duration() <= SignatureMaxAge;
+    }
+
+    private bool IsValidSignature(string webhookSecret, string rawBody, out string signedTimestamp)
+    {
+        signedTimestamp = string.Empty;
         var signatureHeader = Request.Headers["x-signature"].ToString();
         var requestId = Request.Headers["x-request-id"].ToString();
 
@@ -184,6 +256,7 @@ public class MercadoPagoWebhookController : ControllerBase
         parts.Add($"ts:{ts}");
 
         var manifest = string.Join(';', parts) + ";";
+        signedTimestamp = ts;
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhookSecret));
         var computedSignature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(manifest)))

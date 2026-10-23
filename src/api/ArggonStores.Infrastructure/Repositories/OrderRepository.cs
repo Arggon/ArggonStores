@@ -22,6 +22,16 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return affected == 1;
     }
 
+    // Virtual so the real-Postgres race test can commit a cancel just before the lock.
+    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var statuses = await _context.Database
+            .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+
+        return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
+    }
+
     public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders

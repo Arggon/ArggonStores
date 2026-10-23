@@ -69,6 +69,10 @@ public class OrderServiceUnitTests
         inventoryRepository
             .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        // The paid transition re-checks the committed status under the row lock (#746).
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         var service = new OrderService(
             orderRepository.Object,
@@ -134,6 +138,11 @@ public class OrderServiceUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
+        // Every transition re-checks the committed status under the row lock (#746
+        // round 4); the mocked row holds the order's current status.
+        orderRepository
+            .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => order.Status);
     }
 
     // ── OrderChanged publishing ──────────────────────────────────────

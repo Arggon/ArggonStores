@@ -162,6 +162,31 @@ public class MercadoPagoGatewayUnitTests
     }
 
     [Fact]
+    public async Task CreatePreference_WithDefaultPosSettings_UsesArs()
+    {
+        var resolver = ResolverFor(StoreAToken, StoreBToken);
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(resolver, preferenceClient, new CapturingHttpClient("{}"));
+
+        await gateway.CreatePreferenceAsync(StoreA, NewPreferenceRequest());
+
+        Assert.Contains("\"currency_id\":\"ARS\"", preferenceClient.RequestContent(0), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreatePreference_ConfiguredCurrency_OverridesDefault()
+    {
+        var resolver = ResolverFor(StoreAToken, StoreBToken);
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(resolver, preferenceClient, new CapturingHttpClient("{}"),
+            new PosSettings { CurrencyCode = "usd" });
+
+        await gateway.CreatePreferenceAsync(StoreA, NewPreferenceRequest());
+
+        Assert.Contains("\"currency_id\":\"USD\"", preferenceClient.RequestContent(0), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ProcessCardPayment_SendsStoreAccessToken_AndNeverMutatesGlobalStatic()
     {
         var resolver = ResolverFor(StoreAToken, StoreBToken);

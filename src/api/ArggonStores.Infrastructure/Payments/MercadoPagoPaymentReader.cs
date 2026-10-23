@@ -54,8 +54,12 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
 
         return new MercadoPagoPaymentDetails
         {
+            Id = payment.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             Status = payment.Status ?? string.Empty,
-            ExternalReference = payment.ExternalReference
+            ExternalReference = payment.ExternalReference,
+            TransactionAmount = payment.TransactionAmount,
+            CurrencyId = payment.CurrencyId,
+            CollectorId = payment.CollectorId?.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
     }
 }

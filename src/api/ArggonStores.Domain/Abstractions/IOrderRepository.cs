@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Abstractions;
 
@@ -15,6 +16,13 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     /// the reserved stock (Paid keeps it, a release restores it).
     /// </summary>
     Task<bool> TryConsumeStockReservationAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks the order row (<c>SELECT … FOR UPDATE</c>) inside the caller's transaction
+    /// and returns its committed status, or null when the order does not exist.
+    /// Serializes concurrent paid transitions (Security P2-1, #746).
+    /// </summary>
+    Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
     Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);

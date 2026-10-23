@@ -635,6 +635,7 @@ public class SaleService : ISaleService
             now,
             "Ecommerce",
             order.PaymentMethod);
+        sale.LinkToOrder(order.Id);
         sale.Items = saleItems;
 
         await _saleRepository.AddAsync(sale, cancellationToken);
