@@ -890,8 +890,11 @@ public class OrderService : IOrderService
             return order;
         }
 
+        // Security P3-4: only a *provider* payment counts as an earlier charge. A manual
+        // Mark-as-Paid leaves the preference row Paid with no payment id; the real MP
+        // approval that follows binds that row and is not a double charge.
         var alreadyPaidByOther = order.PaymentTransactions.Any(t =>
-            t.Status == PaymentStatus.Paid && !IsSamePayment(t, paymentId));
+            t.Status == PaymentStatus.Paid && HasProviderPaymentId(t) && !IsSamePayment(t, paymentId));
 
         var isNewPaymentId = RecordProviderPayment(order, paymentId, PaymentStatus.Paid, providerStatus, now);
 
@@ -993,6 +996,9 @@ public class OrderService : IOrderService
         }
 
         var provider = rows[0].Provider;
+        // Amount: the webhook processor rejects any MP payment whose transaction_amount
+        // differs from order.Total (2-decimal compare) before reaching here, so order.Total
+        // is the amount MP charged.
         var row = new PaymentTransaction(Guid.NewGuid(), order.Id, provider, order.Total, status, now);
         row.RecordProviderPayment(paymentId, status, providerStatus, now);
         _orderRepository.AddPaymentTransaction(row);
@@ -1003,6 +1009,9 @@ public class OrderService : IOrderService
     private static bool IsSamePayment(PaymentTransaction transaction, string paymentId) =>
         transaction.ProviderPaymentId == paymentId
         || (transaction.ProviderPaymentId is null && transaction.ProviderReference == paymentId && IsNumericPaymentId(paymentId));
+
+    private static bool HasProviderPaymentId(PaymentTransaction transaction) =>
+        transaction.ProviderPaymentId is not null || IsNumericPaymentId(transaction.ProviderReference);
 
     private static bool IsNumericPaymentId(string? value) =>
         !string.IsNullOrEmpty(value) && value.All(char.IsAsciiDigit);

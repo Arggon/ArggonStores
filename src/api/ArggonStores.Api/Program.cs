@@ -183,9 +183,15 @@ var posHealthUrl = builder.Configuration["PosSettings:PosBaseUrl"]
     ?? builder.Configuration["services__pos__http__0"]
     ?? "";
 
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<PaymentIndexesStartupCheck>();
+}
+
 builder.Services.AddHealthChecks()
     .AddCheck<PostgreSqlHealthCheck>("PostgreSQL")
     .AddCheck<MercadoPagoHealthCheck>("mercado_pago")
+    .AddCheck<PaymentIndexesHealthCheck>("payment_indexes", failureStatus: HealthStatus.Degraded)
     .AddCheck("api", () => HealthCheckResult.Healthy("API is running"))
     .AddAsyncCheck("pos", async ct =>
     {
@@ -603,7 +609,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    Predicate = check => check.Name is "api" or "pos",
+    Predicate = check => check.Name is "api" or "pos" or "payment_indexes",
     ResponseWriter = WriteDetailedResponse
 });
 

@@ -18,6 +18,14 @@ public sealed record PaymentIdBackfillOptions
 
     /// <summary>Create the global unique (Provider, ProviderPaymentId) index afterwards.</summary>
     public bool CreateUniqueIndex { get; init; } = true;
+
+    /// <summary>Drop INVALID copies of the AddAttentionAndRestoreIndexes indexes, rebuild and verify.</summary>
+    public bool RepairMigrationIndexes { get; init; } = true;
+
+    /// <summary>Re-count rounds when SKIP LOCKED left candidates behind (Security P3-1).</summary>
+    public int LockedRowRetries { get; init; } = 5;
+
+    public TimeSpan LockedRowRetryDelay { get; init; } = TimeSpan.FromSeconds(2);
 }
 
 /// <summary>A payment id that would end up on more than one PaymentTransactions row.</summary>
@@ -107,6 +115,12 @@ public static class PaymentIdBackfill
 
         if (options.DryRun)
         {
+            // Data L6: show what would be copied so the operator can sanity-check the shape.
+            foreach (var (id, reference) in await SampleCandidatesAsync(connection, 10, cancellationToken))
+            {
+                await log.WriteLineAsync($"  SAMPLE {id}: ProviderReference={reference}");
+            }
+
             return new PaymentIdBackfillResult(candidates, 0, 0, duplicates, false);
         }
 
@@ -130,6 +144,33 @@ public static class PaymentIdBackfill
             await log.WriteLineAsync($"Batch {batches}: {affected} rows (total {updated}).");
         }
 
+        // Security P3-1: a batch that only met rows the app holds locked (SKIP LOCKED)
+        // returns 0 while candidates remain. Re-count and retry before building the index.
+        for (var attempt = 1; ; attempt++)
+        {
+            var remaining = await CountCandidatesAsync(connection, cancellationToken);
+            if (remaining == 0)
+            {
+                break;
+            }
+
+            if (attempt > options.LockedRowRetries)
+            {
+                throw new InvalidOperationException(
+                    $"{remaining} candidate rows are still locked by other transactions after {options.LockedRowRetries} retries; re-run the job.");
+            }
+
+            await log.WriteLineAsync($"{remaining} candidates were locked; retry {attempt}/{options.LockedRowRetries}.");
+            await Task.Delay(options.LockedRowRetryDelay, cancellationToken);
+            int affected;
+            while ((affected = await RunBatchAsync(connection, options, cancellationToken)) > 0)
+            {
+                updated += affected;
+                batches++;
+                await log.WriteLineAsync($"Batch {batches}: {affected} rows (total {updated}).");
+            }
+        }
+
         var indexCreated = false;
         if (options.CreateUniqueIndex)
         {
@@ -140,12 +181,39 @@ public static class PaymentIdBackfill
                 throw new PaymentIdDuplicatesFoundException(duplicates);
             }
 
-            await CreateUniqueIndexAsync(connection, options, cancellationToken);
+            await PaymentIdIndexes.EnsureAsync(connection, PaymentIdIndexes.ProviderPaymentIdUnique, SanitizeTimeout(options.LockTimeout), cancellationToken);
             indexCreated = true;
             await log.WriteLineAsync($"Unique index {PaymentTransaction.ProviderPaymentIdUniqueIndexName} is valid.");
         }
 
+        if (options.RepairMigrationIndexes)
+        {
+            // Security P2-1: the migration's CONCURRENTLY indexes can be left INVALID by an
+            // interrupted startup; drop such copies, rebuild and verify.
+            foreach (var index in PaymentIdIndexes.MigrationIndexes)
+            {
+                await PaymentIdIndexes.EnsureAsync(connection, index, SanitizeTimeout(options.LockTimeout), cancellationToken);
+                await log.WriteLineAsync($"Index {index.Name} is valid.");
+            }
+        }
+
         return new PaymentIdBackfillResult(candidates, updated, batches, duplicates, indexCreated);
+    }
+
+    public static async Task<IReadOnlyList<(Guid Id, string ProviderReference)>> SampleCandidatesAsync(
+        NpgsqlConnection connection, int limit, CancellationToken cancellationToken = default)
+    {
+        var result = new List<(Guid, string)>();
+        await using var command = new NpgsqlCommand(
+            $"SELECT \"Id\", \"ProviderReference\" FROM \"PaymentTransactions\" WHERE {CandidateFilter} ORDER BY \"Id\" LIMIT @limit", connection);
+        command.Parameters.AddWithValue("limit", limit);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add((reader.GetGuid(0), reader.GetString(1)));
+        }
+
+        return result;
     }
 
     public static async Task<long> CountCandidatesAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
@@ -190,48 +258,6 @@ public static class PaymentIdBackfill
 
         await transaction.CommitAsync(cancellationToken);
         return affected;
-    }
-
-    private static async Task CreateUniqueIndexAsync(NpgsqlConnection connection, PaymentIdBackfillOptions options, CancellationToken cancellationToken)
-    {
-        var name = PaymentTransaction.ProviderPaymentIdUniqueIndexName;
-
-        await using (var setTimeout = new NpgsqlCommand($"SET lock_timeout = '{SanitizeTimeout(options.LockTimeout)}'", connection))
-        {
-            await setTimeout.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        try
-        {
-            // CONCURRENTLY cannot run inside a transaction block: autocommit command.
-            await using var create = new NpgsqlCommand($"""
-                CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{name}"
-                ON "PaymentTransactions" ("Provider", "ProviderPaymentId")
-                WHERE "ProviderPaymentId" IS NOT NULL
-                """, connection)
-            {
-                CommandTimeout = 0
-            };
-            await create.ExecuteNonQueryAsync(cancellationToken);
-        }
-        finally
-        {
-            await using var reset = new NpgsqlCommand("RESET lock_timeout", connection);
-            await reset.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await using var check = new NpgsqlCommand("""
-            SELECT i.indisvalid
-            FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-            WHERE c.relname = @name
-            """, connection);
-        check.Parameters.AddWithValue("name", name);
-        var valid = await check.ExecuteScalarAsync(cancellationToken);
-        if (valid is not true)
-        {
-            throw new InvalidOperationException(
-                $"Index {name} is missing or INVALID (an interrupted concurrent build). Drop it with DROP INDEX CONCURRENTLY and re-run.");
-        }
     }
 
     private static string SanitizeTimeout(string value)

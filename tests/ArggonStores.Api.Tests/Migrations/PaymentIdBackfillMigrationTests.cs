@@ -2,7 +2,6 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Data.Maintenance;
-using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -11,10 +10,10 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>
-/// #759 (Data): real-Postgres checks for the payment-id migrations, the
+/// #759 (Data): real-Postgres checks for the payment-id migrations and the
 /// backfill-payment-ids job (counts, dry-run, duplicate failure, idempotent re-run,
-/// global unique index) and the lock-guarded write paths (concurrent insert of the
-/// same payment id, conditional SaveOutcome, stock restore claimed once), plus Down.
+/// valid indexes incl. INVALID-copy repair) plus Down. The runtime races live in
+/// Controllers/PaymentIdConcurrencyPostgreSqlTests.
 /// Rows are seeded in the pre-#759 shape: the MP payment id lives in ProviderReference.
 /// </summary>
 public class PaymentIdBackfillMigrationTests : IAsyncLifetime
@@ -120,94 +119,40 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == other)).ProviderPaymentId);
     }
 
-    // ── unique index / concurrency ─────────────────────────────────────────
-
     [Fact]
-    public async Task AfterBackfill_ConcurrentInsertOfSamePaymentId_ExactlyOneWins_LoserIsUniqueViolationOnIndex()
+    public async Task Backfill_RepairsAnInvalidMigrationIndex()
     {
-        await using (var connection = await OpenAsync())
+        await using var connection = await OpenAsync();
+        var index = PaymentIdIndexes.StockRestoreBackstop;
+        // Simulate an interrupted CONCURRENTLY build: mark the index INVALID.
+        await using (var cmd = new NpgsqlCommand(
+            $"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '\"{index.Name}\"'::regclass", connection))
         {
-            await PaymentIdBackfill.RunAsync(connection, new PaymentIdBackfillOptions());
+            await cmd.ExecuteNonQueryAsync();
         }
+        Assert.Equal(IndexState.Invalid, (await PaymentIdIndexes.GetStatesAsync(connection))[index.Name]);
 
-        var orderA = await SeedOrderWithRowAsync(null, PaymentStatus.Pending);
-        var orderB = await SeedOrderWithRowAsync(null, PaymentStatus.Pending);
-        var orderIdA = await OrderIdOfAsync(orderA);
-        var orderIdB = await OrderIdOfAsync(orderB);
+        await PaymentIdBackfill.RunAsync(connection, new PaymentIdBackfillOptions());
 
-        async Task<Exception?> InsertAsync(Guid orderId)
-        {
-            await using var context = CreateContext();
-            var row = new PaymentTransaction(Guid.NewGuid(), orderId, "MercadoPago", 10m, PaymentStatus.Pending, DateTime.UtcNow);
-            row.RecordProviderPayment("9999", PaymentStatus.Paid, "approved", DateTime.UtcNow);
-            context.PaymentTransactions.Add(row);
-            return await Record.ExceptionAsync(() => context.SaveChangesAsync());
-        }
-
-        var results = await Task.WhenAll(InsertAsync(orderIdA), InsertAsync(orderIdB));
-
-        Assert.Single(results, r => r is null);
-        var loser = Assert.IsType<DbUpdateException>(Assert.Single(results, r => r is not null));
-        Assert.True(new NpgsqlDbExceptionInspector().IsUniqueViolationOn(loser, PaymentTransaction.ProviderPaymentIdUniqueIndexName));
-        await using var verify = CreateContext();
-        Assert.Equal(1, await verify.PaymentTransactions.CountAsync(t => t.ProviderPaymentId == "9999"));
+        var states = await PaymentIdIndexes.GetStatesAsync(connection);
+        Assert.All(PaymentIdIndexes.All, i => Assert.Equal(IndexState.Valid, states[i.Name]));
     }
 
     [Fact]
-    public async Task StockRestoreClaim_SucceedsOnce_AndStockMovementBackstopRejectsSecondRestore()
+    public async Task AfterMigrate_MigrationIndexesAreValid_AndConstraintsValidated()
     {
-        var row = await SeedOrderWithRowAsync("4001", PaymentStatus.Paid);
-        var orderId = await OrderIdOfAsync(row);
+        await using var connection = await OpenAsync();
+        var states = await PaymentIdIndexes.GetStatesAsync(connection);
+        Assert.All(PaymentIdIndexes.MigrationIndexes, i => Assert.Equal(IndexState.Valid, states[i.Name]));
+        Assert.Equal(IndexState.Missing, states[PaymentIdIndexes.ProviderPaymentIdUnique.Name]);
 
-        bool first, second;
-        await using (var c1 = CreateContext())
+        await using var cmd = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_constraint WHERE conname = ANY(@n) AND convalidated", connection);
+        cmd.Parameters.AddWithValue("n", new[]
         {
-            first = await new OrderRepository(c1).TryClaimStockRestoreAsync(orderId, DateTime.UtcNow);
-        }
-        await using (var c2 = CreateContext())
-        {
-            second = await new OrderRepository(c2).TryClaimStockRestoreAsync(orderId, DateTime.UtcNow);
-        }
-        Assert.True(first);
-        Assert.False(second);
-
-        await using var context = CreateContext();
-        context.StockMovements.Add(RestoreMovement(orderId));
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-        context.StockMovements.Add(RestoreMovement(orderId));
-        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-        Assert.True(new NpgsqlDbExceptionInspector().IsUniqueViolationOn(ex, StockMovement.OrderStockRestoreUniqueIndexName));
-    }
-
-    [Fact]
-    public async Task SaveOutcome_IsConditionalOnTheClaimedLease()
-    {
-        await using (var seed = CreateContext())
-        {
-            Assert.True(await new WebhookEventRepository(seed).AddAsync(new WebhookEvent(Guid.NewGuid(), "MercadoPago", "5001", "{}", DateTime.UtcNow, StoreId)));
-        }
-
-        var now = DateTime.UtcNow;
-        await using var workerA = CreateContext();
-        var repoA = new WebhookEventRepository(workerA);
-        var claimedA = Assert.Single(await repoA.ClaimPendingAsync(10, now, TimeSpan.FromMinutes(1)));
-
-        // Worker A's lease expires and worker B reclaims the event.
-        await using var workerB = CreateContext();
-        var repoB = new WebhookEventRepository(workerB);
-        var claimedB = Assert.Single(await repoB.ClaimPendingAsync(10, now.AddMinutes(2), TimeSpan.FromMinutes(5)));
-
-        claimedA.MarkProcessed();
-        Assert.False(await repoA.SaveOutcomeAsync(claimedA));
-
-        claimedB.MarkFailed("boom");
-        Assert.True(await repoB.SaveOutcomeAsync(claimedB));
-
-        await using var verify = CreateContext();
-        var stored = await verify.WebhookEvents.AsNoTracking().SingleAsync();
-        Assert.Equal(claimedB.Status, stored.Status);
-        Assert.Equal("boom", stored.LastError);
+            "CK_PaymentTransactions_RefundedAmount", "CK_EcommerceOrders_AttentionResolvedAfterRaised", "FK_EcommerceOrders_Users_AttentionResolvedBy",
+        });
+        Assert.Equal(3L, (long)(await cmd.ExecuteScalarAsync())!);
     }
 
     // ── Down ────────────────────────────────────────────────────────────────
@@ -250,19 +195,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    private static StockMovement RestoreMovement(Guid orderId) => new()
-    {
-        Id = Guid.NewGuid(),
-        StoreId = StoreId,
-        ProductId = ProductA,
-        Quantity = 1m,
-        Type = MovementType.Inbound,
-        Notes = "restore",
-        CreatedAt = DateTime.UtcNow,
-        EcommerceOrderId = orderId,
-        Reason = StockMovementReason.OrderStockRestore,
-    };
-
     private async Task SeedBaseAsync()
     {
         await using var context = CreateContext();
@@ -281,7 +213,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         var now = DateTime.UtcNow;
         var rowId = Guid.NewGuid();
         var paid = status == PaymentStatus.Paid;
-        var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.Empty, null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,
+        var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,
             null, null, null, null, null, null, 30m, 0m, 30m, now,
             paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment, status, paid ? now : null, now)
         {

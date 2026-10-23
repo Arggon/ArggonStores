@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using ArggonStores.Tests.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Common;
@@ -148,6 +150,38 @@ public class WebhookEventProcessorUnitTests
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, persisted);
         webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Security P3-3: a lost lease (SaveOutcomeAsync = false) is logged, not silent.
+    [Fact]
+    public async Task Process_LeaseLost_LogsWarning()
+    {
+        var paymentReader = new Mock<IMercadoPagoPaymentReader>();
+        var orderService = new Mock<IOrderService>();
+        var webhookEventRepository = new Mock<IWebhookEventRepository>();
+        var logger = new CapturingLogger<WebhookEventProcessor>();
+        var processor = new WebhookEventProcessor(
+            paymentReader.Object,
+            orderService.Object,
+            webhookEventRepository.Object,
+            CreateResolver().Object,
+            Options.Create(new PosSettings()),
+            logger);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+        webhookEventRepository
+            .Setup(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        await processor.ProcessAsync(webhookEvent);
+
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("lease was lost"));
     }
 
     [Fact]

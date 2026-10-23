@@ -95,6 +95,37 @@ public class OrderServicePaymentIdUnitTests
     }
 
     [Fact]
+    public async Task ManualMarkPaid_ThenMpApproval_BindsPreferenceRow_NoDoubleCharge()
+    {
+        // Security P3-4: Mark-as-Paid leaves the preference row Paid without a payment id.
+        var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
+        var preference = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "pref-1", null, DateTime.UtcNow.AddMinutes(-5));
+        order.PaymentTransactions.Add(preference);
+        var h = new Harness(order);
+
+        await h.Service.UpdatePaymentStatusAsync(order.Id, "111", nameof(PaymentStatus.Paid), "approved");
+
+        Assert.Single(order.PaymentTransactions);
+        Assert.Equal("111", preference.ProviderPaymentId);
+        Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
+        h.Orders.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LegacyNumericReferencePaid_ThenNewPaymentId_IsDoubleCharge()
+    {
+        // A pre-#759 row whose ProviderReference holds the MP payment id counts as a provider payment.
+        var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "1000", null, DateTime.UtcNow.AddMinutes(-5)));
+        var h = new Harness(order);
+
+        await h.Service.UpdatePaymentStatusAsync(order.Id, "2000", nameof(PaymentStatus.Paid), "approved");
+
+        Assert.Equal(2, order.PaymentTransactions.Count);
+        Assert.Equal(OrderAttentionReason.DoubleCharge, order.AttentionReason);
+    }
+
+    [Fact]
     public async Task Replay_SamePaymentIdOnPaidOrder_IsNoOp()
     {
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);

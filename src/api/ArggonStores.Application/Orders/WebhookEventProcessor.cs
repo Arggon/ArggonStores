@@ -60,7 +60,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
                 ex.OrderId,
                 PaymentAfterCancellationException.RefundRequiredMarker);
             webhookEvent.MarkProcessed();
-            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+            await SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.Processed;
         }
         catch (DuplicateProviderPaymentException ex)
@@ -72,7 +72,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
                 "Rejected MercadoPago payment {ProviderReference}: it is already recorded on another payment transaction.",
                 webhookEvent.ProviderReference);
             webhookEvent.MarkFailed(error);
-            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+            await SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.PermanentFailure(error);
         }
         catch (Exception ex) when (IsTransient(ex))
@@ -92,7 +92,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
             var error = $"Permanent failure: {ex.Message}";
             webhookEvent.MarkFailed(error);
-            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+            await SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.PermanentFailure(error);
         }
     }
@@ -175,7 +175,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         await _orderService.UpdatePaymentStatusAsync(orderId, webhookEvent.ProviderReference, mappedPaymentStatus.ToString(), payment.Status, cancellationToken);
 
         webhookEvent.MarkProcessed();
-        await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+        await SaveOutcomeAsync(webhookEvent, cancellationToken);
 
         _logger.LogInformation(
             "MercadoPago webhook event processed for {ProviderReference}.",
@@ -275,7 +275,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             reason);
 
         webhookEvent.MarkFailed(reason);
-        await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+        await SaveOutcomeAsync(webhookEvent, cancellationToken);
     }
 
     // Mirrors the mapping previously inlined in MercadoPagoWebhookController.TryMapPaymentStatus.
@@ -314,5 +314,19 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             // Security P2-a (#746): a lost race on the order row is retryable (bounded by
             // the dispatcher's retry budget), never a permanent drop of a real approval.
             or OrderConcurrencyException;
+    }
+
+    /// <summary>
+    /// Security P3-3: a false result means the lease was lost (another worker reclaimed
+    /// the event) and this worker's outcome was discarded; make that visible.
+    /// </summary>
+    private async Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken)
+    {
+        if (!await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Webhook event {WebhookEventId} ({Provider} {ProviderReference}): outcome {Status} not saved, the processing lease was lost to another worker.",
+                webhookEvent.Id, webhookEvent.Provider, webhookEvent.ProviderReference, webhookEvent.Status);
+        }
     }
 }
