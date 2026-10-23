@@ -31,6 +31,10 @@ it is the source of truth for what builds and tests:
   stories → tasks/bugs) and product docs (`ArggonManager/docs/`: capability
   specs, engineering standards, deploy guide, runbooks, and ADRs).
   `DESIGN.md` holds the design tokens.
+- `docs/` — end-user documentation and customer-facing release notes:
+  `docs/es-AR/` (source of truth, voseo) and `docs/en/` (English mirror).
+  Engineering material (specs, ADRs, runbooks, the board) stays in
+  `ArggonManager/docs/` and `ArggonManager/`.
 
 ## Getting Started
 
