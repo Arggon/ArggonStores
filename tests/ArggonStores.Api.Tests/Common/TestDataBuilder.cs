@@ -111,12 +111,12 @@ public sealed class TestDataBuilder
     /// Registers a <see cref="StoreProduct"/> link, guarded by the unique
     /// <c>(StoreId, ProductId)</c> index.
     /// </summary>
-    public TestDataBuilder WithStoreProduct(Guid storeId, Guid productId)
+    public TestDataBuilder WithStoreProduct(Guid storeId, Guid productId, bool isActive = true)
     {
         _seedActions.Add(async (context, now) =>
         {
             if (await context.StoreProducts.AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId)) return;
-            context.StoreProducts.Add(new StoreProduct { Id = Guid.NewGuid(), StoreId = storeId, ProductId = productId, AddedAt = now, IsActive = true });
+            context.StoreProducts.Add(new StoreProduct { Id = Guid.NewGuid(), StoreId = storeId, ProductId = productId, AddedAt = now, IsActive = isActive });
         });
         return this;
     }

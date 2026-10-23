@@ -10,9 +10,10 @@ namespace ArggonStores.Tests.Migrations;
 
 /// <summary>
 /// Issue #729: the <c>AddCatalogOwnership</c> backfill. There is no creator data, so a
-/// product is Store-owned only when exactly one store links it; multi-store and unlinked
-/// products are Platform. A category is Store-owned only when all its products belong to
-/// one store; mixed and empty categories are Platform. The CHECK constraint must reject
+/// product is Store-owned only when exactly one store actively links it (inactive links
+/// are not linkers); multi-store and unlinked
+/// products are Platform. A category is Store-owned only when all its active products belong
+/// to one store (soft-deleted products are ignored); mixed and empty categories are Platform. The CHECK constraint must reject
 /// any other OwnerType/OwnerStoreId combination, and re-running the backfill changes nothing.
 /// </summary>
 public class CatalogOwnershipMigrationTests : IAsyncLifetime
@@ -29,6 +30,14 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
     private static readonly Guid MultiLinked = Guid.Parse("b7290000-0000-0000-0000-000000000002");
     private static readonly Guid Unlinked = Guid.Parse("b7290000-0000-0000-0000-000000000003");
     private static readonly Guid SingleLinkedInMixed = Guid.Parse("b7290000-0000-0000-0000-000000000004");
+    // Low 1: Store1 active + Store2 inactive link -> Store1 (inactive links are not linkers).
+    private static readonly Guid ActivePlusInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000005");
+    // Low 1: only an inactive link -> Platform (unlinked bucket).
+    private static readonly Guid OnlyInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000006");
+    // Low 2: soft-deleted product owned by Store2 sitting in a Store1 category is ignored.
+    private static readonly Guid SoftDeletedOtherStore = Guid.Parse("b7290000-0000-0000-0000-000000000007");
+    private static readonly Guid SoftDeletedOnly = Guid.Parse("b7290000-0000-0000-0000-000000000008");
+    private static readonly Guid SoftDeletedOnlyCategory = Guid.Parse("c7290000-0000-0000-0000-000000000004");
 
     private string _connectionString = null!;
 
@@ -59,6 +68,9 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         AssertOwner(OwnerType.Store, Store1, products[SingleLinkedInMixed].OwnerType, products[SingleLinkedInMixed].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, products[MultiLinked].OwnerType, products[MultiLinked].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, products[Unlinked].OwnerType, products[Unlinked].OwnerStoreId);
+        AssertOwner(OwnerType.Store, Store1, products[ActivePlusInactiveLink].OwnerType, products[ActivePlusInactiveLink].OwnerStoreId);
+        AssertOwner(OwnerType.Platform, null, products[OnlyInactiveLink].OwnerType, products[OnlyInactiveLink].OwnerStoreId);
+        AssertOwner(OwnerType.Store, Store2, products[SoftDeletedOtherStore].OwnerType, products[SoftDeletedOtherStore].OwnerStoreId);
     }
 
     [Fact]
@@ -70,6 +82,8 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         AssertOwner(OwnerType.Store, Store1, categories[SingleStoreCategory].OwnerType, categories[SingleStoreCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[MixedCategory].OwnerType, categories[MixedCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[EmptyCategory].OwnerType, categories[EmptyCategory].OwnerStoreId);
+        // Only soft-deleted products -> counts as empty -> Platform.
+        AssertOwner(OwnerType.Platform, null, categories[SoftDeletedOnlyCategory].OwnerType, categories[SoftDeletedOnlyCategory].OwnerStoreId);
     }
 
     [Fact]
@@ -142,7 +156,7 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
-        foreach (var (id, name) in new[] { (SingleStoreCategory, "Single"), (MixedCategory, "Mixed"), (EmptyCategory, "Empty") })
+        foreach (var (id, name) in new[] { (SingleStoreCategory, "Single"), (MixedCategory, "Mixed"), (EmptyCategory, "Empty"), (SoftDeletedOnlyCategory, "SoftDeletedOnly") })
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO \"Categories\" (\"Id\", \"Name\", \"ParentCategoryId\") VALUES ({id}, {name}, NULL)");
 
@@ -150,20 +164,29 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         await InsertProductAsync(context, MultiLinked, "MIG729_2", MixedCategory, now);
         await InsertProductAsync(context, Unlinked, "MIG729_3", MixedCategory, now);
         await InsertProductAsync(context, SingleLinkedInMixed, "MIG729_4", MixedCategory, now);
+        await InsertProductAsync(context, ActivePlusInactiveLink, "MIG729_5", SingleStoreCategory, now);
+        await InsertProductAsync(context, OnlyInactiveLink, "MIG729_6", MixedCategory, now);
+        await InsertProductAsync(context, SoftDeletedOtherStore, "MIG729_7", SingleStoreCategory, now, isActive: false);
+        await InsertProductAsync(context, SoftDeletedOnly, "MIG729_8", SoftDeletedOnlyCategory, now, isActive: false);
 
         await new TestDataBuilder()
             .WithStoreProduct(Store1, SingleLinked)
             .WithStoreProduct(Store1, MultiLinked)
             .WithStoreProduct(Store2, MultiLinked)
             .WithStoreProduct(Store1, SingleLinkedInMixed)
+            .WithStoreProduct(Store1, ActivePlusInactiveLink)
+            .WithStoreProduct(Store2, ActivePlusInactiveLink, isActive: false)
+            .WithStoreProduct(Store2, OnlyInactiveLink, isActive: false)
+            .WithStoreProduct(Store2, SoftDeletedOtherStore)
+            .WithStoreProduct(Store1, SoftDeletedOnly)
             .SaveAsync(_connectionString);
     }
 
-    private static Task InsertProductAsync(PosDbContext context, Guid id, string barcode, Guid categoryId, DateTime createdAt) =>
+    private static Task InsertProductAsync(PosDbContext context, Guid id, string barcode, Guid categoryId, DateTime createdAt, bool isActive = true) =>
         context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "Products" ("Id", "Barcode", "Name", "Description", "UnitType", "TaxRate", "CategoryId", "IsActive", "CreatedAt", "UpdatedAt")
-            VALUES ({id}, {barcode}, {barcode}, NULL, {(int)UnitType.Unit}, {0.21m}, {categoryId}, TRUE, {createdAt}, {createdAt})
+            VALUES ({id}, {barcode}, {barcode}, NULL, {(int)UnitType.Unit}, {0.21m}, {categoryId}, {isActive}, {createdAt}, {createdAt})
             """);
 
     private PosDbContext CreateContext()

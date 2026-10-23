@@ -32,13 +32,18 @@ public class CatalogOwnershipUnitTests
     }
 
     private static (ProductService Service, Mock<IProductRepository> Products, Mock<IUnitOfWork> UnitOfWork) CreateProductService(
-        Product product, params Guid[] linkedStores)
+        Product product, params Guid[] linkedStores) => CreateProductService(product, linkedStores, inactiveLinks: []);
+
+    private static (ProductService Service, Mock<IProductRepository> Products, Mock<IUnitOfWork> UnitOfWork) CreateProductService(
+        Product product, Guid[] linkedStores, Guid[] inactiveLinks)
     {
         var products = new Mock<IProductRepository>();
         products.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
 
         var links = new Mock<IStoreProductRepository>();
         links.Setup(r => r.ExistsAsync(It.IsAny<Guid>(), product.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid storeId, Guid _, CancellationToken _) => linkedStores.Contains(storeId) || inactiveLinks.Contains(storeId));
+        links.Setup(r => r.ExistsActiveAsync(It.IsAny<Guid>(), product.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid storeId, Guid _, CancellationToken _) => linkedStores.Contains(storeId));
 
         var unitOfWork = new Mock<IUnitOfWork>();
@@ -110,12 +115,27 @@ public class CatalogOwnershipUnitTests
     }
 
     [Fact]
-    public async Task UpdateProduct_WithoutStoreId_ReturnsNull()
+    public async Task UpdateAndDeleteProduct_ExistingWithoutStoreId_ThrowsOwnership()
+    {
+        // Existing product + no caller store is a 403, not a 404.
+        var product = NewProduct(owner: StoreA);
+        var (service, _, unitOfWork) = CreateProductService(product, StoreA);
+
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), storeId: null));
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.SoftDeleteAsync(product.Id, storeId: null));
+        Assert.True(product.IsActive);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteProduct_MissingIdWithoutStoreId_ReturnsNotFound()
     {
         var product = NewProduct(owner: StoreA);
         var (service, _, _) = CreateProductService(product, StoreA);
+        var missing = Guid.NewGuid();
 
-        Assert.Null(await service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), storeId: null));
+        Assert.Null(await service.UpdateAsync(missing, Hijack(product), Guid.NewGuid(), storeId: null));
+        Assert.False(await service.SoftDeleteAsync(missing, storeId: null));
     }
 
     [Fact]
@@ -137,6 +157,48 @@ public class CatalogOwnershipUnitTests
 
         await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.SoftDeleteAsync(product.Id, StoreA));
         Assert.True(product.IsActive);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteProduct_OwnerWithOnlyInactiveLink_ThrowsOwnership()
+    {
+        // Inactive StoreProducts links are not linkers (same rule as the backfill).
+        var product = NewProduct(owner: StoreA);
+        var (service, _, unitOfWork) = CreateProductService(product, linkedStores: [], inactiveLinks: [StoreA]);
+
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.UpdateAsync(product.Id, Hijack(product), Guid.NewGuid(), StoreA));
+        await Assert.ThrowsAsync<CatalogOwnershipException>(() => service.SoftDeleteAsync(product.Id, StoreA));
+        Assert.True(product.IsActive);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithoutStore_IsRejectedAndNothingIsAdded()
+    {
+        var products = new Mock<IProductRepository>();
+        var categories = new Mock<ICategoryRepository>();
+        categories.Setup(r => r.ExistsAsync(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var service = new ProductService(
+            products.Object,
+            new Mock<IStoreProductRepository>().Object,
+            new Mock<IStoreInventoryRepository>().Object,
+            new Mock<IStoreProductPriceRepository>().Object,
+            categories.Object,
+            new Mock<IUnitOfWork>().Object,
+            new Mock<IStoreProductPriceResolver>().Object,
+            new Mock<IStockVersionService>().Object);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(new CreateProductRequest
+        {
+            Barcode = "7790000000003",
+            Name = "Mate",
+            Price = 10m,
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            CategoryId = CategoryId
+        }, storeId: null));
+
+        products.Verify(r => r.AddAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

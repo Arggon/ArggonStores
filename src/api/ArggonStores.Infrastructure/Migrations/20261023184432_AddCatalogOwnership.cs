@@ -11,10 +11,11 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <summary>
         /// Backfill for issue #729. There is no creator data (Product has no CreatedBy or
         /// creating-store column), so ownership falls back to the single-linker rule:
-        /// a product linked by exactly one store becomes Store-owned by it; every other
+        /// a product actively linked by exactly one store becomes Store-owned by it
+        /// (inactive StoreProducts links are not linkers, matching the edit check); every other
         /// product (multi-store or unlinked) stays Platform. It never picks "the first linker".
-        /// A category becomes Store-owned only if all its products are Store-owned by the same
-        /// store; mixed and empty categories stay Platform. Only rows still at the default
+        /// A category becomes Store-owned only if all its active products are Store-owned by the
+        /// same store (soft-deleted products are ignored); mixed and empty categories stay Platform. Only rows still at the default
         /// (Platform with no store) are touched, so the script is safe to re-run.
         /// Bucket counts are reported with RAISE NOTICE.
         /// </summary>
@@ -33,6 +34,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 FROM (
                     SELECT "ProductId", MIN("StoreId"::text)::uuid AS "StoreId"
                     FROM "StoreProducts"
+                    WHERE "IsActive"
                     GROUP BY "ProductId"
                     HAVING COUNT(DISTINCT "StoreId") = 1
                 ) l
@@ -41,17 +43,17 @@ namespace ArggonStores.Infrastructure.Migrations
 
                 SELECT COUNT(*) INTO multi_store FROM "Products" p
                 WHERE p."OwnerType" = 2
-                  AND (SELECT COUNT(DISTINCT sp."StoreId") FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id") > 1;
+                  AND (SELECT COUNT(DISTINCT sp."StoreId") FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id" AND sp."IsActive") > 1;
                 SELECT COUNT(*) INTO unlinked FROM "Products" p
                 WHERE p."OwnerType" = 2
-                  AND NOT EXISTS (SELECT 1 FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id");
+                  AND NOT EXISTS (SELECT 1 FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id" AND sp."IsActive");
 
                 UPDATE "Categories" c
                 SET "OwnerType" = 1, "OwnerStoreId" = o."StoreId"
                 FROM (
                     SELECT "CategoryId", MIN("OwnerStoreId"::text)::uuid AS "StoreId"
                     FROM "Products"
-                    WHERE "CategoryId" IS NOT NULL
+                    WHERE "CategoryId" IS NOT NULL AND "IsActive"
                     GROUP BY "CategoryId"
                     HAVING COUNT(*) FILTER (WHERE "OwnerType" <> 1) = 0
                        AND COUNT(DISTINCT "OwnerStoreId") = 1
@@ -61,10 +63,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                 SELECT COUNT(*) INTO cat_empty FROM "Categories" c
                 WHERE c."OwnerType" = 2
-                  AND NOT EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id");
+                  AND NOT EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id" AND p."IsActive");
                 SELECT COUNT(*) INTO cat_mixed FROM "Categories" c
                 WHERE c."OwnerType" = 2
-                  AND EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id");
+                  AND EXISTS (SELECT 1 FROM "Products" p WHERE p."CategoryId" = c."Id" AND p."IsActive");
 
                 RAISE NOTICE 'Issue #729 backfill (single-linker fallback, no creator data): products store-owned=%, platform multi-store=%, platform unlinked=%', single_store, multi_store, unlinked;
                 RAISE NOTICE 'Issue #729 backfill: categories store-owned=%, platform mixed=%, platform empty=%', cat_single, cat_mixed, cat_empty;
