@@ -27,7 +27,7 @@ Por defecto la venta es a **Consumidor Final**.
 2. Elegí el cliente de la lista. Si no aparece: "No encontramos clientes con ese dato".
 3. Para sacarlo, tocá **Volver a consumidor final**.
 
-TODO: si el cajero puede crear un cliente nuevo desde el POS (el alta de clientes en la API es solo del Manager).
+La búsqueda muestra hasta 8 resultados. Desde el POS solo podés buscar y elegir clientes: **no podés crear clientes nuevos**. El alta la hace un Manager con **Nuevo cliente** en **Clientes** (`/inventory/customers`).
 
 ### Vista previa
 Con **Vista previa** ves el recibo antes de cobrar. Aparece la marca "SOLO VISTA PREVIA — VENTA NO REGISTRADA".
@@ -35,9 +35,7 @@ Con **Vista previa** ves el recibo antes de cobrar. Aparece la marca "SOLO VISTA
 ## 3. Cobrá
 Al cobrar se abre **Seleccioná el método de pago**:
 - **Efectivo**: cargá el **Efectivo recibido** y el POS calcula el **Cambio**. Si no alcanza, muestra "Insuficiente". Tocá **Completar venta**.
-- **Tarjeta (Mercado Pago)**: aparece solo si el Manager vinculó Mercado Pago y activó **Cobrar con tarjeta (Mercado Pago)** en Configuración de la tienda. Completá el pago con el formulario de Mercado Pago.
-
-TODO: qué medios acepta exactamente el formulario de Mercado Pago (crédito, débito, cuotas).
+- **Tarjeta (Mercado Pago)**: aparece solo si el Manager vinculó Mercado Pago y activó **Cobrar con tarjeta (Mercado Pago)** en Configuración de la tienda. Completá el pago con el formulario de Mercado Pago. Acepta tarjeta de crédito o débito, de 1 a 12 cuotas. Las marcas y los planes de cuotas que aparecen dependen de Mercado Pago y de la cuenta de la tienda.
 
 ## 4. Entregá el recibo
 Después de la venta se muestra el recibo:
@@ -53,7 +51,7 @@ No se puede enviar el recibo por email ni por WhatsApp.
 
 > **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA).
 
-TODO: navegadores compatibles con WebUSB y modelos de impresora probados.
+No hay una lista de impresoras compatibles. Si el navegador no soporta la impresión USB, vas a ver **WebUSB no soportado**. Si no encuentra una impresora, vas a ver **No se encontró una impresora térmica compatible**. Un consejo práctico (no es una garantía): usá Chrome o Edge en una computadora.
 
 ## 5. Ingresos y retiros de efectivo
 Desde el menú **Turno de caja**:
@@ -65,18 +63,17 @@ Los dos quedan registrados en el turno y se suman al cierre.
 ## 6. Pedidos online pendientes
 La barra de **Pedidos pendientes** muestra los pedidos de la tienda online y se actualiza sola. El indicador de conexión te dice el estado:
 - **En vivo**: las actualizaciones llegan al instante.
-- **Reconectando**: pueden demorar.
-- **Sin conexión**: las actualizaciones en vivo están pausadas.
+- **Reconectando**: se está reconectando sola; las actualizaciones pueden demorar.
+- **Sin conexión**: las actualizaciones en vivo están pausadas. Recargá la página.
 
-En cada pedido tocá **Ver detalle** para ver cliente, email, total, estado y productos. Según el estado, podés:
-- **Pagar**
-- **Entregar**
-- **Imprimir recibo**
-- **Cancelar**
+En cada pedido tocá **Ver detalle** para ver cliente, email, total, estado y productos. Los botones dependen del estado del pago:
+- **Pagar**: cuando el pago está pendiente.
+- **Entregar** e **Imprimir recibo**: cuando el pedido está pagado.
+- **Cancelar**: siempre. Si cancelás un pedido pagado, se anula la venta y el stock vuelve al inventario.
+
+Cada acción te pide confirmación.
 
 Si no hay nada: "Sin pedidos pendientes".
-
-TODO: qué estados habilitan cada acción.
 
 ## 7. Cerrá el turno
 1. En el menú **Turno de caja**, tocá **Corte de caja**. Se abre **Cierre de turno** con:
@@ -101,6 +98,7 @@ Después, un Manager revisa el cierre en **Conciliación de caja**.
 | "No se pudo cargar el turno" | Tocá **Reintentar**. Si ya abriste uno, tus datos siguen registrados. |
 | "Ingresá un monto válido" | Usá punto decimal, por ejemplo 10.5, sin separador de miles. |
 | No aparece **Tarjeta (Mercado Pago)** | El Manager tiene que vincular Mercado Pago y activar el cobro con tarjeta. |
-| Falla la impresión térmica | Revisá la conexión USB y tocá **Reintentar**, o usá **Descargar PDF**. |
-| Pedidos en **Sin conexión** | Revisá internet. Las actualizaciones vuelven solas al reconectar. TODO: confirmar si conviene recargar la página. |
+| **WebUSB no soportado** | Usá Chrome o Edge en una computadora, o **Descargar PDF**. |
+| **No se encontró una impresora térmica compatible** o falla la impresión | Revisá la conexión USB y tocá **Reintentar**, o usá **Descargar PDF**. |
+| Pedidos en **Sin conexión** | Revisá internet y recargá la página. |
 | "Escaneo omitido" | Volvé a escanear el producto. |
