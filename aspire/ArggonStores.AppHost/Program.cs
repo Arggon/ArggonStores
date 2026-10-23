@@ -67,7 +67,8 @@ var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: 
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
 // appsettings.json ships AutoMigrate/SeedData=false; ACA runs as Production,
-// so they must be supplied at deploy time for the schema to exist
+// so they must be supplied at deploy time. Prod passes db-automigrate=false (#734):
+// migrations run as a separate step before aspire deploy.
 var dbAutoMigrate = builder.AddParameter("db-automigrate");
 var dbSeedData = builder.AddParameter("db-seeddata");
 // The Blazor WASM POS is hosted on Azure Static Web Apps (see design doc);

@@ -94,8 +94,12 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # #734: prod never migrates at API startup (replicas race, long migrations fail
+  # health checks). Apply migrations beforehand as a separate, explicit step with the
+  # EF migrations bundle (docs/runbooks/backfill-payment-ids.md, step 2). The AppHost
+  # parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
-    Parameters__db_automigrate=true Parameters__db_seeddata=false \
+    Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
