@@ -2,7 +2,7 @@
 
 > English mirror of `docs/es-AR/guia-usuario/03-guia-encargado.md` (the source of truth). Based on `dev` (0bfdf10d). UI labels are quoted in Spanish as the app shows them. Items marked **TODO** are unverified.
 
-This guide is for the store owner or manager (the **Manager** role). It covers day-to-day work in the admin panel after Chapter 1, plus cash shifts and reports. The whole panel (`https://<production-domain>/inventory/...`) is Manager-only. Other roles are sent back to the home page.
+This guide is for the store owner or manager (the **Manager** role). It covers day-to-day work in the admin panel after Chapter 1, plus cash shifts and reports. The whole panel (`/inventory/...`) is Manager-only. Other roles are sent back to the home page.
 
 ## 1. Panel and navigation
 The sidebar, in order:
@@ -43,7 +43,7 @@ Every product needs a category. Tap **Gestionar categorías**, type in **Nueva c
 ### Search, edit and delete
 - Search with **Buscar por nombre o código...** and filter with **Todas las categorías**.
 - The table shows **Producto**, **Código**, **Precio**, **Stock** and **Estado** (**Activo** or **Inactivo**).
-- The pencil (**Editar producto**) opens the form. Tap **Guardar cambios** to save. **Eliminar producto** is also there and asks for confirmation.
+- The pencil (**Editar producto**) opens the form. Tap **Guardar cambios** to save. **Eliminar producto** is also there and asks for confirmation ("Eliminarás este producto permanentemente de tu registro de inventario").
 - A warning icon on a product means its tax rate is invalid. Edit the product to fix it.
 
 ## 3. Your store's stock and prices
@@ -68,7 +68,7 @@ These are the customers a cashier can pick in the POS (cashiers can't create the
 ## 5. Online orders
 **Pedidos** (`/inventory/orders`) lists your online store orders.
 
-**Statuses:** **Pendiente de pago**, **Pagada**, **Completada**, **Anulada** and **Reembolsado**. Filter with **Todos los estados**.
+**Statuses:** **Pendiente de pago**, **Pagada**, **Completada** and **Anulada**. Filter with **Todos los estados**. TODO: the **Reembolsado** status already appears in the UI, but the app doesn't set it yet (pending #823).
 
 **Actions on each order:**
 - **Pendiente de pago**: **Marcar como Pagado**.
@@ -86,12 +86,12 @@ The **Necesita atención** button filters orders with an alert. The number is th
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Refund the extra payment in Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Answer the dispute in Mercado Pago. |
 | **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Fix the stock manually if needed. |
-| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. |
-| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. |
+| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. TODO: the app doesn't raise this alert yet (pending #823). |
+| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. TODO: the app doesn't raise this alert yet (pending #823). |
 
 The banner lists the **Pagos en Mercado Pago** with their numbers. The app **doesn't refund money**. You refund from your own Mercado Pago account. Once it's handled, tap **Marcar como resuelto** ("Pedido marcado como resuelto"). If the alert changed while you were viewing it, refresh the order and try again.
 
-A **Reembolsado** order shows the reason (**Reembolso** or **Contracargo**) and whether the stock was restored automatically ("El stock de este pedido no se repuso" means it wasn't).
+TODO (pending #823): a **Reembolsado** order shows the reason (**Reembolso** or **Contracargo**) and whether the stock was restored automatically ("El stock de este pedido no se repuso" means it wasn't).
 
 ## 6. Sales history and voids
 **Ventas** (`/inventory/sales-history`) lists POS sales.
@@ -152,7 +152,7 @@ With **Exigir aprobador independiente** on, trying to approve or adjust a shift 
 Shift dates and times are shown in the store's time zone (section 8).
 
 ## 11. Dashboard
-**Panel de inventario** (`/inventory`):
+**Panel de inventario** (`/inventory`), "Resumen de tu stock y movimientos":
 - **Total SKU**, **Valor del inventario** (inventory value) and **Rotación** (turnover);
 - **Alertas críticas de stock**: **Sin stock** and **Stock bajo** (current stock against the minimum), each with a **Reabastecer** (restock) link to the product;
 - **Stock por categoría** (chart);
@@ -160,13 +160,13 @@ Shift dates and times are shown in the store's time zone (section 8).
 
 ## 12. Reports
 **Reportes** (`/inventory/reports`): sales, cash and stock for the period you choose.
-- **Period**: **Hoy**, **7 días** or **30 días**, or pick **Desde** and **Hasta**. The default is the last 7 days. The range can be up to 366 days.
-- **Totals**: **Ventas totales**, **Cantidad de ventas**, **Ticket promedio** and **Efectivo / tarjeta** (cash / card).
+- Period: **Hoy**, **7 días** or **30 días**, or pick **Desde** and **Hasta**. The default is the last 7 days. The range can be up to 366 days.
+- Totals: **Ventas totales**, **Cantidad de ventas**, **Ticket promedio** and **Efectivo / tarjeta** (cash / card).
 - **Ventas por día**: a chart of sales per day in the period.
 - **Productos más vendidos**: **Producto**, **Cantidad** and **Facturado** (revenue).
 - **Stock**: **Productos activos**, **Sin stock** and **Stock bajo**, plus the products below their minimum (**Stock** and **Mínimo**). This is current stock and doesn't depend on the period.
 - **Turnos de caja**: the period's shifts with **Cajero**, **Apertura**, **Cierre**, **Esperado**, **Contado** and **Diferencia**.
 
-The totals, the chart and the top products count only **completed** POS sales. They exclude voided sales and online store orders.
+An invalid range shows "No pudimos armar el reporte" with the reason (for example, "Revisá el rango de fechas.").
 
-An invalid range shows "No pudimos armar el reporte" ("Revisá el rango de fechas.").
+The totals, the chart and the top products count only **completed** POS sales. They exclude voided sales and online store orders.

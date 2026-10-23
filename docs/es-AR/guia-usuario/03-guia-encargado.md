@@ -68,7 +68,7 @@ Los clientes que cargás acá son los que el cajero puede elegir en el POS (el c
 ## 5. Pedidos online
 En **Pedidos** (`/inventory/orders`) ves los pedidos de la tienda online.
 
-**Estados:** **Pendiente de pago**, **Pagada**, **Completada**, **Anulada** y **Reembolsado**. Filtrá con **Todos los estados**.
+**Estados:** **Pendiente de pago**, **Pagada**, **Completada** y **Anulada**. Filtrá con **Todos los estados**. TODO: el estado **Reembolsado** ya aparece en la pantalla, pero la app todavía no lo asigna (queda pendiente de #823).
 
 **Acciones en cada pedido:**
 - **Pendiente de pago**: **Marcar como Pagado**.
@@ -86,12 +86,12 @@ El botón **Necesita atención** filtra los pedidos con una alerta. El número e
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Devolvé el pago de más desde Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Respondé el reclamo en Mercado Pago. |
 | **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Corregí el stock a mano si hace falta. |
-| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. |
-| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. |
+| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. TODO: la app todavía no genera esta alerta (pendiente de #823). |
+| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. TODO: la app todavía no genera esta alerta (pendiente de #823). |
 
 El aviso lista los **Pagos en Mercado Pago** con su número. La app **no devuelve plata**: el reembolso lo hacés vos desde tu cuenta de Mercado Pago. Cuando lo resolviste, tocá **Marcar como resuelto** ("Pedido marcado como resuelto"). Si la alerta cambió mientras la mirabas, actualizá el pedido y probá de nuevo.
 
-En un pedido **Reembolsado** ves el motivo (**Reembolso** o **Contracargo**) y si el stock se repuso solo o no ("El stock de este pedido no se repuso").
+TODO (pendiente de #823): en un pedido **Reembolsado** ves el motivo (**Reembolso** o **Contracargo**) y si el stock se repuso solo o no ("El stock de este pedido no se repuso").
 
 ## 6. Historial de ventas y anulaciones
 En **Ventas** (`/inventory/sales-history`) ves las ventas del mostrador.
@@ -160,13 +160,13 @@ Las fechas y horas de los turnos se muestran en la zona horaria de la tienda (se
 
 ## 12. Reportes
 **Reportes** (`/inventory/reports`): "Ventas, caja y stock de tu tienda en el período que elijas".
-- **Período**: **Hoy**, **7 días** o **30 días**, o elegí **Desde** y **Hasta**. Por defecto muestra los últimos 7 días. El rango puede tener hasta 366 días.
-- **Totales**: **Ventas totales**, **Cantidad de ventas**, **Ticket promedio** y **Efectivo / tarjeta**.
+- Período: **Hoy**, **7 días** o **30 días**, o elegí **Desde** y **Hasta**. Por defecto muestra los últimos 7 días. El rango puede tener hasta 366 días.
+- Totales: **Ventas totales**, **Cantidad de ventas**, **Ticket promedio** y **Efectivo / tarjeta**.
 - **Ventas por día**: un gráfico de ventas por día del período.
 - **Productos más vendidos**: **Producto**, **Cantidad** y **Facturado**.
 - **Stock**: **Productos activos**, **Sin stock** y **Stock bajo**, con la lista de productos bajo el mínimo (**Stock** y **Mínimo**). Muestra el estado actual y no depende del período.
 - **Turnos de caja**: los turnos del período con **Cajero**, **Apertura**, **Cierre**, **Esperado**, **Contado** y **Diferencia**.
 
-Si el rango no es válido, vas a ver "No pudimos armar el reporte" ("Revisá el rango de fechas.").
+Si el rango no es válido, vas a ver "No pudimos armar el reporte" con el motivo (por ejemplo, "Revisá el rango de fechas.").
 
 Los totales, el gráfico y los productos más vendidos cuentan solo las ventas del mostrador (POS) **completadas**: no suman las ventas anuladas ni los pedidos de la tienda online.
