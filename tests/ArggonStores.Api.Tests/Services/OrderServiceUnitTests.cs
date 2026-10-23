@@ -636,7 +636,7 @@ public class OrderServiceUnitTests
         Assert.Equal(processedBy, result.ProcessedBy);
 
         inventoryRepository.Verify(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()), Times.Once);
-        saleService.Verify(r => r.CreateSaleFromOrderAsync(order, processedBy), Times.Once);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(order, processedBy, false), Times.Once);
         unitOfWork.Verify(r => r.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -684,7 +684,7 @@ public class OrderServiceUnitTests
         var ex = await Assert.ThrowsAsync<InsufficientStockException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
         Assert.Equal("Insufficient stock for product Milk.", ex.Message);
-        saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>()), Times.Never);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
         stockVersionService.Verify(v => v.BumpAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -700,7 +700,7 @@ public class OrderServiceUnitTests
         var result = await service.UpdateOrderStatusAsync(order.Id, "Fulfilled", null, StoreId);
 
         Assert.Equal("Fulfilled", result.Status);
-        saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>()), Times.Never);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
         saleRepository.Verify(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -789,7 +789,7 @@ public class OrderServiceUnitTests
         var result = await service.UpdatePaymentStatusAsync(order.Id, "Paid");
 
         Assert.Equal("Paid", result.Status);
-        saleService.Verify(r => r.CreateSaleFromOrderAsync(order, null), Times.Once);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(order, null, false), Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -896,7 +896,7 @@ public class OrderServiceUnitTests
         inventoryRepository.Verify(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
         // The free-stock pre-check is skipped: the order already holds its units.
         inventoryRepository.Verify(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
-        saleService.Verify(s => s.CreateSaleFromOrderAsync(order, null), Times.Once);
+        saleService.Verify(s => s.CreateSaleFromOrderAsync(order, null, true), Times.Once);
     }
 
     [Fact]

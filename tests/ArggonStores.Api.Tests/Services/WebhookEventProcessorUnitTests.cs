@@ -532,7 +532,7 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Processed, secondEvent.Status);
 
         saleService.Verify(
-            s => s.CreateSaleFromOrderAsync(order, null, It.IsAny<CancellationToken>()),
+            s => s.CreateSaleFromOrderAsync(order, null, It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Once);
         inventoryRepository.Verify(
             r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()),
@@ -765,7 +765,7 @@ public class WebhookEventProcessorUnitTests
 
         Assert.Equal(orderId, result.Id);
         saleService.Verify(
-            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.AtLeastOnce);
         unitOfWork.Verify(
@@ -820,7 +820,7 @@ public class WebhookEventProcessorUnitTests
 
         Assert.Equal(orderId, ex.OrderId);
         saleService.Verify(
-            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
         orderRepository.Verify(r => r.TryConsumeStockReservationAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -847,7 +847,7 @@ public class WebhookEventProcessorUnitTests
         await Assert.ThrowsAsync<OrderConcurrencyException>(
             () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
         saleService.Verify(
-            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -890,8 +890,8 @@ public class WebhookEventProcessorUnitTests
             });
         var saleOrders = new List<EcommerceOrder>();
         saleService
-            .Setup(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Callback<EcommerceOrder, string?, CancellationToken>((o, _, _) => saleOrders.Add(o));
+            .Setup(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Callback<EcommerceOrder, string?, bool, CancellationToken>((o, _, _, _) => saleOrders.Add(o));
 
         var result = await orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid));
 
