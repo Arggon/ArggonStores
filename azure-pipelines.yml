@@ -531,6 +531,11 @@ stages:
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        # #806: record container kill/die/oom events and free memory while e2e runs.
+        - bash: scripts/ci/e2e-infra-monitor.sh start "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
+          displayName: Start e2e infra monitor
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          continueOnError: true
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
@@ -540,6 +545,10 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        - bash: scripts/ci/e2e-infra-monitor.sh stop "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
+          displayName: e2e infra summary (container kills, OOM, free memory)
+          condition: and(always(), ne(variables['RUN_TESTS'], 'false'))
+          continueOnError: true
         - bash: |
             set -u
             dest="$(Build.ArtifactStagingDirectory)/e2e-traces"
