@@ -1,6 +1,14 @@
 -- DO NOT RUN without Gonzalo's OK.
 -- Issue #757 / PR #767. Board: ArggonManager/qa-hardening/epic-qa-hardening/story-qa-bug-hunt/bug-stock-movement-double-count.md
--- PostgreSQL, run with psql. Never run against prod without explicit sign-off; dev first.
+-- PostgreSQL. Never run against prod without explicit sign-off; dev first.
+-- HOW TO RUN: open an INTERACTIVE psql session with the variables, then run the file with \i:
+--   psql -v ON_ERROR_STOP=1 -v store_id=<uuid> -v cutoff='<timestamptz>' "<connection>"
+--   => \i scripts/ArggonStores.DbScripts/sql/<this file>
+-- WARNING: do NOT use `psql -f` (or stdin). The backfill leaves its transaction open for a
+--   manual COMMIT/ROLLBACK, and psql rolls it back SILENTLY at end of file, so -f looks like
+--   it worked but changes nothing.
+-- A missing store_id or cutoff raises an error and stops the script (exit code 3 when
+--   psql runs non-interactively).
 -- Required variables (the script aborts if either is missing):
 --   store_id : the single store (tenant) to process, e.g. -v store_id=00000000-0000-0000-0000-000000000000
 --   cutoff   : deploy time of the #767 fix (UTC), e.g. -v cutoff='2026-10-30T12:00:00Z'
@@ -11,12 +19,12 @@
 \if :{?store_id}
 \else
   \echo 'ERROR: -v store_id=<uuid> is required'
-  \quit
+  DO $$ BEGIN RAISE EXCEPTION 'missing required psql variable: store_id'; END $$;
 \endif
 \if :{?cutoff}
 \else
   \echo 'ERROR: -v cutoff=<timestamptz> (post-deploy cutoff) is required'
-  \quit
+  DO $$ BEGIN RAISE EXCEPTION 'missing required psql variable: cutoff'; END $$;
 \endif
 
 -- DRY RUN (read-only): lists every sale-side duplicate outbound row the backfill
