@@ -283,4 +283,34 @@ public class StorefrontPaginationTest : BunitContext
         Assert.Contains("Mostrando página 3 de 3", PaginationNav().TextContent);
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
+
+    // bug-flaky-storefront-pagination-back-forward: product cards are keyed by
+    // product id, so a page swap replaces the cards instead of retargeting the
+    // old page's instances by position. Positional reuse made the swap
+    // observable as a mixed grid (first cards on the new page, trailing cards
+    // still from the old one), which the E2E back/forward test captured as the
+    // "page 3" product set on CI builds 168/187/188/217.
+    [Fact]
+    public void PageSwap_ReplacesProductCards_ByIdentity_NotByPosition()
+    {
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 2,
+            MakeProduct("Pagina1 A"), MakeProduct("Pagina1 B"), MakeProduct("Pagina1 C"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(2), totalPages: 2,
+            MakeProduct("Pagina2 Unico"));
+
+        cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Equal(3, cut!.FindComponents<ArggonStores.Web.Components.ProductCard>().Count));
+        var page1Cards = cut.FindComponents<ArggonStores.Web.Components.ProductCard>()
+            .Select(c => c.Instance)
+            .ToList();
+
+        var (_, siguiente) = PagerButtons();
+        siguiente.Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pagina2 Unico", cut!.Markup));
+        var page2Cards = cut.FindComponents<ArggonStores.Web.Components.ProductCard>();
+        Assert.Single(page2Cards);
+        Assert.DoesNotContain(page1Cards, old => ReferenceEquals(old, page2Cards[0].Instance));
+        Assert.DoesNotContain("Pagina1", cut.Markup);
+    }
 }
