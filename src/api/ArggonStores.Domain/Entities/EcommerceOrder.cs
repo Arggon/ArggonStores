@@ -162,6 +162,26 @@ public class EcommerceOrder
         return true;
     }
 
+    /// <summary>True while a reason is raised and no Manager has resolved it (#758).</summary>
+    public bool NeedsAttention => AttentionReason != OrderAttentionReason.None && AttentionResolvedAt is null;
+
+    /// <summary>
+    /// A Manager marks the active attention flag as handled (#758). The reason is kept for
+    /// the record; only resolved at/by are set. Returns false when nothing is active.
+    /// </summary>
+    public bool ResolveAttention(Guid resolvedBy, DateTime now)
+    {
+        if (!NeedsAttention)
+        {
+            return false;
+        }
+
+        AttentionResolvedAt = now;
+        AttentionResolvedBy = resolvedBy;
+        UpdatedAt = now;
+        return true;
+    }
+
     public void MarkStockReserved()
     {
         StockReserved = true;

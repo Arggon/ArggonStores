@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace ArggonStores.Shared.Products;
 
@@ -135,6 +136,53 @@ public record EcommerceOrderDto
     public string PaymentMethod { get; init; } = "Card";
     /// <summary>Items included in the order.</summary>
     public List<EcommerceOrderItemDto> Items { get; init; } = [];
+
+    // Staff-only fields (#758). They are null/false on customer-facing responses and are
+    // omitted from the JSON there, so anonymous and customer payloads never carry payment ids
+    // or attention state (#790 P3-3).
+
+    /// <summary>
+    /// Staff-only (#758): why the order needs a Manager's attention ("None", "RefundRequired",
+    /// "DoubleCharge", "Refunded", "ChargedBack", "InMediation", "PartialRefund"). Null (omitted)
+    /// on customer-facing responses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AttentionReason { get; init; }
+    /// <summary>Staff-only (#758): true while the reason is set and not yet resolved.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NeedsAttention { get; init; }
+    /// <summary>Staff-only (#758): when the current reason was raised.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? AttentionRaisedAt { get; init; }
+    /// <summary>Staff-only (#758): when a Manager marked the flag as resolved.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? AttentionResolvedAt { get; init; }
+    /// <summary>Staff-only (#758): when the order's stock was restored (refund/chargeback).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? StockRestoredAt { get; init; }
+    /// <summary>Staff-only (#758): every MercadoPago payment recorded on the order. Null (omitted) on customer-facing responses.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OrderPaymentDto>? Payments { get; init; }
+}
+
+/// <summary>One MercadoPago payment recorded on an order (staff-only, #758).</summary>
+public record OrderPaymentDto
+{
+    /// <summary>MercadoPago payment id, or null when no payment was bound yet.</summary>
+    public string? PaymentId { get; init; }
+    /// <summary>Amount charged.</summary>
+    public decimal Amount { get; init; }
+    /// <summary>Normalized payment status (e.g. "Paid", "Refunded").</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Raw MercadoPago status (e.g. "approved", "charged_back").</summary>
+    public string? ProviderStatus { get; init; }
+}
+
+/// <summary>Count of orders with an active attention flag (#758).</summary>
+public record OrderAttentionCountDto
+{
+    /// <summary>Orders that still need a Manager's attention.</summary>
+    public int Count { get; init; }
 }
 
 /// <summary>Request payload for creating a new ecommerce order from a cart.</summary>
@@ -256,4 +304,14 @@ public record AnonymousOrderResponseDto
     /// Card = MercadoPago online, Cash = collected at the store counter.
     /// Default Card keeps legacy payloads deserializing as online orders.</summary>
     public string PaymentMethod { get; init; } = "Card";
+}
+
+/// <summary>
+/// Body of <c>POST orders/{id}/attention/resolve</c> (#790 P2-1): the flag the Manager saw.
+/// The server rejects the resolve with 409 when the active flag no longer matches.
+/// </summary>
+public record ResolveAttentionRequest
+{
+    public string ExpectedReason { get; init; } = string.Empty;
+    public DateTimeOffset? ExpectedRaisedAt { get; init; }
 }

@@ -7,24 +7,40 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Logging
 @using ArggonStores.Web.Helpers
+@using ArggonStores.Web.Models
 @inject ILogger<Orders> Logger
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
 <div class="lg:p-6 animate-fade-in">
-    <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
         <div class="min-w-0">
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
             <p class="text-on-surface-variant">Gestioná los pedidos de tu tienda.</p>
         </div>
-        <div class="flex items-center gap-4">
-            <select aria-label="Filtrar por estado" @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
+        <div class="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+            <select aria-label="Filtrar por estado" @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block min-h-11 max-w-full p-2.5">
                 <option value="">Todos los estados</option>
                 <option value="PendingPayment">@OrderStatusDisplay.GetOrderStatusLabel("PendingPayment")</option>
                 <option value="Paid">@OrderStatusDisplay.GetOrderStatusLabel("Paid")</option>
                 <option value="Fulfilled">@OrderStatusDisplay.GetOrderStatusLabel("Fulfilled")</option>
                 <option value="Cancelled">@OrderStatusDisplay.GetOrderStatusLabel("Cancelled")</option>
+                <option value="Refunded">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</option>
             </select>
+            @* "Necesita atención" filter (#758): orders with an active flag (paid after
+               cancel, double charge, refund/chargeback, mediation, partial refund). The
+               badge is the store-wide count, not a page count. *@
+            <button type="button" data-testid="orders-attention-filter"
+                    aria-pressed="@(attentionOnly ? "true" : "false")"
+                    aria-label="@OrderAttentionDisplay.GetFilterLabel(attentionCount)"
+                    @onclick="ToggleAttentionFilter"
+                    class="@(attentionOnly ? "bg-error-container text-error border-error/40" : "bg-surface-container-lowest text-on-surface border-outline-variant/20") inline-flex min-h-11 max-w-full items-center gap-2 border text-sm rounded-lg px-3 py-2.5 font-medium transition-colors">
+                Necesita atención
+                @if (attentionCount > 0)
+                {
+                    <span data-testid="orders-attention-count" aria-hidden="true" class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-error text-on-error text-xs font-bold">@attentionCount</span>
+                }
+            </button>
         </div>
     </div>
 
@@ -134,6 +150,12 @@
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
                                     @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
+                                @if (OrderAttentionDisplay.ShowRowBadge(order))
+                                {
+                                    <span data-testid="@($"order-attention-badge-desktop-{order.Id}")" class="@($"mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
+                                        @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                                    </span>
+                                }
                             </td>
                             <td class="hidden xl:table-cell px-3 py-4 text-sm">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
@@ -162,7 +184,7 @@
                                             Completar
                                         </button>
                                     }
-                                    @if (order.Status != "Cancelled")
+                                    @if (order.Status is not ("Cancelled" or "Refunded"))
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
                                                 class="whitespace-nowrap px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
@@ -189,10 +211,6 @@
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var order in orders)
             {
-                @* task-orders-rows-keyboard: the card mirrors the desktop row's
-                   keyboard path — tabindex="0" + role="button" (it is not a table
-                   container, so the button role is valid here) and Enter/Space
-                   opens the same detail modal a tap opens. *@
                 <div data-testid="@($"order-item-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 min-w-0">
                     @* #804 (axe nested-interactive): the card used to be a role="button"
                        container holding the status buttons. The open-details target is
@@ -212,6 +230,12 @@
                             </span>
                         </span>
 
+                        @if (OrderAttentionDisplay.ShowRowBadge(order))
+                        {
+                            <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="@($"self-start inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
+                                @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                            </span>
+                        }
                         <span class="flex flex-wrap items-center gap-2 w-full">
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                 @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
@@ -240,7 +264,7 @@
                                 Completar
                             </button>
                         }
-                        @if (order.Status != "Cancelled")
+                        @if (order.Status is not ("Cancelled" or "Refunded"))
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
                                     class="min-h-11 px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
@@ -320,17 +344,99 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
         <ModalDialog Open="true"
                      LabelledBy="@orderDetailTitleId"
+                     DescribedBy="@(selectedOrder.NeedsAttention ? "order-attention-banner" : null)"
                      Class="glass-modal rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseOrderDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 id="@orderDetailTitleId" class="text-xl font-bold text-on-surface">Detalles del pedido</h2>
+                    <h2 id="@orderDetailTitleId" tabindex="-1" @ref="orderDetailHeading" class="text-xl font-bold text-on-surface focus:outline-none">Detalles del pedido</h2>
                     <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
                 </div>
                 <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
                     <span class="material-symbols-outlined text-on-surface-variant">close</span>
                 </button>
             </div>
+
+            @* Always mounted so the success message is announced (role=status, #790 P1-3). *@
+            <div data-testid="order-attention-toast" role="status" aria-live="polite" class="@(resolvedToast is null ? "sr-only" : "mb-4 rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-3 text-sm font-medium text-on-surface")">
+                @if (resolvedToast is not null)
+                {
+                    <span class="material-symbols-outlined text-[18px] align-middle mr-1" aria-hidden="true">check_circle</span>@resolvedToast
+                }
+            </div>
+
+            @if (selectedOrder.NeedsAttention)
+            {
+                var attentionSeverity = OrderAttentionDisplay.GetSeverity(selectedOrder.AttentionReason);
+                <div id="order-attention-banner" data-testid="order-attention-banner" data-severity="@attentionSeverity" class="@($"mb-6 min-w-0 rounded-xl border p-3 sm:p-4 {OrderAttentionDisplay.GetBannerClasses(selectedOrder.AttentionReason)}")">
+                    <div class="flex min-w-0 items-start gap-3">
+                        @if (attentionSeverity == "warning")
+                        {
+                            <span class="hidden sm:inline-flex shrink-0" data-testid="order-attention-icon" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">warning</span></span>
+                        }
+                        else if (attentionSeverity == "info")
+                        {
+                            <span class="hidden sm:inline-flex shrink-0" data-testid="order-attention-icon" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">info</span></span>
+                        }
+                        else
+                        {
+                            <span class="hidden sm:inline-flex shrink-0" data-testid="order-attention-icon" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">error</span></span>
+                        }
+                        @* #804: break-word only breaks a word that can't fit on its own line
+                           ("Reembolsado." at 360px/200% text); the mono ids keep anywhere. *@
+                        <div class="min-w-0 flex-1 [overflow-wrap:break-word]">
+                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason)</p>
+                            @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
+                            {
+                                <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>
+                            }
+                            @if ((selectedOrder.Payments ?? []).Any(p => p.PaymentId != null))
+                            {
+                                <p class="text-sm mt-3 font-medium">Pagos en Mercado Pago:</p>
+                                <ul class="min-w-0 text-sm mt-1 space-y-1" data-testid="order-attention-payments">
+                                    @foreach (var payment in (selectedOrder.Payments ?? []).Where(p => p.PaymentId != null))
+                                    {
+                                        <li class="min-w-0" data-testid="@($"order-attention-payment-{payment.PaymentId}")">
+                                            <span class="font-mono [overflow-wrap:anywhere]">N.º @payment.PaymentId</span>: @FormatMoney(payment.Amount) (@OrderStatusDisplay.GetPaymentStatusLabel(payment.Status))
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (AuthState.IsManager)
+                            {
+                                <button type="button" data-testid="order-attention-resolve"
+                                        disabled="@isResolvingAttention"
+                                        aria-busy="@(isResolvingAttention ? "true" : "false")"
+                                        @onclick="() => ResolveAttention(selectedOrder)"
+                                        class="mt-3 inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold text-left whitespace-normal [overflow-wrap:normal] break-normal bg-surface-container-lowest text-on-surface border border-outline-variant/30 hover:bg-surface-container transition-colors disabled:opacity-60">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                                    @(isResolvingAttention ? "Marcando como resuelto…" : "Marcar como resuelto")
+                                </button>
+                            }
+                            @if (resolveAttentionError != null)
+                            {
+                                <p class="text-xs mt-2" role="alert" data-testid="order-attention-resolve-error">@resolveAttentionError</p>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (selectedOrder.Status == "Refunded")
+            {
+                <div data-testid="order-refunded-info" class="mb-6 min-w-0 [overflow-wrap:break-word] rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass("Refunded")">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</span>
+                    <span class="ml-2">Motivo: @OrderAttentionDisplay.GetRefundedReasonLabel(selectedOrder.AttentionReason)</span>
+                    @if (selectedOrder.StockRestoredAt is { } restoredAt)
+                    {
+                        <p class="mt-2 text-on-surface-variant" data-testid="order-stock-restored">Stock repuesto automáticamente el @FormatCreatedAt(restoredAt) (movimiento de entrada en Inventario).</p>
+                    }
+                    else
+                    {
+                        <p class="mt-2 text-on-surface-variant" data-testid="order-stock-not-restored">El stock de este pedido no se repuso.</p>
+                    }
+                </div>
+            }
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <div>
@@ -435,6 +541,14 @@
     private string? ordersLoadError;
     private bool ordersLoadFailed;
     private EcommerceOrderDto? selectedOrder;
+    // "Necesita atención" filter and badge (#758).
+    private bool attentionOnly;
+    private int attentionCount;
+    private bool isResolvingAttention;
+    private string? resolveAttentionError;
+    private string? resolvedToast;
+    private bool focusHeadingAfterRender;
+    private ElementReference orderDetailHeading;
     private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
@@ -468,7 +582,10 @@
             ordersLoadError = null;
             ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
-            var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            _ = LoadAttentionCount();
+            var result = attentionOnly
+                ? await OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
+                : await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
             ordersLoadFailed = result.IsError;
             if (result.Data != null)
             {
@@ -491,7 +608,74 @@
     private async Task OnStatusChanged()
     {
         currentPage = 1;
+        attentionOnly = false;
         await LoadOrders();
+    }
+
+    private async Task LoadAttentionCount()
+    {
+        try
+        {
+            attentionCount = await OrderService.GetAttentionCountAsync();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            // Best-effort badge: the list and filter keep working without the count.
+            Logger.LogWarning(ex, "Error loading the needs-attention count");
+        }
+    }
+
+    private async Task ToggleAttentionFilter()
+    {
+        attentionOnly = !attentionOnly;
+        if (attentionOnly)
+        {
+            selectedStatus = "";
+        }
+        currentPage = 1;
+        await LoadOrders();
+    }
+
+    private async Task ResolveAttention(EcommerceOrderDto order)
+    {
+        if (isResolvingAttention || order.AttentionRaisedAt is null)
+        {
+            return;
+        }
+
+        var id = order.Id;
+
+        isResolvingAttention = true;
+        resolveAttentionError = null;
+        try
+        {
+            var updated = await OrderService.ResolveAttentionAsync(id, order.AttentionReason ?? string.Empty, order.AttentionRaisedAt.Value);
+            if (updated != null && selectedOrder?.Id == id)
+            {
+                selectedOrder = updated;
+            }
+
+            // #790 P1-3: announce the result and keep focus in the dialog (the banner holding
+            // the focused button unmounts).
+            resolvedToast = OrderAttentionDisplay.ResolvedToastMessage;
+            focusHeadingAfterRender = true;
+            await LoadOrders();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            Logger.LogWarning(ex, "Attention flag of order {OrderId} changed before the resolve", id);
+            resolveAttentionError = OrderAttentionDisplay.ResolveConflictMessage;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error resolving the attention flag of order {OrderId}", id);
+            resolveAttentionError = "No se pudo marcar como resuelto. Actualizá el pedido e intentá de nuevo.";
+        }
+        finally
+        {
+            isResolvingAttention = false;
+        }
     }
 
     private async Task UpdateStatus(Guid id, string newStatus)
@@ -525,8 +709,26 @@
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusHeadingAfterRender && selectedOrder != null)
+        {
+            focusHeadingAfterRender = false;
+            try
+            {
+                await orderDetailHeading.FocusAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogDebug(ex, "Could not move focus to the order dialog heading");
+            }
+        }
+    }
+
     private void ShowOrderDetails(EcommerceOrderDto order)
     {
+        resolveAttentionError = null;
+        resolvedToast = null;
         selectedOrder = order;
     }
 
@@ -560,6 +762,7 @@
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
         "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",
+        "Refunded" => "bg-surface-container-high text-on-surface",
         _ => "bg-surface-container text-on-surface-variant"
     };
 }
