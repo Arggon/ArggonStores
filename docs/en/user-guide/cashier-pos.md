@@ -32,6 +32,8 @@ In **Seleccioná el método de pago**:
 - **Reprinting:** use **Imprimir recibo** in pending orders, or **Reimprimir recibo** in **Historial de ventas** (`https://<production-domain>/inventory/sales-history`, Managers only).
 - There is no email or WhatsApp sending.
 
+> **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists.
+
 TODO: supported browsers and printers.
 
 ## 5. Cash pay-ins and pay-outs

@@ -51,6 +51,8 @@ Para **reimprimir**:
 
 No se puede enviar el recibo por email ni por WhatsApp.
 
+> **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA).
+
 TODO: navegadores compatibles con WebUSB y modelos de impresora probados.
 
 ## 5. Ingresos y retiros de efectivo
