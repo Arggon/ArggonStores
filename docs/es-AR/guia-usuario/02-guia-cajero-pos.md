@@ -61,7 +61,7 @@ Desde el menú **Turno de caja**:
 Los dos quedan registrados en el turno y se suman al cierre.
 
 ## 6. Pedidos online pendientes
-El panel **Pedidos online** muestra los pedidos pendientes de la tienda online y se actualiza sola. El indicador de conexión te dice el estado:
+El panel **Pedidos online** muestra los pedidos pendientes de la tienda online y se actualiza solo. El indicador de conexión te dice el estado:
 - **En vivo**: las actualizaciones llegan al instante.
 - **Reconectando**: se está reconectando sola; las actualizaciones pueden demorar.
 - **Sin conexión**: las actualizaciones en vivo están pausadas. Recargá la página.

@@ -9,7 +9,7 @@ The POS is at `https://<production-domain>/pos`.
 ## 1. Open the cash shift
 You can't sell without an open shift; the POS shows **Abrí tu turno para empezar**.
 1. Open **Abrir turno de caja**.
-2. Enter the **Monto inicial** (opening cash). Use a decimal point, for example 10.5.
+2. Enter the **Monto inicial** (opening cash, for example 20000). Use a decimal point, for example 10.5.
 3. Optionally add **Notas (opcional)**.
 4. Tap **Abrir turno**.
 
