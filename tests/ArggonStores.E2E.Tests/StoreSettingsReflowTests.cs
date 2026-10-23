@@ -41,12 +41,13 @@ public sealed class StoreSettingsReflowTests(E2EAppHostFixture fixture) : Playwr
             var el = Page.Locator($"[data-testid={testId}]");
             await Expect(el).ToBeVisibleAsync(new() { Timeout = timeout });
 
-            // The label (or, for Guardar, its text run) must sit inside its button and the
+            // The label (or, for Guardar, its first non-icon text run, which Button wraps in an inner span) must sit inside its button and the
             // viewport, and must not overflow its own box. The button's own scrollWidth is
             // not used: its ripple/spinner layers can exceed it without clipping the text.
             var clip = await el.EvaluateAsync<int[]>(
                 "e => { const b = e.closest('button') ?? e; let r;" +
-                " if (e === b) { const t = [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); const g = document.createRange(); g.selectNodeContents(t); r = g.getBoundingClientRect(); }" +
+                " if (e === b) { const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, { acceptNode: n => n.textContent.trim() && !n.parentElement.closest('.material-symbols-outlined') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });" +
+                " const t = w.nextNode(); if (!t) return [999, 999, 999, 999]; const g = document.createRange(); g.selectNodeContents(t); r = g.getBoundingClientRect(); }" +
                 " else r = e.getBoundingClientRect();" +
                 " const br = b.getBoundingClientRect(); const vw = document.documentElement.clientWidth;" +
                 " return [e === b ? 0 : e.scrollWidth - e.clientWidth, Math.round(r.right - br.right), Math.round(r.right - vw), Math.round(br.left - r.left)]; }");
