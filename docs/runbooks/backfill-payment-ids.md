@@ -54,12 +54,20 @@ dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/Ar
   --self-contained -r linux-x64 -o efbundle-759 --force
 ```
 
-Before running it, list what is pending (read-only) and check that it is exactly the #759 migrations:
+Before running it, list the migrations and check that the pending ones (no "(Applied)" marker / listed after the last applied one) are exactly the #759 migrations. Both commands are read-only:
 
 ```bash
-psql "host=<prod-host> dbname=<db> user=<user> sslmode=require" -v ON_ERROR_STOP=1 \
-  -c 'select "MigrationId" from "__EFMigrationsHistory" order by 1 desc limit 5;'
+./efbundle-759 --connection "$ConnectionStrings__DefaultConnection" --list
+# or, without a bundle:
+dotnet ef migrations list -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api \
+  --connection "$ConnectionStrings__DefaultConnection"
 ```
+
+> **STOP. Do not apply to prod without Gonzalo's explicit OK** for this step, and only after the backup above is verified and automigrate is off (#734).
+>
+> - [ ] Gonzalo's OK for step 2 received (date/who): ________
+> - [ ] Backup verified
+> - [ ] `deploy-prod.sh` no longer sets `db_automigrate=true` (#734)
 
 Then apply:
 

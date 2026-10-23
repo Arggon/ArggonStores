@@ -239,6 +239,25 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     // ── Down ────────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task IndexCleanup_OnBrokenConnection_DoesNotThrow()
+    {
+        await using var victim = new NpgsqlConnection(_connectionString);
+        await victim.OpenAsync();
+        await using (var pidCmd = new NpgsqlCommand("SELECT pg_backend_pid()", victim))
+        {
+            var pid = (int)(await pidCmd.ExecuteScalarAsync())!;
+            await using var killer = new NpgsqlConnection(_connectionString);
+            await killer.OpenAsync();
+            await using var kill = new NpgsqlCommand($"SELECT pg_terminate_backend({pid})", killer);
+            await kill.ExecuteScalarAsync();
+        }
+
+        var ok = await PaymentIdIndexes.TryCleanupAsync(victim, "RESET lock_timeout", logger: null);
+
+        Assert.False(ok);
+    }
+
+    [Fact]
     public async Task Down_ToPreviousMigration_DropsTheNewSchema_AndUpAgainWorks()
     {
         await SeedOrderWithRowAsync("6001", PaymentStatus.Paid);
