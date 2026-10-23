@@ -56,22 +56,124 @@ stages:
   - stage: ci
     displayName: CI
     jobs:
-    # Path detection for the path-filtered checks. A PR build checks out the merge
-    # commit, so HEAD^1 is the target branch and HEAD^1..HEAD is the PR's change set.
-    - job: changes
-      displayName: changes
+    # Path detection (diff.web/gate/tests) is the `diff` step at the start of the ci
+    # job; css-bundle, merge-pr-harness and e2e read it as dependencies.ci.outputs.
+    - job: css_bundle
+      displayName: css-bundle
+      # After ci, which sets diff.* in its first step (run-everything defaults first,
+      # so an empty/failed detection runs this job). Runs even if ci failed later;
+      # skipped only when ci itself was skipped (master pr-result reuse) or canceled.
+      dependsOn: ci
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.web'], 'false'))
+      timeoutInMinutes: 10
+      steps:
+        - checkout: self
+          fetchDepth: 1
+        - task: NodeTool@0
+          inputs:
+            versionSpec: 22.x
+        - bash: npm ci
+          workingDirectory: src/blazor/ArggonStores.Web
+          displayName: Install Blazor web dependencies
+        - bash: npm run build:css
+          workingDirectory: src/blazor/ArggonStores.Web
+          displayName: Rebuild the Tailwind bundle
+        - bash: |
+            bundle="src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+            if ! git diff --quiet -- "$bundle"; then
+              echo "##vso[task.logissue type=error;sourcepath=${bundle}]Stale Tailwind bundle: ${bundle} does not match the sources it is built from."
+              echo "The committed Tailwind bundle is stale: rebuilding it changed the file."
+              echo "Regenerate and commit it:"
+              echo
+              echo "  cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
+              echo
+              echo "This check is NOT merge-blocking on this repository (private repo, plan"
+              echo "without branch protection/rulesets), but the merge gate refuses a red"
+              echo "run: fix it and merge through scripts/merge-pr.sh"
+              echo "(ArggonManager/docs/runbooks/merge-pr.md).."
+              echo
+              git diff --stat -- "$bundle"
+              exit 1
+            fi
+            echo "Tailwind bundle is current with its sources."
+          displayName: Committed bundle matches its sources
+
+    - job: merge_pr_harness
+      displayName: merge-pr-harness
+      dependsOn: ci
+      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.gate'], 'false'))
       timeoutInMinutes: 5
       steps:
+        - checkout: self
+          fetchDepth: 1
+        - bash: ./scripts/tests/merge-pr.test.sh
+          displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
+        - bash: ./scripts/tests/reuse-pr-result.test.sh
+          displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
+        - bash: ./scripts/tests/classify-changes.test.sh
+          displayName: Run the changed-path classifier harness (hermetic; bash only)
+        - bash: ./scripts/tests/playwright-chromium-ready.test.sh
+          displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
+        - bash: ./scripts/tests/ci-diff-step.test.sh
+          displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
+
+    # Master push only: reuse the CI result of the PR build that already tested
+    # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
+    # reused=false and the full ci + e2e run as before; the deploy stage and its
+    # `production` approval are unchanged. Logic and guarantees:
+    # scripts/ci/reuse-pr-result.sh. Skipped (and so never reused) on PR builds.
+    - job: pr_result
+      displayName: pr-result
+      # Only automatic master pushes; a manual run (Build.Reason Manual) always re-tests.
+      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
+      timeoutInMinutes: 5
+      steps:
+        - checkout: self
+          fetchDepth: 2
+          # No persistCredentials (#688): the script reads the tested tree from
+          # the PR build's `tested-tree-<sha>` tag and never fetches from GitHub.
+        - bash: ./scripts/ci/reuse-pr-result.sh
+          name: match
+          displayName: Was this exact tree already tested by a PR build?
+          env:
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+    - job: ci
+      displayName: ci
+      # One job for path detection, the tracker gate, build and tests: the org has a
+      # single self-hosted parallel job, so the former `changes` and `tasks-validate`
+      # jobs (each its own queue slot + checkout) are now the first steps here.
+      # A tracker/docs-only PR (diff.tests=false) short-circuits the build/test steps
+      # while the job still posts a SUCCESS check: a condition-skipped ADO job posts
+      # NO check run at all (see the runbook). A missing output runs all.
+      # Runs unless pr-result proved this tree was fully tested (reused=true). A
+      # skipped or failed pr-result leaves the output empty, so ci runs.
+      dependsOn: pr_result
+      condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      timeoutInMinutes: 55
+      steps:
+        # Path detection (was the `changes` job). A PR build checks out the merge
+        # commit, so HEAD^1 is the target branch and HEAD^1..HEAD is the PR's change set.
         - checkout: self
           fetchDepth: 0
         - bash: |
             set -euo pipefail
+            # Fail closed (QA #814): emit run-everything defaults FIRST, so a later
+            # error leaves web/gate/tests=true (the final values below override them).
+            # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
+            # step and job still runs; the last ci step then fails the job (red), so a
+            # broken detection never ends green or "succeeded with issues".
+            # Harness: scripts/tests/ci-diff-step.test.sh.
+            echo "##vso[task.setvariable variable=web;isOutput=true]true"
+            echo "##vso[task.setvariable variable=gate;isOutput=true]true"
+            echo "##vso[task.setvariable variable=tests;isOutput=true]true"
+            trap 'rc=$?; echo "##vso[task.logissue type=error]Path detection failed (rc=$rc): running every step and job; ci will fail at the end."; echo "##vso[task.setvariable variable=DIFF_FAILED]true"; exit 0' ERR
             # --no-renames lists both sides of a rename, so moving a file out of
             # src/ (or into the web project) still counts. The rules, and why the
             # list is never piped into `grep -q`, live in
             # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
             # tests=false (tracker/docs-only PR) short-circuits the steps of
-            # ci/e2e; the jobs still run and post a SUCCESS check (see the ci job).
+            # ci (below) and e2e; both still run and post a SUCCESS check (see the ci job).
             # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
             all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
@@ -111,13 +213,8 @@ stages:
             fi
             echo "No extraheader in .git/config after checkout."
           displayName: No credential persisted after checkout
-
-    - job: tasks_validate
-      displayName: tasks-validate
-      timeoutInMinutes: 10
-      steps:
-        - checkout: self
-          fetchDepth: 1
+        # Tracker gate (was the `tasks-validate` job): runs on every build, including
+        # tracker/docs-only ones.
         - task: NodeTool@0
           inputs:
             versionSpec: 22.x
@@ -220,110 +317,16 @@ stages:
             arggon doctor --json
             arggon list --json
           displayName: Diagnostics (report-only)
-
-    - job: css_bundle
-      displayName: css-bundle
-      dependsOn: changes
-      condition: and(succeeded(), eq(dependencies.changes.outputs['diff.web'], 'true'))
-      timeoutInMinutes: 10
-      steps:
-        - checkout: self
-          fetchDepth: 1
-        - task: NodeTool@0
-          inputs:
-            versionSpec: 22.x
-        - bash: npm ci
-          workingDirectory: src/blazor/ArggonStores.Web
-          displayName: Install Blazor web dependencies
-        - bash: npm run build:css
-          workingDirectory: src/blazor/ArggonStores.Web
-          displayName: Rebuild the Tailwind bundle
         - bash: |
-            bundle="src/blazor/ArggonStores.Web/wwwroot/css/app.css"
-            if ! git diff --quiet -- "$bundle"; then
-              echo "##vso[task.logissue type=error;sourcepath=${bundle}]Stale Tailwind bundle: ${bundle} does not match the sources it is built from."
-              echo "The committed Tailwind bundle is stale: rebuilding it changed the file."
-              echo "Regenerate and commit it:"
-              echo
-              echo "  cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
-              echo
-              echo "This check is NOT merge-blocking on this repository (private repo, plan"
-              echo "without branch protection/rulesets), but the merge gate refuses a red"
-              echo "run: fix it and merge through scripts/merge-pr.sh"
-              echo "(ArggonManager/docs/runbooks/merge-pr.md).."
-              echo
-              git diff --stat -- "$bundle"
-              exit 1
-            fi
-            echo "Tailwind bundle is current with its sources."
-          displayName: Committed bundle matches its sources
-
-    - job: merge_pr_harness
-      displayName: merge-pr-harness
-      dependsOn: changes
-      condition: and(succeeded(), eq(dependencies.changes.outputs['diff.gate'], 'true'))
-      timeoutInMinutes: 5
-      steps:
-        - checkout: self
-          fetchDepth: 1
-        - bash: ./scripts/tests/merge-pr.test.sh
-          displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
-        - bash: ./scripts/tests/reuse-pr-result.test.sh
-          displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
-        - bash: ./scripts/tests/classify-changes.test.sh
-          displayName: Run the changed-path classifier harness (hermetic; bash only)
-        - bash: ./scripts/tests/playwright-chromium-ready.test.sh
-          displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
-
-    # Master push only: reuse the CI result of the PR build that already tested
-    # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
-    # reused=false and the full ci + e2e run as before; the deploy stage and its
-    # `production` approval are unchanged. Logic and guarantees:
-    # scripts/ci/reuse-pr-result.sh. Skipped (and so never reused) on PR builds.
-    - job: pr_result
-      displayName: pr-result
-      # Only automatic master pushes; a manual run (Build.Reason Manual) always re-tests.
-      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
-      timeoutInMinutes: 5
-      steps:
-        - checkout: self
-          fetchDepth: 2
-          # No persistCredentials (#688): the script reads the tested tree from
-          # the PR build's `tested-tree-<sha>` tag and never fetches from GitHub.
-        - bash: ./scripts/ci/reuse-pr-result.sh
-          name: match
-          displayName: Was this exact tree already tested by a PR build?
-          env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-    - job: ci
-      displayName: ci
-      # After `changes`, so a tracker/docs-only PR short-circuits the steps
-      # while the job still posts a SUCCESS check: a condition-skipped ADO job
-      # posts NO check run at all (see the runbook). A missing output runs all,
-      # and so does a failed `changes` job: not(canceled()) keeps ci running
-      # (and posting its check) with RUN_TESTS empty.
-      # Runs unless pr-result proved this tree was fully tested (reused=true). A
-      # skipped or failed pr-result leaves the output empty, so ci runs.
-      dependsOn: [changes, pr_result]
-      condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
-      variables:
-        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
-      timeoutInMinutes: 55
-      steps:
-        - bash: |
-            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "Tracker/docs-only PR (diff.tests=false): build and tests are"
             echo "skipped on purpose; this check is green because nothing they cover changed."
           displayName: Tracker/docs-only change, nothing to test
-          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
-        - checkout: self
-          fetchDepth: 1
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), eq(variables['diff.tests'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
         # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
         # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
@@ -336,11 +339,11 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
         - bash: dotnet build
           displayName: Build
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: |
             set -euo pipefail
             npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
@@ -378,7 +381,7 @@ stages:
             done
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Transient-flake safety net (#260): one retry of the whole test script.
         - bash: |
             set -euo pipefail
@@ -390,7 +393,7 @@ stages:
           displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: |
             set -euo pipefail
             python3 - <<'PY'
@@ -449,27 +452,34 @@ stages:
             sys.exit(1 if failed else 0)
             PY
           displayName: Coverage gate
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Path detection failed earlier (its trap set DIFF_FAILED and ran everything):
+        # fail ci now, after every step ran, so the check is red, not green.
+        - bash: |
+            echo "##vso[task.logissue type=error]The Changed paths step failed; see its log. Everything ran as a fail-safe, but this build is red until detection works."
+            exit 1
+          displayName: Path detection failed (fail the job)
+          condition: and(not(canceled()), eq(variables['DIFF_FAILED'], 'true'))
 
     # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
     # (the self-hosted Default agent has Docker; CI never uses a hosted agent); the image is
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      dependsOn: [changes, ci, pr_result]
-      # Runs (everything) even if `changes` failed, but only after ci passed, never
+      dependsOn: [ci, pr_result]
+      # Runs (everything) even if ci's path detection failed, but only after ci passed, never
       # after a cancel (a custom condition ignores cancellation unless it says so),
       # and not when pr-result reused a PR build's result.
       condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       variables:
-        RUN_TESTS: $[ dependencies.changes.outputs['diff.tests'] ]
+        RUN_TESTS: $[ dependencies.ci.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
         - bash: |
-            echo "Tracker/docs-only PR (changes job, diff.tests=false): build and tests are"
+            echo "Tracker/docs-only PR (ci job, diff.tests=false): build and tests are"
             echo "skipped on purpose; this check is green because nothing they cover changed."
           displayName: Tracker/docs-only change, nothing to test
           condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))

@@ -17,7 +17,7 @@
 #   3. That build's tested commit (the refs/pull/N/merge commit) has exactly
 #      the same git tree as HEAD, so the code, tests and this pipeline file are
 #      byte-identical to what was tested. The PR build records that tree as the
-#      build tag `tested-tree-<sha>` (the `changes` job), so this job needs no
+#      build tag `tested-tree-<sha>` (the `diff` step of the `ci` job), so this job needs no
 #      GitHub credential: the repo is private and the old `git fetch` of the
 #      tested commit needed `persistCredentials: true`, which left the GitHub
 #      token in .git/config on the shared self-hosted box (#688). Exactly one
