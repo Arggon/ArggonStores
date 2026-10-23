@@ -123,8 +123,11 @@ public class StoreSettingsPageTest : BunitContext
         var cut = Render<StoreSettings>();
 
         cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
-        var rows = cut.FindAll("[data-testid='settings-toggle-row']");
-        Assert.Equal(3, rows.Count);
+        var rows = new[] { "approver", "delivery", "mercadopago" }
+            .Select(id => cut.FindAll($"[data-testid='settings-toggle-row-{id}']"))
+            .Select(found => Assert.Single(found))
+            .ToList();
+        Assert.Empty(cut.FindAll("[data-testid='settings-toggle-row']"));
         foreach (var row in rows)
         {
             Assert.Contains("flex-wrap", row.ClassList);
