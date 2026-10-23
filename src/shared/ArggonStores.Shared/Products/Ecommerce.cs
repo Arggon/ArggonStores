@@ -135,6 +135,43 @@ public record EcommerceOrderDto
     public string PaymentMethod { get; init; } = "Card";
     /// <summary>Items included in the order.</summary>
     public List<EcommerceOrderItemDto> Items { get; init; } = [];
+
+    /// <summary>
+    /// Staff-only (#758): why the order needs a Manager's attention ("None", "RefundRequired",
+    /// "DoubleCharge", "Refunded", "ChargedBack", "InMediation", "PartialRefund"). Always
+    /// "None" on customer-facing responses.
+    /// </summary>
+    public string AttentionReason { get; init; } = "None";
+    /// <summary>Staff-only (#758): true while the reason is set and not yet resolved.</summary>
+    public bool NeedsAttention { get; init; }
+    /// <summary>Staff-only (#758): when the current reason was raised.</summary>
+    public DateTimeOffset? AttentionRaisedAt { get; init; }
+    /// <summary>Staff-only (#758): when a Manager marked the flag as resolved.</summary>
+    public DateTimeOffset? AttentionResolvedAt { get; init; }
+    /// <summary>Staff-only (#758): when the order's stock was restored (refund/chargeback).</summary>
+    public DateTimeOffset? StockRestoredAt { get; init; }
+    /// <summary>Staff-only (#758): every MercadoPago payment recorded on the order.</summary>
+    public List<OrderPaymentDto> Payments { get; init; } = [];
+}
+
+/// <summary>One MercadoPago payment recorded on an order (staff-only, #758).</summary>
+public record OrderPaymentDto
+{
+    /// <summary>MercadoPago payment id, or null when no payment was bound yet.</summary>
+    public string? PaymentId { get; init; }
+    /// <summary>Amount charged.</summary>
+    public decimal Amount { get; init; }
+    /// <summary>Normalized payment status (e.g. "Paid", "Refunded").</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Raw MercadoPago status (e.g. "approved", "charged_back").</summary>
+    public string? ProviderStatus { get; init; }
+}
+
+/// <summary>Count of orders with an active attention flag (#758).</summary>
+public record OrderAttentionCountDto
+{
+    /// <summary>Orders that still need a Manager's attention.</summary>
+    public int Count { get; init; }
 }
 
 /// <summary>Request payload for creating a new ecommerce order from a cart.</summary>

@@ -674,6 +674,82 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.True(storeBSettings!.RequireIndependentApprover);
     }
 
+    // ── #758: "Necesita atención" filter, badge count and resolve ──────
+
+    private async Task<Guid> FlagStoreBOrderAsync(OrderAttentionReason reason = OrderAttentionReason.RefundRequired)
+    {
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.SingleAsync(o => o.StoreId == StoreBId);
+        order.RaiseAttention(reason, DateTime.UtcNow);
+        await context.SaveChangesAsync();
+        return order.Id;
+    }
+
+    [Fact]
+    public async Task NeedsAttention_FilterAndCount_AreStoreScoped()
+    {
+        var flaggedId = await FlagStoreBOrderAsync();
+
+        SetAuthorization(StoreAUserId);
+        var aList = await _client.GetFromJsonAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders?needsAttention=true", JsonOptions);
+        var aCount = await _client.GetFromJsonAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", JsonOptions);
+        Assert.NotNull(aList);
+        Assert.Empty(aList.Items);
+        Assert.Equal(0, aList.TotalCount);
+        Assert.Equal(0, aCount!.Count);
+
+        SetAuthorization(StoreBUserId);
+        var bList = await _client.GetFromJsonAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders?needsAttention=true", JsonOptions);
+        var bCount = await _client.GetFromJsonAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", JsonOptions);
+        var flagged = Assert.Single(bList!.Items);
+        Assert.Equal(flaggedId, flagged.Id);
+        Assert.True(flagged.NeedsAttention);
+        Assert.Equal("RefundRequired", flagged.AttentionReason);
+        Assert.Equal(1, bCount!.Count);
+    }
+
+    [Fact]
+    public async Task ResolveAttention_OtherStoresOrder_Returns404_AndKeepsFlag()
+    {
+        var flaggedId = await FlagStoreBOrderAsync();
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == flaggedId);
+        Assert.True(order.NeedsAttention);
+    }
+
+    [Fact]
+    public async Task ResolveAttention_Manager_ResolvesOnce_ThenConflict_CashierForbidden()
+    {
+        var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.InMediation);
+
+        SetAuthorization(StoreBUserId, "Cashier");
+        var cashier = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        Assert.Equal(HttpStatusCode.Forbidden, cashier.StatusCode);
+
+        SetAuthorization(StoreBUserId);
+        var first = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var dto = await first.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.False(dto!.NeedsAttention);
+        Assert.NotNull(dto.AttentionResolvedAt);
+
+        var second = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+
+        var count = await _client.GetFromJsonAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", JsonOptions);
+        Assert.Equal(0, count!.Count);
+
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == flaggedId);
+        Assert.Equal(StoreBUserId, order.AttentionResolvedBy);
+        Assert.Equal(OrderAttentionReason.InMediation, order.AttentionReason);
+    }
+
     private void SetAuthorization(Guid userId, string role = "Manager")
     {
         Guid? storeId = null;

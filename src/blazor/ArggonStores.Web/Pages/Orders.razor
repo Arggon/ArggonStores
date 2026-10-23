@@ -24,7 +24,21 @@
                 <option value="Paid">@OrderStatusDisplay.GetOrderStatusLabel("Paid")</option>
                 <option value="Fulfilled">@OrderStatusDisplay.GetOrderStatusLabel("Fulfilled")</option>
                 <option value="Cancelled">@OrderStatusDisplay.GetOrderStatusLabel("Cancelled")</option>
+                <option value="Refunded">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</option>
             </select>
+            @* "Necesita atención" filter (#758): orders with an active flag (paid after
+               cancel, double charge, refund/chargeback, mediation, partial refund). The
+               badge is the store-wide count, not a page count. *@
+            <button type="button" data-testid="orders-attention-filter"
+                    aria-pressed="@(attentionOnly ? "true" : "false")"
+                    @onclick="ToggleAttentionFilter"
+                    class="@(attentionOnly ? "bg-error-container text-error border-error/40" : "bg-surface-container-lowest text-on-surface border-outline-variant/20") inline-flex items-center gap-2 border text-sm rounded-lg px-3 py-2.5 font-medium transition-colors">
+                Necesita atención
+                @if (attentionCount > 0)
+                {
+                    <span data-testid="orders-attention-count" class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-error text-on-error text-xs font-bold">@attentionCount</span>
+                }
+            </button>
         </div>
     </div>
 
@@ -134,6 +148,12 @@
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
                                     @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
+                                @if (order.NeedsAttention)
+                                {
+                                    <span data-testid="@($"order-attention-badge-desktop-{order.Id}")" class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-error text-on-error">
+                                        @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                                    </span>
+                                }
                             </td>
                             <td class="hidden xl:table-cell px-3 py-4 text-sm">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
@@ -162,7 +182,7 @@
                                             Completar
                                         </button>
                                     }
-                                    @if (order.Status != "Cancelled")
+                                    @if (order.Status is not ("Cancelled" or "Refunded"))
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
                                                 class="whitespace-nowrap px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
@@ -207,6 +227,12 @@
                         </span>
                     </div>
 
+                    @if (order.NeedsAttention)
+                    {
+                        <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="self-start inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-error text-on-error">
+                            @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                        </span>
+                    }
                     <div class="flex items-center gap-2">
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                             @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
@@ -234,7 +260,7 @@
                                 Completar
                             </button>
                         }
-                        @if (order.Status != "Cancelled")
+                        @if (order.Status is not ("Cancelled" or "Refunded"))
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
                                     class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
@@ -325,6 +351,64 @@
                     <span class="material-symbols-outlined text-on-surface-variant">close</span>
                 </button>
             </div>
+
+            @if (selectedOrder.NeedsAttention)
+            {
+                <div data-testid="order-attention-banner" role="alert" class="mb-6 rounded-xl border border-error/40 bg-error-container text-error p-4">
+                    <div class="flex items-start gap-3">
+                        <span class="material-symbols-outlined text-[20px] shrink-0">error</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-semibold">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason)</p>
+                            @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
+                            {
+                                <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>
+                            }
+                            @if (selectedOrder.Payments.Any(p => p.PaymentId != null))
+                            {
+                                <p class="text-sm mt-3 font-medium">Pagos en Mercado Pago:</p>
+                                <ul class="text-sm mt-1 space-y-1" data-testid="order-attention-payments">
+                                    @foreach (var payment in selectedOrder.Payments.Where(p => p.PaymentId != null))
+                                    {
+                                        <li data-testid="@($"order-attention-payment-{payment.PaymentId}")">
+                                            <span class="font-mono">N.º @payment.PaymentId</span>: @FormatMoney(payment.Amount) (@OrderStatusDisplay.GetPaymentStatusLabel(payment.Status))
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (AuthState.IsManager)
+                            {
+                                <button type="button" data-testid="order-attention-resolve"
+                                        disabled="@isResolvingAttention"
+                                        @onclick="() => ResolveAttention(selectedOrder.Id)"
+                                        class="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold bg-surface-container-lowest text-on-surface border border-outline-variant/30 hover:bg-surface-container transition-colors disabled:opacity-60">
+                                    <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                                    Marcar como resuelto
+                                </button>
+                            }
+                            @if (resolveAttentionError != null)
+                            {
+                                <p class="text-xs mt-2" data-testid="order-attention-resolve-error">@resolveAttentionError</p>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (selectedOrder.Status == "Refunded")
+            {
+                <div data-testid="order-refunded-info" class="mb-6 rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface-variant">Reembolsado</span>
+                    <span class="ml-2">Motivo: @OrderAttentionDisplay.GetRefundedReasonLabel(selectedOrder.AttentionReason)</span>
+                    @if (selectedOrder.StockRestoredAt is { } restoredAt)
+                    {
+                        <p class="mt-2 text-on-surface-variant" data-testid="order-stock-restored">Stock repuesto automáticamente el @FormatCreatedAt(restoredAt) (movimiento de entrada en Inventario).</p>
+                    }
+                    else
+                    {
+                        <p class="mt-2 text-on-surface-variant" data-testid="order-stock-not-restored">El stock de este pedido no se repuso.</p>
+                    }
+                </div>
+            }
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <div>
@@ -429,6 +513,11 @@
     private string? ordersLoadError;
     private bool ordersLoadFailed;
     private EcommerceOrderDto? selectedOrder;
+    // "Necesita atención" filter and badge (#758).
+    private bool attentionOnly;
+    private int attentionCount;
+    private bool isResolvingAttention;
+    private string? resolveAttentionError;
     private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
@@ -462,7 +551,10 @@
             ordersLoadError = null;
             ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
-            var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            _ = LoadAttentionCount();
+            var result = attentionOnly
+                ? await OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
+                : await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
             ordersLoadFailed = result.IsError;
             if (result.Data != null)
             {
@@ -485,7 +577,62 @@
     private async Task OnStatusChanged()
     {
         currentPage = 1;
+        attentionOnly = false;
         await LoadOrders();
+    }
+
+    private async Task LoadAttentionCount()
+    {
+        try
+        {
+            attentionCount = await OrderService.GetAttentionCountAsync();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            // Best-effort badge: the list and filter keep working without the count.
+            Logger.LogWarning(ex, "Error loading the needs-attention count");
+        }
+    }
+
+    private async Task ToggleAttentionFilter()
+    {
+        attentionOnly = !attentionOnly;
+        if (attentionOnly)
+        {
+            selectedStatus = "";
+        }
+        currentPage = 1;
+        await LoadOrders();
+    }
+
+    private async Task ResolveAttention(Guid id)
+    {
+        if (isResolvingAttention)
+        {
+            return;
+        }
+
+        isResolvingAttention = true;
+        resolveAttentionError = null;
+        try
+        {
+            var updated = await OrderService.ResolveAttentionAsync(id);
+            if (updated != null && selectedOrder?.Id == id)
+            {
+                selectedOrder = updated;
+            }
+            await LoadOrders();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error resolving the attention flag of order {OrderId}", id);
+            resolveAttentionError = "No se pudo marcar como resuelto. Actualizá el pedido e intentá de nuevo.";
+        }
+        finally
+        {
+            isResolvingAttention = false;
+        }
     }
 
     private async Task UpdateStatus(Guid id, string newStatus)
@@ -521,6 +668,7 @@
 
     private void ShowOrderDetails(EcommerceOrderDto order)
     {
+        resolveAttentionError = null;
         selectedOrder = order;
     }
 
@@ -554,6 +702,7 @@
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
         "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",
+        "Refunded" => "bg-surface-container-high text-on-surface",
         _ => "bg-surface-container text-on-surface-variant"
     };
 }

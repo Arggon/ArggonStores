@@ -80,6 +80,8 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSplitQuery()
             .AsQueryable();
 
         if (storeId.HasValue)
@@ -146,5 +148,50 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return await _context.EcommerceOrders
             .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    }
+
+    public async Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        // Single SQL statement (AsSingleQuery): #758 AC, the order is reloaded with one
+        // query inside the transaction delegate.
+        return await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSingleQuery()
+            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    }
+
+    public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetNeedsAttentionPaginatedAsync(
+        int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
+    {
+        var query = NeedsAttentionQuery(storeId);
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSplitQuery()
+            .OrderByDescending(o => o.AttentionRaisedAt)
+            .ThenByDescending(o => o.CreatedAt)
+            .Skip(Pagination.ToSkip(page, pageSize))
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
+        NeedsAttentionQuery(storeId).CountAsync(cancellationToken);
+
+    private IQueryable<EcommerceOrder> NeedsAttentionQuery(Guid? storeId)
+    {
+        var query = _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.AttentionReason != OrderAttentionReason.None && o.AttentionResolvedAt == null);
+
+        if (storeId.HasValue)
+            query = query.Where(o => o.StoreId == storeId.Value);
+
+        return query;
     }
 }

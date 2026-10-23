@@ -285,14 +285,15 @@ public class OrderService : IOrderService
 
     public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
+        var order = await _orderRepository.GetWithItemsAndTransactionsAsync(id, cancellationToken);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
             return null;
         }
 
-        return MapOrder(order);
+        // Staff endpoint (Manager/Cashier): includes the attention flag and payments (#758).
+        return MapStaffOrder(order);
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -360,11 +361,75 @@ public class OrderService : IOrderService
 
         return new PaginatedResponse<EcommerceOrderDto>
         {
-            Items = items.Select(MapOrder).ToList(),
+            Items = items.Select(MapStaffOrder).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
         };
+    }
+
+    public async Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
+    {
+        var (items, totalCount) = await _orderRepository.GetNeedsAttentionPaginatedAsync(page, pageSize, storeId, cancellationToken);
+
+        return new PaginatedResponse<EcommerceOrderDto>
+        {
+            Items = items.Select(MapStaffOrder).ToList(),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
+        _orderRepository.CountNeedsAttentionAsync(storeId, cancellationToken);
+
+    public async Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        EcommerceOrder? order = null;
+        OrderAttentionReason resolvedReason = OrderAttentionReason.None;
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            _unitOfWork.ClearChangeTracker();
+
+            // Same FOR UPDATE row lock as every attention writer (#759), so a resolve can
+            // never interleave with a webhook raising a new reason.
+            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+            if (committed is null)
+            {
+                throw new OrderNotFoundException("Order not found.");
+            }
+
+            order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+            if (order.StoreId != storeId)
+            {
+                // Tenant isolation: another store's order is indistinguishable from a missing one.
+                throw new OrderNotFoundException("Order not found.");
+            }
+
+            resolvedReason = order.AttentionReason;
+            if (!order.ResolveAttention(resolvedBy, now))
+            {
+                throw new OrderConcurrencyException("El pedido no tiene una alerta activa.");
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
+
+        _logger.LogWarning(
+            "AUDIT order-attention-resolved: order {OrderId} store {StoreId} resolved {ResolvedReason} by user {ResolvedBy} at {ResolvedAt:o}.",
+            order!.Id,
+            order.StoreId,
+            resolvedReason,
+            resolvedBy,
+            now);
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
+
+        return MapStaffOrder(order);
     }
 
     public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null, CancellationToken cancellationToken = default)
@@ -695,6 +760,7 @@ public class OrderService : IOrderService
 
             if (outcome == PaidOutcome.PaidAfterCancellation)
             {
+                await PublishAttentionRaisedAsync(audit, EcommerceOrderStatus.Cancelled, cancellationToken);
                 throw PaidAfterCancellation(orderId, paymentId);
             }
 
@@ -794,15 +860,9 @@ public class OrderService : IOrderService
 
     private async Task<EcommerceOrder> ReloadWithItemsAndTransactionsAsync(Guid orderId, CancellationToken ct)
     {
-        var order = await _orderRepository.GetWithTransactionsAsync(orderId, ct)
+        // #758 AC: one query (Items + PaymentTransactions) inside the transaction delegate.
+        return await _orderRepository.GetWithItemsAndTransactionsAsync(orderId, ct)
             ?? throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
-        var withItems = await _orderRepository.GetWithItemsAsync(orderId, ct);
-        if (withItems is not null)
-        {
-            order.Items = withItems.Items;
-        }
-
-        return order;
     }
 
     private enum PaidOutcome
@@ -869,6 +929,7 @@ public class OrderService : IOrderService
 
         if (outcome == PaidOutcome.PaidAfterCancellation)
         {
+            await PublishAttentionRaisedAsync(audit, EcommerceOrderStatus.Cancelled, cancellationToken);
             throw PaidAfterCancellation(orderId, paymentId);
         }
 
@@ -964,8 +1025,21 @@ public class OrderService : IOrderService
         }
 
         WriteAttentionAudit(audit);
+        await PublishAttentionRaisedAsync(audit, EcommerceOrderStatus.Cancelled, cancellationToken);
 
         throw PaidAfterCancellation(orderId, paymentId);
+    }
+
+    /// <summary>
+    /// #758: the order-changed hub event fires when a flag is raised, including the
+    /// paid-after-cancellation paths that end by throwing to the webhook processor.
+    /// </summary>
+    private async Task PublishAttentionRaisedAsync(IReadOnlyList<AttentionAuditEntry> audit, EcommerceOrderStatus status, CancellationToken cancellationToken)
+    {
+        foreach (var entry in audit.DistinctBy(e => e.OrderId))
+        {
+            await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
+        }
     }
 
     /// <summary>
@@ -1200,6 +1274,32 @@ public class OrderService : IOrderService
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Staff mapping (#758): adds the attention flag, stock-restore time and the MercadoPago
+    /// payments. Never used on customer-facing (token/account) responses.
+    /// </summary>
+    private static EcommerceOrderDto MapStaffOrder(EcommerceOrder order)
+    {
+        return MapOrder(order) with
+        {
+            AttentionReason = order.AttentionReason.ToString(),
+            NeedsAttention = order.NeedsAttention,
+            AttentionRaisedAt = order.AttentionRaisedAt,
+            AttentionResolvedAt = order.AttentionResolvedAt,
+            StockRestoredAt = order.StockRestoredAt,
+            Payments = (order.PaymentTransactions ?? [])
+                .OrderBy(t => t.CreatedAt)
+                .Select(t => new OrderPaymentDto
+                {
+                    PaymentId = t.ProviderPaymentId ?? (IsNumericPaymentId(t.ProviderReference) ? t.ProviderReference : null),
+                    Amount = t.Amount,
+                    Status = t.Status.ToString(),
+                    ProviderStatus = t.ProviderStatus
+                })
+                .ToList()
+        };
     }
 
     private static EcommerceOrderDto MapOrder(EcommerceOrder order)

@@ -468,14 +468,59 @@ public class StorefrontController : ControllerBase
         [FromQuery] string? status = null,
         [FromQuery] string? fulfillmentMethod = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20)
+        [FromQuery] int pageSize = 20,
+        [FromQuery] bool needsAttention = false)
     {
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
+        if (needsAttention)
+        {
+            // "Necesita atención" filter (#758): store-scoped, newest flag first.
+            return Ok(await _orderService.GetNeedsAttentionOrdersAsync(page, pageSize, storeId, HttpContext.RequestAborted));
+        }
+
         var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod), HttpContext.RequestAborted);
         return Ok(result);
+    }
+
+    /// <summary>Badge count for the "Necesita atención" filter (#758), store-scoped.</summary>
+    [HttpGet("orders/attention-count")]
+    [Authorize(Roles = "Manager,Cashier")]
+    public async Task<ActionResult<OrderAttentionCountDto>> GetAttentionCount()
+    {
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+            return Forbid();
+
+        var count = await _orderService.CountNeedsAttentionAsync(storeId, HttpContext.RequestAborted);
+        return Ok(new OrderAttentionCountDto { Count = count });
+    }
+
+    /// <summary>A Manager marks the order's attention flag as resolved (#758).</summary>
+    [HttpPost("orders/{id:guid}/attention/resolve")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<EcommerceOrderDto>> ResolveAttention(Guid id)
+    {
+        var storeId = User.GetStoreId();
+        var userId = User.GetUserId();
+        if (storeId is null || userId is null)
+            return Forbid();
+
+        try
+        {
+            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, HttpContext.RequestAborted));
+        }
+        catch (OrderNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (OrderConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Attention flag of order {OrderId} could not be resolved", id);
+            return Conflict(ex.Message);
+        }
     }
 
     private static FulfillmentMethod? ParseFulfillmentMethod(string? value)

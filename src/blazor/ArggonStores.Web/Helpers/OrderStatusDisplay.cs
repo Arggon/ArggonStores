@@ -25,6 +25,7 @@ public static class OrderStatusDisplay
             "cancelled" => "Anulada",
             "failed" => "Fallida",
             "fulfilled" => "Completada",
+            "refunded" => "Reembolsado",
             _ => status ?? string.Empty
         };
     }

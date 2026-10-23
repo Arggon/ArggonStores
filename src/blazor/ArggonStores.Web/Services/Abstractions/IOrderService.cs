@@ -16,6 +16,13 @@ public interface IOrderService
         CancellationToken ct = default);
     /// <summary>Gets a single order by its ID.</summary>
     Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Gets the orders with an active attention flag ("Necesita atención", #758).</summary>
+    Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetNeedsAttentionOrdersAsync(
+        int page = 1, int pageSize = 20, CancellationToken ct = default);
+    /// <summary>Gets how many orders need attention, for the filter badge (#758).</summary>
+    Task<int> GetAttentionCountAsync(CancellationToken ct = default);
+    /// <summary>Marks the order's attention flag as resolved (Manager only, #758).</summary>
+    Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, CancellationToken ct = default);
     /// <summary>Updates the status of an order (e.g., "confirmed", "shipped", "cancelled").</summary>
     Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default);
 }

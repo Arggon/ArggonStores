@@ -54,6 +54,30 @@ public class OrderService : IOrderService
             ct);
     }
 
+    public Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetNeedsAttentionOrdersAsync(
+        int page = 1, int pageSize = 20, CancellationToken ct = default)
+    {
+        var key = QueryKeys.Orders(new { page, pageSize, needsAttention = true });
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>($"/api/storefront/orders?page={page}&pageSize={pageSize}&needsAttention=true", ct),
+            OrderListOptions,
+            ct);
+    }
+
+    public async Task<int> GetAttentionCountAsync(CancellationToken ct = default)
+    {
+        // Not cached: the badge must reflect a just-raised or just-resolved flag.
+        var result = await _apiClient.GetAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", ct);
+        return result?.Count ?? 0;
+    }
+
+    public async Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("orders");
+        _cache.Remove(QueryKeys.Order(id));
+        return await _apiClient.PostAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}/attention/resolve", new { }, ct);
+    }
+
     public Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("orders");
