@@ -6,7 +6,7 @@
 1. Go to **Comenzá a vender** (`/marketplace/start-selling`), then **Crear tienda** (`/marketplace/create-store`).
 2. Fill in:
    - store name;
-   - **subdomain**: lowercase letters, digits and hyphens, no hyphen at either end, 3 to 63 characters, unique, and not a reserved name;
+   - **subdomain**: lowercase letters, digits and hyphens, no hyphen at either end, 1 to 63 characters (2-character subdomains are rejected), and unique;
    - address, phone, email, username and password.
 3. The store goes live right away, with no approval step. Your account becomes **Manager**, and you land on the store's public marketplace page.
 
@@ -32,7 +32,7 @@ Create categories first. Each product **requires**:
 Barcode, description and stock are optional. Price changes are kept in a history. There is no bulk import.
 
 ## 5. Link Mercado Pago
-1. In settings, link your account; you authorize it on Mercado Pago. The authorization link is single-use and expires after a few minutes, so if it lapses, start again from the button.
+1. In settings, link your account; you authorize it on Mercado Pago. The authorization link is single-use, expires after a few minutes, and must be completed in the same browser that started it, so if it lapses, start again from the button.
 2. Then turn on **Cobrar con tarjeta (Mercado Pago)**.
 
 The link renews automatically. If renewal keeps failing for more than 180 days, settings show a **Requiere reautorización** badge and a banner. Use **Reautorizar cuenta Mercado Pago** to authorize again.
@@ -51,8 +51,8 @@ The link renews automatically. If renewal keeps failing for more than 180 days, 
 TODO: which browsers support USB printing.
 
 ## 7. Share your storefront
-- Storefront: `https://<dominio-de-produccion>/storefront/{your-subdomain}`
-- Marketplace page: `https://<dominio-de-produccion>/marketplace/stores/{your-subdomain}`
+- Storefront: `https://<production-domain>/storefront/{your-subdomain}`
+- Marketplace page: `https://<production-domain>/marketplace/stores/{your-subdomain}`
 
 TODO: real domain.
 

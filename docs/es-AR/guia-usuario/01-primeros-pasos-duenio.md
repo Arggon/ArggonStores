@@ -10,8 +10,8 @@ En este capítulo vas a dejar tu tienda lista para vender en el mostrador y onli
    - **Nombre de la tienda**
    - **Subdominio**: es la dirección de tu tienda online (ver el paso 7). Reglas:
      - solo minúsculas, números y guiones, sin guion al principio ni al final;
-     - entre 3 y 63 caracteres;
-     - no puede estar usado por otra tienda ni ser un nombre reservado.
+     - de 1 a 63 caracteres (no se aceptan subdominios de 2 caracteres);
+     - no puede estar usado por otra tienda.
    - **Dirección**, **Teléfono** y **Email**
    - **Usuario** y **Contraseña**: con estos datos vas a entrar al panel
 3. Al confirmar, tu tienda queda publicada al instante, sin aprobación. La cuenta que creaste queda como **Manager** (encargado) y te lleva a la página pública de tu tienda en el marketplace.
@@ -44,7 +44,7 @@ En **Productos** (`/inventory/products`):
 Por ahora no hay carga masiva: los productos se cargan de a uno.
 
 ## 5. Vinculá Mercado Pago
-1. En **Configuración de la tienda**, sección **Mercado Pago**, tocá el botón para vincular tu cuenta. Vas a ir a Mercado Pago a autorizar y después volvés a ArggonStores. Por seguridad, el enlace de autorización es de un solo uso y vence a los pocos minutos: si tardás, volvé a empezar desde el botón.
+1. En **Configuración de la tienda**, sección **Mercado Pago**, tocá el botón para vincular tu cuenta. Vas a ir a Mercado Pago a autorizar y después volvés a ArggonStores. Por seguridad, el enlace de autorización es de un solo uso, vence a los pocos minutos y tenés que completarlo en el mismo navegador donde lo iniciaste: si tardás, volvé a empezar desde el botón.
 2. Ya vinculada, activá **Cobrar con tarjeta (Mercado Pago)**. Así se habilita la opción "Tarjeta (Mercado Pago)" en el POS y el pago en la tienda online.
 
 **Si hay que volver a autorizar**: la vinculación se renueva sola. Si la renovación falla durante mucho tiempo (más de 180 días desde la última renovación exitosa), en **Configuración > Mercado Pago** vas a ver la etiqueta **Requiere reautorización** y un aviso. Tocá **Reautorizar cuenta Mercado Pago** y repetí la autorización.
