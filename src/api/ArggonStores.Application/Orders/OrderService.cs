@@ -7,6 +7,8 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Application.Orders;
 
@@ -30,6 +32,7 @@ public class OrderService : IOrderService
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
+    private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -44,8 +47,10 @@ public class OrderService : IOrderService
         IStockVersionService stockVersionService,
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
-        ITaxPolicy? taxPolicy = null)
+        ITaxPolicy? taxPolicy = null,
+        ILogger<OrderService>? logger = null)
     {
+        _logger = logger ?? NullLogger<OrderService>.Instance;
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -499,27 +504,11 @@ public class OrderService : IOrderService
                 {
                     mutated = true;
 
-                    foreach (var item in order.Items)
-                    {
-                        var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId, item.ProductId, ct);
-                        if (inventory != null)
-                        {
-                            inventory.RestoreStock(item.Quantity);
-                            _storeInventoryRepository.Update(inventory);
-
-                            await _stockMovementRepository.AddAsync(new StockMovement
-                            {
-                                Id = Guid.NewGuid(),
-                                ProductId = item.ProductId,
-                                StoreId = orderStoreId,
-                                Quantity = item.Quantity,
-                                Type = MovementType.Inbound,
-                                CreatedAt = now,
-                                UserId = parsedProcessedByUserId,
-                                Notes = $"Order {order.OrderToken} cancelled"
-                            }, ct);
-                        }
-                    }
+                    // Security P3 (#759): atomic, exactly-once restore. The StockRestoredAt
+                    // claim is the primary guard (one winner per order, same transaction as
+                    // the stock writes); the partial unique index on StockMovements
+                    // (EcommerceOrderId, ProductId, Reason) is the backstop.
+                    await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.OrderToken} cancelled", ct);
 
                     var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
                     if (sale is not null && sale.Status == SaleStatus.Completed)
@@ -556,9 +545,15 @@ public class OrderService : IOrderService
         return await UpdatePaymentStatusAsync(orderId, null, paymentStatus, cancellationToken);
     }
 
-    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus, CancellationToken cancellationToken = default)
+    public Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus, CancellationToken cancellationToken = default)
+    {
+        return UpdatePaymentStatusAsync(orderId, providerReference, paymentStatus, null, cancellationToken);
+    }
+
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerPaymentId, string paymentStatus, string? providerStatus, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
+        var paymentId = string.IsNullOrWhiteSpace(providerPaymentId) ? null : providerPaymentId.Trim();
 
         var order = await _orderRepository.GetWithTransactionsAsync(orderId, cancellationToken);
 
@@ -575,28 +570,36 @@ public class OrderService : IOrderService
 
         var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
 
-        var paymentTransaction = order.PaymentTransactions.SingleOrDefault();
-        if (paymentTransaction is null)
+        if (order.PaymentTransactions.Count == 0)
         {
             throw new DomainValidationException("Payment transaction not found.");
         }
 
-        var wasPaid = order.Status == EcommerceOrderStatus.Paid;
         var expectedStatus = order.Status;
         var stockMutated = false;
+        var audit = new List<AttentionAuditEntry>();
 
         if (mappedPaymentStatus == PaymentStatus.Paid && expectedStatus == EcommerceOrderStatus.Cancelled)
         {
             // Paid after cancel/expiry, seen at load time: no lock race involved.
-            await FlagPaidAfterCancellationAsync(orderId, providerReference, now, cancellationToken);
+            await FlagPaidAfterCancellationAsync(orderId, paymentId, providerStatus, now, cancellationToken);
         }
 
-        if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
+        if (mappedPaymentStatus == PaymentStatus.Paid
+            && expectedStatus is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
+        {
+            // #759: an approval for an order that is already paid. The same payment id is an
+            // idempotent no-op; a different id is a double charge (kept as its own row and
+            // flagged), never silently dropped.
+            return await RecordPaymentOnPaidOrderAsync(orderId, paymentId, providerStatus, now, cancellationToken);
+        }
+
+        if (mappedPaymentStatus == PaymentStatus.Paid)
         {
             stockMutated = true;
 
             var deductionStoreId = order.StoreId;
-            var paidAfterCancellation = false;
+            var outcome = PaidOutcome.Paid;
 
             try
             {
@@ -609,11 +612,12 @@ public class OrderService : IOrderService
                 {
                     try
                     {
-                        paidAfterCancellation = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                         {
                             // Security P2-a (#746): the execution strategy can re-run this
                             // delegate, so start every attempt from a clean tracker.
                             _unitOfWork.ClearChangeTracker();
+                            audit.Clear();
 
                             // Security P2-1/P2-b (#746): lock the order row first and require
                             // the committed status to still be the one we loaded.
@@ -621,49 +625,56 @@ public class OrderService : IOrderService
                             if (committed == EcommerceOrderStatus.Cancelled)
                             {
                                 // A cancel/expiry won the race: keep it Cancelled, no sale,
-                                // no stock change; record the money as needing a refund.
-                                await MarkPaymentTransactionPaidAsync(orderId, providerReference, now, ct);
+                                // no stock change; keep the payment row and flag RefundRequired.
+                                order = await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
+                                outcome = PaidOutcome.PaidAfterCancellation;
                                 return true;
                             }
 
-                            ThrowIfStatusChanged(committed, expectedStatus);
+                            if (committed is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
+                            {
+                                // #759: a concurrent approval (another payment id, or the same
+                                // one on a second replica) paid the order first.
+                                order = await RecordAdditionalPaidPaymentUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
+                                outcome = PaidOutcome.AlreadyPaid;
+                                return true;
+                            }
+
+                            ThrowIfStatusMoved(committed, expectedStatus);
 
                             order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
-                            paymentTransaction = order.PaymentTransactions.SingleOrDefault()
-                                ?? throw new DomainValidationException("Payment transaction not found.");
 
                             order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
-                            paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+                            RecordProviderPayment(order, paymentId, mappedPaymentStatus, providerStatus, now);
 
                             await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
                             await _saleService.CreateSaleFromOrderAsync(order, null, ct);
 
-                            return false;
+                            outcome = PaidOutcome.Paid;
+                            return true;
                         }, cancellationToken);
 
                         break;
                     }
-                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && attempt < MaxReceiptNumberingAttempts)
+                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && !IsDuplicateProviderPayment(ex) && attempt < MaxReceiptNumberingAttempts)
                     {
                         // The transaction rolled back: the next attempt clears the
                         // tracker and reloads the order graph under the row lock.
                         _unitOfWork.ClearChangeTracker();
                     }
                 }
-
-                if (paidAfterCancellation)
-                {
-                    throw PaidAfterCancellation(orderId, providerReference);
-                }
             }
             catch (Exception ex) when (IsConcurrentOrderWrite(ex))
             {
-                // A concurrent writer (second replica, second approved payment for
-                // the same order, or the manual status endpoint) already moved the
-                // order: our deduction and sale rolled back with the transaction.
+                // A concurrent writer (second replica or the manual status endpoint)
+                // already moved the order: our deduction and sale rolled back.
                 return await ResolveConcurrentPaidTransitionAsync(order.Id, ex, cancellationToken);
+            }
+            catch (DbUpdateException ex) when (IsDuplicateProviderPayment(ex))
+            {
+                throw new DuplicateProviderPaymentException(paymentId, ex);
             }
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
@@ -672,35 +683,52 @@ public class OrderService : IOrderService
                 throw new ReceiptNumberConflictException(
                     "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación.", ex);
             }
+
+            WriteAttentionAudit(audit);
+
+            if (outcome == PaidOutcome.PaidAfterCancellation)
+            {
+                throw PaidAfterCancellation(orderId, paymentId);
+            }
+
+            if (outcome == PaidOutcome.AlreadyPaid)
+            {
+                stockMutated = false;
+            }
         }
         else
         {
             // QA round-3 blocker (#746): non-paid payment updates serialize on the same
             // row lock and status re-check as every other order transition.
-            stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            try
             {
-                _unitOfWork.ClearChangeTracker();
+                stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                {
+                    _unitOfWork.ClearChangeTracker();
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
-                ThrowIfStatusMoved(committed, expectedStatus);
+                    var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                    ThrowIfStatusMoved(committed, expectedStatus);
 
-                order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
-                paymentTransaction = order.PaymentTransactions.SingleOrDefault()
-                    ?? throw new DomainValidationException("Payment transaction not found.");
+                    order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
 
-                order.ApplyPaymentStatus(mappedPaymentStatus, now);
+                    order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
-                paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+                    RecordProviderPayment(order, paymentId, mappedPaymentStatus, providerStatus, now);
 
-                // Rejected payment: give the reserved stock back in the same
-                // transaction as the status change. A later approval (MercadoPago
-                // retry) finds no reservation and deducts atomically again.
-                var released = mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved
-                    && await ReleaseReservationAsync(order, null, now, "payment failed", ct);
+                    // Rejected payment: give the reserved stock back in the same
+                    // transaction as the status change. A later approval (MercadoPago
+                    // retry) finds no reservation and deducts atomically again.
+                    var released = mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved
+                        && await ReleaseReservationAsync(order, null, now, "payment failed", ct);
 
-                await _unitOfWork.SaveChangesAsync(ct);
-                return released;
-            }, cancellationToken);
+                    await _unitOfWork.SaveChangesAsync(ct);
+                    return released;
+                }, cancellationToken);
+            }
+            catch (DbUpdateException ex) when (IsDuplicateProviderPayment(ex))
+            {
+                throw new DuplicateProviderPaymentException(paymentId, ex);
+            }
         }
 
         if (stockMutated)
@@ -770,38 +798,288 @@ public class OrderService : IOrderService
         return order;
     }
 
-    private async Task MarkPaymentTransactionPaidAsync(Guid orderId, string? providerReference, DateTime now, CancellationToken ct)
+    private enum PaidOutcome
     {
-        var cancelled = await _orderRepository.GetWithTransactionsAsync(orderId, ct);
-        var transaction = cancelled?.PaymentTransactions.SingleOrDefault();
-        if (transaction is not null)
+        Paid,
+        AlreadyPaid,
+        PaidAfterCancellation
+    }
+
+    private sealed record AttentionAuditEntry(
+        Guid OrderId,
+        Guid StoreId,
+        OrderAttentionReason Raised,
+        OrderAttentionReason Previous,
+        OrderAttentionReason Stored,
+        string? ProviderPaymentId,
+        DateTime At);
+
+    private bool IsDuplicateProviderPayment(DbUpdateException ex) =>
+        _dbExceptionInspector.IsUniqueViolationOn(ex, PaymentTransaction.ProviderPaymentIdUniqueIndexName);
+
+    /// <summary>
+    /// #759: approval for an order already Paid/Fulfilled at load time. Serialized on the
+    /// order row lock; same payment id = no-op, new payment id = new row + DoubleCharge.
+    /// </summary>
+    private async Task<EcommerceOrderDto> RecordPaymentOnPaidOrderAsync(Guid orderId, string? paymentId, string? providerStatus, DateTime now, CancellationToken cancellationToken)
+    {
+        var audit = new List<AttentionAuditEntry>();
+        EcommerceOrder? order = null;
+        // Captured in the delegate (kept Task<bool> like every other order transaction).
+        var outcome = PaidOutcome.AlreadyPaid;
+
+        try
         {
-            // The order stays Cancelled; a Paid transaction on a Cancelled order is the
-            // refund-required marker (no sale, no stock movement).
-            transaction.UpdatePaymentStatus(PaymentStatus.Paid, providerReference, now);
-            await _unitOfWork.SaveChangesAsync(ct);
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                _unitOfWork.ClearChangeTracker();
+                audit.Clear();
+
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                if (committed == EcommerceOrderStatus.Cancelled)
+                {
+                    order = await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
+                    outcome = PaidOutcome.PaidAfterCancellation;
+                    return true;
+                }
+
+                if (committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled))
+                {
+                    throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
+                }
+
+                order = await RecordAdditionalPaidPaymentUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
+                outcome = PaidOutcome.AlreadyPaid;
+                return true;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateProviderPayment(ex))
+        {
+            throw new DuplicateProviderPaymentException(paymentId, ex);
+        }
+
+        WriteAttentionAudit(audit);
+
+        if (outcome == PaidOutcome.PaidAfterCancellation)
+        {
+            throw PaidAfterCancellation(orderId, paymentId);
+        }
+
+        if (audit.Count > 0)
+        {
+            await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
+        }
+
+        return MapOrder(order!);
+    }
+
+    /// <summary>Under the order row lock: the order is Paid/Fulfilled (#759).</summary>
+    private async Task<EcommerceOrder> RecordAdditionalPaidPaymentUnderLockAsync(
+        Guid orderId,
+        string? paymentId,
+        string? providerStatus,
+        DateTime now,
+        List<AttentionAuditEntry> audit,
+        CancellationToken ct)
+    {
+        var order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+
+        if (paymentId is null)
+        {
+            // Legacy call without a payment id: nothing to record, idempotent no-op.
+            return order;
+        }
+
+        var alreadyPaidByOther = order.PaymentTransactions.Any(t =>
+            t.Status == PaymentStatus.Paid && !IsSamePayment(t, paymentId));
+
+        var isNewPaymentId = RecordProviderPayment(order, paymentId, PaymentStatus.Paid, providerStatus, now);
+
+        if (isNewPaymentId && alreadyPaidByOther)
+        {
+            RaiseAttention(order, OrderAttentionReason.DoubleCharge, paymentId, now, audit);
+        }
+
+        await _unitOfWork.SaveChangesAsync(ct);
+        return order;
+    }
+
+    /// <summary>
+    /// Under the order row lock: the order is Cancelled and an approval arrived (#746/#759).
+    /// The order stays Cancelled (no sale, no stock change); the payment is kept as its
+    /// own row and the order is flagged RefundRequired. A replayed payment id is a no-op.
+    /// </summary>
+    private async Task<EcommerceOrder> RecordPaidAfterCancellationUnderLockAsync(
+        Guid orderId,
+        string? paymentId,
+        string? providerStatus,
+        DateTime now,
+        List<AttentionAuditEntry> audit,
+        CancellationToken ct)
+    {
+        var order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+
+        var isNewPaymentId = RecordProviderPayment(order, paymentId, PaymentStatus.Paid, providerStatus, now);
+        if (isNewPaymentId || paymentId is null)
+        {
+            RaiseAttention(order, OrderAttentionReason.RefundRequired, paymentId, now, audit);
+        }
+
+        await _unitOfWork.SaveChangesAsync(ct);
+        return order;
+    }
+
+    private async Task FlagPaidAfterCancellationAsync(Guid orderId, string? paymentId, string? providerStatus, DateTime now, CancellationToken cancellationToken)
+    {
+        var audit = new List<AttentionAuditEntry>();
+        try
+        {
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                _unitOfWork.ClearChangeTracker();
+                audit.Clear();
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+
+                // Reviewer low (#746): the order left Cancelled before we locked it; never
+                // flag a refund on a stale read, surface the conflict (409) instead.
+                ThrowIfStatusMoved(committed, EcommerceOrderStatus.Cancelled);
+
+                await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
+                return true;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateProviderPayment(ex))
+        {
+            throw new DuplicateProviderPaymentException(paymentId, ex);
+        }
+
+        WriteAttentionAudit(audit);
+
+        throw PaidAfterCancellation(orderId, paymentId);
+    }
+
+    /// <summary>
+    /// #759: one PaymentTransaction row per MercadoPago payment id. Returns true when
+    /// <paramref name="paymentId"/> was not recorded on the order before (a new row, or the
+    /// still-unbound preference row). ProviderReference is never overwritten.
+    /// </summary>
+    private bool RecordProviderPayment(EcommerceOrder order, string? paymentId, PaymentStatus status, string? providerStatus, DateTime now)
+    {
+        var rows = order.PaymentTransactions.OrderBy(t => t.CreatedAt).ToList();
+
+        if (paymentId is null)
+        {
+            // Legacy callers without a payment id (manual status endpoint): update the
+            // preference row's status only, as before #759.
+            rows[0].UpdatePaymentStatus(status, null, now);
+            return false;
+        }
+
+        var existing = rows.FirstOrDefault(t => IsSamePayment(t, paymentId));
+        if (existing is not null)
+        {
+            existing.RecordProviderPayment(paymentId, status, providerStatus, now);
+            return false;
+        }
+
+        // The preference row created at checkout has no payment id yet. Rows written before
+        // #759 carry the (overwritten) payment id in ProviderReference until the backfill
+        // copies it: those are bound to their own id above, never claimed by a new one.
+        var unbound = rows.FirstOrDefault(t => t.ProviderPaymentId is null && !IsNumericPaymentId(t.ProviderReference));
+        if (unbound is not null)
+        {
+            unbound.RecordProviderPayment(paymentId, status, providerStatus, now);
+            return true;
+        }
+
+        var provider = rows[0].Provider;
+        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, provider, order.Total, status, now);
+        row.RecordProviderPayment(paymentId, status, providerStatus, now);
+        _orderRepository.AddPaymentTransaction(row);
+        order.PaymentTransactions.Add(row);
+        return true;
+    }
+
+    private static bool IsSamePayment(PaymentTransaction transaction, string paymentId) =>
+        transaction.ProviderPaymentId == paymentId
+        || (transaction.ProviderPaymentId is null && transaction.ProviderReference == paymentId && IsNumericPaymentId(paymentId));
+
+    private static bool IsNumericPaymentId(string? value) =>
+        !string.IsNullOrEmpty(value) && value.All(char.IsAsciiDigit);
+
+    /// <summary>
+    /// Raises the shared attention flag (PM precedence keeps the more severe reason) and
+    /// queues an audit entry for every raised reason, kept or not.
+    /// </summary>
+    private static void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
+    {
+        var previous = order.AttentionResolvedAt is null ? order.AttentionReason : OrderAttentionReason.None;
+        order.RaiseAttention(reason, now);
+        audit.Add(new AttentionAuditEntry(order.Id, order.StoreId, reason, previous, order.AttentionReason, paymentId, now));
+    }
+
+    /// <summary>
+    /// Audit log (#759, PM): every raised reason, written after the transaction commits so a
+    /// rolled-back or retried attempt never logs. Structured fields for log queries.
+    /// </summary>
+    private void WriteAttentionAudit(IReadOnlyList<AttentionAuditEntry> audit)
+    {
+        foreach (var entry in audit)
+        {
+            _logger.LogWarning(
+                "AUDIT order-attention-raised: order {OrderId} store {StoreId} raised {RaisedReason} for MercadoPago payment {ProviderPaymentId} at {RaisedAt:o}; previous {PreviousReason}, stored {StoredReason}.",
+                entry.OrderId,
+                entry.StoreId,
+                entry.Raised,
+                entry.ProviderPaymentId,
+                entry.At,
+                entry.Previous,
+                entry.Stored);
         }
     }
 
-    private async Task FlagPaidAfterCancellationAsync(Guid orderId, string? providerReference, DateTime now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Restores a paid order's stock exactly once (#759): claims StockRestoredAt with a
+    /// guarded UPDATE; only the winner writes the inbound movements (one per product, in
+    /// ProductId order like every other inventory writer) and the atomic stock increments.
+    /// </summary>
+    private async Task RestoreOrderStockOnceAsync(EcommerceOrder order, Guid storeId, Guid? userId, DateTime now, string notes, CancellationToken ct)
     {
-        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        if (!await _orderRepository.TryClaimStockRestoreAsync(order.Id, now, ct))
         {
-            _unitOfWork.ClearChangeTracker();
-            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+            return;
+        }
 
-            // Reviewer low (#746): the order left Cancelled before we locked it; never
-            // flag a refund on a stale read, surface the conflict (409) instead.
-            ThrowIfStatusMoved(committed, EcommerceOrderStatus.Cancelled);
+        var lines = order.Items
+            .GroupBy(i => i.ProductId)
+            .Select(g => (ProductId: g.Key, Quantity: g.Sum(i => i.Quantity)))
+            .OrderBy(l => l.ProductId);
 
-            await MarkPaymentTransactionPaidAsync(orderId, providerReference, now, ct);
-            return true;
-        }, cancellationToken);
+        foreach (var (productId, quantity) in lines)
+        {
+            if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(storeId, productId, quantity, ct))
+            {
+                // No inventory row for this store/product: nothing to restore (as before).
+                continue;
+            }
 
-        throw PaidAfterCancellation(orderId, providerReference);
+            await _stockMovementRepository.AddAsync(new StockMovement
+            {
+                Id = Guid.NewGuid(),
+                ProductId = productId,
+                StoreId = storeId,
+                Quantity = quantity,
+                Type = MovementType.Inbound,
+                CreatedAt = now,
+                UserId = userId,
+                Notes = notes,
+                EcommerceOrderId = order.Id,
+                Reason = StockMovementReason.OrderStockRestore
+            }, ct);
+        }
     }
 
-    // Logged by the caller (WebhookEventProcessor), which marks the event for refund.
+    // Logged by the caller (WebhookEventProcessor); the order carries the RefundRequired flag.
     private static PaymentAfterCancellationException PaidAfterCancellation(Guid orderId, string? providerReference) =>
         new(orderId, providerReference);
 

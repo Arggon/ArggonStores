@@ -441,14 +441,18 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var result = await processor.ProcessAsync(webhookEvent);
 
-        Assert.False(result.Succeeded);
-        Assert.False(result.IsRetryableFailure);
-        Assert.StartsWith(ArggonStores.Domain.Exceptions.PaymentAfterCancellationException.RefundRequiredMarker, webhookEvent.LastError);
+        // #759: the refund flag is on the order; the event itself is Processed.
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
         await AssertStillCancelledNoSaleStockUnchangedAsync();
 
         await using var context = _fixture.CreateContext();
         var transaction = await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.EcommerceOrderId == OrderId);
         Assert.Equal(PaymentStatus.Paid, transaction.Status);
+        Assert.Equal("54321", transaction.ProviderPaymentId);
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+        Assert.Equal(OrderAttentionReason.RefundRequired, order.AttentionReason);
+        Assert.NotNull(order.AttentionRaisedAt);
     }
 
     // #746 round 4 (QA round-3 blocker 2 / P2): the payment transaction clears the
@@ -488,7 +492,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
-    public async Task Processor_PaidAfterCancel_PersistsFailedRefundRequired_AndIsNeverReclaimed()
+    public async Task Processor_PaidAfterCancel_PersistsProcessed_FlagsOrder_AndIsNeverReclaimed()
     {
         await using var factory = CancelBeforeLockFactory();
         Guid eventId;
@@ -502,9 +506,15 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
 
         var stored = await LoadPersistedEventAsync(eventId);
-        Assert.Equal(WebhookEventStatus.Failed, stored.Status);
-        Assert.StartsWith(ArggonStores.Domain.Exceptions.PaymentAfterCancellationException.RefundRequiredMarker + ":", stored.LastError);
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Null(stored.LastError);
         Assert.Null(stored.LockedUntil);
+        await using (var context = _fixture.CreateContext())
+        {
+            var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+            Assert.Equal(OrderAttentionReason.RefundRequired, order.AttentionReason);
+        }
+
         await AssertStillCancelledNoSaleStockUnchangedAsync();
 
         // Even after the lease would have expired, the dispatcher never claims it again.
@@ -1053,7 +1063,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             throw new NotSupportedException();
         }
 
-        public Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+        public Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

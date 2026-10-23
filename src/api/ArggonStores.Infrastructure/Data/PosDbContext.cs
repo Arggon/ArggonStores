@@ -130,6 +130,22 @@ public class PosDbContext : DbContext
             entity.HasIndex(sm => sm.ProductId);
             entity.HasIndex(sm => sm.StoreId);
 
+            // #759: order reference + reason for the order stock restore. No FK on
+            // purpose: movements are an append-only ledger and must outlive the order.
+            entity.Property(sm => sm.Reason)
+                .HasConversion<int>()
+                .HasDefaultValue(StockMovementReason.Unspecified)
+                .HasSentinel(StockMovementReason.Unspecified);
+
+            // Backstop for the StockRestoredAt guard (#759, Data): at most one restore
+            // movement per order and product. Created CONCURRENTLY by the
+            // AddAttentionAndRestoreIndexes migration (raw SQL), declared here so the
+            // model snapshot matches.
+            entity.HasIndex(sm => new { sm.EcommerceOrderId, sm.ProductId, sm.Reason })
+                .HasDatabaseName(StockMovement.OrderStockRestoreUniqueIndexName)
+                .IsUnique()
+                .HasFilter($"\"Reason\" = {(int)StockMovementReason.OrderStockRestore}");
+
             entity.HasIndex(sm => sm.CreatedAt)
                 .IsDescending(true);
 
@@ -654,6 +670,28 @@ public class PosDbContext : DbContext
             entity.Property(o => o.PaymentStatus)
                 .HasConversion<int>();
 
+            // Shared needs-attention flag (#759/#749/#758).
+            entity.Property(o => o.AttentionReason)
+                .HasConversion<int>()
+                .HasDefaultValue(OrderAttentionReason.None)
+                .HasSentinel(OrderAttentionReason.None);
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(o => o.AttentionResolvedBy)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_EcommerceOrders_AttentionResolvedAfterRaised",
+                "\"AttentionResolvedAt\" IS NULL OR \"AttentionResolvedAt\" >= \"AttentionRaisedAt\""));
+
+            // Needs-attention filter (#758). Created CONCURRENTLY by the
+            // AddAttentionAndRestoreIndexes migration (raw SQL).
+            entity.HasIndex(o => new { o.StoreId, o.AttentionReason })
+                .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
+                .HasFilter("\"AttentionReason\" <> 0");
+
             entity.Property(o => o.SubTotal)
                 .HasColumnType("decimal(18,2)");
 
@@ -736,6 +774,20 @@ public class PosDbContext : DbContext
 
             entity.Property(t => t.Status)
                 .HasConversion<int>();
+
+            // #759: one row per MercadoPago payment id. The global partial unique index
+            // on (Provider, ProviderPaymentId) is intentionally NOT modelled here: it is
+            // created by the backfill-payment-ids DbScripts job after the backfill and the
+            // duplicate check (see PaymentTransaction.ProviderPaymentIdUniqueIndexName).
+            entity.Property(t => t.ProviderPaymentId);
+            entity.Property(t => t.ProviderStatus);
+
+            entity.Property(t => t.RefundedAmount)
+                .HasColumnType("decimal(18,2)");
+
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_PaymentTransactions_RefundedAmount",
+                "\"RefundedAmount\" IS NULL OR (\"RefundedAmount\" >= 0 AND \"RefundedAmount\" <= \"Amount\")"));
 
             entity.Property(t => t.CreatedAt)
                 .IsRequired();
@@ -1119,6 +1171,9 @@ public class PosDbContext : DbContext
 
             entity.Property(we => we.LastError)
                 .IsRequired(false);
+
+            // In-memory lease bookkeeping for the conditional SaveOutcomeAsync (#759).
+            entity.Ignore(we => we.ClaimedLeaseUntil);
 
             // insert-first dedup gate (design D4): per-store uniqueness so the same
             // provider reference for two different stores never collides

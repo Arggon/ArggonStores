@@ -50,13 +50,27 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
         catch (PaymentAfterCancellationException ex)
         {
-            // Paid after cancel/expiry (#746): the order stays Cancelled with no sale and
-            // no stock change. Terminal, never retried; the event carries the refund flag.
+            // Paid after cancel/expiry (#746, #759): the order stays Cancelled with no sale
+            // and no stock change. The payment is kept as its own PaymentTransaction row and
+            // the ORDER carries the RefundRequired attention flag, so the event itself was
+            // handled: it is Processed, not dead-lettered.
             _logger.LogWarning(
-                "MercadoPago payment {ProviderReference} was approved after order {OrderId} was cancelled or expired; the order stays cancelled and the payment needs a refund.",
+                "MercadoPago payment {ProviderReference} was approved after order {OrderId} was cancelled or expired; the order stays cancelled and is flagged {AttentionReason}.",
                 webhookEvent.ProviderReference,
-                ex.OrderId);
-            var error = $"{PaymentAfterCancellationException.RefundRequiredMarker}: payment approved after order {ex.OrderId} was cancelled or expired; refund it in MercadoPago.";
+                ex.OrderId,
+                PaymentAfterCancellationException.RefundRequiredMarker);
+            webhookEvent.MarkProcessed();
+            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
+            return WebhookEventProcessingResult.Processed;
+        }
+        catch (DuplicateProviderPaymentException ex)
+        {
+            // #759: the payment id is already recorded on another payment row (global
+            // unique index). Terminal and logged; never a duplicate row.
+            var error = $"Rejected: {ex.Message}";
+            _logger.LogWarning(
+                "Rejected MercadoPago payment {ProviderReference}: it is already recorded on another payment transaction.",
+                webhookEvent.ProviderReference);
             webhookEvent.MarkFailed(error);
             await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.PermanentFailure(error);
@@ -148,26 +162,17 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
         }
 
-        // Idempotency: a re-delivered approval for an order that is already paid is a
-        // no-op (no second sale, no second stock deduction, no state rewrite).
-        if (mappedPaymentStatus == PaymentStatus.Paid && order.Status == EcommerceOrderStatus.Paid)
-        {
-            _logger.LogInformation(
-                "Order {OrderId} is already paid; MercadoPago event {ProviderReference} acknowledged without changes.",
-                orderId,
-                webhookEvent.ProviderReference);
-            webhookEvent.MarkProcessed();
-            await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);
-            return WebhookEventProcessingResult.Processed;
-        }
-
+        // An approval for an order that is already paid is no longer short-circuited here
+        // (#759): OrderService decides under the order row lock. The same payment id is an
+        // idempotent no-op (no second sale, stock deduction or row); a different payment id
+        // is kept as its own row and flags the order DoubleCharge.
         _logger.LogInformation(
             "Updating order {OrderId} to payment status {DomainStatus} for {ProviderReference}.",
             orderId,
             mappedPaymentStatus,
             webhookEvent.ProviderReference);
 
-        await _orderService.UpdatePaymentStatusAsync(orderId, webhookEvent.ProviderReference, mappedPaymentStatus.ToString(), cancellationToken);
+        await _orderService.UpdatePaymentStatusAsync(orderId, webhookEvent.ProviderReference, mappedPaymentStatus.ToString(), payment.Status, cancellationToken);
 
         webhookEvent.MarkProcessed();
         await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken);

@@ -18,6 +18,17 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<bool> TryConsumeStockReservationAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Primary stock-restore guard (#759, Data): <c>UPDATE "EcommerceOrders" SET
+    /// "StockRestoredAt" = now WHERE "Id" = @id AND "StockRestoredAt" IS NULL</c>. Returns
+    /// true for exactly one caller per order; only that caller restores stock, in the same
+    /// transaction as the stock writes.
+    /// </summary>
+    /// <summary>Tracks a new PaymentTransaction row for insert (#759: one row per MP payment id).</summary>
+    void AddPaymentTransaction(PaymentTransaction paymentTransaction);
+
+    Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Locks the order row (<c>SELECT … FOR UPDATE</c>) inside the caller's transaction
     /// and returns its committed status, or null when the order does not exist.
     /// Serializes concurrent paid transitions (Security P2-1, #746).

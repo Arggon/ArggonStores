@@ -712,10 +712,14 @@ public class OrderServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         SetupOrder(orderRepository, order);
 
-        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 5m, 0, DateTime.UtcNow);
+        // #759 (Security P3): the restore is claimed once via StockRestoredAt and applied
+        // with an atomic SQL increment instead of a tracked read-modify-write.
+        orderRepository
+            .Setup(r => r.TryClaimStockRestoreAsync(order.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(inventory);
+            .Setup(r => r.TryRestoreStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var sale = new Sale(Guid.NewGuid(), order.Id, StoreId, "R-0001", null, null, 100m, 10m, 110m, 0m, 0m, SaleStatus.Completed, DateTime.UtcNow);
         saleRepository
@@ -726,16 +730,34 @@ public class OrderServiceUnitTests
 
         Assert.Equal("Cancelled", result.Status);
         Assert.Equal("Refunded", result.PaymentStatus);
-        Assert.Equal(7m, inventory.Stock);
         Assert.Equal(SaleStatus.Voided, sale.Status);
 
-        inventoryRepository.Verify(r => r.Update(inventory), Times.Once);
+        inventoryRepository.Verify(r => r.TryRestoreStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()), Times.Once);
+        inventoryRepository.Verify(r => r.Update(It.IsAny<StoreInventory>()), Times.Never);
         saleRepository.Verify(r => r.Update(sale), Times.Once);
         stockMovementRepository.Verify(r => r.AddAsync(It.Is<StockMovement>(m =>
-            m.ProductId == ProductId && m.StoreId == StoreId && m.Quantity == 2m && m.Type == MovementType.Inbound),
+            m.ProductId == ProductId && m.StoreId == StoreId && m.Quantity == 2m && m.Type == MovementType.Inbound
+            && m.EcommerceOrderId == order.Id && m.Reason == StockMovementReason.OrderStockRestore),
             It.IsAny<CancellationToken>()), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_PaidToCancelled_RestoreAlreadyClaimed_DoesNotRestoreAgain()
+    {
+        var service = CreateService(out var orderRepository, out var saleRepository, out var inventoryRepository, out var stockMovementRepository, out _, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
+        SetupOrder(orderRepository, order);
+        orderRepository
+            .Setup(r => r.TryClaimStockRestoreAsync(order.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        await service.UpdateOrderStatusAsync(order.Id, "Cancelled", null, StoreId);
+
+        inventoryRepository.Verify(r => r.TryRestoreStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
+        stockMovementRepository.Verify(r => r.AddAsync(It.IsAny<StockMovement>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

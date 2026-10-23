@@ -22,6 +22,20 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return affected == 1;
     }
 
+    public void AddPaymentTransaction(PaymentTransaction paymentTransaction)
+    {
+        _context.PaymentTransactions.Add(paymentTransaction);
+    }
+
+    public async Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default)
+    {
+        var affected = await _context.EcommerceOrders
+            .Where(o => o.Id == orderId && o.StockRestoredAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(o => o.StockRestoredAt, now), cancellationToken);
+
+        return affected == 1;
+    }
+
     // Virtual so the real-Postgres race test can commit a cancel just before the lock.
     public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
