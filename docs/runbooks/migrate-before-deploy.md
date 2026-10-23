@@ -32,9 +32,12 @@ The connection string is only passed through the environment (`ConnectionStrings
 read by `PosDbContextFactory`), never as `--connection`, so it never appears in `ps` or
 `/proc/*/cmdline` on the agent.
 
-**First use:** right after adding `PROD_DB_CONNECTION_STRING`, run the pipeline manually
-with `DEPLOY_DRY_RUN=1` to confirm `migrations list` connects (firewall, credentials) before
-the first real master deploy relies on it.
+**First use:** right after adding `PROD_DB_CONNECTION_STRING`, confirm that the read-only
+`migrations list` connects (firewall, credentials) before the first real master deploy relies
+on it. `DEPLOY_DRY_RUN` is fixed at `'0'` in the YAML (not settable at queue time), so either
+run `scripts/deploy/apply-migrations.sh list` from a trusted machine with the variable
+exported (read it from Key Vault, not typed on the command line), or do a one-off DRY_RUN
+deploy with a reviewed change of `DEPLOY_DRY_RUN` to `'1'`.
 
 `DRY_RUN=1` never writes: with the secret present it only runs `dotnet ef migrations list`
 (read-only; pending ones have no "(Applied)" marker).
