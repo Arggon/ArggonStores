@@ -543,7 +543,7 @@ public class SaleService : ISaleService
         return saleWithItems is null ? null : MapSaleResponse(saleWithItems);
     }
 
-    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default)
     {
         // Same fail-fast as the POS path (task-saleitem-taxrate-hardfail), applied
         // to the tax rate each order item would stamp on its sale line: the
@@ -649,19 +649,25 @@ public class SaleService : ISaleService
             await _cashShiftService.RecordSaleAsync(cashierId.Value, sale.Id, sale.Total, cancellationToken);
         }
 
-        foreach (var item in order.Items)
+        // #757: a reserved order already wrote its outbound movement at placement
+        // ("Order {token} reserved"); consuming the reservation must not log the
+        // units leaving a second time. Only deduct-now orders record it here.
+        if (!stockMovementAlreadyRecorded)
         {
-            await _stockMovementRepository.AddAsync(new StockMovement
+            foreach (var item in order.Items)
             {
-                Id = Guid.NewGuid(),
-                ProductId = item.ProductId,
-                StoreId = stockMovementStoreId,
-                Quantity = item.Quantity,
-                Type = MovementType.Outbound,
-                CreatedAt = now,
-                UserId = cashierId,
-                Notes = $"Ecommerce Order {order.OrderToken}"
-            }, cancellationToken);
+                await _stockMovementRepository.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = stockMovementStoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = now,
+                    UserId = cashierId,
+                    Notes = $"Ecommerce Order {order.OrderToken}"
+                }, cancellationToken);
+            }
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

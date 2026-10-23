@@ -266,6 +266,141 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.NotNull(stored.PaidAt);
     }
 
+    [Fact]
+    public async Task UpdateOrderStatus_ToPaid_ReservedOrder_WritesExactlyOneNetOutboundMovementPerItem()
+    {
+        // #757: the reservation at placement writes the outbound movement; consuming it
+        // on Paid must not log the units leaving a second time.
+        decimal stockBeforeOrder;
+        using (var scopeInitial = _factory.Services.CreateScope())
+        {
+            var ctxInitial = scopeInitial.ServiceProvider.GetRequiredService<PosDbContext>();
+            stockBeforeOrder = (await ctxInitial.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        }
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "Movement Test",
+            CustomerEmail = "movement@test.com",
+            FulfillmentMethod = "Pickup"
+        });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
+        Assert.NotNull(createdOrder);
+
+        SetAuthorization(ManagerUserId);
+        var paidResponse = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{createdOrder!.Id}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+        Assert.Equal(HttpStatusCode.OK, paidResponse.StatusCode);
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var order = await db.EcommerceOrders.Include(o => o.Items).AsNoTracking().SingleAsync(o => o.Id == createdOrder.Id);
+        var movements = await db.StockMovements.AsNoTracking()
+            .Where(sm => sm.Notes != null && sm.Notes.Contains(order.OrderToken))
+            .ToListAsync();
+
+        foreach (var item in order.Items)
+        {
+            var forItem = movements.Where(m => m.ProductId == item.ProductId).ToList();
+            var outboundRow = Assert.Single(forItem, m => m.Type == MovementType.Outbound);
+            // Audit trail: the manager who marked it paid is stamped on the kept row.
+            Assert.Equal(ManagerUserId, outboundRow.UserId);
+            var net = forItem.Sum(m => m.Type == MovementType.Outbound ? m.Quantity : -m.Quantity);
+            Assert.Equal(item.Quantity, net);
+        }
+
+        var stockAfter = (await db.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        Assert.Equal(stockBeforeOrder - 1m, stockAfter);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_ToPaid_UnreservedLegacyOrder_StillWritesOneOutboundMovement()
+    {
+        // #757 guard: orders without a reservation deduct on Paid and must keep logging it.
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var order = CreateOrder(StoreId, ProductMilkId);
+        await context.EcommerceOrders.AddAsync(order);
+        await context.SaveChangesAsync();
+        Assert.False(order.StockReserved);
+
+        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
+        await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var outbound = await db.StockMovements.AsNoTracking()
+            .CountAsync(sm => sm.ProductId == ProductMilkId && sm.Type == MovementType.Outbound);
+        Assert.Equal(1, outbound);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_WebhookPaid_ReservedOrder_WritesExactlyOneOutboundMovementPerItem()
+    {
+        // #757 webhook path (MercadoPago payment approved → UpdatePaymentStatusAsync):
+        // a reserved order must keep only its placement movement.
+        Guid orderId;
+        string? token;
+        using (var seedScope = _factory.Services.CreateScope())
+        {
+            var context = seedScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var order = CreateOrder(StoreId, ProductMilkId);
+            order.MarkStockReserved();
+            await context.EcommerceOrders.AddAsync(order);
+            foreach (var item in order.Items)
+            {
+                await context.StockMovements.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = StoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = DateTime.UtcNow,
+                    Notes = $"Order {order.OrderToken} reserved"
+                });
+            }
+
+            await context.SaveChangesAsync();
+            orderId = order.Id;
+            token = order.OrderToken;
+        }
+
+        decimal stockBefore;
+        using (var stockScope = _factory.Services.CreateScope())
+        {
+            var ctx = stockScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            stockBefore = (await ctx.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
+            var result = await orderService.UpdatePaymentStatusAsync(orderId, "mp-payment-757", nameof(PaymentStatus.Paid));
+            Assert.Equal(nameof(EcommerceOrderStatus.Paid), result.Status);
+        }
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var stored = await db.EcommerceOrders.Include(o => o.Items).AsNoTracking().SingleAsync(o => o.Id == orderId);
+        Assert.Equal(1, await db.Sales.CountAsync(sa => sa.OrderId == orderId));
+        foreach (var item in stored.Items)
+        {
+            var outbound = await db.StockMovements.AsNoTracking()
+                .Where(sm => sm.ProductId == item.ProductId && sm.Type == MovementType.Outbound)
+                .ToListAsync();
+            var row = Assert.Single(outbound);
+            Assert.Equal($"Order {token} reserved", row.Notes);
+            Assert.Equal(item.Quantity, row.Quantity);
+        }
+
+        var stockAfter = (await db.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        Assert.Equal(stockBefore, stockAfter);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private async Task<string> GetStockVersionAsync()

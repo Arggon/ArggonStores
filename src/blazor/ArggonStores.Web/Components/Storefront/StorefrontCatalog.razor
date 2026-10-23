@@ -158,7 +158,12 @@
                                 @* Card → detail navigation (task-issue-20, opción B of #297):
                                    the card itself becomes the anchor; subdomain travels as
                                    ?store= because the detail page's GET-by-id is store-scoped. *@
-                                <ProductCard Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
+                                @* Keyed by product id (bug-flaky-storefront-pagination-back-forward): without
+                                   @key Blazor reuses ProductCard instances by position, so a page swap
+                                   (24 -> 4 cards) was observable as a mixed grid: the first cards already
+                                   showing the new page while the trailing cards of the old page were still
+                                   in the DOM. Keyed cards are replaced by identity, never retargeted. *@
+                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
                             }
                         }
                     </div>

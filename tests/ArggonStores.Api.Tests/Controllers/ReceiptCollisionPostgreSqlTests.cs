@@ -156,7 +156,7 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
+        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }
 

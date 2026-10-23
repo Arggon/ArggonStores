@@ -444,9 +444,16 @@ public class OrderService : IOrderService
                             order.TransitionTo(newStatus);
                             order.SetProcessedBy(processedByUserId);
 
-                            await DeductUnlessReservedAsync(order, deductionStoreId, ct);
+                            var reservationConsumed = await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
-                            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
+                            // #757 audit trail: the reservation row is now the order's only
+                            // outbound movement, so record who marked it paid on it.
+                            if (reservationConsumed && parsedProcessedByUserId.HasValue)
+                            {
+                                await _stockMovementRepository.AssignUserToReservationMovementsAsync(order.StoreId, order.OrderToken, parsedProcessedByUserId.Value, ct);
+                            }
+
+                            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, reservationConsumed, ct);
 
                             return true;
                         }, cancellationToken);
@@ -648,9 +655,9 @@ public class OrderService : IOrderService
 
                             RecordProviderPayment(order, paymentId, mappedPaymentStatus, providerStatus, now);
 
-                            await DeductUnlessReservedAsync(order, deductionStoreId, ct);
+                            var reservationConsumed = await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
-                            await _saleService.CreateSaleFromOrderAsync(order, null, ct);
+                            await _saleService.CreateSaleFromOrderAsync(order, null, reservationConsumed, ct);
 
                             outcome = PaidOutcome.Paid;
                             return true;
@@ -1144,12 +1151,13 @@ public class OrderService : IOrderService
     /// Paid transition: a reserved order already holds its stock, so consuming the
     /// reservation replaces the deduction. Legacy (or released) orders deduct atomically.
     /// The consume is a guarded UPDATE, so a concurrent release cannot also restore it.
+    /// Returns true when a reservation was consumed (its outbound movement already exists).
     /// </summary>
-    private async Task DeductUnlessReservedAsync(EcommerceOrder order, Guid storeId, CancellationToken ct)
+    private async Task<bool> DeductUnlessReservedAsync(EcommerceOrder order, Guid storeId, CancellationToken ct)
     {
         if (await _orderRepository.TryConsumeStockReservationAsync(order.Id, ct))
         {
-            return;
+            return true;
         }
 
         foreach (var item in order.Items.OrderBy(i => i.ProductId))
@@ -1160,6 +1168,8 @@ public class OrderService : IOrderService
                 throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
             }
         }
+
+        return false;
     }
 
     /// <summary>
