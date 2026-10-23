@@ -155,7 +155,115 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal(3L, (long)(await cmd.ExecuteScalarAsync())!);
     }
 
+    // ── #786: index migration keeps valid copies, drops INVALID ones, fails fast on the lock ──
+
+    private const string IndexMigrationSuffix = "AddAttentionAndRestoreIndexes";
+
+    [Fact]
+    public async Task IndexMigration_KeepsValidCopy_RebuildsInvalidCopy()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, IndexMigrationSuffix));
+        }
+
+        var valid = PaymentIdIndexes.AttentionResolvedBy;
+        var invalid = PaymentIdIndexes.StockRestoreBackstop;
+        uint validOid, invalidOid;
+        await using (var connection = await OpenAsync())
+        {
+            await ExecAsync(connection, valid.CreateSql);
+            await ExecAsync(connection, invalid.CreateSql);
+            await ExecAsync(connection, $"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '\"{invalid.Name}\"'::regclass");
+            validOid = await OidAsync(connection, valid.Name);
+            invalidOid = await OidAsync(connection, invalid.Name);
+        }
+
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            var states = await PaymentIdIndexes.GetStatesAsync(connection);
+            Assert.All(PaymentIdIndexes.MigrationIndexes, i => Assert.Equal(IndexState.Valid, states[i.Name]));
+            Assert.Equal(validOid, await OidAsync(connection, valid.Name));
+            Assert.NotEqual(invalidOid, await OidAsync(connection, invalid.Name));
+            await using var leftovers = new NpgsqlCommand("SELECT count(*) FROM pg_class WHERE relname LIKE '%\\_inv786'", connection);
+            Assert.Equal(0L, (long)(await leftovers.ExecuteScalarAsync())!);
+        }
+    }
+
+    [Fact]
+    public async Task IndexMigration_FailsFast_WhenAdvisoryLockIsHeld()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, IndexMigrationSuffix));
+        }
+
+        await using (var holder = await OpenAsync())
+        {
+            await ExecAsync(holder, $"SELECT pg_advisory_lock({PaymentIdIndexes.AdvisoryLockKey})");
+            await using var context = CreateContext();
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => context.Database.MigrateAsync());
+            Assert.Contains("Advisory lock 7590001 is held", ex.MessageText);
+            await ExecAsync(holder, $"SELECT pg_advisory_unlock({PaymentIdIndexes.AdvisoryLockKey})");
+        }
+
+        NpgsqlConnection.ClearAllPools();
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+        await using (var connection = await OpenAsync())
+        {
+            var states = await PaymentIdIndexes.GetStatesAsync(connection);
+            Assert.All(PaymentIdIndexes.MigrationIndexes, i => Assert.Equal(IndexState.Valid, states[i.Name]));
+        }
+    }
+
+    private static async Task ExecAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<uint> OidAsync(NpgsqlConnection connection, string name)
+    {
+        await using var cmd = new NpgsqlCommand($"SELECT '\"{name}\"'::regclass::oid", connection);
+        return (uint)(await cmd.ExecuteScalarAsync())!;
+    }
+
     // ── Down ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void DesignTimeFactory_HasNoCommandTimeout()
+    {
+        using var context = new PosDbContext(PosDbContextFactory.CreateOptions(_connectionString));
+
+        Assert.Equal(0, context.Database.GetCommandTimeout());
+    }
+
+    [Fact]
+    public async Task IndexCleanup_OnBrokenConnection_DoesNotThrow()
+    {
+        await using var victim = new NpgsqlConnection(_connectionString);
+        await victim.OpenAsync();
+        await using (var pidCmd = new NpgsqlCommand("SELECT pg_backend_pid()", victim))
+        {
+            var pid = (int)(await pidCmd.ExecuteScalarAsync())!;
+            await using var killer = new NpgsqlConnection(_connectionString);
+            await killer.OpenAsync();
+            await using var kill = new NpgsqlCommand($"SELECT pg_terminate_backend({pid})", killer);
+            await kill.ExecuteScalarAsync();
+        }
+
+        var ok = await PaymentIdIndexes.TryCleanupAsync(victim, "RESET lock_timeout", logger: null);
+
+        Assert.False(ok);
+    }
 
     [Fact]
     public async Task Down_ToPreviousMigration_DropsTheNewSchema_AndUpAgainWorks()

@@ -28,10 +28,18 @@ public class PosDbContextFactory : IDesignTimeDbContextFactory<PosDbContext>
                 "environment variables (e.g., POSTGRES_CONNECTION_STRING, POSTGRES_HOST, etc.)");
         }
 
-        var optionsBuilder = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(connectionString)
-            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
-
-        return new PosDbContext(optionsBuilder.Options);
+        return new PosDbContext(CreateOptions(connectionString));
     }
+
+    /// <summary>
+    /// Design-time options (dotnet ef / migration bundles). #799 QA P2: no command timeout, so a
+    /// CREATE INDEX CONCURRENTLY that waits for older transactions is not cancelled at Npgsql's
+    /// default 30s (which leaves an INVALID index). The EF option also survives `--connection`,
+    /// which replaces the connection string and any `Command Timeout` in it.
+    /// </summary>
+    public static DbContextOptions<PosDbContext> CreateOptions(string connectionString) =>
+        new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(0))
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
 }

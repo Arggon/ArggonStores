@@ -540,6 +540,9 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
         orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
         // First delivery locks a PendingPayment row; the replay locks the now-Paid row.
@@ -794,6 +797,9 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending);
         orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        orderRepository
             .SetupSequence(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending)
             .ReturnsAsync(paidByWinner);
@@ -828,6 +834,9 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending);
         orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+        orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Cancelled));
         unitOfWork
@@ -848,6 +857,9 @@ public class WebhookEventProcessorUnitTests
 
         orderRepository
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
@@ -879,6 +891,9 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
+        orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
@@ -907,6 +922,14 @@ public class WebhookEventProcessorUnitTests
 
         orderRepository
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var fresh = BuildPendingPaymentOrder(orderId);
+                loaded.Add(fresh);
+                return fresh;
+            });
+        orderRepository
+            .Setup(r => r.GetWithItemsAndTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() =>
             {
                 var fresh = BuildPendingPaymentOrder(orderId);

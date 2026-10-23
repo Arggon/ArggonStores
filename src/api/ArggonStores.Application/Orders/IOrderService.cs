@@ -23,6 +23,21 @@ public interface IOrderService
     /// </summary>
     Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerPaymentId, string paymentStatus, string? providerStatus, CancellationToken cancellationToken = default);
 
+    /// <summary>Orders with an active attention flag, scoped to the store (#758).</summary>
+    Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>How many orders have an active attention flag, scoped to the store (#758).</summary>
+    Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A Manager marks the order's attention flag as resolved (#758), under the order's
+    /// FOR UPDATE lock. Throws <c>OrderNotFoundException</c> for an unknown or other-store
+    /// order and <c>OrderConcurrencyException</c> (409) when no flag is active.
+    /// </summary>
+    /// <paramref name="expectedReason"/> and <paramref name="expectedRaisedAt"/> name the flag the
+    /// Manager saw; a different active flag is a 409 (#790 P2-1).
+    Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, OrderAttentionReason expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken cancellationToken = default);
+
     /// <summary>Cancels pending orders whose stock reservation outlived its TTL, releasing the stock. Returns how many were cancelled.</summary>
     Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default);
 }
