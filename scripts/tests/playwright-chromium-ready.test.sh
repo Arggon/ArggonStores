@@ -7,7 +7,14 @@ sut="$root/scripts/ci/playwright-chromium-ready.sh"
 pass=0; fail=0
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
 mkjson() { printf '{"browsers":[{"name":"chromium","revision":"%s"},{"name":"chromium-headless-shell","revision":"%s"%s}]}' "$1" "$2" "${3:-}" >"$t/b.json"; }
-mkdir_c() { mkdir -p "$t/pw/$1"; [ "${2:-}" = done ] && touch "$t/pw/$1/INSTALLATION_COMPLETE"; return 0; }
+mkdir_c() { mkdir -p "$t/pw/$1"; [ "${2:-}" = done ] && touch "$t/pw/$1/INSTALLATION_COMPLETE"
+  case "$1" in chromium_headless_shell-*) mkdir -p "$t/pw/$1/chrome-headless-shell-linux64"
+    printf '#!/bin/sh\n' >"$t/pw/$1/chrome-headless-shell-linux64/chrome-headless-shell"
+    chmod +x "$t/pw/$1/chrome-headless-shell-linux64/chrome-headless-shell";; esac; return 0; }
+# Fake ldd (hermetic): prints $t/ldd.out, so a test can simulate missing libraries.
+printf '#!/bin/sh\ncat "%s/ldd.out"\n' "$t" >"$t/fake-ldd"; chmod +x "$t/fake-ldd"; export PW_READY_LDD="$t/fake-ldd"
+ldd_ok() { printf '\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0)\n' >"$t/ldd.out"; }
+ldd_ok
 expect() { local name="$1" want="$2" got; got="$(bash "$sut" "${3:-$t/b.json}" "${4:-$t/pw}" 2>/dev/null)"
   if [ "$got" = "$want" ]; then pass=$((pass+1)); echo "ok   $name"; else fail=$((fail+1)); echo "FAIL $name: want $want, got $got"; fi; }
 reset() { rm -rf "$t/pw" "$t/b.json"; mkdir -p "$t/pw"; }
@@ -28,6 +35,13 @@ reset; echo 'not json' >"$t/b.json"
 expect "garbled browsers.json" ready=false
 reset
 expect "missing browsers.json" ready=false "$t/nope.json"
+reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
+printf '\tlibglib-2.0.so.0 => not found\n\tlibc.so.6 => /lib/libc.so.6 (0x0)\n' >"$t/ldd.out"
+expect "browsers complete but a shared library is missing (no apt deps)" ready=false
+ldd_ok
+reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
+rm "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
+expect "headless shell binary missing" ready=false
 reset; mkjson 1234 1234
 expect "missing browsers path" ready=false "$t/b.json" "$t/nope"
 
