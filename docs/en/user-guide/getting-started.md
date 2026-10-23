@@ -6,7 +6,7 @@
 1. Go to **Comenzá a vender** (`/marketplace/start-selling`), then **Crear tienda** (`/marketplace/create-store`).
 2. Fill in:
    - store name;
-   - **subdomain**: lowercase letters, digits and hyphens, no hyphen at either end, 1 to 63 characters (2-character subdomains are rejected), and unique;
+   - **subdomain**: letters, digits and hyphens (uppercase is converted to lowercase automatically), no hyphen at either end, 1 to 63 characters (2-character subdomains are rejected), and unique;
    - address, phone, email, username and password.
 3. The store goes live right away, with no approval step. Your account becomes **Manager**, and you land on the store's public marketplace page.
 
