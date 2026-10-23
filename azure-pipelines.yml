@@ -654,3 +654,7 @@ stages:
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                     # ignores anything but true/false, so prod keeps its current value.
                     TAXES_ENABLED: $(TAXES_ENABLED)
+                    # #734: required ack that prod migrations were applied first
+                    # (docs/runbooks/migrate-before-deploy.md). Set MIGRATIONS_APPLIED=yes at
+                    # queue time; unset passes the literal "$(MIGRATIONS_APPLIED)" and the gate fails.
+                    MIGRATIONS_APPLIED: $(MIGRATIONS_APPLIED)

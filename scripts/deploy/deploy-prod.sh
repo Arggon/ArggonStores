@@ -46,6 +46,14 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
+# #734: the API no longer auto-migrates in prod, so a deploy must not run until the
+# migrations for this release have been applied (or confirmed none are pending).
+if [ "${MIGRATIONS_APPLIED:-}" != "yes" ]; then
+  echo "##vso[task.logissue type=error]MIGRATIONS_APPLIED is not 'yes'. Apply pending EF migrations first (docs/runbooks/migrate-before-deploy.md), then re-run with MIGRATIONS_APPLIED=yes." >&2
+  exit 1
+fi
+echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
+
 echo "== Deploy to Azure (aspire deploy)"
 (
   cd aspire/ArggonStores.AppHost
@@ -94,8 +102,12 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # #734: prod never migrates at API startup (replicas race, long migrations fail
+  # health checks). Migrations are applied beforehand as a separate, explicit step
+  # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
+  # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
-    Parameters__db_automigrate=true Parameters__db_seeddata=false \
+    Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
