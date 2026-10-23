@@ -17,11 +17,11 @@ The header shows **Turno abierto** or **Sin turno abierto**. The **Turno de caja
 
 ## 2. Sell
 - **Search or scan** in **Buscar productos** ("Escaneá un código o buscá por nombre..."). If you scan too fast, "Escaneo omitido" means you should rescan that item. Then tap **Agregar al carrito**; the available stock (**Disponible**) is shown.
-- **Customer:** the default is **Consumidor Final**. Tap **Cambiar** and search by name, DNI or phone (at least 2 characters). **Volver a consumidor final** removes the customer. Search shows up to 8 results. Cashiers **can't create customers** from the POS; a Manager adds them with **Nuevo cliente** in `https://<production-domain>/inventory/customers`.
+- **Customer:** the default is **Consumidor Final**. Tap **Elegir** (or **Cambiar** if one is already selected) and search by name, DNI or phone (at least 2 characters). **Volver a consumidor final** removes the customer. Search shows up to 8 results. Cashiers **can't create customers** from the POS; a Manager adds them with **Nuevo cliente** in `https://<production-domain>/inventory/customers`.
 - **Vista previa** shows the receipt before payment, marked "SOLO VISTA PREVIA — VENTA NO REGISTRADA".
 
 ## 3. Take payment
-In **Seleccioná el método de pago**:
+Tap **PAGAR AHORA** to open **Seleccioná el método de pago**:
 - **Efectivo** (cash): enter **Efectivo recibido** (cash received) and the POS shows **Cambio** (change), or "Insuficiente" if it isn't enough. Tap **Completar venta**.
 - **Tarjeta (Mercado Pago)**: shown only when the Manager has linked Mercado Pago and enabled card payments in store settings. It takes credit or debit cards, in 1 to 12 installments (cuotas). The brands and installment plans shown depend on Mercado Pago and the store's account.
 

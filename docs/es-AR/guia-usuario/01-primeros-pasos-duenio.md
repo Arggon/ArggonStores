@@ -58,7 +58,7 @@ Por ahora no hay carga masiva: los productos se cargan de a uno.
 6. Entregá el comprobante:
    - **Imprimir recibo térmico**: imprime en una impresora térmica USB conectada a la computadora, directo desde el navegador. Si falla, tocá **Reintentar**.
    - **Descargar PDF**: baja el recibo en PDF.
-   - Podés reimprimir desde **Historial de ventas** y desde los pedidos pendientes.
+   - Podés reimprimir desde **Historial de ventas** y desde **Pedidos online**.
    - Por ahora no se puede enviar el recibo por email ni por WhatsApp.
 7. Al final del día, **cerrá el turno**. Después lo revisás en **Reconciliación de caja** (menú **Reconciliación**, `/inventory/cash-reconciliation`) y lo aprobás o ajustás.
 

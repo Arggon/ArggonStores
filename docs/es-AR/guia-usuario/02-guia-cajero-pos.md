@@ -23,7 +23,7 @@ Arriba vas a ver el estado **Turno abierto** o **Sin turno abierto**. El menú *
 
 ### Asociar un cliente
 Por defecto la venta es a **Consumidor Final**.
-1. En **Cliente**, tocá **Cambiar** y buscá por **nombre, DNI o teléfono** (al menos 2 caracteres).
+1. En **Cliente**, tocá **Elegir** (o **Cambiar** si ya hay uno) y buscá por **nombre, DNI o teléfono** (al menos 2 caracteres).
 2. Elegí el cliente de la lista. Si no aparece: "No encontramos clientes con ese dato".
 3. Para sacarlo, tocá **Volver a consumidor final**.
 
@@ -33,7 +33,7 @@ La búsqueda muestra hasta 8 resultados. Desde el POS solo podés buscar y elegi
 Con **Vista previa** ves el recibo antes de cobrar. Aparece la marca "SOLO VISTA PREVIA — VENTA NO REGISTRADA".
 
 ## 3. Cobrá
-Al cobrar se abre **Seleccioná el método de pago**:
+Tocá **PAGAR AHORA** y se abre **Seleccioná el método de pago**:
 - **Efectivo**: cargá el **Efectivo recibido** y el POS calcula el **Cambio**. Si no alcanza, muestra "Insuficiente". Tocá **Completar venta**.
 - **Tarjeta (Mercado Pago)**: aparece solo si el Manager vinculó Mercado Pago y activó **Cobrar con tarjeta (Mercado Pago)** en Configuración de la tienda. Completá el pago con el formulario de Mercado Pago. Acepta tarjeta de crédito o débito, de 1 a 12 cuotas. Las marcas y los planes de cuotas que aparecen dependen de Mercado Pago y de la cuenta de la tienda.
 
