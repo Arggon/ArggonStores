@@ -91,7 +91,7 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal(PaymentStatus.Paid, second.Status);
         h.Orders.Verify(r => r.AddPaymentTransaction(It.Is<PaymentTransaction>(t => t.ProviderPaymentId == "222")), Times.Once);
         h.Orders.Verify(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()), Times.Once);
-        h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal(2, order.PaymentTransactions.Count);
         Assert.Contains(order.PaymentTransactions, t => t.ProviderPaymentId == "111" && t.ProviderReference == "pref-1");
         Assert.Contains(order.PaymentTransactions, t => t.ProviderPaymentId == "222");
-        h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
