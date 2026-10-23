@@ -102,6 +102,9 @@ public static class PaymentIdIndexes
                 await ExecAsync(connection, index.DropConcurrentlySql, cancellationToken);
             }
 
+            // #786 L11: CREATE INDEX CONCURRENTLY waits for older transactions; that wait must not
+            // count against the short lock_timeout meant for the advisory lock and the drop.
+            await ExecAsync(connection, "SET lock_timeout = 0", cancellationToken);
             await ExecAsync(connection, index.CreateSql, cancellationToken);
             if ((await GetStatesAsync(connection, cancellationToken))[index.Name] != IndexState.Valid)
             {
