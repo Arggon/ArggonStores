@@ -41,12 +41,18 @@ public sealed class StoreSettingsReflowTests(E2EAppHostFixture fixture) : Playwr
             var el = Page.Locator($"[data-testid={testId}]");
             await Expect(el).ToBeVisibleAsync(new() { Timeout = timeout });
 
+            // The label (or, for Guardar, its text run) must sit inside its button and the
+            // viewport, and must not overflow its own box. The button's own scrollWidth is
+            // not used: its ripple/spinner layers can exceed it without clipping the text.
             var clip = await el.EvaluateAsync<int[]>(
-                "e => { const b = e.closest('button') ?? e; const r = e.getBoundingClientRect(); const br = b.getBoundingClientRect();" +
-                " return [e.scrollWidth - e.clientWidth, b.scrollWidth - b.clientWidth, Math.round(r.right - Math.min(br.right, document.documentElement.clientWidth))]; }");
+                "e => { const b = e.closest('button') ?? e; let r;" +
+                " if (e === b) { const t = [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); const g = document.createRange(); g.selectNodeContents(t); r = g.getBoundingClientRect(); }" +
+                " else r = e.getBoundingClientRect();" +
+                " const br = b.getBoundingClientRect(); const vw = document.documentElement.clientWidth;" +
+                " return [e === b ? 0 : e.scrollWidth - e.clientWidth, Math.round(r.right - br.right), Math.round(r.right - vw), Math.round(br.left - r.left)]; }");
 
-            Assert.True(clip[0] <= 1 && clip[1] <= 1 && clip[2] <= 1,
-                $"'{testId}' is clipped at 360px with 200% text (label overflow {clip[0]}px, button overflow {clip[1]}px, past edge {clip[2]}px).");
+            Assert.True(clip.All(v => v <= 1),
+                $"'{testId}' is clipped at 360px with 200% text (overflow {clip[0]}px, past button {clip[1]}px, past viewport {clip[2]}px, before button {clip[3]}px).");
         }
     }
 }

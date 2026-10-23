@@ -151,7 +151,7 @@
                                     @if (order.Status == "PendingPayment")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Paid")'
-                                                class="whitespace-nowrap px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed-dim transition-colors">
                                             Marcar como Pagado
                                         </button>
                                     }
@@ -216,7 +216,7 @@
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                 @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
                             </span>
-                            <span class="text-base font-bold text-on-surface ml-auto min-w-0 [overflow-wrap:anywhere]">@FormatMoney(order.Total)</span>
+                            <span class="text-base font-bold text-on-surface ml-auto min-w-0 [overflow-wrap:break-word]">@FormatMoney(order.Total)</span>
                         </span>
 
                         <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
@@ -320,7 +320,7 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
         <ModalDialog Open="true"
                      LabelledBy="@orderDetailTitleId"
-                     Class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                     Class="glass-modal rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseOrderDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
@@ -337,7 +337,7 @@
                     <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Información del cliente</h3>
                     <div class="bg-surface-container/30 p-4 rounded-lg">
                         <p class="text-on-surface font-medium">@selectedOrder.CustomerName</p>
-                        <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerEmail</p>
+                        <p class="text-on-surface-variant text-sm [overflow-wrap:anywhere]">@selectedOrder.CustomerEmail</p>
                         <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerPhone</p>
                     </div>
                 </div>
@@ -352,7 +352,7 @@
 
             <div class="mb-6">
                 <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Artículos</h3>
-                <div class="bg-surface-container/30 rounded-lg overflow-hidden border border-outline-variant/10">
+                <div class="bg-surface-container/30 rounded-lg overflow-x-auto border border-outline-variant/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" tabindex="0" role="region" aria-label="Artículos del pedido">
                     <table class="w-full">
                         <thead class="bg-surface-container/50">
                             <tr>
@@ -380,8 +380,8 @@
                 </div>
             </div>
 
-            <div class="flex justify-between items-end">
-                <div>
+            <div class="flex flex-wrap justify-between items-end gap-4">
+                <div class="min-w-0">
                     <div class="mb-2">
                         <span class="text-sm text-on-surface-variant mr-2">Estado:</span>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(selectedOrder.Status)">
