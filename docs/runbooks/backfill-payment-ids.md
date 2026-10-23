@@ -25,7 +25,7 @@ The job does two things:
 The job uses `ConnectionStrings__DefaultConnection`, the same setting as the API. Set it explicitly in the shell you run from and check the host before doing anything:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require'
+export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0'
 psql "host=<prod-host> dbname=<db> user=<user> sslmode=require" -v ON_ERROR_STOP=1 -c 'select current_database(), inet_server_addr(), now();'
 ```
 
@@ -74,6 +74,8 @@ Then apply:
 ```bash
 ./efbundle-759 --connection "$ConnectionStrings__DefaultConnection"
 ```
+
+`Command Timeout=0` matters (#799 QA P2): with Npgsql's default 30s, `CREATE INDEX CONCURRENTLY` waiting on older transactions is cancelled and leaves an INVALID index. The design-time factory also sets no command timeout, but keep it in the string. `dotnet ef` and the bundle both build the context through `PosDbContextFactory`, which needs `ConnectionStrings__DefaultConnection` set even when `--connection` is passed (#799 QA P3): keep the export above in the same shell.
 
 Fallback, if no bundle is available: `dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"`.
 

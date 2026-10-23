@@ -239,6 +239,14 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     // ── Down ────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void DesignTimeFactory_HasNoCommandTimeout()
+    {
+        using var context = new PosDbContext(PosDbContextFactory.CreateOptions(_connectionString));
+
+        Assert.Equal(0, context.Database.GetCommandTimeout());
+    }
+
+    [Fact]
     public async Task IndexCleanup_OnBrokenConnection_DoesNotThrow()
     {
         await using var victim = new NpgsqlConnection(_connectionString);
