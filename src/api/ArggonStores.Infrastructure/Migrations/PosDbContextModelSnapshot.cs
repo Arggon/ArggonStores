@@ -151,10 +151,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("OwnerStoreId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ParentCategoryId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerStoreId");
 
                     b.HasIndex("ParentCategoryId");
 
@@ -681,6 +686,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("OwnerStoreId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,4)");
 
@@ -696,6 +704,8 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerStoreId");
 
                     b.ToTable("Products");
                 });

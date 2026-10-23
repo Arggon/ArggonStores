@@ -235,6 +235,7 @@ public class CatalogMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabase
         };
 
         var linkedProduct = new Product(LinkedProductId, "7891234567890", "Linked Catalog Product", null, UnitType.Unit, 0.10m, CategoryId, now, true);
+        linkedProduct.AssignOwner(StoreId);
 
         var linkedStoreProduct = new StoreProduct
         {

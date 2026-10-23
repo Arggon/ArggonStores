@@ -57,7 +57,7 @@ public class CategoryService : ICategoryService
         };
     }
 
-    public async Task<CategoryListDto> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default)
+    public async Task<CategoryListDto> CreateAsync(CreateCategoryRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         var name = NormalizeName(request.Name);
         await EnsureWritableAsync(name, request.ParentCategoryId, excludeCategoryId: null, cancellationToken);
@@ -66,7 +66,8 @@ public class CategoryService : ICategoryService
         {
             Id = Guid.NewGuid(),
             Name = name,
-            ParentCategoryId = request.ParentCategoryId
+            ParentCategoryId = request.ParentCategoryId,
+            OwnerStoreId = storeId
         };
 
         await _categoryRepository.AddAsync(category, cancellationToken);
@@ -79,10 +80,11 @@ public class CategoryService : ICategoryService
             ?? throw new InvalidOperationException($"Category {category.Id} was not readable right after being saved.");
     }
 
-    public async Task<CategoryListDto?> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default)
+    public async Task<CategoryListDto?> UpdateAsync(Guid id, UpdateCategoryRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
-        if (category is null)
+        // Issue #729: another store's (or a legacy shared) category is a 404.
+        if (category is null || category.OwnerStoreId != storeId)
             return null;
 
         var name = NormalizeName(request.Name);
@@ -96,12 +98,12 @@ public class CategoryService : ICategoryService
         return await GetByIdAsync(category.Id, cancellationToken);
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
         var categories = await _categoryRepository.GetWithChildrenAsync(cancellationToken);
         var category = categories.FirstOrDefault(c => c.Id == id);
 
-        if (category is null)
+        if (category is null || category.OwnerStoreId != storeId)
             return false;
 
         if (category.Children.Count > 0)

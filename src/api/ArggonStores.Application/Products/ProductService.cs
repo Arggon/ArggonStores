@@ -211,6 +211,9 @@ public class ProductService : IProductService
             request.CategoryId,
             now);
 
+        if (storeId.HasValue)
+            product.AssignOwner(storeId.Value);
+
         await _productRepository.AddAsync(product, cancellationToken);
 
         if (storeId.HasValue)
@@ -258,7 +261,10 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
+        // Issue #729: only the owning store may edit the shared catalog row, and
+        // only while the product is linked to it. Anything else is a 404 so a
+        // Manager cannot probe for other stores' products.
+        if (!await CanManageAsync(product, storeId, cancellationToken))
             return null;
 
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -329,13 +335,21 @@ public class ProductService : IProductService
         return await GetByIdAsync(id, storeId, cancellationToken);
     }
 
+    private async Task<bool> CanManageAsync(Product product, Guid? storeId, CancellationToken cancellationToken)
+    {
+        if (storeId is not { } callerStoreId || !product.IsOwnedBy(callerStoreId))
+            return false;
+
+        return await _storeProductRepository.ExistsAsync(callerStoreId, product.Id, cancellationToken);
+    }
+
     public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var product = await _productRepository.GetByIdAsync(id, cancellationToken);
         if (product is null)
             return false;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
+        if (!await CanManageAsync(product, storeId, cancellationToken))
             return false;
 
         product.Deactivate();

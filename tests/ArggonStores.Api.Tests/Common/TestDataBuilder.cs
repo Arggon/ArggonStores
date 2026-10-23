@@ -81,12 +81,12 @@ public sealed class TestDataBuilder
     /// <summary>
     /// Registers a <see cref="Category"/>, optionally nested under a parent.
     /// </summary>
-    public TestDataBuilder WithCategory(Guid id, string name, Guid? parentCategoryId = null)
+    public TestDataBuilder WithCategory(Guid id, string name, Guid? parentCategoryId = null, Guid? ownerStoreId = null)
     {
         _seedActions.Add(async (context, _) =>
         {
             if (await context.Categories.AnyAsync(c => c.Id == id || (c.Name == name && c.ParentCategoryId == parentCategoryId))) return;
-            context.Categories.Add(new Category { Id = id, Name = name, ParentCategoryId = parentCategoryId });
+            context.Categories.Add(new Category { Id = id, Name = name, ParentCategoryId = parentCategoryId, OwnerStoreId = ownerStoreId });
         });
         return this;
     }
@@ -94,12 +94,15 @@ public sealed class TestDataBuilder
     /// <summary>
     /// Registers a <see cref="Product"/> under the given category.
     /// </summary>
-    public TestDataBuilder WithProduct(Guid id, string barcode, string name, UnitType unitType, decimal taxRate, Guid categoryId, bool isActive = true)
+    public TestDataBuilder WithProduct(Guid id, string barcode, string name, UnitType unitType, decimal taxRate, Guid categoryId, bool isActive = true, Guid? ownerStoreId = null)
     {
         _seedActions.Add(async (context, now) =>
         {
             if (await context.Products.AnyAsync(p => p.Id == id || p.Barcode == barcode)) return;
-            context.Products.Add(new Product(id, barcode, name, null, unitType, taxRate, categoryId, now, isActive));
+            var product = new Product(id, barcode, name, null, unitType, taxRate, categoryId, now, isActive);
+            if (ownerStoreId is { } owner)
+                product.AssignOwner(owner);
+            context.Products.Add(product);
         });
         return this;
     }

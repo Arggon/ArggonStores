@@ -74,6 +74,8 @@ public class PosDbContext : DbContext
             entity.HasIndex(p => p.Barcode)
                 .IsUnique();
 
+            entity.HasIndex(p => p.OwnerStoreId);
+
             entity.Property(p => p.Name)
                 .IsRequired()
                 .HasMaxLength(200);
@@ -172,6 +174,8 @@ public class PosDbContext : DbContext
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(c => c.Id);
+
+            entity.HasIndex(c => c.OwnerStoreId);
 
             entity.Property(c => c.Name)
                 .IsRequired()

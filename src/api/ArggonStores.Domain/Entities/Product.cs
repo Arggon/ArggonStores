@@ -62,6 +62,14 @@ public class Product
     [JsonInclude]
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// Store that owns the catalog entry and is the only one allowed to edit or
+    /// delete it (issue #729). Null for legacy rows that could not be attributed
+    /// to a single store; those are read-only for every tenant.
+    /// </summary>
+    [JsonInclude]
+    public Guid? OwnerStoreId { get; private set; }
+
     [JsonInclude]
     public DateTime CreatedAt { get; private set; }
 
@@ -85,6 +93,13 @@ public class Product
         CategoryId = categoryId;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    public void AssignOwner(Guid storeId)
+    {
+        OwnerStoreId = storeId;
+    }
+
+    public bool IsOwnedBy(Guid storeId) => OwnerStoreId == storeId;
 
     public void ChangeCategory(Guid categoryId)
     {

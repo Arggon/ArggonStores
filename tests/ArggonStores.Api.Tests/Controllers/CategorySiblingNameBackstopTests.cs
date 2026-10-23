@@ -45,6 +45,8 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
+    private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000730");
+
     public async Task InitializeAsync()
     {
         _managerClient = _factory.CreateClient();
@@ -209,9 +211,9 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     private async Task SeedTestDataAsync()
     {
         await using var context = _fixture.CreateContext();
-        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop" });
-        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot" });
-        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId });
+        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop", OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot", OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId, OwnerStoreId = TestStoreId });
         await context.SaveChangesAsync();
     }
 
@@ -229,6 +231,7 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
             new("UserId", Guid.NewGuid().ToString()),
             new("Username", "testmanager"),
             new(ClaimTypes.Role, "Manager"),
+            new("StoreId", TestStoreId.ToString()),
             new(JwtRegisteredClaimNames.Sub, "testmanager"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
