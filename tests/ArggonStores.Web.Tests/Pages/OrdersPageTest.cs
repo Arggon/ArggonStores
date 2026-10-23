@@ -255,46 +255,46 @@ public class OrdersPageTest : BunitContext
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
-    [Theory]
-    [InlineData("Enter")]
-    [InlineData(" ")]
-    public void MobileCard_Focusable_AndEnterSpaceActivation_OpensOrderDetailModal(string key)
+    // #804 (axe nested-interactive): the mobile open-details target is a real
+    // <button> (native Enter/Space activation, no tabindex/role shim), and the
+    // status buttons are siblings of it rather than descendants.
+    [Fact]
+    public void MobileCard_IsNativeButton_AndClickOpensOrderDetailModal()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        Assert.Equal("0", MobileCard(cut).GetAttribute("tabindex"));
-        Assert.Equal("button", MobileCard(cut).GetAttribute("role"));
+        var card = MobileCard(cut);
+        Assert.Equal("BUTTON", card.TagName);
+        Assert.Equal("button", card.GetAttribute("type"));
+        Assert.Null(card.GetAttribute("role"));
+        Assert.Null(card.GetAttribute("tabindex"));
 
-        // Find+dispatch on the renderer's sync context (bUnit guidance, same
-        // rationale as the desktop-row tests).
-        cut.InvokeAsync(() => MobileCard(cut).KeyDown(key));
+        cut.InvokeAsync(() => MobileCard(cut).Click());
 
         Assert.Contains("Detalles del pedido", cut.Markup);
     }
 
     [Fact]
-    public void MobileCard_NonActivationKey_DoesNotOpenOrderDetailModal()
+    public void MobileCard_StatusButtons_AreNotNestedInsideTheOpenDetailsButton()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        cut.InvokeAsync(() => MobileCard(cut).KeyDown("ArrowDown"));
+        Assert.Empty(MobileCard(cut).QuerySelectorAll("button, a, [tabindex], [role=button]"));
 
-        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
+        var actions = cut.Find("[data-testid^='order-actions-']");
+        Assert.NotEmpty(actions.QuerySelectorAll("button"));
+        Assert.Null(actions.Closest("[data-testid^='order-card-']"));
     }
 
     [Fact]
-    public void MobileCard_ActionsRow_KeyDown_DoesNotBubbleToCardOpenDetails()
+    public void MobileCard_StatusButton_DoesNotOpenOrderDetailModal()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        // The actions row owns the keydown stopPropagation (it keeps Enter on
-        // the status buttons from also opening the modal), so the keydown is
-        // dispatched on the row itself — the buttons inside have no keydown
-        // handler of their own for bUnit to dispatch on.
-        cut.InvokeAsync(() => MobileCard(cut).QuerySelector(".mt-2.pt-2")!.KeyDown("Enter"));
+        cut.InvokeAsync(() => cut.Find("[data-testid^='order-actions-'] button").Click());
 
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }

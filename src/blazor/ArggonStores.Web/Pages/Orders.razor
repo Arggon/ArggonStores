@@ -12,8 +12,8 @@
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
 <div class="lg:p-6 animate-fade-in">
-    <div class="flex justify-between items-center mb-6">
-        <div>
+    <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
+        <div class="min-w-0">
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
             <p class="text-on-surface-variant">Gestioná los pedidos de tu tienda.</p>
         </div>
@@ -47,46 +47,46 @@
            per-status counts and the money sum have no server aggregation, so
            their cards say "en esta página" instead of dressing page-scoped
            values up as totals. *@
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6 [&>*]:min-w-0">
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">orders</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Total pedidos</p>
                         <p class="text-xl font-bold font-headline text-on-surface" data-testid="orders-kpi-total">@totalCount</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">pending</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Pendientes en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "PendingPayment")</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Completados en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "Fulfilled")</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Ingresos en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@FormatMoney(orders.Sum(o => o.Total))</p>
                     </div>
@@ -193,51 +193,57 @@
                    keyboard path — tabindex="0" + role="button" (it is not a table
                    container, so the button role is valid here) and Enter/Space
                    opens the same detail modal a tap opens. *@
-                <div data-testid="@($"order-card-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                     tabindex="0" role="button"
-                     @onclick="() => ShowOrderDetails(order)"
-                     @onkeydown="e => HandleRowActivateKeyDown(e, order)">
-                    <div class="flex items-center justify-between">
-                        <div class="min-w-0 flex-1">
-                            <p class="text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</p>
-                            <p class="text-xs text-on-surface-variant font-mono mt-0.5">#@order.OrderToken</p>
-                        </div>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) ml-3 shrink-0">
-                            @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                <div data-testid="@($"order-item-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 min-w-0">
+                    @* #804 (axe nested-interactive): the card used to be a role="button"
+                       container holding the status buttons. The open-details target is
+                       now a real <button> over the summary, and the status buttons are
+                       its siblings, so Enter/Space/click still open the modal natively
+                       and the actions never sit inside another control. *@
+                    <button type="button" data-testid="@($"order-card-{order.Id}")"
+                            class="w-full min-w-0 text-left flex flex-col gap-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            @onclick="() => ShowOrderDetails(order)">
+                        <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 w-full">
+                            <span class="block min-w-0 flex-1">
+                                <span class="block text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</span>
+                                <span class="block text-xs text-on-surface-variant font-mono mt-0.5 [overflow-wrap:anywhere]">#@order.OrderToken</span>
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) shrink-0">
+                                @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                            </span>
                         </span>
-                    </div>
 
-                    <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
-                            @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                        <span class="flex flex-wrap items-center gap-2 w-full">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                                @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                            </span>
+                            <span class="text-base font-bold text-on-surface ml-auto min-w-0 [overflow-wrap:anywhere]">@FormatMoney(order.Total)</span>
                         </span>
-                        <span class="text-base font-bold text-on-surface shrink-0 ml-auto">@FormatMoney(order.Total)</span>
-                    </div>
 
-                    <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
+                        <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
+                    </button>
 
                     @* Same stopPropagation contract as the desktop actions cell:
                        the status buttons must not bubble clicks OR keydowns up to
                        the card's open-details handlers. *@
-                    <div class="flex gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                    <div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-outline-variant/20" data-testid="@($"order-actions-{order.Id}")">
                         @if (order.Status == "PendingPayment")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Paid")'
-                                    class="flex-1 px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                    class="flex-1 min-h-11 px-3 py-1.5 bg-primary-fixed text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed-dim transition-colors">
                                 Marcar como Pagado
                             </button>
                         }
                         else if (order.Status == "Paid")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
-                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                    class="flex-1 min-h-11 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
                                 Completar
                             </button>
                         }
                         @if (order.Status != "Cancelled")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
-                                    class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                    class="min-h-11 px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
                                 Cancelar
                             </button>
                         }
@@ -550,7 +556,7 @@
 
     private string GetStatusClass(string status) => status switch
     {
-        "Paid" => "bg-primary/10 text-primary",
+        "Paid" => "bg-primary-fixed text-on-primary-fixed",
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
         "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",

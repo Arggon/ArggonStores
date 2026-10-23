@@ -165,11 +165,11 @@
 
                 <div class="mt-6 flex flex-col gap-3 sm:flex-row">
                     <Button Variant="gradient" Loading="@connectingOAuth" OnClick="ConnectMercadoPagoAccountAsync" class="w-full sm:w-auto max-w-full max-sm:px-2 whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full [&>span]:flex-col [&>span]:gap-1 sm:[&>span]:flex-row" data-testid="mp-btn-oauth">
-                        <span class="material-symbols-outlined text-[18px] sm:mr-1">link</span>
+                        <span class="material-symbols-outlined text-[18px]">link</span>
                         <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-oauth-label">@(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")</span>
                     </Button>
                     <Button Variant="secondary" OnClick="ToggleManualForm" class="w-full sm:w-auto max-w-full max-sm:px-2 whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full [&>span]:flex-col [&>span]:gap-1 sm:[&>span]:flex-row" data-testid="mp-btn-manual">
-                        <span class="material-symbols-outlined text-[18px] sm:mr-1">keyboard</span>
+                        <span class="material-symbols-outlined text-[18px]">keyboard</span>
                         <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-manual-label">@(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")</span>
                     </Button>
                 </div>
@@ -204,7 +204,7 @@
 
             <div class="flex flex-wrap justify-end gap-3 px-4 sm:px-6 py-4 border-t border-outline-variant/20">
                 <Button @ref="saveButton" Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-settings-save">
-                    <span class="material-symbols-outlined text-[18px] sm:mr-1">save</span>Guardar
+                    <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
                 </Button>
             </div>
         </Card>
