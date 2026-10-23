@@ -118,9 +118,9 @@ public static class PaymentIdIndexes
     private static async Task<bool> IsIndexBuildInProgressAsync(NpgsqlConnection connection, string table, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.relid WHERE c.relname = @table AND p.pid <> pg_backend_pid())",
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.relid WHERE c.relname = @relname AND p.pid <> pg_backend_pid())",
             connection);
-        cmd.Parameters.AddWithValue("table", table);
+        cmd.Parameters.AddWithValue("relname", table);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
