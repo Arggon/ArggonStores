@@ -61,8 +61,45 @@ public abstract class PlaywrightPageTestBase : PageTest
         return $"10.0.0.{octet}";
     }
 
+    // Fail fast when the API's database is gone (#806): once Postgres dies mid-run every
+    // remaining test would otherwise burn its full assertion/login timeout against 500s
+    // until the CI job times out. Each test probes /health/live (the PostgreSQL check);
+    // after the first failed probe the rest of the run fails immediately with this message.
+    private static string? _apiDatabaseDownReason;
+
+    private async Task EnsureApiDatabaseUpAsync()
+    {
+        if (_apiDatabaseDownReason is not null)
+        {
+            throw new InvalidOperationException(_apiDatabaseDownReason);
+        }
+
+        string? failure;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var response = await _fixture.ApiClient
+                .GetAsync(new Uri("/health/live", UriKind.Relative), cts.Token)
+                .ConfigureAwait(false);
+            failure = response.IsSuccessStatusCode ? null : $"HTTP {(int)response.StatusCode}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            failure = ex.GetType().Name;
+        }
+
+        if (failure is not null)
+        {
+            _apiDatabaseDownReason =
+                $"E2E aborted: API /health/live (PostgreSQL) failed ({failure}); " +
+                "the database is down, so the remaining tests fail fast instead of timing out (#806).";
+            throw new InvalidOperationException(_apiDatabaseDownReason);
+        }
+    }
+
     public override async Task InitializeAsync()
     {
+        await EnsureApiDatabaseUpAsync().ConfigureAwait(false);
         await base.InitializeAsync().ConfigureAwait(false);
 
         _rateLimitPartitionIp = NextRateLimitPartitionIp();
