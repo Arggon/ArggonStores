@@ -141,24 +141,31 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     private async Task SeedDuplicateSiblingsAsync()
     {
+        // Raw SQL, not the EF model: the schema here is the one *before* the
+        // migration under test, so columns added by later migrations (for
+        // example Products/Categories."OwnerStoreId") do not exist yet.
         await using var context = CreateContext();
 
         var now = DateTime.UtcNow;
-        context.Categories.AddRange(
-            new Category { Id = _legacyRootAId, Name = "Legacy" },
-            new Category { Id = _legacyRootCId, Name = "legacy" },
-            new Category { Id = _oldChildUnderAId, Name = "Old", ParentCategoryId = _legacyRootAId },
-            new Category { Id = _oldChildUnderCId, Name = "Old", ParentCategoryId = _legacyRootCId },
-            new Category { Id = _untouchedCategoryId, Name = "Other" });
-        context.Products.AddRange(
-            NewProduct(_productOnChildUnderAId, "MIG_TEST_001", "Product A", _oldChildUnderAId, now),
-            NewProduct(_productOnChildUnderCId, "MIG_TEST_002", "Product C", _oldChildUnderCId, now));
-
-        await context.SaveChangesAsync();
+        await InsertCategoryAsync(context, _legacyRootAId, "Legacy", null);
+        await InsertCategoryAsync(context, _legacyRootCId, "legacy", null);
+        await InsertCategoryAsync(context, _oldChildUnderAId, "Old", _legacyRootAId);
+        await InsertCategoryAsync(context, _oldChildUnderCId, "Old", _legacyRootCId);
+        await InsertCategoryAsync(context, _untouchedCategoryId, "Other", null);
+        await InsertProductAsync(context, _productOnChildUnderAId, "MIG_TEST_001", "Product A", _oldChildUnderAId, now);
+        await InsertProductAsync(context, _productOnChildUnderCId, "MIG_TEST_002", "Product C", _oldChildUnderCId, now);
     }
 
-    private static Product NewProduct(Guid id, string barcode, string name, Guid categoryId, DateTime createdAt) =>
-        new(id, barcode, name, null, UnitType.Unit, taxRate: 0.08m, categoryId, createdAt);
+    private static Task InsertCategoryAsync(PosDbContext context, Guid id, string name, Guid? parentCategoryId) =>
+        context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO \"Categories\" (\"Id\", \"Name\", \"ParentCategoryId\") VALUES ({id}, {name}, {parentCategoryId})");
+
+    private static Task InsertProductAsync(PosDbContext context, Guid id, string barcode, string name, Guid categoryId, DateTime createdAt) =>
+        context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "Products" ("Id", "Barcode", "Name", "Description", "UnitType", "TaxRate", "CategoryId", "IsActive", "CreatedAt", "UpdatedAt")
+            VALUES ({id}, {barcode}, {name}, NULL, {(int)UnitType.Unit}, {0.08m}, {categoryId}, TRUE, {createdAt}, {createdAt})
+            """);
 
     private PosDbContext CreateContext()
     {
