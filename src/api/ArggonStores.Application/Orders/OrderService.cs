@@ -861,6 +861,179 @@ public class OrderService : IOrderService
         return MapOrder(order);
     }
 
+    public async Task<EcommerceOrderDto> ApplyPaymentReversalAsync(
+        Guid orderId,
+        string providerPaymentId,
+        PaymentReversal reversal,
+        string? providerStatus,
+        decimal? refundedAmount,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(providerPaymentId))
+        {
+            throw new DomainValidationException("Provider payment id is required.");
+        }
+
+        var paymentId = providerPaymentId.Trim();
+        var now = DateTime.UtcNow;
+        var audit = new List<AttentionAuditEntry>();
+        EcommerceOrder? order = null;
+        string? ignored = null;
+        var refunded = false;
+
+        try
+        {
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                // The execution strategy can re-run this delegate: start from a clean slate.
+                _unitOfWork.ClearChangeTracker();
+                audit.Clear();
+                ignored = null;
+                refunded = false;
+
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct)
+                    ?? throw new OrderNotFoundException("Order not found.");
+
+                order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+                ignored = ApplyPaymentReversalUnderLock(order, committed, paymentId, reversal, providerStatus, refundedAmount, now, audit, out refunded);
+
+                if (refunded)
+                {
+                    // Exactly-once restore (#759 guard): the StockRestoredAt claim is the
+                    // primary guard, the partial unique index on StockMovements the backstop.
+                    var label = reversal == PaymentReversal.ChargedBack ? "chargeback" : "refund";
+                    await RestoreOrderStockOnceAsync(order, order.StoreId, null, now, $"Order {order.OrderToken} {label} (MercadoPago payment {paymentId})", ct);
+
+                    var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
+                    if (sale is not null && sale.Status == SaleStatus.Completed)
+                    {
+                        sale.Void();
+                        _saleRepository.Update(sale);
+                    }
+                }
+
+                await _unitOfWork.SaveChangesAsync(ct);
+                return true;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(ex, StockMovement.OrderStockRestoreUniqueIndexName))
+        {
+            // Backstop fired: another writer already restored this order's stock. The
+            // transaction rolled back; the retried notification finds the order Refunded.
+            throw new OrderConcurrencyException("El stock del pedido ya fue repuesto por otra operación. Reintentá.");
+        }
+
+        if (ignored is not null)
+        {
+            _logger.LogWarning(
+                "Ignored MercadoPago {Reversal} for payment {ProviderPaymentId} on order {OrderId}: {Reason}",
+                reversal,
+                paymentId,
+                orderId,
+                ignored);
+        }
+
+        WriteAttentionAudit(audit);
+
+        if (refunded)
+        {
+            _logger.LogWarning(
+                "AUDIT order-refunded: order {OrderId} store {StoreId} moved to Refunded by MercadoPago {Reversal} of payment {ProviderPaymentId}; stock restored once at {StockRestoredAt:o}.",
+                order!.Id,
+                order.StoreId,
+                reversal,
+                paymentId,
+                now);
+            await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
+        }
+
+        if (refunded || audit.Count > 0)
+        {
+            await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
+        }
+
+        return MapOrder(order!);
+    }
+
+    /// <summary>
+    /// #749 decision, under the order row lock. Returns why the notification was ignored
+    /// (null when applied); <paramref name="refunded"/> is true when the order just moved
+    /// Paid → Refunded and its stock must be restored.
+    /// </summary>
+    private static string? ApplyPaymentReversalUnderLock(
+        EcommerceOrder order,
+        EcommerceOrderStatus committed,
+        string paymentId,
+        PaymentReversal reversal,
+        string? providerStatus,
+        decimal? refundedAmount,
+        DateTime now,
+        List<AttentionAuditEntry> audit,
+        out bool refunded)
+    {
+        refunded = false;
+
+        if (committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded))
+        {
+            return $"order is {committed}, not Paid.";
+        }
+
+        var isFullReversal = reversal is PaymentReversal.Refunded or PaymentReversal.ChargedBack;
+        if (isFullReversal && committed == EcommerceOrderStatus.Fulfilled)
+        {
+            // Spec (#749): only a Paid order is refunded automatically.
+            return "order is Fulfilled, not Paid; no automatic refund.";
+        }
+
+        var row = order.PaymentTransactions.FirstOrDefault(t => IsSamePayment(t, paymentId));
+        if (row is null)
+        {
+            return "the payment is not recorded on this order.";
+        }
+
+        var status = string.IsNullOrWhiteSpace(providerStatus) ? null : providerStatus.Trim();
+        var sameStatus = string.Equals(row.ProviderStatus, status, StringComparison.OrdinalIgnoreCase);
+        var sameAmount = refundedAmount is null || row.RefundedAmount == Math.Clamp(refundedAmount.Value, 0m, row.Amount);
+        if (sameStatus && sameAmount && (!isFullReversal || row.Status == PaymentStatus.Refunded))
+        {
+            return "replayed notification (same provider status already recorded).";
+        }
+
+        var rowStatus = isFullReversal ? PaymentStatus.Refunded : row.Status;
+        row.RecordProviderPayment(paymentId, rowStatus, status, now);
+        if (isFullReversal)
+        {
+            row.RecordRefundedAmount(refundedAmount ?? row.Amount);
+        }
+        else if (refundedAmount is { } partial)
+        {
+            row.RecordRefundedAmount(partial);
+        }
+
+        var reason = reversal switch
+        {
+            PaymentReversal.ChargedBack => OrderAttentionReason.ChargedBack,
+            PaymentReversal.Refunded => OrderAttentionReason.Refunded,
+            PaymentReversal.InMediation => OrderAttentionReason.InMediation,
+            _ => OrderAttentionReason.PartialRefund
+        };
+
+        if (isFullReversal && committed == EcommerceOrderStatus.Paid)
+        {
+            // A double-charged order is still paid by its other payment: refunding the
+            // extra charge flags the order but neither refunds it nor restores stock.
+            var stillPaidByOther = order.PaymentTransactions.Any(t =>
+                !ReferenceEquals(t, row) && t.Status == PaymentStatus.Paid && HasProviderPaymentId(t));
+            if (!stillPaidByOther)
+            {
+                refunded = order.MarkRefunded(now);
+            }
+        }
+
+        RaiseAttention(order, reason, paymentId, now, audit);
+        return null;
+    }
+
     private bool IsDuplicateOrderSale(DbUpdateException ex) =>
         _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.OrderIdUniqueIndexName)
         || _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.ExternalIdUniqueIndexName);

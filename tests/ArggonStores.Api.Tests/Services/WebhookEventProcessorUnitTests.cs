@@ -251,10 +251,98 @@ public class WebhookEventProcessorUnitTests
             Times.Once);
     }
 
+    // ── #749 refunds, chargebacks, mediation, partial refunds ───────
+
+    [Theory]
+    [InlineData("refunded", PaymentReversal.Refunded, EcommerceOrderStatus.Paid)]
+    [InlineData("charged_back", PaymentReversal.ChargedBack, EcommerceOrderStatus.Paid)]
+    [InlineData("in_mediation", PaymentReversal.InMediation, EcommerceOrderStatus.Paid)]
+    [InlineData("refunded", PaymentReversal.Refunded, EcommerceOrderStatus.PendingPayment)]
+    [InlineData("charged_back", PaymentReversal.ChargedBack, EcommerceOrderStatus.Refunded)]
+    public async Task Process_Reversal_IsAppliedAndProcessed_NotDeadLettered(string providerStatus, PaymentReversal expected, EcommerceOrderStatus orderStatus)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment(providerStatus, orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: orderStatus));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, expected, providerStatus, It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_ApprovedWithRefundedAmount_OnPaidOrder_IsPartialRefund()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+        var payment = BuildPayment("approved", orderId);
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentDetails
+            {
+                Id = payment.Id,
+                Status = payment.Status,
+                ExternalReference = payment.ExternalReference,
+                TransactionAmount = payment.TransactionAmount,
+                TransactionAmountRefunded = 30m,
+                CurrencyId = payment.CurrencyId,
+                CollectorId = payment.CollectorId
+            });
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, PaymentReversal.PartialRefund, "approved", 30m, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_InMediation_OnPendingOrder_KeepsPendingMapping()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("in_mediation", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        await processor.ProcessAsync(webhookEvent);
+
+        orderService.Verify(
+            s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Pending.ToString(), "in_mediation", It.IsAny<CancellationToken>()),
+            Times.Once);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<PaymentReversal>(), It.IsAny<string?>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     // ── Permanent failures ──────────────────────────────────────────
 
     [Theory]
-    [InlineData("charged_back")]
+    [InlineData("authorized_unknown")]
     [InlineData("")]
     public async Task Process_UnmappedStatus_MarksFailedPermanently(string providerStatus)
     {

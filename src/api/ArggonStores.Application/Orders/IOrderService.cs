@@ -23,6 +23,16 @@ public interface IOrderService
     /// </summary>
     Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerPaymentId, string paymentStatus, string? providerStatus, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// #749: a refund, chargeback, mediation or partial refund reported by MercadoPago for
+    /// <paramref name="providerPaymentId"/>, under the order's FOR UPDATE lock. A full refund
+    /// or chargeback of the payment that paid a Paid order moves it to Refunded and restores
+    /// its stock exactly once; mediation and partial refunds only raise the attention flag.
+    /// A replay of the same provider status, an unknown payment id or an order that is not
+    /// Paid/Refunded is a logged no-op. Returns the order (unchanged when ignored).
+    /// </summary>
+    Task<EcommerceOrderDto> ApplyPaymentReversalAsync(Guid orderId, string providerPaymentId, PaymentReversal reversal, string? providerStatus, decimal? refundedAmount, CancellationToken cancellationToken = default);
+
     /// <summary>Orders with an active attention flag, scoped to the store (#758).</summary>
     Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
 
