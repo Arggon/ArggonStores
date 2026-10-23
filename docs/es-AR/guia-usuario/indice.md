@@ -19,7 +19,7 @@
 2. ✏️ Vender: búsqueda, código de barras, agregar ítems, asociar cliente
 3. Cobrar: efectivo o tarjeta (Mercado Pago)
 4. Ticket y vista previa del ticket
-5. Ingresos y egresos de efectivo
+5. Ingresos y retiros de efectivo
 6. Pedidos online pendientes desde el POS
 7. Cerrar el turno
 
