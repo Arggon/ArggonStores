@@ -7,44 +7,57 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 ## Gate
 
 `deploy-prod.sh` fails before `aspire deploy` unless `MIGRATIONS_APPLIED=yes`. Only lowercase
-`yes` is accepted (`YES`, `Yes`, `true` or `1` fail the gate), including when running
-`deploy-prod.sh` by hand. There are two
-ways to satisfy it.
+`yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
+hand. There are two ways to satisfy it.
 
 ### Automated (default for master deploys, #820)
 
-When the secret `PROD_DB_CONNECTION_STRING` exists in variable group `arggonstores-prod`
-(an Npgsql string for the prod `stores` database, `SSL Mode=Require`), the deploy step runs
-`scripts/deploy/apply-migrations.sh apply` before `aspire deploy`:
+The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
+accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
+`arggonstores-prod-azure` service connection (AzureCLI@2), whose service principal is a
+Microsoft Entra admin on the server. Before `aspire deploy` it runs
+`scripts/deploy/apply-migrations.sh apply`:
 
 1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`), then
    `dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api
-   --self-contained -r linux-x64` from the exact commit being deployed.
-2. The bundle runs against prod with `ConnectionStrings__DefaultConnection` exported and
-   `;Command Timeout=0` appended (any existing `Command Timeout` is overridden). Npgsql's 30s
-   default cancels `CREATE INDEX CONCURRENTLY` and leaves an INVALID index (#799 QA).
-3. Success sets `MIGRATIONS_APPLIED=yes` for the gate (and as output variable
-   `deployProd.MIGRATIONS_APPLIED`); any failure stops the deploy before `aspire deploy`.
+   --self-contained -r linux-x64` from the exact commit being deployed. The build uses a
+   placeholder connection string: no token exists yet.
+2. `az account get-access-token --resource-type oss-rdbms` gets an Entra token. The Postgres
+   user name is the admin `principalName` whose `objectId` matches the token's `oid` claim
+   (`az postgres flexible-server microsoft-entra-admin list`), so nothing is configured by hand.
+3. The bundle runs with `ConnectionStrings__DefaultConnection` =
+   `Host=postgres-zte5gyclyjcfe.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=0`.
+   `Command Timeout=0` matters: Npgsql's 30s default cancels `CREATE INDEX CONCURRENTLY` and
+   leaves an INVALID index (#799 QA).
+4. Success sets `MIGRATIONS_APPLIED=yes` for the gate (and as output variable
+   `deployProd.MIGRATIONS_APPLIED`). Any failure stops the deploy before `aspire deploy`:
+   no token, the principal not an Entra admin, the build, or a migration.
 
-The connection string is never echoed, the scripts never use `set -x`, and it is registered
-with `##vso[task.setsecret]` on top of ADO's secret masking. It is unset before `aspire deploy`.
-Applying an already-applied set is a no-op, so re-running a deploy is safe.
+Secrets: the token and the connection string live only in shell variables and that env var,
+never in argv (no `--connection`; argv shows in `ps` and `/proc/*/cmdline`), never echoed,
+no `set -x`. Both are registered with `##vso[task.setsecret]`. Tokens expire after about an
+hour; one is fetched right before each use. Re-running is safe, because applying an
+already-applied set is a no-op.
 
-The connection string is only passed through the environment (`ConnectionStrings__DefaultConnection`,
-read by `PosDbContextFactory`), never as `--connection`, so it never appears in `ps` or
-`/proc/*/cmdline` on the agent.
+`DRY_RUN=1` never writes: it gets a token and only runs `dotnet ef migrations list`
+(read-only; pending ones have no "(Applied)" marker). It fails if sign-in fails.
 
-**First use:** right after adding `PROD_DB_CONNECTION_STRING`, confirm that the read-only
-`migrations list` connects (firewall, credentials) before the first real master deploy relies
-on it. `DEPLOY_DRY_RUN` is fixed at `'0'` in the YAML (not settable at queue time), so either
-run `scripts/deploy/apply-migrations.sh list` from the repo root of a trusted machine (it
-needs the .NET SDK pinned by `global.json` and the repo's tools restored with
-`dotnet tool restore`; the script also runs the restore) with the variable
-exported (read it from Key Vault, not typed on the command line), or do a one-off DRY_RUN
-deploy with a reviewed change of `DEPLOY_DRY_RUN` to `'1'`.
+**Check by hand (read-only):** from the repo root of a trusted machine with the .NET SDK
+pinned by `global.json` and the repo's tools restored (`dotnet tool restore`; the script also
+runs it), signed in with `az login` as a principal that is an Entra admin on the server, run
+`AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/apply-migrations.sh list`.
+`DEPLOY_DRY_RUN` is fixed at `'0'` in the YAML and can't be set at queue time; a pipeline
+DRY_RUN needs a reviewed one-off change to `'1'`.
 
-`DRY_RUN=1` never writes: with the secret present it only runs `dotnet ef migrations list`
-(read-only; pending ones have no "(Applied)" marker).
+### Entra admin for the deploy principal
+
+The `arggonstores-prod-azure` principal was added as a Microsoft Entra admin on the server
+(Gonzalo, Option A). Existing admins `api_identity-zte5gyclyjcfe` and
+`db_scripts_identity-zte5gyclyjcfe` stay. To check it:
+`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-zte5gyclyjcfe`.
+To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-zte5gyclyjcfe -i <objectId>`.
+Without it, every automatic deploy stops at the migrations step, and only a manual run
+with `migrationsApplied` can deploy.
 
 Backups: Azure Flexible Server automated backups give point-in-time restore. For a risky
 migration (large table rewrite, data backfill), take and verify an explicit backup first
@@ -52,11 +65,11 @@ and run the release through the manual path below.
 
 ### Manual (runtime parameter)
 
-If the secret isn't configured, or the migrations were applied by hand, run the pipeline
-manually (Run pipeline > master) and tick the runtime parameter
+If the migrations were applied by hand (or the deploy principal can't sign in), run the
+pipeline manually (Run pipeline > master) and tick the runtime parameter
 **`migrationsApplied`** ("Prod migrations already applied by hand"). It defaults to false
-and maps to `MIGRATIONS_APPLIED=yes`; no UI pipeline variable is needed. Note that if the
-secret *is* configured, the bundle still runs (idempotent) and its failure still stops the deploy.
+and maps to `MIGRATIONS_APPLIED=yes`, which skips the bundle step; no UI pipeline variable is
+needed. When running `deploy-prod.sh` by hand, only lowercase `yes` skips it.
 
 Manual steps:
 

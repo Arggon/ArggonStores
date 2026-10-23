@@ -7,15 +7,22 @@
 #   apply-migrations.sh list    read-only: list migrations (pending ones have no "(Applied)").
 #                               Used by DRY_RUN. Never writes to the database.
 #
-# Input: PROD_DB_CONNECTION_STRING (secret in variable group arggonstores-prod). It is
-# exported as ConnectionStrings__DefaultConnection with ";Command Timeout=0" appended
-# (#799 QA: Npgsql's 30s default cancels CREATE INDEX CONCURRENTLY and leaves an INVALID
-# index). The value is never echoed; there is no `set -x` in this file. Under Azure
-# Pipelines it is also registered with task.setsecret so any accidental print is masked.
+# Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
+# runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
+# uses an Entra access token as the password, for the service principal registered as an
+# Entra admin on the server. The admin principal name is looked up by the token's `oid`
+# claim in the server's Entra admin list (no extra config).
+#   PG_SERVER (default postgres-zte5gyclyjcfe), PG_DATABASE (default stores),
+#   AZURE_RESOURCE_GROUP (required).
+# The connection string (with ";Command Timeout=0", #799 QA INVALID-index finding) is passed
+# ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
+# Token and connection string are registered with task.setsecret under Azure Pipelines.
+# The bundle is built with a placeholder connection (no secret during the build); the token
+# is fetched right before it is used.
 #
-# Exit codes: 0 ok, 1 migration/list/build failed, 2 usage, 3 connection string not set.
-# Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`) and
-# EF_BUNDLE_DIR (default a mktemp dir).
+# Exit codes: 0 ok, 1 migration/list/build failed, 2 usage, 3 auth failed (token or admin
+# lookup). Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`),
+# AZ (default `az`), EF_BUNDLE_DIR (default a mktemp dir, removed on exit).
 set -euo pipefail
 set +x
 
@@ -26,24 +33,41 @@ DOTNET="${DOTNET:-dotnet}"
 EF_PROJECT="src/api/ArggonStores.Infrastructure"
 EF_STARTUP="src/api/ArggonStores.Api"
 
-conn="${PROD_DB_CONNECTION_STRING:-}"
-# ADO passes the literal "$(PROD_DB_CONNECTION_STRING)" when the variable is not defined.
-case "$conn" in ''|'$('*) echo "PROD_DB_CONNECTION_STRING is not set (secret in variable group arggonstores-prod)" >&2; exit 3 ;; esac
-if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$conn"; fi
-case "$conn" in
-  *[Cc]ommand[[:space:]]*[Tt]imeout*) conn="$(printf '%s' "$conn" | sed -E 's/[Cc]ommand[[:space:]]*[Tt]imeout[[:space:]]*=[^;]*/Command Timeout=0/')" ;;
-  *) conn="${conn%;};Command Timeout=0" ;;
-esac
-if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$conn"; fi
-# No --connection anywhere (#821 review): argv is visible in ps and /proc on the shared agent.
-# dotnet ef and the bundle both build the context through PosDbContextFactory, which
-# reads this variable.
-export ConnectionStrings__DefaultConnection="$conn"
-unset PROD_DB_CONNECTION_STRING
+AZ="${AZ:-az}"
+: "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
+PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
+PG_DATABASE="${PG_DATABASE:-stores}"
+mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
+
+# Sets ConnectionStrings__DefaultConnection from a fresh Entra token. The token only ever
+# lives in shell variables and that env var; jq/base64 read it from stdin (not argv).
+prod_connection() {
+  local token oid user
+  if ! token="$("$AZ" account get-access-token --resource-type oss-rdbms --query accessToken -o tsv 2>/dev/null)" || [ -z "$token" ]; then
+    echo "##vso[task.logissue type=error]Could not get an Entra token for Postgres (az account get-access-token --resource-type oss-rdbms); deploy stopped." >&2
+    exit 3
+  fi
+  mask "$token"
+  oid="$(cut -d. -f2 <<<"$token" | tr '_-' '/+' | { b="$(cat)"; while [ $(( ${#b} % 4 )) -ne 0 ]; do b="$b="; done; printf '%s' "$b"; } | base64 -d 2>/dev/null | jq -r '.oid // empty' 2>/dev/null || true)"
+  [ -n "$oid" ] || { echo "##vso[task.logissue type=error]Entra token has no oid claim; deploy stopped." >&2; exit 3; }
+  user="$("$AZ" postgres flexible-server microsoft-entra-admin list -g "$AZURE_RESOURCE_GROUP" -s "$PG_SERVER" \
+           --query "[?objectId=='$oid'].principalName | [0]" -o tsv 2>/dev/null || true)"
+  if [ -z "$user" ] || [ "$user" = "None" ]; then
+    echo "##vso[task.logissue type=error]The deploy service principal (objectId $oid) is not a Microsoft Entra admin on $PG_SERVER; deploy stopped (docs/runbooks/migrate-before-deploy.md)." >&2
+    exit 3
+  fi
+  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE"
+  local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=0"
+  mask "$conn"
+  # No --connection anywhere (#821 review): argv is visible in ps and /proc. dotnet ef and
+  # the bundle both build the context through PosDbContextFactory, which reads this.
+  export ConnectionStrings__DefaultConnection="$conn"
+}
 
 "$DOTNET" tool restore >/dev/null
 
 if [ "$mode" = "list" ]; then
+  prod_connection
   echo "== Migrations against prod (read-only; pending = no '(Applied)')"
   "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color
   exit 0
@@ -52,11 +76,13 @@ fi
 if [ -n "${EF_BUNDLE_DIR:-}" ]; then dir="$EF_BUNDLE_DIR"; else dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT; fi
 bundle="$dir/efbundle"
 echo "== Build EF migrations bundle (self-contained linux-x64)"
-"$DOTNET" ef migrations bundle -p "$EF_PROJECT" -s "$EF_STARTUP" \
+# Placeholder: the factory needs a non-empty string, but building a bundle never connects.
+ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTNET" ef migrations bundle -p "$EF_PROJECT" -s "$EF_STARTUP" \
   --self-contained -r linux-x64 --configuration Release -o "$bundle" --force --no-color
 [ -x "$bundle" ] || { echo "EF bundle was not produced at $bundle" >&2; exit 1; }
 
 echo "== Apply EF migrations bundle to prod"
+prod_connection
 if ! "$bundle" --no-color; then
   echo "##vso[task.logissue type=error]EF migrations bundle failed; deploy stopped. Re-run from a new process after checking for INVALID indexes (docs/runbooks/migrate-before-deploy.md)." >&2
   exit 1

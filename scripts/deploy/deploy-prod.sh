@@ -42,27 +42,24 @@ if [ "$DRY_RUN" = "1" ]; then
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
     [ -n "${!v:-}" ] && echo "  $v: set" || { echo "  $v: MISSING" >&2; exit 1; }
   done
-  # #820: read-only view of pending migrations; never applies anything in DRY_RUN.
-  case "${PROD_DB_CONNECTION_STRING:-}" in
-    ''|'$('*) echo "  Migrations: PROD_DB_CONNECTION_STRING not set; the deploy would need MIGRATIONS_APPLIED=yes" ;;
-    *) scripts/deploy/apply-migrations.sh list ;;
-  esac
+  # #820: read-only view of pending migrations (Entra token sign-in); never applies anything.
+  scripts/deploy/apply-migrations.sh list
   echo "DRY RUN OK: nothing deployed"
   exit 0
 fi
 
-# #820: when the prod connection string is available, build the EF migrations bundle
-# from this commit and apply it now; success satisfies the #734 gate below, failure
-# stops the deploy (set -e). Without it, the manual MIGRATIONS_APPLIED=yes ack still works.
-case "${PROD_DB_CONNECTION_STRING:-}" in
-  ''|'$('*) echo "== Apply EF migrations: PROD_DB_CONNECTION_STRING not set, falling back to the manual MIGRATIONS_APPLIED ack" ;;
-  *)
-    scripts/deploy/apply-migrations.sh apply
-    MIGRATIONS_APPLIED=yes
-    # Visible to later steps/jobs of this deploy (audit); the gate below reads the shell var.
-    if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setvariable variable=MIGRATIONS_APPLIED;isOutput=true]yes"; fi ;;
-esac
-unset PROD_DB_CONNECTION_STRING
+# #820: build the EF migrations bundle from this commit and apply it now, signing in to
+# Postgres with the service connection's Entra token. Success satisfies the #734 gate below;
+# any failure (token, admin lookup, build, migration) stops the deploy (set -e). A manual
+# run with the `migrationsApplied` runtime parameter (MIGRATIONS_APPLIED=yes) skips it.
+if [ "${MIGRATIONS_APPLIED:-}" = "yes" ]; then
+  echo "== Apply EF migrations: skipped, manual MIGRATIONS_APPLIED=yes ack (runtime parameter)"
+else
+  scripts/deploy/apply-migrations.sh apply
+  MIGRATIONS_APPLIED=yes
+  # Visible to later steps/jobs of this deploy (audit); the gate below reads the shell var.
+  if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setvariable variable=MIGRATIONS_APPLIED;isOutput=true]yes"; fi
+fi
 
 # #734: the API no longer auto-migrates in prod, so a deploy must not run until the
 # migrations for this release have been applied (or confirmed none are pending).
