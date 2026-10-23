@@ -10,8 +10,28 @@ The migration runs in one transaction and holds `ACCESS EXCLUSIVE` on `Products`
 
 ## Settings
 
-- **`Command Timeout=0`** on the migrate connection string. The product UPDATE alone is close to 10 s at 500k rows, so the default 30 s timeout is too tight.
+- **`Command Timeout=0`** on the migrate connection string. The default 30 s timeout is too tight: DBA measured a full Up of about 8 to 12 s at 500k products. The backfill runs `ANALYZE` on `Products`, `StoreProducts` and `Categories` before any UPDATE, so the timing doesn't depend on the table's existing statistics.
 - The migration starts with `SET LOCAL lock_timeout = '5s'`. If another long transaction holds `Products` or `Categories`, it fails fast with `lock_timeout` instead of queueing (and blocking every reader behind it). It rolls back cleanly. Find the blocker (`pg_stat_activity`), wait for it or end it, and re-run.
+
+### Running `dotnet ef` with the timeout
+
+`dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; take the password from Key Vault and never paste it into notes or chat:
+
+```bash
+export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0'
+dotnet ef database update \
+  --project src/api/ArggonStores.Infrastructure \
+  --startup-project src/api/ArggonStores.Api \
+  --connection "$ConnectionStrings__DefaultConnection"
+unset ConnectionStrings__DefaultConnection
+```
+
+`Command Timeout=0` means no client-side timeout. `lock_timeout` still guards against lock queueing.
+
+## Ownership rules applied by the backfill
+
+- **Products:** exactly one store with an *active* `StoreProducts` link → Store-owned by it. Several active linkers or none → Platform. Inactive links are not linkers. There is no creator data, so this is the single-linker fallback.
+- **Categories:** Store-owned only if all their **active** products are Store-owned by the same store. **Soft-deleted products (`IsActive = false`) are ignored.** So a category whose only other-store product is soft-deleted becomes owned by the store of its active products, which can then rename it. Deleting it is still blocked while the soft-deleted product references it (`FK_Products_Categories`, Restrict). Categories with no active products → Platform.
 
 ## Verify
 

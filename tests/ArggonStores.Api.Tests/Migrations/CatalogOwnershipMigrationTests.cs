@@ -217,13 +217,19 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 public class CatalogOwnershipMigrationShapeTests
 {
     [Fact]
-    public void Backfill_AggregatesCategoriesOnceWithFreshStatistics()
+    public void Backfill_RefreshesStatisticsBeforeAnyUpdate_AndAggregatesOnce()
     {
         var sql = AddCatalogOwnership.BackfillSql;
         Assert.Contains("AS MATERIALIZED", sql, StringComparison.Ordinal);
         Assert.Contains("ANALYZE \"Products\"", sql, StringComparison.Ordinal);
-        Assert.True(sql.IndexOf("ANALYZE \"Products\"", StringComparison.Ordinal)
-            < sql.IndexOf("UPDATE \"Categories\"", StringComparison.Ordinal));
+        var productsUpdate = sql.IndexOf("UPDATE \"Products\"", StringComparison.Ordinal);
+        Assert.True(productsUpdate > 0);
+        foreach (var table in new[] { "Products", "StoreProducts", "Categories" })
+        {
+            var analyze = sql.IndexOf($"ANALYZE \"{table}\"", StringComparison.Ordinal);
+            Assert.True(analyze >= 0 && analyze < productsUpdate, $"ANALYZE \"{table}\" must run before UPDATE \"Products\".");
+        }
+        Assert.True(productsUpdate < sql.IndexOf("UPDATE \"Categories\"", StringComparison.Ordinal));
     }
 
     [Fact]

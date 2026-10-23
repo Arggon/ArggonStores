@@ -29,15 +29,23 @@ namespace ArggonStores.Infrastructure.Migrations
                 cat_mixed integer;
                 cat_empty integer;
             BEGIN
-                UPDATE "Products" p
-                SET "OwnerType" = 1, "OwnerStoreId" = l."StoreId"
-                FROM (
+                -- H1 (DBA review): the new columns have no statistics, so the planner
+                -- estimates "OwnerType" = 2 at a handful of rows and picks a nested loop
+                -- (hangs at 500k products). Refresh statistics FIRST, before any UPDATE.
+                ANALYZE "Products";
+                ANALYZE "StoreProducts";
+                ANALYZE "Categories";
+
+                WITH l AS MATERIALIZED (
                     SELECT "ProductId", MIN("StoreId"::text)::uuid AS "StoreId"
                     FROM "StoreProducts"
                     WHERE "IsActive"
                     GROUP BY "ProductId"
                     HAVING COUNT(DISTINCT "StoreId") = 1
-                ) l
+                )
+                UPDATE "Products" p
+                SET "OwnerType" = 1, "OwnerStoreId" = l."StoreId"
+                FROM l
                 WHERE p."Id" = l."ProductId" AND p."OwnerType" = 2 AND p."OwnerStoreId" IS NULL;
                 GET DIAGNOSTICS single_store = ROW_COUNT;
 
@@ -48,13 +56,11 @@ namespace ArggonStores.Infrastructure.Migrations
                 WHERE p."OwnerType" = 2
                   AND NOT EXISTS (SELECT 1 FROM "StoreProducts" sp WHERE sp."ProductId" = p."Id" AND sp."IsActive");
 
-                -- H1 (DBA review): the new columns have no statistics yet, so a plain
-                -- UPDATE ... FROM (GROUP BY) gets a nested loop that re-aggregates Products
-                -- per category (>13 min at 500k products). Refresh stats and aggregate once
-                -- in a MATERIALIZED CTE (~0.7s at 500k).
-                ANALYZE "Products";
-                ANALYZE "Categories";
-
+                -- Categories: aggregate active products once in a MATERIALIZED CTE (no
+                -- per-category nested loop). Soft-deleted products (IsActive = false) are
+                -- ignored (DBA L5): a category whose only other-store product is soft-deleted
+                -- becomes owned by the store of its active products. Deleting it is still
+                -- blocked by FK_Products_Categories (Restrict).
                 CREATE TEMP TABLE catalog_729_cat_agg ON COMMIT DROP AS
                 WITH agg AS MATERIALIZED (
                     SELECT "CategoryId",
