@@ -17,13 +17,13 @@ The header shows **Turno abierto** or **Sin turno abierto**. The **Turno de caja
 
 ## 2. Sell
 - **Search or scan** in **Buscar productos** ("Escaneá un código o buscá por nombre..."). If you scan too fast, "Escaneo omitido" means you should rescan that item. Then tap **Agregar al carrito**; the available stock (**Disponible**) is shown.
-- **Customer:** the default is **Consumidor Final**. Tap **Cambiar** and search by name, DNI or phone (at least 2 characters). **Volver a consumidor final** removes the customer. TODO: whether a cashier can create a customer from the POS.
+- **Customer:** the default is **Consumidor Final**. Tap **Cambiar** and search by name, DNI or phone (at least 2 characters). **Volver a consumidor final** removes the customer. Search shows up to 8 results. Cashiers **can't create customers** from the POS; a Manager adds them with **Nuevo cliente** in `https://<production-domain>/inventory/customers`.
 - **Vista previa** shows the receipt before payment, marked "SOLO VISTA PREVIA — VENTA NO REGISTRADA".
 
 ## 3. Take payment
 In **Seleccioná el método de pago**:
 - **Efectivo** (cash): enter **Efectivo recibido** (cash received) and the POS shows **Cambio** (change), or "Insuficiente" if it isn't enough. Tap **Completar venta**.
-- **Tarjeta (Mercado Pago)**: shown only when the Manager has linked Mercado Pago and enabled card payments in store settings. TODO: which card types and installments are accepted.
+- **Tarjeta (Mercado Pago)**: shown only when the Manager has linked Mercado Pago and enabled card payments in store settings. It takes credit or debit cards, in 1 to 12 installments (cuotas). The brands and installment plans shown depend on Mercado Pago and the store's account.
 
 ## 4. Receipts
 - **Imprimir recibo térmico** prints to a USB thermal printer from the browser (WebUSB). If it fails, tap **Reintentar**.
@@ -34,7 +34,7 @@ In **Seleccioná el método de pago**:
 
 > **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists.
 
-TODO: supported browsers and printers.
+There is no supported-printer list. If the browser lacks WebUSB, you'll see **WebUSB no soportado**. If no printer is found, you'll see **No se encontró una impresora térmica compatible**. Practical tip (not a guarantee): use desktop Chrome or Edge.
 
 ## 5. Cash pay-ins and pay-outs
 From the **Turno de caja** menu:
@@ -46,10 +46,15 @@ Both are recorded in the shift and counted at closing.
 ## 6. Pending online orders
 The pending orders sidebar updates live. The connection status reads:
 - **En vivo**: live;
-- **Reconectando**: reconnecting, updates may be delayed;
-- **Sin conexión**: offline, live updates are paused.
+- **Reconectando**: retrying on its own, updates may be delayed;
+- **Sin conexión**: live updates are paused; reload the page.
 
-**Ver detalle** shows the customer, email, total, status and products. The available actions are **Pagar**, **Entregar**, **Imprimir recibo** and **Cancelar**. TODO: which statuses enable each action.
+**Ver detalle** shows the customer, email, total, status and products. The buttons follow the payment status:
+- **Pagar** when payment is pending;
+- **Entregar** and **Imprimir recibo** when the order is paid;
+- **Cancelar** always. Cancelling a paid order voids the sale and restores stock.
+
+Every action asks for confirmation.
 
 ## 7. Close the shift
 1. In the **Turno de caja** menu, tap **Corte de caja**. **Cierre de turno** shows the opening cash, cash sales, pay-ins (**Ingresos**), pay-outs (**Retiros**), voids (**Anulaciones**) and the expected cash (**Efectivo esperado**).
@@ -69,6 +74,7 @@ The pending orders sidebar updates live. The connection status reads:
 | "No se pudo cargar el turno" | Tap **Reintentar**. An open shift is still recorded. |
 | "Ingresá un monto válido" | Use a decimal point (10.5) and no thousands separator. |
 | No **Tarjeta (Mercado Pago)** option | The Manager must link Mercado Pago and enable card payments. |
-| Thermal print fails | Check the USB connection, tap **Reintentar**, or use **Descargar PDF**. |
-| Orders show **Sin conexión** | Check the internet connection; updates resume on reconnect. TODO: whether a page reload is advised. |
+| **WebUSB no soportado** | Use desktop Chrome or Edge, or **Descargar PDF**. |
+| **No se encontró una impresora térmica compatible** or print fails | Check the USB connection, tap **Reintentar**, or use **Descargar PDF**. |
+| Orders show **Sin conexión** | Check the internet connection and reload the page. |
 | "Escaneo omitido" | Rescan the item. |
