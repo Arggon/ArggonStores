@@ -10,6 +10,18 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Tracked order with Items and PaymentTransactions loaded in a single query (#758).</summary>
+    Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Orders with an active attention flag (reason set, not resolved), newest raised first,
+    /// scoped to <paramref name="storeId"/> when given (#758).
+    /// </summary>
+    Task<(List<EcommerceOrder> Items, int TotalCount)> GetNeedsAttentionPaginatedAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>Count of orders with an active attention flag, scoped like the list (#758).</summary>
+    Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Atomically clears <see cref="EcommerceOrder.StockReserved"/> (guarded UPDATE ... WHERE
     /// StockReserved). Returns true for exactly one caller per reservation; that caller owns
@@ -34,6 +46,12 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     /// Serializes concurrent paid transitions (Security P2-1, #746).
     /// </summary>
     Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Same FOR UPDATE row lock as <see cref="LockStatusForUpdateAsync"/>, but only when the
+    /// order belongs to <paramref name="storeId"/>; returns null (and locks nothing) otherwise.
+    /// </summary>
+    Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
 
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
     Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);

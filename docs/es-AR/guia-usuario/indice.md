@@ -14,12 +14,12 @@
 9. Configuración de la tienda (`/inventory/store-settings`): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
 10. Usuarios: hoy no hay alta de cajeros desde la app (TODO cuando exista)
 
-## Parte 2: Cajero (POS)
+## Parte 2: Cajero (POS) — ✏️ `02-guia-cajero-pos.md`
 1. Abrir el turno de caja
-2. Vender: búsqueda, código de barras, agregar ítems, asociar cliente
+2. ✏️ Vender: búsqueda, código de barras, agregar ítems, asociar cliente
 3. Cobrar: efectivo o tarjeta (Mercado Pago)
 4. Ticket y vista previa del ticket
-5. Ingresos y egresos de efectivo
+5. Ingresos y retiros de efectivo
 6. Pedidos online pendientes desde el POS
 7. Cerrar el turno
 
@@ -39,7 +39,7 @@
 
 ## Parte 5: Turnos de caja
 1. Cómo funciona un turno (apertura, movimientos, cierre)
-2. Conciliación: aprobar o ajustar cierres (`/inventory/cash-reconciliation`)
+2. Reconciliación de caja (menú **Reconciliación**): aprobar o ajustar cierres (`/inventory/cash-reconciliation`)
 3. Aprobador independiente: nadie aprueba su propio cierre
 4. Reporte del turno
 5. Zona horaria y cierres

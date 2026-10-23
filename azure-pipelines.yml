@@ -45,7 +45,7 @@ variables:
   # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
   # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
-  # self-hosted arggon-box that is the persistent volume ado-agent-arggon-data.
+  # self-hosted agents that is their persistent work dir (arggon-box: volume ado-agent-arggon-data).
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -498,20 +498,25 @@ stages:
         - bash: dotnet build
           displayName: Build
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
-        # Same for the browsers (~686 MB, ~21 s): PLAYWRIGHT_BROWSERS_PATH persists on
-        # arggon-box, and the install step below downloads them if they are missing.
+        # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,
+        # arggon-pc, ...), where PLAYWRIGHT_BROWSERS_PATH persists in the agent's work dir
+        # and the install step below downloads them only if missing (#778).
         - task: Cache@2
-          displayName: Cache Playwright browsers
+          displayName: Cache Playwright browsers (hosted agents only)
           continueOnError: true
           inputs:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.Name'], 'arggon-box'))
-        # arggon-box only: skip the install (apt --with-deps + download check) when the
-        # EXACT chromium + headless-shell revisions in the built Playwright's browsers.json
-        # are in the persistent PLAYWRIGHT_BROWSERS_PATH with INSTALLATION_COMPLETE. A
-        # Microsoft.Playwright bump or a partial download answers ready=false, so the
-        # install below runs (scripts/ci/playwright-chromium-ready.sh).
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          timeoutInMinutes: 5
+        # Every self-hosted agent: skip the install (apt --with-deps + download check) when
+        # the EXACT chromium + headless-shell revisions in the built Playwright's
+        # browsers.json are in the persistent PLAYWRIGHT_BROWSERS_PATH with
+        # INSTALLATION_COMPLETE AND the headless shell's shared libraries all resolve
+        # (ldd: no 'not found'; a rebuilt agent image without the apt deps made every e2e
+        # test fail with libglib-2.0.so.0 missing, builds 269-271). A Playwright bump, a
+        # partial download or a missing library answers ready=false, so the install below
+        # runs (scripts/ci/playwright-chromium-ready.sh).
         - bash: |
             set -euo pipefail
             verdict="$(./scripts/ci/playwright-chromium-ready.sh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)")"
@@ -519,13 +524,18 @@ stages:
             if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
           displayName: Playwright chromium (exact revision) installed?
           # Hosted agents keep the unconditional install: a restored cache still needs --with-deps (apt).
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.Name'], 'arggon-box'))
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['PW_HAVE'], 'true'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        # #806: record container kill/die/oom events and free memory while e2e runs.
+        - bash: scripts/ci/e2e-infra-monitor.sh start "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
+          displayName: Start e2e infra monitor
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          continueOnError: true
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
@@ -535,6 +545,10 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+        - bash: scripts/ci/e2e-infra-monitor.sh stop "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
+          displayName: e2e infra summary (container kills, OOM, free memory)
+          condition: and(always(), ne(variables['RUN_TESTS'], 'false'))
+          continueOnError: true
         - bash: |
             set -u
             dest="$(Build.ArtifactStagingDirectory)/e2e-traces"

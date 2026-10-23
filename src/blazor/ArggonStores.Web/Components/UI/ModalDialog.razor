@@ -19,6 +19,7 @@
          aria-modal="true"
          aria-labelledby="@ResolvedLabelledBy"
          aria-label="@ResolvedLabel"
+         aria-describedby="@(string.IsNullOrWhiteSpace(DescribedBy) ? null : DescribedBy)"
          tabindex="-1"
          class="@Class"
          @onclick:stopPropagation="true"
@@ -38,6 +39,9 @@
 
     /// <summary>Accessible name when no title element exists to reference with <see cref="LabelledBy"/>.</summary>
     [Parameter] public string? Label { get; set; }
+
+    /// <summary>Optional id of an element inside the panel that describes the dialog (aria-describedby).</summary>
+    [Parameter] public string? DescribedBy { get; set; }
 
     /// <summary>Panel classes — the caller owns the presentation (size, surface, animation).</summary>
     [Parameter] public string Class { get; set; } = "";
