@@ -96,9 +96,11 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         var id = table == "Products" ? MultiLinked : MixedCategory;
         var store = withStore ? (Guid?)Store2 : null;
 
-        var exception = await Record.ExceptionAsync(() => context.Database.ExecuteSqlRawAsync(
-            $"UPDATE \"{table}\" SET \"OwnerType\" = {{0}}, \"OwnerStoreId\" = {{1}} WHERE \"Id\" = {{2}}",
-            ownerType, (object?)store ?? DBNull.Value, id));
+        var exception = await Record.ExceptionAsync(() => table == "Products"
+            ? context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"Products\" SET \"OwnerType\" = {ownerType}, \"OwnerStoreId\" = {store} WHERE \"Id\" = {id}")
+            : context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE \"Categories\" SET \"OwnerType\" = {ownerType}, \"OwnerStoreId\" = {store} WHERE \"Id\" = {id}"));
 
         var postgres = Assert.IsType<PostgresException>(exception);
         Assert.Equal(PostgresErrorCodes.CheckViolation, postgres.SqlState);
@@ -112,11 +114,13 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     private static async Task<string> SnapshotAsync(PosDbContext context)
     {
-        var products = await context.Products.AsNoTracking().OrderBy(p => p.Id)
-            .Select(p => p.Id + ":" + (short)p.OwnerType + ":" + p.OwnerStoreId).ToListAsync();
-        var categories = await context.Categories.AsNoTracking().OrderBy(c => c.Id)
-            .Select(c => c.Id + ":" + (short)c.OwnerType + ":" + c.OwnerStoreId).ToListAsync();
-        return string.Join("|", products.Concat(categories));
+        var products = await context.Products.AsNoTracking()
+            .Select(p => new { p.Id, p.OwnerType, p.OwnerStoreId }).ToListAsync();
+        var categories = await context.Categories.AsNoTracking()
+            .Select(c => new { c.Id, c.OwnerType, c.OwnerStoreId }).ToListAsync();
+        return string.Join("|", products.Concat(categories)
+            .OrderBy(r => r.Id)
+            .Select(r => $"{r.Id}:{(short)r.OwnerType}:{r.OwnerStoreId}"));
     }
 
     private static string GetMigrationBefore(PosDbContext context)
