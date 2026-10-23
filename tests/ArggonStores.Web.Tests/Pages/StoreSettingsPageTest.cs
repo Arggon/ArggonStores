@@ -116,6 +116,31 @@ public class StoreSettingsPageTest : BunitContext
     }
 
     [Fact]
+    public void ToggleRows_WrapAndSwitchesHaveNamesAndHitArea()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+        var rows = cut.FindAll("[data-testid='settings-toggle-row']");
+        Assert.Equal(3, rows.Count);
+        foreach (var row in rows)
+        {
+            Assert.Contains("flex-wrap", row.ClassList);
+            var text = row.Children[0];
+            Assert.Contains("min-w-0", text.ClassList);
+            Assert.Contains("flex-1", text.ClassList);
+            Assert.Contains("basis-48", text.ClassList);
+            var sw = row.QuerySelector("[role='switch']");
+            Assert.NotNull(sw);
+            Assert.Contains("shrink-0", sw!.ClassList);
+            Assert.Contains("before:-inset-y-1.5", sw.ClassList);
+            Assert.False(string.IsNullOrWhiteSpace(sw.GetAttribute("aria-label")));
+        }
+    }
+
+    [Fact]
     public void ConfiguredStore_RendersMaskedCredentials_NotPlaintext()
     {
         RegisterSettingsService(ConfiguredSettings());
