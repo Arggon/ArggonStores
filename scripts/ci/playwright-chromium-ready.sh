@@ -3,13 +3,16 @@
 # Reads <build>/.playwright/package/browsers.json (chromium + chromium-headless-shell
 # revisions) and checks <browsers_path>/chromium-<rev> and
 # chromium_headless_shell-<rev> each carry INSTALLATION_COMPLETE (Playwright writes it
-# only when a download finished). Prints `ready=true|false` and exits 0; anything
+# only when a download finished), and that the headless shell's shared libraries all
+# resolve (`ldd` reports no 'not found'; the apt deps from `install --with-deps` can be
+# missing on a rebuilt agent image even when the browsers are cached). Prints `ready=true|false` and exits 0; anything
 # unexpected (missing/garbled browsers.json, platform revisionOverrides) answers
-# ready=false, so the caller installs. Used by the e2e job on arggon-box
+# ready=false, so the caller installs. Used by the e2e job on every self-hosted agent
 # (azure-pipelines.yml). Tests: scripts/tests/playwright-chromium-ready.test.sh
 #
 # Usage: scripts/ci/playwright-chromium-ready.sh BROWSERS_JSON BROWSERS_PATH
 set -uo pipefail
+LDD="${PW_READY_LDD:-ldd}"   # overridable for hermetic tests
 json="${1:-}"; dir="${2:-}"
 no() { echo "ready=false"; [ -n "${1:-}" ] && echo "reason: $1" >&2; exit 0; }
 [ -f "$json" ] || no "browsers.json not found: $json"
@@ -30,4 +33,9 @@ PY
 while read -r d; do
   [ -f "$dir/$d/INSTALLATION_COMPLETE" ] || no "missing or incomplete: $dir/$d"
 done <<<"$revs"
+shell_dir="$(grep '^chromium_headless_shell-' <<<"$revs")"
+bin="$dir/$shell_dir/chrome-headless-shell-linux64/chrome-headless-shell"
+[ -x "$bin" ] || no "headless shell binary not found: $bin"
+libs="$("$LDD" "$bin" 2>&1)" || no "ldd failed on $bin"
+missing="$(grep 'not found' <<<"$libs")" && no "missing shared libraries: $(tr -s ' \t\n' ' ' <<<"$missing")"
 echo "ready=true"
