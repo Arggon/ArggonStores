@@ -6,29 +6,8 @@ namespace ArggonStores.Infrastructure.Data.Maintenance;
 /// <summary>One #759 index built CONCURRENTLY outside EF's model diffing.</summary>
 public sealed record ConcurrentIndexDefinition(string Name, string Table, string CreateSql)
 {
-    /// <summary>Drops an INVALID leftover of this index (Security P2-1 / Data L1); no-op when valid or absent.</summary>
-    public string DropIfInvalidSql =>
-        $"""
-        DO $$
-        BEGIN
-            IF EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-                       WHERE c.relname = '{Name}' AND NOT i.indisvalid) THEN
-                EXECUTE 'DROP INDEX IF EXISTS "{Name}"';
-            END IF;
-        END $$;
-        """;
-
-    /// <summary>Fails the migration/job loudly when the index is missing or still INVALID.</summary>
-    public string AssertValidSql =>
-        $"""
-        DO $$
-        BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-                           WHERE c.relname = '{Name}' AND i.indisvalid) THEN
-                RAISE EXCEPTION 'Index "{Name}" is missing or INVALID after CREATE INDEX CONCURRENTLY';
-            END IF;
-        END $$;
-        """;
+    /// <summary>Top-level (non-DO) concurrent drop; only issued after the index was seen INVALID (Security R2-P2-1).</summary>
+    public string DropConcurrentlySql => $"""DROP INDEX CONCURRENTLY IF EXISTS "{Name}";""";
 }
 
 public enum IndexState
@@ -92,23 +71,57 @@ public static class PaymentIdIndexes
     }
 
     /// <summary>
-    /// Drops an INVALID copy, (re)builds CONCURRENTLY and verifies indisvalid. Connection
-    /// must not be inside a transaction. Idempotent.
+    /// Session advisory lock key shared by the AddAttentionAndRestoreIndexes migration and
+    /// the backfill job, so only one of them drops/builds the #759 indexes at a time
+    /// (Security R2-P2-1). The migration uses the same literal.
+    /// </summary>
+    public const long AdvisoryLockKey = 7590001;
+
+    /// <summary>
+    /// Under <see cref="AdvisoryLockKey"/> and lock_timeout: skips (throws) when another
+    /// CREATE INDEX is in progress on the table (pg_stat_progress_create_index); drops an
+    /// INVALID copy with a top-level DROP INDEX CONCURRENTLY; builds CONCURRENTLY; verifies
+    /// indisvalid. Connection must not be inside a transaction. Idempotent.
     /// </summary>
     public static async Task EnsureAsync(
         NpgsqlConnection connection, ConcurrentIndexDefinition index, string lockTimeout, CancellationToken cancellationToken = default)
     {
         await ExecAsync(connection, $"SET lock_timeout = '{lockTimeout.Replace("'", "''")}'", cancellationToken);
+        await ExecAsync(connection, $"SELECT pg_advisory_lock({AdvisoryLockKey})", cancellationToken);
         try
         {
-            await ExecAsync(connection, index.DropIfInvalidSql, cancellationToken);
+            if (await IsIndexBuildInProgressAsync(connection, index.Table, cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    $"Another CREATE INDEX is in progress on \"{index.Table}\"; not touching \"{index.Name}\". Re-run once it finishes.");
+            }
+
+            var state = (await GetStatesAsync(connection, cancellationToken))[index.Name];
+            if (state == IndexState.Invalid)
+            {
+                await ExecAsync(connection, index.DropConcurrentlySql, cancellationToken);
+            }
+
             await ExecAsync(connection, index.CreateSql, cancellationToken);
-            await ExecAsync(connection, index.AssertValidSql, cancellationToken);
+            if ((await GetStatesAsync(connection, cancellationToken))[index.Name] != IndexState.Valid)
+            {
+                throw new InvalidOperationException($"Index \"{index.Name}\" is missing or INVALID after CREATE INDEX CONCURRENTLY.");
+            }
         }
         finally
         {
+            await ExecAsync(connection, $"SELECT pg_advisory_unlock({AdvisoryLockKey})", CancellationToken.None);
             await ExecAsync(connection, "RESET lock_timeout", CancellationToken.None);
         }
+    }
+
+    private static async Task<bool> IsIndexBuildInProgressAsync(NpgsqlConnection connection, string table, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.relid WHERE c.relname = @table AND p.pid <> pg_backend_pid())",
+            connection);
+        cmd.Parameters.AddWithValue("table", table);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     private static async Task ExecAsync(NpgsqlConnection connection, string sql, CancellationToken ct)

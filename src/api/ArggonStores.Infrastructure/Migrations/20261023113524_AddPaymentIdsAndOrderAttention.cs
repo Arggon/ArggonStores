@@ -18,6 +18,11 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Data L7: bound every ACCESS EXCLUSIVE step (column adds included). This whole
+            // migration is one transaction (Security R2-P3-1: no suppressTransaction here, the
+            // VALIDATEs live in ValidatePaymentIdConstraints), so a failure rolls back cleanly.
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
             migrationBuilder.AddColumn<Guid>(
                 name: "EcommerceOrderId",
                 table: "StockMovements",
@@ -86,10 +91,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            // Security P3-2 / Data L2: constraints are added NOT VALID (brief lock only,
-            // bounded by lock_timeout) and validated afterwards outside the migration
-            // transaction, so the validating scan holds only SHARE UPDATE EXCLUSIVE.
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            // Security P3-2 / Data L2: constraints are added NOT VALID (brief lock only) and
+            // validated by the next migration, outside a transaction.
             migrationBuilder.Sql(
                 """ALTER TABLE "PaymentTransactions" ADD CONSTRAINT "CK_PaymentTransactions_RefundedAmount" CHECK ("RefundedAmount" IS NULL OR ("RefundedAmount" >= 0 AND "RefundedAmount" <= "Amount")) NOT VALID;""");
             migrationBuilder.Sql(
@@ -97,15 +100,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql(
                 """ALTER TABLE "EcommerceOrders" ADD CONSTRAINT "FK_EcommerceOrders_Users_AttentionResolvedBy" FOREIGN KEY ("AttentionResolvedBy") REFERENCES "Users" ("Id") ON DELETE SET NULL NOT VALID;""");
 
-            migrationBuilder.Sql(
-                """ALTER TABLE "PaymentTransactions" VALIDATE CONSTRAINT "CK_PaymentTransactions_RefundedAmount";""",
-                suppressTransaction: true);
-            migrationBuilder.Sql(
-                """ALTER TABLE "EcommerceOrders" VALIDATE CONSTRAINT "CK_EcommerceOrders_AttentionResolvedAfterRaised";""",
-                suppressTransaction: true);
-            migrationBuilder.Sql(
-                """ALTER TABLE "EcommerceOrders" VALIDATE CONSTRAINT "FK_EcommerceOrders_Users_AttentionResolvedBy";""",
-                suppressTransaction: true);
         }
 
         /// <summary>

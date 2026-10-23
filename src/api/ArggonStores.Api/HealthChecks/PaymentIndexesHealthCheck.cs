@@ -14,11 +14,18 @@ namespace ArggonStores.Api.HealthChecks;
 /// </summary>
 public class PaymentIndexesHealthCheck : IHealthCheck
 {
-    private readonly IServiceScopeFactory _scopeFactory;
+    // Security R2-P3-2 / Data L9: /health is anonymous, so descriptions stay generic and
+    // the index names, states and exceptions go to the log only.
+    internal const string HealthyDescription = "Payment indexes OK";
+    internal const string DegradedDescription = "Payment indexes need attention; see the API logs";
 
-    public PaymentIndexesHealthCheck(IServiceScopeFactory scopeFactory)
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<PaymentIndexesHealthCheck> _logger;
+
+    public PaymentIndexesHealthCheck(IServiceScopeFactory scopeFactory, ILogger<PaymentIndexesHealthCheck> logger)
     {
         _scopeFactory = scopeFactory;
+        _logger = logger;
     }
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -26,13 +33,20 @@ public class PaymentIndexesHealthCheck : IHealthCheck
         try
         {
             var problems = await FindProblemsAsync(_scopeFactory, cancellationToken);
-            return problems.Count == 0
-                ? HealthCheckResult.Healthy("#759 payment indexes are valid")
-                : HealthCheckResult.Degraded(string.Join("; ", problems));
+            if (problems.Count == 0)
+            {
+                return HealthCheckResult.Healthy(HealthyDescription);
+            }
+
+            _logger.LogWarning(
+                "#759 payment indexes not valid ({Problems}). Run the backfill-payment-ids DbScripts job (docs/runbooks/backfill-payment-ids.md).",
+                string.Join("; ", problems));
+            return HealthCheckResult.Degraded(DegradedDescription);
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Degraded($"Could not inspect payment indexes: {ex.GetType().Name}");
+            _logger.LogWarning(ex, "Could not inspect the #759 payment indexes.");
+            return HealthCheckResult.Degraded(DegradedDescription);
         }
     }
 

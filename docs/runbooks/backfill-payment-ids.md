@@ -34,15 +34,35 @@ Never paste the password on the command line in shared terminals. Read it from K
 ## 1. Backup, and verify it finished (C3)
 
 ```bash
-pg_dump "host=<prod-host> dbname=<db> user=<user> sslmode=require" -Fc -f arggonstores-pre759-$(date +%Y%m%d%H%M).dump
-echo "exit=$?"                                # must be 0
-pg_restore --list arggonstores-pre759-*.dump | grep -c 'TABLE DATA'   # non-zero
-pg_restore --list arggonstores-pre759-*.dump | grep '"PaymentTransactions"'
+DUMP="arggonstores-pre759-$(date +%Y%m%d%H%M).dump"   # Data L10: one explicit file, no glob
+pg_dump "host=<prod-host> dbname=<db> user=<user> sslmode=require" -Fc -f "$DUMP"
+echo "exit=$?"                                         # must be 0
+pg_restore --list "$DUMP" | grep -c 'TABLE DATA'       # non-zero
+pg_restore --list "$DUMP" | grep '"PaymentTransactions"'
 ```
 
 If you use Azure Flexible Server backups instead, record the restore point time and confirm the latest automated backup is listed as completed in the portal.
 
-## 2. Dry run
+## 2. Apply the migrations as a separate step (Data B1, #734)
+
+The job needs the #759 columns (`ProviderPaymentId`, `AttentionReason`, `StockMovements.Reason`), so the migrations run **before** it, and **before** the new app version is rolled out. Use the migration bundle or `dotnet ef database update` against the target from step 0, with the new build:
+
+```bash
+dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"
+```
+
+The #759 migrations are:
+
+- `AddPaymentIdsAndOrderAttention`: one transaction, `lock_timeout` 5s, additive columns and NOT VALID constraints.
+- `ValidatePaymentIdConstraints`: VALIDATE outside a transaction. Safe to retry.
+- `AddAttentionAndRestoreIndexes`: CONCURRENTLY, under the advisory lock shared with the job and `lock_timeout`.
+  - It aborts if another index build is in progress on those tables.
+  - Leftovers are dropped with `DROP INDEX CONCURRENTLY` and rebuilt, then checked for `indisvalid`.
+  - Brief ACCESS EXCLUSIVE locks from the drops are bounded by `lock_timeout` (Data L8).
+
+If a lock times out, retry step 2. The old app version keeps working against the new schema: the change is additive.
+
+## 3. Dry run (right before the real run)
 
 ```bash
 dotnet run --project scripts/ArggonStores.DbScripts -- backfill-payment-ids --dry-run
@@ -50,34 +70,32 @@ dotnet run --project scripts/ArggonStores.DbScripts -- backfill-payment-ids --dr
 
 It prints the candidate count, up to 10 `SAMPLE <id>: ProviderReference=<value>` lines and any duplicate groups. Check that the samples look like MP payment ids (digits only).
 
-## 3. Duplicates
+**Duplicates** (exit code 3): stop. Each line names the provider, the payment id and every transaction id involved. They need a manual decision (they may be real double charges) and are never auto-resolved.
 
-If duplicates are listed (exit code 3), stop. Each line names the provider, the payment id and every transaction id involved. They need a manual decision (they may be real double charges) and are never auto-resolved.
-
-## 4. Real run (before the deploy)
+## 4. Real run, then roll out the app
 
 ```bash
 dotnet run --project scripts/ArggonStores.DbScripts -- backfill-payment-ids
 ```
 
-It backfills, checks for duplicates again, then builds and verifies all four indexes.
+It backfills, checks for duplicates again, then builds and verifies all four indexes under the same advisory lock. It refuses to touch an index while another build is in progress on its table.
 
 - `--skip-index` backfills only.
 - Re-running is safe: zero rows are updated and valid indexes are kept.
 - Exit codes: 0 success, 3 duplicates found, 1 other failure.
 
-Run it **before** deploying, so that the API's startup auto-migrate (`Database:AutoMigrate`, tracked in #734) finds valid indexes and finishes immediately. The auto-migrate path itself is unchanged here.
+Then roll out the new app version. Its startup auto-migrate (`Database:AutoMigrate`, #734) finds nothing pending.
 
 Manual SQL against prod: always use `psql -v ON_ERROR_STOP=1 -1 -f <file>` (no `-1` for `CONCURRENTLY` statements).
 
 ## 5. Verify
 
-- `GET /health` includes `payment_indexes`. It must be `Healthy`. `Degraded` lists each index that is `Missing` or `Invalid`.
+- `GET /health` includes `payment_indexes` and it must be `Healthy`. `/health` is anonymous, so a `Degraded` result only says "need attention". The API log has a warning naming each index that is `Missing` or `Invalid`.
 - The API also logs a warning about 30 s after startup when any of the indexes is not valid.
 
 ## If an index build is interrupted
 
-An interrupted `CONCURRENTLY` build leaves an INVALID index. Re-run the job: it drops the INVALID copy and rebuilds. The migration does the same and fails loudly (so it is not recorded as applied) if an index is still invalid. To do it by hand:
+An interrupted `CONCURRENTLY` build leaves an INVALID index. Re-run the job: under the advisory lock it drops the INVALID copy (`DROP INDEX CONCURRENTLY`) and rebuilds. A failed migration is not recorded as applied, so retrying step 2 rebuilds its indexes too. To do it by hand:
 `DROP INDEX CONCURRENTLY IF EXISTS "<name>";`, then re-run the job.
 
 ## Until the job runs
@@ -88,7 +106,7 @@ An interrupted `CONCURRENTLY` build leaves an INVALID index. Re-run the job: it 
 
 ## Follow-up (planned)
 
-Once prod has been backfilled and the index is valid, add a migration that runs `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS` for `UX_PaymentTransactions_Provider_ProviderPaymentId`, with the same drop-invalid and verify steps. Then fresh environments (dev, e2e, rebuilt databases) converge without running the job. Board task: `task-payment-id-index-migration`.
+Once prod has been backfilled and the index is valid, add a migration that runs `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS` for `UX_PaymentTransactions_Provider_ProviderPaymentId`, with the same drop-invalid and verify steps. Then fresh environments (dev, e2e, rebuilt databases) converge without running the job. Tracked in #782 (board task `task-payment-id-index-migration`).
 
 ## Rollback
 
