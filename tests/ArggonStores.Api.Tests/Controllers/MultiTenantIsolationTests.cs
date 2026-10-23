@@ -765,7 +765,10 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         // Resolving the same, already-resolved flag again is an idempotent 200 (QA, #790).
         var second = await PostResolveAsync(flaggedId, "InMediation");
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.Equal(dto.AttentionResolvedAt, (await second.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions))!.AttentionResolvedAt);
+        // The first response carries the in-memory value (.NET ticks); the no-op re-reads Postgres
+        // (microseconds, Npgsql truncates). Compare at Postgres precision, as SameInstant does.
+        var secondResolvedAt = (await second.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions))!.AttentionResolvedAt;
+        Assert.Equal(dto.AttentionResolvedAt!.Value.Ticks / 10, secondResolvedAt!.Value.Ticks / 10);
         var other = await PostResolveAsync(flaggedId, "DoubleCharge");
         Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
 

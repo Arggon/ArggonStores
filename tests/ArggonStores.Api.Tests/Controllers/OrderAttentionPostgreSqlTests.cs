@@ -210,7 +210,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     public async Task Paging_IsClamped_OnEveryOrderList(int page, int pageSize, int expectedPage, int expectedPageSize)
     {
         // #790 P3-2: no negative LIMIT (500) and no unbounded page, at OrderRepository :98/:119/:177.
-        var customerId = Guid.NewGuid();
+        var customerId = await SeedCustomerAsync();
         for (var i = 0; i < 105; i++)
         {
             var id = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid, customerId);
@@ -273,6 +273,19 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             {
             }
         }
+    }
+
+    /// <summary>
+    /// Seeds a real shopper row: EcommerceOrders.CustomerId has an FK to Customers (23503 otherwise).
+    /// Customers are global accounts (orders carry the store), as in CustomerCheckoutProfileTests.
+    /// </summary>
+    private async Task<Guid> SeedCustomerAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        var customer = new Customer(Guid.NewGuid(), $"paging_{Guid.NewGuid():N}@test.com", "not-a-real-hash", "Paging Customer");
+        context.Customers.Add(customer);
+        await context.SaveChangesAsync();
+        return customer.Id;
     }
 
     private async Task<Guid> SeedOrderAsync(Guid storeId, EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment, Guid? customerId = null)
