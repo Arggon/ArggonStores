@@ -441,6 +441,13 @@ public class OrderService : IOrderService
 
                             var reservationConsumed = await DeductUnlessReservedAsync(order, deductionStoreId, ct);
 
+                            // #757 audit trail: the reservation row is now the order's only
+                            // outbound movement, so record who marked it paid on it.
+                            if (reservationConsumed && parsedProcessedByUserId.HasValue)
+                            {
+                                await _stockMovementRepository.AssignUserToReservationMovementsAsync(order.StoreId, order.OrderToken, parsedProcessedByUserId.Value, ct);
+                            }
+
                             await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, reservationConsumed, ct);
 
                             return true;

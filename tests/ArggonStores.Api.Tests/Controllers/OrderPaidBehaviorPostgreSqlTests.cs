@@ -305,7 +305,9 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         foreach (var item in order.Items)
         {
             var forItem = movements.Where(m => m.ProductId == item.ProductId).ToList();
-            Assert.Single(forItem, m => m.Type == MovementType.Outbound);
+            var outboundRow = Assert.Single(forItem, m => m.Type == MovementType.Outbound);
+            // Audit trail: the manager who marked it paid is stamped on the kept row.
+            Assert.Equal(ManagerUserId, outboundRow.UserId);
             var net = forItem.Sum(m => m.Type == MovementType.Outbound ? m.Quantity : -m.Quantity);
             Assert.Equal(item.Quantity, net);
         }
@@ -333,6 +335,70 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var outbound = await db.StockMovements.AsNoTracking()
             .CountAsync(sm => sm.ProductId == ProductMilkId && sm.Type == MovementType.Outbound);
         Assert.Equal(1, outbound);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_WebhookPaid_ReservedOrder_WritesExactlyOneOutboundMovementPerItem()
+    {
+        // #757 webhook path (MercadoPago payment approved → UpdatePaymentStatusAsync):
+        // a reserved order must keep only its placement movement.
+        Guid orderId;
+        string? token;
+        using (var seedScope = _factory.Services.CreateScope())
+        {
+            var context = seedScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var order = CreateOrder(StoreId, ProductMilkId);
+            order.MarkStockReserved();
+            await context.EcommerceOrders.AddAsync(order);
+            foreach (var item in order.Items)
+            {
+                await context.StockMovements.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = StoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = DateTime.UtcNow,
+                    Notes = $"Order {order.OrderToken} reserved"
+                });
+            }
+
+            await context.SaveChangesAsync();
+            orderId = order.Id;
+            token = order.OrderToken;
+        }
+
+        decimal stockBefore;
+        using (var stockScope = _factory.Services.CreateScope())
+        {
+            var ctx = stockScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            stockBefore = (await ctx.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
+            var result = await orderService.UpdatePaymentStatusAsync(orderId, "mp-payment-757", nameof(PaymentStatus.Paid));
+            Assert.Equal(nameof(EcommerceOrderStatus.Paid), result.Status);
+        }
+
+        using var verifyScope = _factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var stored = await db.EcommerceOrders.Include(o => o.Items).AsNoTracking().SingleAsync(o => o.Id == orderId);
+        Assert.Equal(1, await db.Sales.CountAsync(sa => sa.OrderId == orderId));
+        foreach (var item in stored.Items)
+        {
+            var outbound = await db.StockMovements.AsNoTracking()
+                .Where(sm => sm.ProductId == item.ProductId && sm.Type == MovementType.Outbound)
+                .ToListAsync();
+            var row = Assert.Single(outbound);
+            Assert.Equal($"Order {token} reserved", row.Notes);
+            Assert.Equal(item.Quantity, row.Quantity);
+        }
+
+        var stockAfter = (await db.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
+        Assert.Equal(stockBefore, stockAfter);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

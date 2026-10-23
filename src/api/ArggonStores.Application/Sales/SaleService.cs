@@ -652,19 +652,22 @@ public class SaleService : ISaleService
         // #757: a reserved order already wrote its outbound movement at placement
         // ("Order {token} reserved"); consuming the reservation must not log the
         // units leaving a second time. Only deduct-now orders record it here.
-        foreach (var item in order.Items.Where(_ => !stockMovementAlreadyRecorded))
+        if (!stockMovementAlreadyRecorded)
         {
-            await _stockMovementRepository.AddAsync(new StockMovement
+            foreach (var item in order.Items)
             {
-                Id = Guid.NewGuid(),
-                ProductId = item.ProductId,
-                StoreId = stockMovementStoreId,
-                Quantity = item.Quantity,
-                Type = MovementType.Outbound,
-                CreatedAt = now,
-                UserId = cashierId,
-                Notes = $"Ecommerce Order {order.OrderToken}"
-            }, cancellationToken);
+                await _stockMovementRepository.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = stockMovementStoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = now,
+                    UserId = cashierId,
+                    Notes = $"Ecommerce Order {order.OrderToken}"
+                }, cancellationToken);
+            }
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
