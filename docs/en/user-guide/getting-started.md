@@ -44,9 +44,9 @@ The link renews automatically. If renewal keeps failing for more than 180 days, 
 4. Give the customer a receipt:
    - **Imprimir recibo térmico** prints to a USB thermal printer from the browser (WebUSB), with **Reintentar** on error;
    - **Descargar PDF** downloads a PDF;
-   - you can reprint from **Historial de ventas** and from pending orders;
+   - you can reprint from **Historial de ventas** and from **Pedidos online**;
    - there is no email or WhatsApp sending.
-5. Close the shift, then approve or adjust it in `/inventory/cash-reconciliation`.
+5. Close the shift, then approve or adjust it in **Reconciliación de caja** (menu item **Reconciliación**, `/inventory/cash-reconciliation`).
 
 TODO: which browsers support USB printing.
 

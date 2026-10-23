@@ -39,7 +39,7 @@
 
 ## Parte 5: Turnos de caja
 1. Cómo funciona un turno (apertura, movimientos, cierre)
-2. Conciliación: aprobar o ajustar cierres (`/inventory/cash-reconciliation`)
+2. Reconciliación de caja (menú **Reconciliación**): aprobar o ajustar cierres (`/inventory/cash-reconciliation`)
 3. Aprobador independiente: nadie aprueba su propio cierre
 4. Reporte del turno
 5. Zona horaria y cierres

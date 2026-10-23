@@ -29,7 +29,7 @@ In **Seleccioná el método de pago**:
 - **Imprimir recibo térmico** prints to a USB thermal printer from the browser (WebUSB). If it fails, tap **Reintentar**.
 - **Descargar PDF** downloads a PDF.
 - **Nueva venta** starts the next sale.
-- **Reprinting:** use **Imprimir recibo** in pending orders, or **Reimprimir recibo** in **Historial de ventas** (`https://<production-domain>/inventory/sales-history`, Managers only).
+- **Reprinting:** use **Imprimir recibo** in **Pedidos online**, or **Reimprimir recibo** in **Historial de ventas** (`https://<production-domain>/inventory/sales-history`, Managers only).
 - There is no email or WhatsApp sending.
 
 > **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists.
@@ -44,7 +44,7 @@ From the **Turno de caja** menu:
 Both are recorded in the shift and counted at closing.
 
 ## 6. Pending online orders
-The pending orders sidebar updates live. The connection status reads:
+The **Pedidos online** panel lists pending online orders and updates live. The connection status reads:
 - **En vivo**: live;
 - **Reconectando**: retrying on its own, updates may be delayed;
 - **Sin conexión**: live updates are paused; reload the page.
@@ -59,11 +59,11 @@ Every action asks for confirmation.
 ## 7. Close the shift
 1. In the **Turno de caja** menu, tap **Corte de caja**. **Cierre de turno** shows the opening cash, cash sales, pay-ins (**Ingresos**), pay-outs (**Retiros**), voids (**Anulaciones**) and the expected cash (**Efectivo esperado**).
 2. Count the drawer and enter **Efectivo declarado** (declared cash). The POS shows the difference (**Diferencia**).
-3. Tap **Confirmar cierre**. A Manager then reviews it in **Conciliación de caja**.
+3. Tap **Confirmar cierre**. A Manager then reviews it in **Reconciliación de caja** (menu item **Reconciliación**).
 
 ## 8. Manager-only actions
 - Voiding a sale (**Anular venta**).
-- Approving (**Aprobar**) or adjusting (**Ajustar**) a shift closing in `https://<production-domain>/inventory/cash-reconciliation`.
+- Approving (**Aprobar**) or adjusting (**Ajustar**) a shift closing in **Reconciliación de caja** (menu item **Reconciliación**, `https://<production-domain>/inventory/cash-reconciliation`).
 - With **Exigir aprobador independiente** on, nobody can approve or adjust their own closing.
 - Shifts, reports, dashboard, customers and settings.
 

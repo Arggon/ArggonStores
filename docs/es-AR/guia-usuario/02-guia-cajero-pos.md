@@ -44,7 +44,7 @@ Después de la venta se muestra el recibo:
 - **Nueva venta**: limpia el POS para la próxima.
 
 Para **reimprimir**:
-- en **Pedidos pendientes**, con **Imprimir recibo**;
+- en **Pedidos online**, con **Imprimir recibo**;
 - en **Historial de ventas** (`/inventory/sales-history`), con **Reimprimir recibo**. Esta pantalla es solo para Managers.
 
 No se puede enviar el recibo por email ni por WhatsApp.
@@ -61,7 +61,7 @@ Desde el menú **Turno de caja**:
 Los dos quedan registrados en el turno y se suman al cierre.
 
 ## 6. Pedidos online pendientes
-La barra de **Pedidos pendientes** muestra los pedidos de la tienda online y se actualiza sola. El indicador de conexión te dice el estado:
+El panel **Pedidos online** muestra los pedidos pendientes de la tienda online y se actualiza sola. El indicador de conexión te dice el estado:
 - **En vivo**: las actualizaciones llegan al instante.
 - **Reconectando**: se está reconectando sola; las actualizaciones pueden demorar.
 - **Sin conexión**: las actualizaciones en vivo están pausadas. Recargá la página.
@@ -83,11 +83,11 @@ Si no hay nada: "Sin pedidos pendientes".
 2. Contá la caja y cargá el **Efectivo declarado**. El POS muestra la **Diferencia**.
 3. Tocá **Confirmar cierre**. Vas a ver "Turno cerrado correctamente".
 
-Después, un Manager revisa el cierre en **Conciliación de caja**.
+Después, un Manager revisa el cierre en **Reconciliación de caja** (menú **Reconciliación**).
 
 ## 8. Lo que solo puede hacer un Manager
 - **Anular una venta** (**Anular venta** en Historial de ventas).
-- **Aprobar** o **Ajustar** un cierre en **Conciliación de caja** (`/inventory/cash-reconciliation`).
+- **Aprobar** o **Ajustar** un cierre en **Reconciliación de caja** (menú **Reconciliación**, `/inventory/cash-reconciliation`).
 - Con **Exigir aprobador independiente** activado, nadie puede aprobar ni ajustar su propio cierre.
 - Ver turnos, reportes, dashboard, clientes y configuración.
 
