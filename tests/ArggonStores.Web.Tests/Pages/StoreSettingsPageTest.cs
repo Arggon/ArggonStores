@@ -93,14 +93,17 @@ public class StoreSettingsPageTest : BunitContext
         var cut = Render<StoreSettings>();
 
         cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
-        var buttons = cut.FindAll("[data-testid='mp-btn']");
-        Assert.Equal(2, buttons.Count);
+        var buttons = new[] { cut.Find("[data-testid='mp-btn-oauth']"), cut.Find("[data-testid='mp-btn-manual']") };
+        Assert.Empty(cut.FindAll("[data-testid='mp-btn']"));
         foreach (var b in buttons)
         {
             Assert.Contains("w-full", b.ClassList);
             Assert.Contains("sm:w-auto", b.ClassList);
             Assert.Contains("[&>span]:min-w-0", b.ClassList);
-            var label = b.QuerySelector("[data-testid='mp-btn-label']");
+            Assert.Contains("[&>span]:flex-col", b.ClassList);
+            Assert.Contains("sm:[&>span]:flex-row", b.ClassList);
+            Assert.Contains("max-sm:px-2", b.ClassList);
+            var label = b.QuerySelector("[data-testid$='-label']");
             Assert.NotNull(label);
             Assert.Contains("min-w-0", label!.ClassList);
             Assert.Contains("break-words", label.ClassList);
@@ -109,7 +112,7 @@ public class StoreSettingsPageTest : BunitContext
         var h1 = cut.Find("h1");
         Assert.Equal("es", h1.GetAttribute("lang"));
         Assert.Contains("@max-3xl:hyphens-auto", h1.ClassList);
-        Assert.All(buttons, b => Assert.Contains("@max-3xl:hyphens-auto", b.QuerySelector("[data-testid='mp-btn-label']")!.ClassList));
+        Assert.All(buttons, b => Assert.Contains("@max-3xl:hyphens-auto", b.QuerySelector("[data-testid$='-label']")!.ClassList));
     }
 
     [Fact]
