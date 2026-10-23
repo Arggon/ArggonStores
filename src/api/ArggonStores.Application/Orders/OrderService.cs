@@ -351,6 +351,7 @@ public class OrderService : IOrderService
         FulfillmentMethod? fulfillmentMethod = null,
         CancellationToken cancellationToken = default)
     {
+        (page, pageSize) = Pagination.Normalize(page, pageSize);
         var (items, totalCount) = await _orderRepository.GetOrdersPaginatedAsync(
             status, page, pageSize, storeId, cancellationToken);
 
@@ -370,6 +371,7 @@ public class OrderService : IOrderService
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
     {
+        (page, pageSize) = Pagination.Normalize(page, pageSize);
         var (items, totalCount) = await _orderRepository.GetNeedsAttentionPaginatedAsync(page, pageSize, storeId, cancellationToken);
 
         return new PaginatedResponse<EcommerceOrderDto>
@@ -381,14 +383,29 @@ public class OrderService : IOrderService
         };
     }
 
+    /// <summary>Compares at Postgres timestamp precision (microseconds), both sides as UTC.</summary>
+    private static bool SameInstant(DateTime? stored, DateTimeOffset expected)
+    {
+        if (stored is null)
+        {
+            return false;
+        }
+
+        var storedUtc = stored.Value.Kind == DateTimeKind.Local
+            ? stored.Value.ToUniversalTime()
+            : DateTime.SpecifyKind(stored.Value, DateTimeKind.Utc);
+        return storedUtc.Ticks / 10 == expected.UtcDateTime.Ticks / 10;
+    }
+
     public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
         _orderRepository.CountNeedsAttentionAsync(storeId, cancellationToken);
 
-    public async Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, CancellationToken cancellationToken = default)
+    public async Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, OrderAttentionReason expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         EcommerceOrder? order = null;
         OrderAttentionReason resolvedReason = OrderAttentionReason.None;
+        var alreadyResolved = false;
 
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -396,7 +413,9 @@ public class OrderService : IOrderService
 
             // Same FOR UPDATE row lock as every attention writer (#759), so a resolve can
             // never interleave with a webhook raising a new reason.
-            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+            // The store predicate is part of the lock (#790 P3-1): another store's row is never
+            // locked, and it is indistinguishable from a missing order.
+            var committed = await _orderRepository.LockStatusForUpdateInStoreAsync(orderId, storeId, ct);
             if (committed is null)
             {
                 throw new OrderNotFoundException("Order not found.");
@@ -405,8 +424,28 @@ public class OrderService : IOrderService
             order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
             if (order.StoreId != storeId)
             {
-                // Tenant isolation: another store's order is indistinguishable from a missing one.
                 throw new OrderNotFoundException("Order not found.");
+            }
+
+            var sameFlag = order.AttentionReason == expectedReason && SameInstant(order.AttentionRaisedAt, expectedRaisedAt);
+            if (!order.NeedsAttention && sameFlag && order.AttentionResolvedAt is not null)
+            {
+                // QA (#790): resolving the exact flag that is already resolved (double click,
+                // retry, a second Manager) is an idempotent 200 no-op: no write, audit or event.
+                alreadyResolved = true;
+                return true;
+            }
+
+            if (!order.NeedsAttention)
+            {
+                throw new OrderConcurrencyException("El pedido no tiene una alerta activa.");
+            }
+
+            // The resolve names the flag it clears (#790 P2-1): a reason replaced or escalated
+            // (or re-raised) since the Manager looked at it must be seen before it is cleared.
+            if (!sameFlag)
+            {
+                throw new OrderConcurrencyException("La alerta del pedido cambió. Actualizá el pedido y revisala antes de resolverla.");
             }
 
             resolvedReason = order.AttentionReason;
@@ -418,6 +457,11 @@ public class OrderService : IOrderService
             await _unitOfWork.SaveChangesAsync(ct);
             return true;
         }, cancellationToken);
+
+        if (alreadyResolved)
+        {
+            return MapStaffOrder(order!);
+        }
 
         _logger.LogWarning(
             "AUDIT order-attention-resolved: order {OrderId} store {StoreId} resolved {ResolvedReason} by user {ResolvedBy} at {ResolvedAt:o}.",

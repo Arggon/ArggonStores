@@ -501,8 +501,17 @@ public class StorefrontController : ControllerBase
     /// <summary>A Manager marks the order's attention flag as resolved (#758).</summary>
     [HttpPost("orders/{id:guid}/attention/resolve")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<EcommerceOrderDto>> ResolveAttention(Guid id)
+    public async Task<ActionResult<EcommerceOrderDto>> ResolveAttention(Guid id, [FromBody] ResolveAttentionRequest request)
     {
+        if (request is null
+            || !Enum.TryParse<OrderAttentionReason>(request.ExpectedReason, ignoreCase: false, out var expectedReason)
+            || !Enum.IsDefined(expectedReason)
+            || expectedReason == OrderAttentionReason.None
+            || request.ExpectedRaisedAt is null)
+        {
+            return BadRequest("Indicá la alerta que querés resolver.");
+        }
+
         var storeId = User.GetStoreId();
         var userId = User.GetUserId();
         if (storeId is null || userId is null)
@@ -510,7 +519,7 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, HttpContext.RequestAborted));
+            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, expectedReason, request.ExpectedRaisedAt.Value, HttpContext.RequestAborted));
         }
         catch (OrderNotFoundException)
         {

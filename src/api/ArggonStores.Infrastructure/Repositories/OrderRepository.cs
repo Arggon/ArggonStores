@@ -46,6 +46,16 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
     }
 
+    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
+    {
+        // Tenant predicate inside the FOR UPDATE: another store's row is never locked (#790 P3-1).
+        var statuses = await _context.Database
+            .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} AND \"StoreId\" = {storeId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+
+        return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
+    }
+
     public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders
@@ -95,7 +105,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -116,7 +126,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -174,7 +184,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .OrderByDescending(o => o.AttentionRaisedAt)
             .ThenByDescending(o => o.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

@@ -47,6 +47,12 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     /// </summary>
     Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Same FOR UPDATE row lock as <see cref="LockStatusForUpdateAsync"/>, but only when the
+    /// order belongs to <paramref name="storeId"/>; returns null (and locks nothing) otherwise.
+    /// </summary>
+    Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
+
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
     Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default);

@@ -71,11 +71,12 @@ public class OrderService : IOrderService
         return result?.Count ?? 0;
     }
 
-    public async Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, CancellationToken ct = default)
+    public async Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, string expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("orders");
         _cache.Remove(QueryKeys.Order(id));
-        return await _apiClient.PostAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}/attention/resolve", new { }, ct);
+        return await _apiClient.PostAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}/attention/resolve",
+            new ResolveAttentionRequest { ExpectedReason = expectedReason, ExpectedRaisedAt = expectedRaisedAt }, ct);
     }
 
     public Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default)

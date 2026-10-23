@@ -1,3 +1,4 @@
+using ArggonStores.Web.Models;
 using System.Globalization;
 using ArggonStores.Web.Helpers;
 using ArggonStores.Web.Pages;
@@ -107,6 +108,7 @@ public class OrdersAttentionPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         Assert.Equal("true", cut.Find("[data-testid='orders-attention-filter']").GetAttribute("aria-pressed"));
+        Assert.Contains("min-h-11", cut.Find("[data-testid='orders-attention-filter']").ClassList);
         Assert.Equal("Reembolso pendiente", cut.Find($"[data-testid='order-attention-badge-desktop-{flagged.Id}']").TextContent.Trim());
         Assert.Equal("Reembolso pendiente", cut.Find($"[data-testid='order-attention-badge-mobile-{flagged.Id}']").TextContent.Trim());
         _orderService.Verify(s => s.GetNeedsAttentionOrdersAsync(1, It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -123,7 +125,8 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         var banner = cut.Find("[data-testid='order-attention-banner']");
-        Assert.Equal("alert", banner.GetAttribute("role"));
+        // Designer P3-2: static content, no live role announced over the dialog name.
+        Assert.Null(banner.GetAttribute("role"));
         Assert.Contains("Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.", banner.TextContent);
         Assert.Contains("$20.000,00", cut.Find("[data-testid='order-attention-payment-111']").TextContent);
         Assert.Contains("N.º 222", cut.Find("[data-testid='order-attention-payment-222']").TextContent);
@@ -136,7 +139,7 @@ public class OrdersAttentionPageTest : BunitContext
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
 
         var cut = Render<Orders>();
@@ -145,7 +148,14 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("[data-testid='order-attention-resolve']").Click();
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='order-attention-banner']")));
-        _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<CancellationToken>()), Times.Once);
+        // Designer P1-3: role=status toast and focus moved to the dialog heading.
+        var toast = cut.Find("[data-testid='order-attention-toast']");
+        Assert.Equal("status", toast.GetAttribute("role"));
+        Assert.Contains("Pedido marcado como resuelto", toast.TextContent);
+        Assert.Equal("-1", cut.Find("h2").GetAttribute("tabindex"));
+        JSInterop.VerifyFocusAsyncInvoke();
+        // #790 P2-1: the button names the flag it displayed.
+        _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -154,7 +164,7 @@ public class OrdersAttentionPageTest : BunitContext
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("409"));
 
         var cut = Render<Orders>();
@@ -164,6 +174,124 @@ public class OrdersAttentionPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Actualizá el pedido e intentá de nuevo.", cut.Find("[data-testid='order-attention-resolve-error']").TextContent));
         Assert.NotNull(cut.Find("[data-testid='order-attention-banner']"));
+    }
+
+    [Fact]
+    public void Detail_ResolveConflict_ShowsRefreshVoseoMessage_KeepsBanner()
+    {
+        // #790 P2-1: a 409 means the flag changed since it was displayed.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(409, "La alerta del pedido cambió.", "Conflict"));
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.Find("[data-testid='order-attention-resolve']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "La alerta de este pedido cambió mientras la veías. Actualizá el pedido para ver la alerta actual antes de resolverla.",
+            cut.Find("[data-testid='order-attention-resolve-error']").TextContent.Trim()));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-banner']"));
+    }
+
+    [Theory]
+    [InlineData("ChargedBack", "info", "bg-primary-fixed", "info")]
+    [InlineData("Refunded", "info", "bg-primary-fixed", "info")]
+    [InlineData("DoubleCharge", "danger", "bg-error-container", "error")]
+    [InlineData("RefundRequired", "danger", "bg-error-container", "error")]
+    [InlineData("InMediation", "warning", "bg-warning-container", "warning")]
+    [InlineData("PartialRefund", "info", "bg-primary-fixed", "info")]
+    public void Detail_BannerSeverity_FollowsReason(string reason, string severity, string bgClass, string icon)
+    {
+        // QA (#790): danger / warning / info banners, with AA-contrast token pairs.
+        SetupList(CancelledPaidOrder() with { AttentionReason = reason });
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var banner = cut.Find("[data-testid='order-attention-banner']");
+        Assert.Equal(severity, banner.GetAttribute("data-severity"));
+        Assert.Contains(bgClass, banner.ClassList);
+        Assert.Equal(icon, banner.QuerySelector(".material-symbols-outlined")!.TextContent.Trim());
+    }
+
+    [Fact]
+    public void Detail_ResolveButton_IsAtLeast44pxTall()
+    {
+        // QA (#790): touch target of at least 44px (min-h-11 = 2.75rem).
+        SetupList(CancelledPaidOrder());
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        Assert.Contains("min-h-11", cut.Find("[data-testid='order-attention-resolve']").ClassList);
+    }
+
+    [Fact]
+    public void Detail_ResolveInFlight_ChangesLabel_AriaBusy_ErrorIsAlert()
+    {
+        // Designer P2-1.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        var pending = new TaskCompletionSource<EcommerceOrderDto?>();
+        _orderService
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.Find("[data-testid='order-attention-resolve']").Click();
+
+        var busy = cut.Find("[data-testid='order-attention-resolve']");
+        Assert.Equal("true", busy.GetAttribute("aria-busy"));
+        Assert.Contains("Marcando como resuelto…", busy.TextContent);
+        Assert.True(busy.HasAttribute("disabled"));
+
+        pending.SetException(new HttpRequestException("boom"));
+        cut.WaitForAssertion(() => Assert.Equal("alert", cut.Find("[data-testid='order-attention-resolve-error']").GetAttribute("role")));
+        Assert.Equal("false", cut.Find("[data-testid='order-attention-resolve']").GetAttribute("aria-busy"));
+    }
+
+    [Fact]
+    public void Filter_AccessibleName_IncludesCount()
+    {
+        // Designer P3-1.
+        SetupList(CancelledPaidOrder());
+        _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).ReturnsAsync(7);
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Equal("Necesita atención, 7 pedidos", cut.Find("[data-testid='orders-attention-filter']").GetAttribute("aria-label")));
+        Assert.Equal("Necesita atención, 1 pedido", OrderAttentionDisplay.GetFilterLabel(1));
+    }
+
+    [Fact]
+    public void Layout_WrapsAndBreaksLongIds_DesktopBadgeOnOneLine()
+    {
+        // Designer P1-1/P1-2/P3-3: class contract (bUnit has no layout engine; the
+        // screenshots in the UX gate cover the rendered result).
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        var header = cut.Find("h1").ParentElement!.ParentElement!;
+        Assert.Contains("flex-wrap", header.ClassList);
+        Assert.Contains("flex-wrap", cut.Find("[data-testid='orders-attention-filter']").ParentElement!.ClassList);
+        Assert.Contains("whitespace-nowrap", cut.Find($"[data-testid='order-attention-badge-desktop-{flagged.Id}']").ClassList);
+
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        var banner = cut.Find("[data-testid='order-attention-banner']");
+        Assert.Contains("min-w-0", banner.ClassList);
+        Assert.Contains("[overflow-wrap:anywhere]", cut.Find("[data-testid='order-attention-payment-111'] .font-mono").ClassList);
+        Assert.Contains("hidden", banner.QuerySelector(".material-symbols-outlined")!.ClassList);
+        Assert.Contains("sm:inline", banner.QuerySelector(".material-symbols-outlined")!.ClassList);
     }
 
     [Fact]
@@ -201,7 +329,11 @@ public class OrdersAttentionPageTest : BunitContext
 
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Devuelto", cut.Markup));
-        Assert.Contains("Reembolsado", cut.Find("table[data-testid='orders-table-desktop'] tbody tr").TextContent);
+        // Status cell only (the payment column legitimately says "Reembolsado" for the payment).
+        var row = cut.FindAll("table[data-testid='orders-table-desktop'] tbody tr td")[2].TextContent;
+        // Designer P2-3: "Reembolsado" once per row; Contracargo still gets its pill.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(row, "Reembolsado"));
+        Assert.Equal(reason == "ChargedBack" ? 1 : 0, cut.FindAll($"[data-testid='order-attention-badge-desktop-{refunded.Id}']").Count);
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         var info = cut.Find("[data-testid='order-refunded-info']");

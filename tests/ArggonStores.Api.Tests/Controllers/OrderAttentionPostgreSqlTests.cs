@@ -24,6 +24,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     private static readonly Guid OtherStoreId = Guid.Parse("75800000-0000-0000-0000-000000000009");
     private static readonly Guid CategoryId = Guid.Parse("75800000-0000-0000-0000-000000000002");
     private static readonly Guid ProductId = Guid.Parse("75800000-0000-0000-0000-000000000003");
+    private static readonly Guid ManagerUserId = Guid.Parse("75800000-0000-0000-0000-000000000004");
     private const int Rounds = 5;
 
     private readonly PostgreSqlDatabaseFixture<OrderAttentionPostgreSqlTests> _fixture;
@@ -42,6 +43,19 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         var now = DateTime.UtcNow;
         context.Stores.Add(new Store(StoreId, "Attention Store", "1 Flag St", null, null, null, null, null, null, "attention-758", now));
         context.Stores.Add(new Store(OtherStoreId, "Other Store", "2 Flag St", null, null, null, null, null, null, "attention-758-b", now));
+        // AttentionResolvedBy is an FK to Users (FK_EcommerceOrders_Users_AttentionResolvedBy);
+        // in production it is the staff JWT's UserId claim, i.e. a real Users.Id.
+        context.Users.Add(new User
+        {
+            Id = ManagerUserId,
+            Username = "manager-attention-758",
+            PasswordHash = "not-used",
+            FullName = "Manager Attention",
+            Role = UserRole.Manager,
+            StoreId = StoreId,
+            IsActive = true,
+            CreatedAt = now,
+        });
         context.Categories.Add(new Category { Id = CategoryId, Name = "Attention" });
         context.Products.Add(new Product(ProductId, "ATTN758", "Attention Product", null, UnitType.Unit, 0.10m, CategoryId, now, true));
         context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1000m, 1, now));
@@ -117,19 +131,14 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     public async Task Resolve_IsStoreScoped_SetsResolvedAtBy_LeavesFilter()
     {
         var orderId = await SeedOrderAsync(StoreId);
-        await using (var context = _fixture.CreateContext())
-        {
-            var order = await context.EcommerceOrders.SingleAsync(o => o.Id == orderId);
-            order.RaiseAttention(OrderAttentionReason.PartialRefund, DateTime.UtcNow);
-            await context.SaveChangesAsync();
-        }
+        var raisedAt = await RaiseAsync(orderId, OrderAttentionReason.PartialRefund);
 
-        var manager = Guid.NewGuid();
+        var manager = ManagerUserId;
         using (var scope = _factory.Services.CreateScope())
         {
             var service = scope.ServiceProvider.GetRequiredService<IOrderService>();
-            await Assert.ThrowsAsync<OrderNotFoundException>(() => service.ResolveAttentionAsync(orderId, OtherStoreId, manager));
-            var dto = await service.ResolveAttentionAsync(orderId, StoreId, manager);
+            await Assert.ThrowsAsync<OrderNotFoundException>(() => service.ResolveAttentionAsync(orderId, OtherStoreId, manager, OrderAttentionReason.PartialRefund, raisedAt));
+            var dto = await service.ResolveAttentionAsync(orderId, StoreId, manager, OrderAttentionReason.PartialRefund, raisedAt);
             Assert.False(dto.NeedsAttention);
             Assert.Equal(0, await service.CountNeedsAttentionAsync(StoreId));
             Assert.Empty((await service.GetNeedsAttentionOrdersAsync(1, 50, StoreId)).Items);
@@ -140,6 +149,107 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(manager, stored.AttentionResolvedBy);
         Assert.NotNull(stored.AttentionResolvedAt);
         Assert.Equal(OrderAttentionReason.PartialRefund, stored.AttentionReason);
+    }
+
+    [Fact]
+    public async Task Resolve_ReasonSwappedAfterDisplay_Returns409_NewFlagStaysActive()
+    {
+        // #790 P2-1 on real Postgres: the Manager read InMediation from the list; a webhook then
+        // escalated it to DoubleCharge (committed) before the resolve ran under the lock.
+        var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
+        await RaiseAsync(orderId, OrderAttentionReason.InMediation);
+
+        DateTimeOffset seenAt;
+        string seenReason;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var listed = Assert.Single((await scope.ServiceProvider.GetRequiredService<IOrderService>()
+                .GetNeedsAttentionOrdersAsync(1, 20, StoreId)).Items);
+            seenReason = listed.AttentionReason!;
+            seenAt = listed.AttentionRaisedAt!.Value;
+        }
+
+        await Task.Delay(5);
+        await RaiseAsync(orderId, OrderAttentionReason.DoubleCharge);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var service = scope.ServiceProvider.GetRequiredService<IOrderService>();
+            await Assert.ThrowsAsync<OrderConcurrencyException>(() => service.ResolveAttentionAsync(
+                orderId, StoreId, ManagerUserId, Enum.Parse<OrderAttentionReason>(seenReason), seenAt));
+            Assert.Equal(1, await service.CountNeedsAttentionAsync(StoreId));
+        }
+
+        await using var context = _fixture.CreateContext();
+        var stored = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+        Assert.Equal(OrderAttentionReason.DoubleCharge, stored.AttentionReason);
+        Assert.Null(stored.AttentionResolvedAt);
+        Assert.Null(stored.AttentionResolvedBy);
+    }
+
+    [Fact]
+    public async Task Resolve_RoundTripsStoredRaisedAt_Succeeds()
+    {
+        // The value the staff DTO exposes (Postgres microseconds) is accepted as-is.
+        var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
+        await RaiseAsync(orderId, OrderAttentionReason.DoubleCharge);
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IOrderService>();
+        var listed = Assert.Single((await service.GetNeedsAttentionOrdersAsync(1, 20, StoreId)).Items);
+
+        var dto = await service.ResolveAttentionAsync(orderId, StoreId, ManagerUserId, OrderAttentionReason.DoubleCharge, listed.AttentionRaisedAt!.Value);
+
+        Assert.False(dto.NeedsAttention);
+    }
+
+    [Theory]
+    [InlineData(-1, -1, 1, 20)]
+    [InlineData(0, 0, 1, 20)]
+    [InlineData(int.MaxValue, int.MaxValue, 10_000, 100)]
+    [InlineData(1, 100_000, 1, 100)]
+    public async Task Paging_IsClamped_OnEveryOrderList(int page, int pageSize, int expectedPage, int expectedPageSize)
+    {
+        // #790 P3-2: no negative LIMIT (500) and no unbounded page, at OrderRepository :98/:119/:177.
+        var customerId = Guid.NewGuid();
+        for (var i = 0; i < 105; i++)
+        {
+            var id = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid, customerId);
+            if (i < 102)
+            {
+                await RaiseAsync(id, OrderAttentionReason.DoubleCharge);
+            }
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+        var service = scope.ServiceProvider.GetRequiredService<IOrderService>();
+        var expectedItems = expectedPage == 1 ? expectedPageSize : 0;
+
+        var (orders, _) = await repo.GetOrdersPaginatedAsync(null, page, pageSize, StoreId);
+        var (byCustomer, _) = await repo.GetByCustomerPaginatedAsync(customerId, page, pageSize);
+        var (flagged, flaggedTotal) = await repo.GetNeedsAttentionPaginatedAsync(page, pageSize, StoreId);
+        Assert.Equal(expectedItems, orders.Count);
+        Assert.Equal(expectedItems, byCustomer.Count);
+        Assert.Equal(Math.Min(expectedItems, 102), flagged.Count);
+        Assert.Equal(102, flaggedTotal);
+
+        var response = await service.GetNeedsAttentionOrdersAsync(page, pageSize, StoreId);
+        Assert.Equal(expectedPage, response.Page);
+        Assert.Equal(expectedPageSize, response.PageSize);
+        var all = await service.GetOrdersAsync(null, page, pageSize, StoreId);
+        Assert.Equal(expectedPage, all.Page);
+        Assert.Equal(expectedPageSize, all.PageSize);
+    }
+
+    private async Task<DateTimeOffset> RaiseAsync(Guid orderId, OrderAttentionReason reason)
+    {
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.SingleAsync(o => o.Id == orderId);
+        Assert.True(order.RaiseAttention(reason, DateTime.UtcNow));
+        await context.SaveChangesAsync();
+        await using var check = _fixture.CreateContext();
+        var raised = (await check.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == orderId)).AttentionRaisedAt!.Value;
+        return new DateTimeOffset(DateTime.SpecifyKind(raised, DateTimeKind.Utc));
     }
 
     private async Task LateApproveAsync(Guid orderId, string paymentId)
@@ -165,16 +275,21 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         }
     }
 
-    private async Task<Guid> SeedOrderAsync(Guid storeId, EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment)
+    private async Task<Guid> SeedOrderAsync(Guid storeId, EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment, Guid? customerId = null)
     {
         await using var context = _fixture.CreateContext();
         var now = DateTime.UtcNow;
-        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.NewGuid(), null!, "Flag Customer", "flag@test.com", null, FulfillmentMethod.Pickup,
+        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.NewGuid(), Guid.NewGuid().ToString("N"), "Flag Customer", "flag@test.com", null, FulfillmentMethod.Pickup,
             null, null, null, null, null, null, 50m, 5m, 55m, now, status, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Attention Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
             PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
         };
+        if (customerId is { } customer)
+        {
+            order.SetCustomer(customer);
+        }
+
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();
         return order.Id;

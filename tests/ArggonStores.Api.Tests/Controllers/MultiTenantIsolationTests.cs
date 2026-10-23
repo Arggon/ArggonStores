@@ -676,11 +676,35 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
 
     // ── #758: "Necesita atención" filter, badge count and resolve ──────
 
+    [Fact]
+    public async Task ResolveAttention_StaleReasonOrRaisedAt_Returns409_MissingBody400_FlagKept()
+    {
+        // #790 P2-1: the resolve names the flag it clears.
+        var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.DoubleCharge);
+        SetAuthorization(StoreBUserId);
+
+        var staleReason = await PostResolveAsync(flaggedId, "RefundRequired");
+        var staleTime = await PostResolveAsync(flaggedId, "DoubleCharge", FlagRaisedAt.AddSeconds(-1));
+        var noBody = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", JsonContent.Create(new { }));
+
+        Assert.Equal(HttpStatusCode.Conflict, staleReason.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, staleTime.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, noBody.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.True((await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == flaggedId)).NeedsAttention);
+    }
+
+    private static readonly DateTime FlagRaisedAt = new(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private Task<HttpResponseMessage> PostResolveAsync(Guid orderId, string reason = "RefundRequired", DateTime? raisedAt = null) =>
+        _client.PostAsJsonAsync($"/api/storefront/orders/{orderId}/attention/resolve",
+            new ResolveAttentionRequest { ExpectedReason = reason, ExpectedRaisedAt = new DateTimeOffset(raisedAt ?? FlagRaisedAt) });
+
     private async Task<Guid> FlagStoreBOrderAsync(OrderAttentionReason reason = OrderAttentionReason.RefundRequired)
     {
         await using var context = _fixture.CreateContext();
         var order = await context.EcommerceOrders.SingleAsync(o => o.StoreId == StoreBId);
-        order.RaiseAttention(reason, DateTime.UtcNow);
+        order.RaiseAttention(reason, FlagRaisedAt);
         await context.SaveChangesAsync();
         return order.Id;
     }
@@ -714,7 +738,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         var flaggedId = await FlagStoreBOrderAsync();
         SetAuthorization(StoreAUserId);
 
-        var response = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        var response = await PostResolveAsync(flaggedId);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         await using var context = _fixture.CreateContext();
@@ -728,18 +752,22 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.InMediation);
 
         SetAuthorization(StoreBUserId, "Cashier");
-        var cashier = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        var cashier = await PostResolveAsync(flaggedId, "InMediation");
         Assert.Equal(HttpStatusCode.Forbidden, cashier.StatusCode);
 
         SetAuthorization(StoreBUserId);
-        var first = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
+        var first = await PostResolveAsync(flaggedId, "InMediation");
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var dto = await first.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
         Assert.False(dto!.NeedsAttention);
         Assert.NotNull(dto.AttentionResolvedAt);
 
-        var second = await _client.PostAsync($"/api/storefront/orders/{flaggedId}/attention/resolve", null);
-        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        // Resolving the same, already-resolved flag again is an idempotent 200 (QA, #790).
+        var second = await PostResolveAsync(flaggedId, "InMediation");
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(dto.AttentionResolvedAt, (await second.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions))!.AttentionResolvedAt);
+        var other = await PostResolveAsync(flaggedId, "DoubleCharge");
+        Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
 
         var count = await _client.GetFromJsonAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", JsonOptions);
         Assert.Equal(0, count!.Count);

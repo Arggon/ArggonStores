@@ -22,7 +22,7 @@ public interface IOrderService
     /// <summary>Gets how many orders need attention, for the filter badge (#758).</summary>
     Task<int> GetAttentionCountAsync(CancellationToken ct = default);
     /// <summary>Marks the order's attention flag as resolved (Manager only, #758).</summary>
-    Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, CancellationToken ct = default);
+    Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, string expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken ct = default);
     /// <summary>Updates the status of an order (e.g., "confirmed", "shipped", "cancelled").</summary>
     Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default);
 }
