@@ -129,6 +129,8 @@ stages:
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
+        - bash: ./scripts/tests/post-deploy-smoke.test.sh
+          displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh

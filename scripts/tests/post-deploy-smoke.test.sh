@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Hermetic tests for scripts/deploy/post-deploy-smoke.sh (prod deploy smoke gaps). Fake az, curl
+# and sleep through the AZ/CURL/SLEEP seams; no network, no Azure. Needs bash and jq.
+#   scripts/tests/post-deploy-smoke.test.sh [repo-root]
+# No `set -e`: every case runs, failures are listed, exit 1 if any failed.
+set -uo pipefail
+ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+fail=0; pass=0
+MARK="JWTxSECRETxMARK"
+mkdir -p "$T/bin"
+# Fake az: job execution status sequence (EXEC_STATUSES, space separated, one per call),
+# revision names (LATEST/READY) and revision state (ACTIVE/HEALTH/PROV/RUNNING).
+cat > "$T/bin/az" <<'SH'
+#!/usr/bin/env bash
+echo "az $*" >> "$LOG"
+case "$*" in
+  "containerapp job execution show"*)
+    n=$(( $(cat "$T_STATE" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$T_STATE"
+    set -- ${EXEC_STATUSES:-Succeeded}; i=$n; [ "$i" -le $# ] || i=$#; eval echo "\${$i}"; exit 0 ;;
+  "containerapp show"*) printf '%s\n%s\n' "${LATEST-api--0000020}" "${READY-api--0000020}"; exit 0 ;;
+  "containerapp revision show"*) printf '%s\n%s\n%s\n%s\n' "${ACTIVE-true}" "${HEALTH-Healthy}" "${PROV-Provisioned}" "${RUNNING-Running}"; exit 0 ;;
+esac
+exit 1
+SH
+# Fake curl: logs argv and stdin (the header file), writes BODY to -o, prints CODE.
+cat > "$T/bin/curl" <<'SH'
+#!/usr/bin/env bash
+echo "curl $*" >> "$LOG"
+out=""; prev=""; hdr=0; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; [ "$prev" = "-H" ] && [ "$a" = "@-" ] && hdr=1; prev="$a"; done
+[ "$hdr" = 1 ] && { echo "STDIN_HDR=$(cat)" >> "$T_HDR"; }
+[ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' "${BODY-}" > "$out"
+printf '%s' "${CODE:-200}"
+SH
+printf '#!/usr/bin/env bash\necho "sleep $*" >> "$LOG"\n' > "$T/bin/sleep"
+chmod +x "$T/bin/"*
+
+ok() { pass=$((pass+1)); echo "ok   $1"; }
+ko() { fail=$((fail+1)); echo "FAIL $1"; sed 's/^/     /' "$T/out"; }
+run() { : > "$T/log"; : > "$T/hdr"; rm -f "$T/state"; local input="$1"; shift
+  (cd "$ROOT" && printf '%s' "$input" | env -i PATH="/usr/bin:/bin" LOG="$T/log" T_STATE="$T/state" T_HDR="$T/hdr" \
+    AZ="$T/bin/az" CURL="$T/bin/curl" SLEEP="$T/bin/sleep" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/post-deploy-smoke.sh $ARGS) >"$T/stdout" 2>&1
+  local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+check() { # name want-exit [grep-must] [grep-must-not]
+  local name="$1" want="$2"; shift 2; local rc; rc="$(run "${IN:-}" "$@")"; local good=1
+  [ "$rc" = "$want" ] || good=0
+  [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
+  [ -z "${MUSTNOT:-}" ] || ! grep -qE -- "$MUSTNOT" "$T/out" || good=0
+  [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"; MUST=""; MUSTNOT=""; IN=""; }
+
+# db-scripts job result
+ARGS="db-scripts db-scripts-abc12" MUST='Succeeded' check "db-scripts: Succeeded passes" 0
+ARGS="db-scripts db-scripts-abc12" MUST='Running \(waited 0s\).*|Succeeded' check "db-scripts: polls Running until Succeeded" 0 "EXEC_STATUSES=Running Running Succeeded"
+[ "$(grep -c 'job execution show' "$T/log")" = 3 ] && ok "db-scripts: polled 3 times" || ko "db-scripts: poll count"
+ARGS="db-scripts db-scripts-abc12" MUST='ended Failed' check "db-scripts: Failed fails the deploy" 1 "EXEC_STATUSES=Running Failed"
+ARGS="db-scripts db-scripts-abc12" MUST='ended Stopped' check "db-scripts: Stopped fails" 1 "EXEC_STATUSES=Stopped"
+ARGS="db-scripts db-scripts-abc12" MUST='still .Running. after 30s' check "db-scripts: timeout fails" 1 "EXEC_STATUSES=Running" DB_SCRIPTS_TIMEOUT=30 SMOKE_POLL_SECONDS=10
+ARGS="db-scripts" MUST='missing or invalid' MUSTNOT='execution show' check "db-scripts: missing execution name exits 2" 2
+ARGS='db-scripts x;rm' MUST='missing or invalid' MUSTNOT='execution show' check "db-scripts: invalid execution name exits 2" 2
+ARGS="db-scripts e1" MUST='DB_SCRIPTS_TIMEOUT is invalid' check "db-scripts: invalid timeout exits 2" 2 DB_SCRIPTS_TIMEOUT=15m
+ARGS="db-scripts e1" MUST='still .vsotask.setvariable.' MUSTNOT='##vso\[task.setvariable' check "db-scripts: Azure text is sanitized (no ##vso injection)" 1 'EXEC_STATUSES=##vso[task.setvariable' DB_SCRIPTS_TIMEOUT=0
+
+# revision health
+ARGS="revision" MUST='api revision check passed' check "revision: active, Healthy, Provisioned, Running passes" 0
+ARGS="revision" MUST='not the latest ready revision' check "revision: latest != ready fails" 1 LATEST=api--0000021 READY=api--0000020
+ARGS="revision" MUST='is not active' check "revision: inactive fails" 1 ACTIVE=false
+ARGS="revision" MUST="health is 'Unhealthy'" check "revision: Unhealthy fails" 1 HEALTH=Unhealthy
+ARGS="revision" MUST="provisioning is 'Failed'" check "revision: provisioning Failed fails" 1 PROV=Failed
+ARGS="revision" MUST="running state is 'Stopped'" check "revision: Stopped fails" 1 RUNNING=Stopped
+ARGS="revision" MUST='passed' check "revision: RunningAtMaxScale passes" 0 RUNNING=RunningAtMaxScale
+ARGS="revision" MUST='Could not read' check "revision: no revision name fails" 1 LATEST= READY=
+
+# logged-in read
+ARGS="auth-read api.example.io" IN="$MARK" MUST='Logged-in read passed' check "auth-read: 200 + Items passes" 0 'BODY={"items":[],"page":1,"pageSize":1,"totalCount":0}'
+grep -q "STDIN_HDR=Authorization: Bearer $MARK" "$T/hdr" && ok "auth-read: token sent as header on stdin" || ko "auth-read: header on stdin"
+grep -q "$MARK" "$T/log" "$T/stdout" && ko "auth-read: token in argv or output" || ok "auth-read: token not in argv or output"
+grep -q 'https://api.example.io/api/products?page=1&pageSize=1' "$T/log" && ok "auth-read: GET /api/products page 1 size 1" || ko "auth-read: url"
+ARGS="auth-read api.example.io" IN="$MARK" MUST='returned HTTP 401' check "auth-read: 401 fails" 1 CODE=401 BODY=
+ARGS="auth-read api.example.io" IN="$MARK" MUST='returned HTTP 500' check "auth-read: 500 fails" 1 CODE=500 BODY=
+ARGS="auth-read api.example.io" IN="$MARK" MUST='Items array' MUSTNOT='secret-tenant' check "auth-read: wrong shape fails, body not printed" 1 'BODY={"error":"secret-tenant"}'
+ARGS="auth-read api.example.io" IN="" MUST='token on stdin' MUSTNOT='^curl' check "auth-read: no token exits 2" 2
+ARGS='auth-read evil.io/x?' IN="$MARK" MUST='FQDN is invalid' MUSTNOT='^curl' check "auth-read: invalid FQDN exits 2" 2
+
+# webhook reachability
+ARGS="webhook api.example.io" MUST='GET -> 405' check "webhook: 405 (POST-only route mapped) passes" 0 CODE=405
+grep -q -- '-X GET https://api.example.io/api/webhooks/mercadopago' "$T/log" && ok "webhook: GET only, no body" || ko "webhook: method"
+grep -qE -- ' -d | --data' "$T/log" && ko "webhook: sends a body" || ok "webhook: no body sent"
+ARGS="webhook api.example.io" MUST='not mapped' check "webhook: 404 fails" 1 CODE=404
+ARGS="webhook api.example.io" MUST='HTTP 502' check "webhook: 5xx fails" 1 CODE=502
+ARGS="webhook api.example.io" MUST='HTTP 000' check "webhook: no answer fails" 1 CODE=000
+
+ARGS="bogus" check "usage error exits 2" 2
+
+# deploy-prod.sh wires every check (static: the harness for the deploy script stops at aspire).
+for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh webhook' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
+  grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
+done
+
+echo "post-deploy-smoke harness: $pass passed, $fail failed"
+[ "$fail" = 0 ]
