@@ -36,7 +36,7 @@ case "$1 $2 $3" in
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
+    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\n[ -z "${BUNDLE_OUT:-}" ] || echo "$BUNDLE_OUT"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
 esac
 exit 0
 SH
@@ -67,7 +67,7 @@ case_am() { local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; check
 HOSTRE='Host=postgres-zte5gyclyjcfe\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
 MODE=apply MUST='^bundle ' case_am "apply: success" 0
 no_leak "apply"
-MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=0\$" case_am "apply: Entra connection string in env (admin name from token oid, timeout 0)" 0
+MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s\$" case_am "apply: Entra connection string in env (admin name from token oid, #826 default timeouts)" 0
 MODE=apply MUST='ENV_CONN\[ef migrations bundle\]=Host=build\.invalid' case_am "apply: bundle built with a placeholder, no token during the build" 0
 MODE=apply MUST='get-access-token --resource-type oss-rdbms' case_am "apply: token for oss-rdbms" 0
 MODE=apply MUST='-r linux-x64' case_am "apply: self-contained linux-x64 bundle" 0
@@ -78,12 +78,22 @@ MODE=apply MUST='Could not get an Entra token' MUSTNOT='^bundle ' case_am "apply
 MODE=apply MUST='is not a Microsoft Entra admin' MUSTNOT='^bundle ' case_am "apply: principal not an Entra admin exits 3" 3 ADMIN_NAME=None
 no_leak "not-admin path"
 MODE=apply MUST="task.setsecret\]${TOKEN}\$" case_am "apply: token masked under ADO" 0 TF_BUILD=True
-MODE=apply MUST="task.setsecret\]Host=.*Command Timeout=0\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
+MODE=apply MUST="task.setsecret\]Host=.*Options=-c lock_timeout=5s\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
 no_leak "apply under ADO"
 MODE=list MUST='migrations list' MUSTNOT='bundle' case_am "list: read-only, no bundle built or run" 0
 no_leak "list"
 MODE=list MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "list: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=bogus case_am "usage error exits 2" 2
+# #826 (c): bounded command timeout + session lock_timeout, overridable, validated first.
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=0$' case_am "apply: MIGRATION_*_TIMEOUT=0 override restores no timeouts" 0 MIGRATION_COMMAND_TIMEOUT=0 MIGRATION_LOCK_TIMEOUT=0
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=3600;Options=-c lock_timeout=750ms$' case_am "apply: custom timeouts passed through" 0 MIGRATION_COMMAND_TIMEOUT=3600 MIGRATION_LOCK_TIMEOUT=750ms
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' case_am "apply: effective timeouts logged" 0
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT=.*is invalid' MUSTNOT='get-access-token|^bundle |migrations bundle' case_am "apply: invalid lock timeout exits 2 before build or token" 2 "MIGRATION_LOCK_TIMEOUT=5s;Host=evil"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT=.*is invalid' MUSTNOT='get-access-token|^bundle ' case_am "apply: invalid command timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=15m
+MODE=list MUST='MIGRATION_COMMAND_TIMEOUT=.*is invalid' MUSTNOT='get-access-token' case_am "list: invalid timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=-1
+MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: command timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt"
+MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other failure gets only the generic message" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=42P07: relation already exists"
 # --connection must never come back (argv is visible in ps and /proc).
 for m in apply list; do
   MODE=$m am >/dev/null
