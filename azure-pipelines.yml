@@ -128,6 +128,8 @@ stages:
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
+        - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
+          displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
