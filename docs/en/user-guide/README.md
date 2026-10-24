@@ -12,3 +12,5 @@
 | 6. Shopper guide: find a store and buy online | [shopper-guide.md](shopper-guide.md) | `06-guia-cliente-compras.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
+
+Platform operators: [admin guide](../admin-guide/README.md).
