@@ -445,4 +445,99 @@ public class OrdersAttentionPageTest : BunitContext
             cut.Find("[data-testid='order-attention-history-error']").TextContent));
         Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
     }
+
+    private IRenderedComponent<Orders> OpenFlaggedWithHistory(EcommerceOrderDto flagged, List<OrderAttentionHistoryDto> history)
+    {
+        SetupList(flagged);
+        _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>())).ReturnsAsync(history);
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        return cut;
+    }
+
+    [Fact]
+    public void Detail_HistoryAtCap_ShowsLatestEntriesHint()
+    {
+        // #851 (QA P3): a full page means older rows may be hidden.
+        var at = new DateTimeOffset(2026, 10, 23, 12, 0, 0, TimeSpan.Zero);
+        var rows = Enumerable.Range(0, OrderAttentionHistoryDto.Limit)
+            .Select(i => new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = at.AddMinutes(-i) })
+            .ToList();
+
+        var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), rows);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Mostrando las últimas 200 entradas.",
+            cut.Find("[data-testid='order-attention-history-capped']").TextContent));
+    }
+
+    [Fact]
+    public void Detail_HistoryBelowCap_HasNoLatestEntriesHint()
+    {
+        var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
+            [new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-capped']"));
+    }
+
+    [Fact]
+    public void Detail_ResolverUserDeleted_ShowsFallbackLabel()
+    {
+        // #851 (QA P4): Managers get the resolver id; with no name the user no longer exists.
+        var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
+            [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow, ResolvedByUserId = Guid.NewGuid() }]);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "por usuario eliminado",
+            cut.Find("[data-testid='order-attention-history-resolved-by']").TextContent));
+    }
+
+    [Fact]
+    public void Detail_ResolvedWithoutAdminFields_ShowsNoResolver()
+    {
+        // Cashiers get neither id nor name: no resolver label, not the deleted-user fallback.
+        var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
+            [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-resolved-by']"));
+    }
+
+    [Fact]
+    public void Detail_FlagWithEmptyHistory_ExplainsHistoryStartsLater()
+    {
+        // #851 (QA P4): a flag raised before the history table existed has no rows.
+        var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), []);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "el historial se registra desde que se habilitó esta función",
+            cut.Find("[data-testid='order-attention-history-empty']").TextContent));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+    }
+
+    [Fact]
+    public void Detail_HistoryReloadSucceeds_ClearsStaleError()
+    {
+        // #851 (QA P4): the first load fails; the reload after resolving succeeds.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"))
+            .ReturnsAsync([new OrderAttentionHistoryDto { Event = "Resolved", Reason = "RefundRequired", At = DateTimeOffset.UtcNow, ResolvedByName = "Ana Admin" }]);
+        _orderService
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-error']")));
+
+        cut.Find("[data-testid='order-attention-resolve']").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-error']"));
+    }
 }

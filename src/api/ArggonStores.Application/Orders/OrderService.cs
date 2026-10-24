@@ -17,7 +17,7 @@ public class OrderService : IOrderService
     private const int MaxReceiptNumberingAttempts = 3;
 
     /// <summary>Most recent attention history rows returned per order (#783, Security P3).</summary>
-    public const int AttentionHistoryLimit = 200;
+    public const int AttentionHistoryLimit = OrderAttentionHistoryDto.Limit;
 
     // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
     // is absorbed with a fresh re-read; a conflict that survives the retry
