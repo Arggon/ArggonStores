@@ -77,9 +77,9 @@ En **Pedidos**, el botón **Necesita atención** muestra pedidos con una alerta.
 |---|---|
 | **Reembolso pendiente** | Pedido cancelado con pago aprobado: devolver el pago en Mercado Pago. |
 | **Cobro duplicado** | El cliente pagó más de una vez: devolver el pago que sobra. |
-| **En mediación** | TODO: la app todavía no genera esta alerta. Cuando lo haga: responder el reclamo desde la cuenta de Mercado Pago. |
-| **Reembolso parcial** | TODO: la app todavía no genera esta alerta. Cuando lo haga: corregir el stock a mano si hace falta. |
-| **Reembolsado** / **Contracargo** | TODO: la app todavía no genera estas alertas (pendiente de #823). |
+| **En mediación** | Solo alerta (depende de #823): responder el reclamo desde la cuenta de Mercado Pago. |
+| **Reembolso parcial** | Solo alerta, revisión manual (depende de #823): corregir el stock a mano si hace falta. |
+| **Reembolsado** / **Contracargo** | En un pedido Pagada: queda Reembolsado y el stock se repone solo una vez. En uno Completada: solo alerta (depende de #823). Ver la [guía del encargado](../guia-usuario/03-guia-encargado.md#reembolsos-contracargos-y-el-estado-reembolsado). |
 
 Si al tocar **Marcar como resuelto** falla porque la alerta cambió, que actualice el pedido y lo intente de nuevo.
 
