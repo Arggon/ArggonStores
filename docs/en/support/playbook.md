@@ -77,22 +77,22 @@ In **Pedidos**, the **Necesita atención** button shows orders with a flag. The 
 |---|---|
 | **Reembolso pendiente** | Order cancelled with an approved payment: refund it in Mercado Pago. |
 | **Cobro duplicado** | The customer paid more than once: refund the extra payment. |
-| **En mediación** | Answer the claim from the Mercado Pago account. |
-| **Reembolso parcial** | Stock wasn't restored automatically: fix it by hand if needed. |
+| **En mediación** | TODO: the app doesn't raise this flag yet. When it does: answer the claim from the Mercado Pago account. |
+| **Reembolso parcial** | TODO: the app doesn't raise this flag yet. When it does: fix the stock by hand if needed. |
 | **Reembolsado** / **Contracargo** | TODO: the app doesn't raise these flags yet (pending #823). |
 
 If **Marcar como resuelto** fails because the flag changed, have them refresh the order and try again.
 
 ### 3.7 Other POS messages
-- **"Sin conexión"** (offline): reload the page.
+- **"Sin conexión"** (in the POS pending-orders sidebar): live order updates are paused ("Sin conexión con el servidor — las actualizaciones en vivo están pausadas"). It doesn't mean the POS is offline. Have them reload the page; if it persists, escalate.
 - Printer (WebUSB) errors: see the [cashier guide](../user-guide/cashier-pos.md). Chrome or Edge work best.
 
 ## 4. Escalating to engineering
 If the steps above don't solve it:
-1. Open a **GitHub issue** in `Arggon/ArggonStores` for **ArggonStores PM**.
+1. Open a **GitHub issue** in `Arggon/ArggonStores` with the labels `bug`, one `area:*` (`area:payments`, `area:manager`, `area:data`, `area:fiscal-arca` or `area:docs`) and a priority (`priority-critical`, `priority-high`, `priority-medium` or `priority-low`).
 2. Title: what happens, in one line (for example, "Paid order stays Pendiente de pago").
 3. In the body: store (subdomain), role, screen, exact message, order or receipt number, Mercado Pago payment number, date and time **with the time zone**, and which steps of this playbook you already tried.
 4. **No personal data** or credentials.
-5. PM prioritizes it and moves it to the `ArggonManager/` board.
+5. The product team triages it, prioritizes it and moves it to the `ArggonManager/` board.
 
 For security problems, don't open a public issue: follow [`SECURITY.md`](../../../SECURITY.md).

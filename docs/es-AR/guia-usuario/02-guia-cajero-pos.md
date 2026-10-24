@@ -100,5 +100,5 @@ Después, un Manager revisa el cierre en **Reconciliación de caja** (menú **Re
 | No aparece **Tarjeta (Mercado Pago)** | El Manager tiene que vincular Mercado Pago y activar el cobro con tarjeta. |
 | **WebUSB no soportado** | Usá Chrome o Edge en una computadora, o **Descargar PDF**. |
 | **No se encontró una impresora térmica compatible** o falla la impresión | Revisá la conexión USB y tocá **Reintentar**, o usá **Descargar PDF**. |
-| Pedidos en **Sin conexión** | Revisá internet y recargá la página. |
+| Pedidos en **Sin conexión** | Las actualizaciones de pedidos en vivo están pausadas. Recargá la página. |
 | "Escaneo omitido" | Volvé a escanear el producto. |
