@@ -42,9 +42,32 @@ if [ "$DRY_RUN" = "1" ]; then
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
     [ -n "${!v:-}" ] && echo "  $v: set" || { echo "  $v: MISSING" >&2; exit 1; }
   done
+  # #820: read-only view of pending migrations (Entra token sign-in); never applies anything.
+  scripts/deploy/apply-migrations.sh list
   echo "DRY RUN OK: nothing deployed"
   exit 0
 fi
+
+# #820: build the EF migrations bundle from this commit and apply it now, signing in to
+# Postgres with the service connection's Entra token. Success satisfies the #734 gate below;
+# any failure (token, admin lookup, build, migration) stops the deploy (set -e). A manual
+# run with the `migrationsApplied` runtime parameter (MIGRATIONS_APPLIED=yes) skips it.
+if [ "${MIGRATIONS_APPLIED:-}" = "yes" ]; then
+  echo "== Apply EF migrations: skipped, manual MIGRATIONS_APPLIED=yes ack (runtime parameter)"
+else
+  scripts/deploy/apply-migrations.sh apply
+  MIGRATIONS_APPLIED=yes
+  # Visible to later steps/jobs of this deploy (audit); the gate below reads the shell var.
+  if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setvariable variable=MIGRATIONS_APPLIED;isOutput=true]yes"; fi
+fi
+
+# #734: the API no longer auto-migrates in prod, so a deploy must not run until the
+# migrations for this release have been applied (or confirmed none are pending).
+if [ "${MIGRATIONS_APPLIED:-}" != "yes" ]; then
+  echo "##vso[task.logissue type=error]MIGRATIONS_APPLIED is not 'yes'. Apply pending EF migrations first (docs/runbooks/migrate-before-deploy.md), then re-run with MIGRATIONS_APPLIED=yes." >&2
+  exit 1
+fi
+echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
 
 echo "== Deploy to Azure (aspire deploy)"
 (
@@ -94,8 +117,12 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # #734: prod never migrates at API startup (replicas race, long migrations fail
+  # health checks). Migrations are applied beforehand as a separate, explicit step
+  # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
+  # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
-    Parameters__db_automigrate=true Parameters__db_seeddata=false \
+    Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" \
     aspire deploy --environment production --non-interactive
 )

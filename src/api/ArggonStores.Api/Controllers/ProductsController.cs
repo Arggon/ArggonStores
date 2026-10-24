@@ -110,6 +110,10 @@ public class ProductsController : ControllerBase
 
             return Ok(updated);
         }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error updating product {ProductId} for store {StoreId}", id, User.GetStoreId());
@@ -124,12 +128,19 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var deleted = await _productService.SoftDeleteAsync(id, storeId, HttpContext.RequestAborted);
+        try
+        {
+            var deleted = await _productService.SoftDeleteAsync(id, storeId, HttpContext.RequestAborted);
 
-        if (!deleted)
-            return NotFound();
+            if (!deleted)
+                return NotFound();
 
-        return NoContent();
+            return NoContent();
+        }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
+        }
     }
 
     [HttpGet("top-selling")]

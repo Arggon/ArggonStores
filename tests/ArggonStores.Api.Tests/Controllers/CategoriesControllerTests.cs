@@ -37,6 +37,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
         _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
+    private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000729");
+
     public async Task InitializeAsync()
     {
         _cashierClient = _factory.CreateClient();
@@ -46,9 +48,9 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
         await SeedTestDataAsync();
 
         _cashierClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier", TestStoreId));
         _managerClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", TestStoreId));
     }
 
     public async Task DisposeAsync()
@@ -360,9 +362,10 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     private async Task SeedTestDataAsync()
     {
         await new TestDataBuilder()
-            .WithCategory(_rootCategoryId, "Food")
-            .WithCategory(_emptyRootId, "EmptyRoot")
-            .WithCategory(_subCategoryId, "Dairy", _rootCategoryId)
+            .WithStore(TestStoreId, "Categories Test Store", "Test 729", "categories-729")
+            .WithCategory(_rootCategoryId, "Food", ownerStoreId: TestStoreId)
+            .WithCategory(_emptyRootId, "EmptyRoot", ownerStoreId: TestStoreId)
+            .WithCategory(_subCategoryId, "Dairy", _rootCategoryId, TestStoreId)
             .WithProduct(_seededProductId, "CAT_TEST_001", "Whole Milk", UnitType.Unit, 0.10m, _subCategoryId)
             .SaveAsync(_fixture.ConnectionString);
     }

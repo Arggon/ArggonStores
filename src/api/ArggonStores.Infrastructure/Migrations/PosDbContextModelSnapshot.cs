@@ -151,14 +151,28 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("OwnerStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("OwnerType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)2);
+
                     b.Property<Guid?>("ParentCategoryId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OwnerStoreId")
+                        .HasFilter("\"OwnerStoreId\" IS NOT NULL");
+
                     b.HasIndex("ParentCategoryId");
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_OwnerType_OwnerStoreId", "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Customer", b =>
@@ -681,6 +695,14 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("OwnerStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("OwnerType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)2);
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,4)");
 
@@ -697,7 +719,13 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.ToTable("Products");
+                    b.HasIndex("OwnerStoreId")
+                        .HasFilter("\"OwnerStoreId\" IS NOT NULL");
+
+                    b.ToTable("Products", t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_OwnerType_OwnerStoreId", "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.ProductPriceHistory", b =>
@@ -1420,6 +1448,11 @@ namespace ArggonStores.Infrastructure.Migrations
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Category", b =>
                 {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ArggonStores.Domain.Entities.Category", "ParentCategory")
                         .WithMany("Children")
                         .HasForeignKey("ParentCategoryId")
@@ -1519,6 +1552,11 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Category");
                 });

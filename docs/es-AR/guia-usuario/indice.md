@@ -1,18 +1,18 @@
 # Guía de uso de ArggonStores: índice (borrador)
 
-> Basado en el código de `dev` (d37fc450). Los capítulos marcados con ✏️ ya tienen borrador.
+> Basado en el código de `dev` (0bfdf10d). Los capítulos marcados con ✏️ ya tienen borrador.
 
-## Parte 1: Dueño o encargado (Manager)
+## Parte 1: Dueño o encargado (Manager) — ✏️ `01-primeros-pasos-duenio.md` y `03-guia-encargado.md`
 1. ✏️ Primeros pasos: registrá tu tienda, entrá, configurala, cargá productos, vinculá Mercado Pago, hacé tu primera venta y compartí tu tienda online (`01-primeros-pasos-duenio.md`)
-2. Panel y navegación: menú lateral, menú desplegable en pantallas chicas o con letra grande
-3. Productos y categorías: alta, edición, baja, código de barras, catálogo (`/inventory/products`)
-4. Stock y precios por tienda: inventario, cambio de precio, historial de precios
-5. Clientes: alta, edición, historial de compras (`/inventory/customers`)
-6. Pedidos online: lista en vivo, cambio de estado (`/inventory/orders`)
-7. Historial de ventas y anulaciones (`/inventory/sales-history`)
-8. Datos de la tienda (`/inventory/store-details`)
-9. Configuración de la tienda (`/inventory/store-settings`): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
-10. Usuarios: hoy no hay alta de cajeros desde la app (TODO cuando exista)
+2. ✏️ Panel y navegación: menú lateral, menú desplegable en pantallas chicas o con letra grande (`03-guia-encargado.md` §1)
+3. ✏️ Productos y categorías: alta desde el catálogo, edición, baja, código de barras (`/inventory/products`, §2)
+4. ✏️ Stock y precios por tienda (§3). TODO: historial de precios (no hay pantalla)
+5. ✏️ Clientes: alta, edición, historial de compras (`/inventory/customers`, §4)
+6. ✏️ Pedidos online: estados, acciones y pedidos que necesitan atención (`/inventory/orders`, §5)
+7. ✏️ Historial de ventas y anulaciones (`/inventory/sales-history`, §6)
+8. ✏️ Datos de la tienda, menú **Mi tienda** (`/inventory/store-details`, §7)
+9. ✏️ Configuración de la tienda (`/inventory/store-settings`, §8): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
+10. ✏️ Usuarios: hoy no hay alta de cajeros desde la app (§9, TODO cuando exista)
 
 ## Parte 2: Cajero (POS) — ✏️ `02-guia-cajero-pos.md`
 1. Abrir el turno de caja
@@ -37,16 +37,16 @@
 4. Qué hacer si un pago no se acredita (webhooks fallidos y reencolado, solo Manager)
 5. TODO: comisiones, reintegros y devoluciones
 
-## Parte 5: Turnos de caja
+## Parte 5: Turnos de caja — ✏️ `03-guia-encargado.md` §10
 1. Cómo funciona un turno (apertura, movimientos, cierre)
 2. Reconciliación de caja (menú **Reconciliación**): aprobar o ajustar cierres (`/inventory/cash-reconciliation`)
 3. Aprobador independiente: nadie aprueba su propio cierre
-4. Reporte del turno
+4. Reporte del turno (menú **Caja**, **Ver reporte**)
 5. Zona horaria y cierres
 
-## Parte 6: Reportes y dashboard
-1. Dashboard (`/inventory`)
-2. Reportes (`/inventory/reports`): TODO, detallar cada reporte
+## Parte 6: Reportes y dashboard — ✏️ `03-guia-encargado.md` §11 y §12
+1. Panel (`/inventory`)
+2. Reportes (`/inventory/reports`): totales, ventas por día, productos más vendidos, stock y turnos de caja
 3. Productos más vendidos y estadísticas de ventas
 
 ## Parte 7: Preguntas frecuentes
@@ -60,4 +60,4 @@
 ## Anexos
 - Glosario
 - Roles y permisos (tabla)
-- Contacto y soporte: TODO
+- Contacto y soporte: [SUPPORT.md](../../../SUPPORT.md) (canales TODO) y [playbook de soporte](../soporte/playbook-soporte.md)

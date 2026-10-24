@@ -1,4 +1,6 @@
+using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Categories;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Inventory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -38,7 +40,9 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            var created = await _categoryService.CreateAsync(request, HttpContext.RequestAborted);
+            if (User.GetStoreId() is not { } storeId)
+                return Forbid();
+            var created = await _categoryService.CreateAsync(request, storeId, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
         }
         catch (CategoryOperationException ex)
@@ -78,11 +82,17 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            var updated = await _categoryService.UpdateAsync(id, request, HttpContext.RequestAborted);
+            if (User.GetStoreId() is not { } storeId)
+                return Forbid();
+            var updated = await _categoryService.UpdateAsync(id, request, storeId, HttpContext.RequestAborted);
             if (updated is null)
                 return NotFound();
 
             return Ok(updated);
+        }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
         }
         catch (CategoryOperationException ex)
         {
@@ -104,10 +114,16 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            if (!await _categoryService.DeleteAsync(id, HttpContext.RequestAborted))
+            if (User.GetStoreId() is not { } storeId)
+                return Forbid();
+            if (!await _categoryService.DeleteAsync(id, storeId, HttpContext.RequestAborted))
                 return NotFound();
 
             return NoContent();
+        }
+        catch (CatalogOwnershipException)
+        {
+            return Forbid();
         }
         catch (CategoryOperationException ex)
         {

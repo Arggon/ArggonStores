@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Classify a PR's changed paths for the path-filtered checks of azure-pipelines.yml
-# (`changes` job, step `diff`). Reads newline-separated paths on stdin, as from
+# (`ci` job, step `diff`). Reads newline-separated paths on stdin, as from
 # `git diff --name-only --no-renames HEAD^1 HEAD` (both sides of a rename), and
 # prints `web=…`, `gate=…`, `tests=…` lines:
 #
@@ -46,7 +46,7 @@ if [ -n "$pr_sha" ] && [ "${#parents[@]}" -eq 2 ] && [ "${parents[1]}" = "$pr_sh
 
 web=false; gate=false; tests=true
 if grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)' <<<"$paths"; then web=true; fi
-if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|azure-pipelines\.yml$)' <<<"$paths"; then gate=true; fi
+if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|scripts/deploy/|azure-pipelines\.yml$)' <<<"$paths"; then gate=true; fi
 if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
   && ! grep -qvE '^(ArggonManager/|docs/.+\.md$|[^/]+\.md$|\.github/ISSUE_TEMPLATE/)' <<<"$paths" \
   && ! grep -qE '^(README|AGENTS|CLAUDE)\.md$' <<<"$paths"; then

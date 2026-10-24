@@ -208,7 +208,7 @@ builder.Services.AddHealthChecks()
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy($"POS unreachable: {ex.Message}");
+            return HealthCheckResult.Unhealthy("POS unreachable", ex);
         }
     });
 
@@ -595,22 +595,28 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// Issue #791: liveness vs readiness.
+// - /health/live: the process is up (no dependencies), so a DB outage doesn't restart the container.
+// - /health/ready: PostgreSQL + MercadoPago; /health: those plus api, pos, payment_indexes.
+//   Unhealthy (e.g. DB unreachable) is 503 on both.
+// All three are anonymous, so the writer only emits each check's status and a generic
+// description; check details go to the server log (WriteSanitizedResponse).
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    Predicate = check => check.Name is "PostgreSQL",
-    ResponseWriter = WriteDetailedResponse
+    Predicate = check => check.Name is "api",
+    ResponseWriter = WriteSanitizedResponse
 });
 
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    Predicate = check => check.Name is "mercado_pago",
-    ResponseWriter = WriteDetailedResponse
+    Predicate = check => check.Name is "PostgreSQL" or "mercado_pago",
+    ResponseWriter = WriteSanitizedResponse
 });
 
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    Predicate = check => check.Name is "api" or "pos" or "payment_indexes",
-    ResponseWriter = WriteDetailedResponse
+    Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
+    ResponseWriter = WriteSanitizedResponse
 });
 
 app.MapControllers();
@@ -644,10 +650,26 @@ app.Run();
 
 public partial class Program
 {
-    private static async Task WriteDetailedResponse(HttpContext context, HealthReport report)
+    /// <summary>
+    /// Issue #791: health endpoints are anonymous. Only the overall status and each check's
+    /// status are returned, with a generic description; never the check's own description,
+    /// exception text, upstream (MercadoPago, POS) messages or connection details.
+    /// </summary>
+    internal static async Task WriteSanitizedResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json; charset=utf-8";
         var utcNow = DateTime.UtcNow;
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ArggonStores.HealthChecks");
+        foreach (var (name, entry) in report.Entries)
+        {
+            if (entry.Status != HealthStatus.Healthy)
+            {
+                // Server-side detail. Descriptions are written without secrets; the exception is
+                // logged as-is (Npgsql/HTTP messages carry no credentials).
+                logger.LogWarning(entry.Exception, "Health check {Check} is {Status}: {Description}", name, entry.Status, entry.Description);
+            }
+        }
+
         var result = JsonSerializer.Serialize(new
         {
             status = report.Status.ToString(),
@@ -657,12 +679,19 @@ public partial class Program
                 e => new
                 {
                     status = e.Value.Status.ToString(),
-                    description = e.Value.Description,
+                    description = GenericDescription(e.Value.Status),
                     checkedAt = utcNow.ToString("o")
                 })
         });
         await context.Response.WriteAsync(result);
     }
+
+    internal static string GenericDescription(HealthStatus status) => status switch
+    {
+        HealthStatus.Healthy => "OK",
+        HealthStatus.Degraded => "Degraded; see the API logs",
+        _ => "Unavailable; see the API logs"
+    };
 
     private static bool IsPlaceholderValue(string value)
     {

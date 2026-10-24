@@ -502,6 +502,7 @@ public class StorePriceBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<S
         };
 
         var sharedProduct = new Product(SharedProductId, "9000000000001", "Shared Product", null, UnitType.Unit, 0.10m, CategoryId, now, true);
+        sharedProduct.AssignOwner(StoreAId);
 
         var noPriceRowProduct = new Product(NoPriceRowProductId, "9000000000002", "No Price Row Product", null, UnitType.Unit, 0.10m, CategoryId, now, true);
 

@@ -63,7 +63,7 @@ public abstract class PlaywrightPageTestBase : PageTest
 
     // Fail fast when the API's database is gone (#806): once Postgres dies mid-run every
     // remaining test would otherwise burn its full assertion/login timeout against 500s
-    // until the CI job times out. Each test probes /health/live (the PostgreSQL check);
+    // until the CI job times out. Each test probes /health/ready (includes PostgreSQL, #791);
     // after the first failed probe the rest of the run fails immediately with this message.
     private static string? _apiDatabaseDownReason;
 
@@ -79,7 +79,7 @@ public abstract class PlaywrightPageTestBase : PageTest
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var response = await _fixture.ApiClient
-                .GetAsync(new Uri("/health/live", UriKind.Relative), cts.Token)
+                .GetAsync(new Uri("/health/ready", UriKind.Relative), cts.Token)
                 .ConfigureAwait(false);
             failure = response.IsSuccessStatusCode ? null : $"HTTP {(int)response.StatusCode}";
         }
@@ -91,7 +91,7 @@ public abstract class PlaywrightPageTestBase : PageTest
         if (failure is not null)
         {
             _apiDatabaseDownReason =
-                $"E2E aborted: API /health/live (PostgreSQL) failed ({failure}); " +
+                $"E2E aborted: API /health/ready (PostgreSQL) failed ({failure}); " +
                 "the database is down, so the remaining tests fail fast instead of timing out (#806).";
             throw new InvalidOperationException(_apiDatabaseDownReason);
         }
