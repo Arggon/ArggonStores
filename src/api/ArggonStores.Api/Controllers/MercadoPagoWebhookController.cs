@@ -196,7 +196,15 @@ public class MercadoPagoWebhookController : ControllerBase
                         notification.PaymentId,
                         storeId);
                     break;
-                default:
+                case WebhookRequeueResult.NotEligible:
+                    // #864: one Warning line, no stack trace (a Failed event is left for the
+                    // operator's manual requeue, see docs/runbooks/requeue-failed-webhook-event.md).
+                    _logger.LogWarning(
+                        "Duplicate MercadoPago webhook delivery for {ProviderReference} of store {StoreId}: the stored event is Failed (or missing) and was not requeued (see docs/runbooks/requeue-failed-webhook-event.md).",
+                        notification.PaymentId,
+                        storeId);
+                    break;
+                default: // Duplicate, Coalesced (requeue already pending): routine MP redelivery.
                     _logger.LogDebug(
                         "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId} ({Result}).",
                         notification.PaymentId,

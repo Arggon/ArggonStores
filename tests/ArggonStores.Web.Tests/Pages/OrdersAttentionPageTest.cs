@@ -373,6 +373,83 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.False(string.IsNullOrWhiteSpace(OrderAttentionDisplay.GetBannerMessage(reason)));
     }
 
+    [Theory]
+    [InlineData("Refunded", "Refunded", "Pago reembolsado en Mercado Pago. El pedido pasó a «Reembolsado» y el stock se repuso.")]
+    [InlineData("ChargedBack", "Refunded", "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido pasó a «Reembolsado» y el stock se repuso.")]
+    [InlineData("Refunded", "Paid", "Pago reembolsado en Mercado Pago. El pedido sigue en «Pagada» porque otro pago lo cubre; el stock no cambió.")]
+    [InlineData("ChargedBack", "Paid", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido sigue en «Pagada» porque otro pago lo cubre; el stock no cambió.")]
+    [InlineData("Refunded", "Fulfilled", "Pago reembolsado en Mercado Pago. El pedido ya estaba en «Completada»: no cambió de estado ni se repuso stock. Revisalo a mano.")]
+    [InlineData("ChargedBack", "Fulfilled", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido ya estaba en «Completada»: no cambió de estado ni se repuso stock. Revisalo a mano.")]
+    [InlineData("Refunded", "Cancelled", "Pago reembolsado en Mercado Pago. El pedido ya estaba en «Anulada», así que no cambia de estado. No hace falta hacer nada más.")]
+    [InlineData("ChargedBack", "Cancelled", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido ya estaba en «Anulada», así que no cambia de estado; revisá el reclamo en Mercado Pago.")]
+    [InlineData("Refunded", "PendingPayment", "Pago reembolsado en Mercado Pago. Revisá el estado del pedido.")]
+    [InlineData("ChargedBack", "PendingPayment", "Contracargo: el cliente desconoció el pago en Mercado Pago. Revisá el pedido.")]
+    public void BannerMessage_RefundCopy_DependsOnOrderStatus(string reason, string status, string expected)
+    {
+        var message = OrderAttentionDisplay.GetBannerMessage(reason, status);
+
+        Assert.Equal(expected, message);
+        if (status != "Refunded")
+        {
+            Assert.DoesNotContain("Reembolsado", message);
+            Assert.DoesNotContain("stock se repuso", message);
+        }
+    }
+
+    [Theory]
+    [InlineData("Refunded", "Cancelled", "Anulada", "No hace falta hacer nada más.")]
+    [InlineData("ChargedBack", "Cancelled", "Anulada", "revisá el reclamo en Mercado Pago.")]
+    [InlineData("Refunded", "PendingPayment", "Pendiente de pago", "Revisá el estado del pedido.")]
+    [InlineData("ChargedBack", "PendingPayment", "Pendiente de pago", "Revisá el pedido.")]
+    public void Detail_ReversalOnNonRefundedOrder_BannerNeverClaimsReembolsado(string reason, string status, string customer, string expectedEnd)
+    {
+        var order = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = $"Cliente {customer}",
+            Status = status,
+            PaymentStatus = "Refunded",
+            Total = 1500m,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttentionReason = reason,
+            NeedsAttention = true,
+        };
+        SetupList(order);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains($"Cliente {customer}", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var message = cut.Find("#order-attention-message").TextContent;
+        Assert.EndsWith(expectedEnd, message);
+        Assert.DoesNotContain("Reembolsado", message);
+    }
+
+    [Fact]
+    public void Detail_PaidOrderWithRefundedDuplicate_BannerSaysStillPaid()
+    {
+        var paid = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Duplicado",
+            Status = "Paid",
+            PaymentStatus = "Paid",
+            Total = 1500m,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttentionReason = "Refunded",
+            NeedsAttention = true,
+        };
+        SetupList(paid);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Duplicado", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var message = cut.Find("#order-attention-message").TextContent;
+        Assert.Contains("sigue en «Pagada»", message);
+        Assert.DoesNotContain("Reembolsado", message);
+    }
+
     [Fact]
     public void ResolvedFlag_ShowsNoBadge()
     {

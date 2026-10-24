@@ -22,6 +22,27 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
+        // #864: a repeated delivery is the common case (every refund re-notifies the same
+        // payment id). Check first so it doesn't hit the unique index, which made EF log an
+        // Error with a full 23505 stack trace each time. The catch below still covers the
+        // race where two deliveries pass the check together.
+        // A null StoreId never collides on the index (NULLs are distinct), so only a
+        // store-scoped event is checked.
+        if (webhookEvent.StoreId is Guid storeId)
+        {
+            var provider = webhookEvent.Provider;
+            var reference = webhookEvent.ProviderReference;
+            var exists = await _context.WebhookEvents
+                .AsNoTracking()
+                .AnyAsync(
+                    we => we.Provider == provider && we.StoreId == storeId && we.ProviderReference == reference,
+                    cancellationToken);
+            if (exists)
+            {
+                return false;
+            }
+        }
+
         try
         {
             await _context.WebhookEvents.AddAsync(webhookEvent, cancellationToken);
