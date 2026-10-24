@@ -178,6 +178,26 @@ public record OrderPaymentDto
     public string? ProviderStatus { get; init; }
 }
 
+/// <summary>One append-only attention history row of an order (staff-only, #783).</summary>
+public record OrderAttentionHistoryDto
+{
+    /// <summary>"Raised" or "Resolved".</summary>
+    public string Event { get; init; } = string.Empty;
+    /// <summary>The reason raised or resolved (same names as EcommerceOrderDto.AttentionReason).</summary>
+    public string Reason { get; init; } = string.Empty;
+    /// <summary>MercadoPago payment id that triggered a raise, when there was one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PaymentId { get; init; }
+    /// <summary>When it happened (UTC).</summary>
+    public DateTimeOffset At { get; init; }
+    /// <summary>Store admins (Manager) only: user who resolved it. Never sent to other staff.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ResolvedByUserId { get; init; }
+    /// <summary>Store admins (Manager) only: full name of the user who resolved it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResolvedByName { get; init; }
+}
+
 /// <summary>Count of orders with an active attention flag (#758).</summary>
 public record OrderAttentionCountDto
 {

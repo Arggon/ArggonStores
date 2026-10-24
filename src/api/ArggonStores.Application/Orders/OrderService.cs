@@ -397,6 +397,28 @@ public class OrderService : IOrderService
         return storedUtc.Ticks / 10 == expected.UtcDateTime.Ticks / 10;
     }
 
+    public async Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeResolvedBy, CancellationToken cancellationToken = default)
+    {
+        if (await _orderRepository.GetByIdAsync(orderId, cancellationToken) is not { } order || order.StoreId != storeId)
+        {
+            return null;
+        }
+
+        var rows = await _orderRepository.GetAttentionHistoryAsync(orderId, storeId, cancellationToken);
+
+        // #783 (Gonzalo): who resolved a flag is visible to store admins (Managers) only. The
+        // field is never filled for other staff, so it can't leak through the JSON.
+        return rows.Select(r => new OrderAttentionHistoryDto
+        {
+            Event = r.Entry.Event.ToString(),
+            Reason = r.Entry.Reason.ToString(),
+            PaymentId = r.Entry.ProviderPaymentId,
+            At = DateTime.SpecifyKind(r.Entry.CreatedAt, DateTimeKind.Utc),
+            ResolvedByUserId = includeResolvedBy ? r.Entry.ResolvedBy : null,
+            ResolvedByName = includeResolvedBy ? r.ResolvedByName : null,
+        }).ToList();
+    }
+
     public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
         _orderRepository.CountNeedsAttentionAsync(storeId, cancellationToken);
 
@@ -456,6 +478,8 @@ public class OrderService : IOrderService
             {
                 throw new OrderConcurrencyException("El pedido no tiene una alerta activa.");
             }
+
+            _orderRepository.AddAttentionHistory(OrderAttentionHistory.Resolved(order, resolvedReason, resolvedBy, now));
 
             await _unitOfWork.SaveChangesAsync(ct);
             return true;
@@ -1148,10 +1172,17 @@ public class OrderService : IOrderService
     /// Raises the shared attention flag (PM precedence keeps the more severe reason) and
     /// queues an audit entry for every raised reason, kept or not.
     /// </summary>
-    private static void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
+    private void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
     {
         var previous = order.AttentionResolvedAt is null ? order.AttentionReason : OrderAttentionReason.None;
-        order.RaiseAttention(reason, now);
+        if (order.RaiseAttention(reason, now))
+        {
+            // #783: one append-only history row whenever the stored reason is set or
+            // overwritten, in the same transaction as the order update. A raise kept back by
+            // precedence changes nothing and stays in the structured log only.
+            _orderRepository.AddAttentionHistory(OrderAttentionHistory.Raised(order, reason, paymentId, now));
+        }
+
         audit.Add(new AttentionAuditEntry(order.Id, order.StoreId, reason, previous, order.AttentionReason, paymentId, now));
     }
 

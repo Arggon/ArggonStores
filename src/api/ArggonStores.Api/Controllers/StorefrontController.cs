@@ -498,6 +498,22 @@ public class StorefrontController : ControllerBase
         return Ok(new OrderAttentionCountDto { Count = count });
     }
 
+    /// <summary>
+    /// Full attention history of an order (#783), store-scoped. Who resolved each flag is
+    /// returned to store admins (Manager) only; Cashiers get the same rows without it.
+    /// </summary>
+    [HttpGet("orders/{id:guid}/attention-history")]
+    [Authorize(Roles = "Manager,Cashier")]
+    public async Task<ActionResult<List<OrderAttentionHistoryDto>>> GetAttentionHistory(Guid id)
+    {
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+            return Forbid();
+
+        var history = await _orderService.GetAttentionHistoryAsync(id, storeId.Value, User.IsInRole("Manager"), HttpContext.RequestAborted);
+        return history is null ? NotFound() : Ok(history);
+    }
+
     /// <summary>A Manager marks the order's attention flag as resolved (#758).</summary>
     [HttpPost("orders/{id:guid}/attention/resolve")]
     [Authorize(Roles = "Manager")]

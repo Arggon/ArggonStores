@@ -1011,6 +1011,42 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(OrderAttentionReason.InMediation, order.AttentionReason);
     }
 
+    [Fact]
+    public async Task AttentionHistory_CashierNeverGetsResolvedBy_ManagerDoes_OtherStore404()
+    {
+        // #783 (Gonzalo): who resolved a flag is for store admins only, enforced in the API.
+        var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.InMediation);
+        await using (var seed = _fixture.CreateContext())
+        {
+            var order = await seed.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == flaggedId);
+            seed.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(order, OrderAttentionReason.InMediation, "783001", FlagRaisedAt));
+            await seed.SaveChangesAsync();
+        }
+
+        SetAuthorization(StoreBUserId);
+        Assert.Equal(HttpStatusCode.OK, (await PostResolveAsync(flaggedId, "InMediation")).StatusCode);
+
+        SetAuthorization(StoreBUserId, "Cashier");
+        var cashier = await _client.GetAsync($"/api/storefront/orders/{flaggedId}/attention-history");
+        Assert.Equal(HttpStatusCode.OK, cashier.StatusCode);
+        var cashierJson = await cashier.Content.ReadAsStringAsync();
+        var cashierRows = JsonSerializer.Deserialize<List<OrderAttentionHistoryDto>>(cashierJson, JsonOptions)!;
+        Assert.Equal(new[] { "Raised", "Resolved" }, cashierRows.Select(r => r.Event));
+        Assert.Equal("783001", cashierRows[0].PaymentId);
+        Assert.DoesNotContain("resolvedBy", cashierJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(StoreBUserId.ToString(), cashierJson, StringComparison.OrdinalIgnoreCase);
+
+        SetAuthorization(StoreBUserId);
+        var managerRows = await _client.GetFromJsonAsync<List<OrderAttentionHistoryDto>>($"/api/storefront/orders/{flaggedId}/attention-history", JsonOptions);
+        Assert.Equal(StoreBUserId, managerRows![1].ResolvedByUserId);
+        Assert.False(string.IsNullOrEmpty(managerRows[1].ResolvedByName));
+        Assert.Null(managerRows[0].ResolvedByUserId);
+
+        SetAuthorization(StoreAUserId);
+        var otherStore = await _client.GetAsync($"/api/storefront/orders/{flaggedId}/attention-history");
+        Assert.Equal(HttpStatusCode.NotFound, otherStore.StatusCode);
+    }
+
     private void SetAuthorization(Guid userId, string role = "Manager")
     {
         Guid? storeId = null;
