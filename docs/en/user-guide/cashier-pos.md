@@ -32,7 +32,7 @@ Tap **PAGAR AHORA** to open **Seleccioná el método de pago**:
 - **Reprinting:** use **Imprimir recibo** in **Pedidos online**, or **Reimprimir recibo** in **Historial de ventas** (`https://<production-domain>/inventory/sales-history`, Managers only).
 - There is no email or WhatsApp sending.
 
-> **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists.
+> **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists. How to invoice meanwhile: [chapter 5](receipt-not-invoice.md).
 
 There is no supported-printer list. If the browser lacks WebUSB, you'll see **WebUSB no soportado**. If no printer is found, you'll see **No se encontró una impresora térmica compatible**. Practical tip (not a guarantee): use desktop Chrome or Edge.
 

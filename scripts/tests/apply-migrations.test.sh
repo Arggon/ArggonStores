@@ -32,11 +32,11 @@ echo "dotnet $*" >> "$LOG"
 echo "ENV_CONN[$1 $2 $3]=$ConnectionStrings__DefaultConnection" >> "$LOG"
 case "$1 $2 $3" in
   "tool restore "*) exit 0 ;;
-  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; exit "${LIST_EXIT:-0}" ;;
+  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
+    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\n[ -z "${BUNDLE_OUT:-}" ] || echo "$BUNDLE_OUT"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
 esac
 exit 0
 SH
@@ -67,7 +67,7 @@ case_am() { local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; check
 HOSTRE='Host=postgres-zte5gyclyjcfe\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
 MODE=apply MUST='^bundle ' case_am "apply: success" 0
 no_leak "apply"
-MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=0\$" case_am "apply: Entra connection string in env (admin name from token oid, timeout 0)" 0
+MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s\$" case_am "apply: Entra connection string in env (admin name from token oid, #826 default timeouts)" 0
 MODE=apply MUST='ENV_CONN\[ef migrations bundle\]=Host=build\.invalid' case_am "apply: bundle built with a placeholder, no token during the build" 0
 MODE=apply MUST='get-access-token --resource-type oss-rdbms' case_am "apply: token for oss-rdbms" 0
 MODE=apply MUST='-r linux-x64' case_am "apply: self-contained linux-x64 bundle" 0
@@ -78,12 +78,61 @@ MODE=apply MUST='Could not get an Entra token' MUSTNOT='^bundle ' case_am "apply
 MODE=apply MUST='is not a Microsoft Entra admin' MUSTNOT='^bundle ' case_am "apply: principal not an Entra admin exits 3" 3 ADMIN_NAME=None
 no_leak "not-admin path"
 MODE=apply MUST="task.setsecret\]${TOKEN}\$" case_am "apply: token masked under ADO" 0 TF_BUILD=True
-MODE=apply MUST="task.setsecret\]Host=.*Command Timeout=0\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
+MODE=apply MUST="task.setsecret\]Host=.*Options=-c lock_timeout=5s\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
 no_leak "apply under ADO"
 MODE=list MUST='migrations list' MUSTNOT='bundle' case_am "list: read-only, no bundle built or run" 0
 no_leak "list"
 MODE=list MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "list: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=bogus case_am "usage error exits 2" 2
+# #826 (c): bounded command timeout + session lock_timeout, overridable, validated first.
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=0$' case_am "apply: MIGRATION_*_TIMEOUT=0 override restores no timeouts" 0 MIGRATION_COMMAND_TIMEOUT=0 MIGRATION_LOCK_TIMEOUT=0
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=3600;Options=-c lock_timeout=750ms$' case_am "apply: custom timeouts passed through" 0 MIGRATION_COMMAND_TIMEOUT=3600 MIGRATION_LOCK_TIMEOUT=750ms
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' case_am "apply: effective timeouts logged" 0
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT='Host=evil|get-access-token|^bundle |migrations bundle' case_am "apply: invalid lock timeout exits 2 before build or token" 2 "MIGRATION_LOCK_TIMEOUT=5s;Host=evil"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token|^bundle ' case_am "apply: invalid command timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=15m
+MODE=list MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token' case_am "list: invalid timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=-1
+INJ=$'5s\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes'
+VSO_BAD='setvariable|MIGRATIONS_APPLIED|^##vso\[task\.setvariable'
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in lock timeout rejected, value not echoed" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in command timeout rejected, value not echoed" 2 "MIGRATION_COMMAND_TIMEOUT=$INJ"
+MODE=list MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "list: newline ##vso injection rejected" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='PG_SERVER is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_SERVER rejected" 2 "PG_SERVER=$INJ"
+MODE=apply MUST='PG_DATABASE is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_DATABASE rejected" 2 "PG_DATABASE=$INJ"
+# Only one ##vso line (the logissue) may appear on an injection attempt.
+MODE=apply case_am "apply: injection rejected (exit)" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"; n="$(grep -c '##vso' "$T/stdout")"; [ "$n" = 1 ] && ok "apply: injection output has exactly one ##vso line (logissue)" || ko "apply: injection output has $n ##vso lines"
+MODE=apply MUST='bundle failed; deploy stopped' MUSTNOT='hit lock_timeout|command timeout \(MIGRATION' case_am "apply: dropped connection gets no timeout hint" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException (0x80004005): Exception while reading from stream ---> System.IO.EndOfStreamException: Attempted to read past the end of the stream."
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: 57014 named as command timeout" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=57014: canceling statement due to user request"
+MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: command timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt"
+MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other failure gets only the generic message" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=42P07: relation already exists"
+# Reviewer L1: the bundle's own output can't inject ADO logging commands.
+BOUT=$'42P07: boom\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##[error]fake'
+MODE=apply MUST='^#~#vso\[task\.setvariable' MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (failure)" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT"
+MODE=apply MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (success)" 0 "BUNDLE_OUT=$BOUT"
+NOVSO() { n="$(grep -i '##vso' "$T/stdout" | grep -vc '^##vso\[task\.\(logissue\|setsecret\)')"; [ "$n" = 0 ] && ok "$1: no case-insensitive ##vso left" || ko "$1: $n ##vso lines left"; }
+# Two matches on one line, and leading whitespace before ##vso[, are all neutralized.
+BOUT3="x ##vso[task.setvariable variable=A]1 ##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes
+   ##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+MODE=apply MUST='^x #~#vso\[task\.setvariable variable=A\]1 #~#VSO\[task' case_am "apply: two ##vso on one line both neutralized" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: two per line"
+MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before ##vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
+# list (DRY_RUN) output goes through the same filter, stderr included, and keeps its exit code.
+LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
+MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
+MODE=list MUST='EF migrations list failed' MUSTNOT='##\[error\]fake' case_am "list: failure exit preserved through the filter" 1 LIST_EXIT=3 "LIST_OUT=$LOUT"; NOVSO "list: failure"
+# Empty timeouts (ADO passes unset variables as "") mean the defaults, not exit 2.
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_LOCK_TIMEOUT uses 5s" 0 MIGRATION_LOCK_TIMEOUT=
+MODE=apply MUST='Command Timeout=900;' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_COMMAND_TIMEOUT uses 900" 0 MIGRATION_COMMAND_TIMEOUT=
+MODE=list MUSTNOT='is invalid' case_am "list: both timeouts empty use the defaults" 0 MIGRATION_LOCK_TIMEOUT= MIGRATION_COMMAND_TIMEOUT=
+# ADO matches ##vso[ case-insensitively: mixed-case variants must be neutralized too (case kept).
+for V in VSO Vso vSo; do
+  BOUT2="42P07: boom
+##${V}[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+  for X in 1 0; do
+    MODE=apply MUST="^#~#${V}\[task\.setvariable" case_am "apply: ##${V}[ in bundle output neutralized (exit $X)" "$X" "BUNDLE_EXIT=$X" "BUNDLE_OUT=$BOUT2"
+    NOVSO "apply: ##${V}[ (exit $X)"
+  done
+done
+MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout still named through the filter" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
 # --connection must never come back (argv is visible in ps and /proc).
 for m in apply list; do
   MODE=$m am >/dev/null
