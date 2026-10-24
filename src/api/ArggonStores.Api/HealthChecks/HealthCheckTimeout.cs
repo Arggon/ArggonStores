@@ -10,9 +10,6 @@ internal static class HealthCheckTimeout
 {
     public static readonly TimeSpan Database = TimeSpan.FromSeconds(3);
 
-    /// <summary>Framework <c>timeout:</c> backstop on the registrations, derived so the two can't drift.</summary>
-    public static readonly TimeSpan Backstop = Database + TimeSpan.FromSeconds(1);
-
     public static async Task<T> RunAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         TimeSpan timeout,
