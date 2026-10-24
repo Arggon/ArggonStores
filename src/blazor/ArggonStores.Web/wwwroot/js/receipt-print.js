@@ -10,12 +10,64 @@ const GS = 0x1D;
 
 let cachedDevice = null;
 
+/**
+ * ESC/POS code page (#852). Printers boot into PC437, which has no Á/Í/Ó/Ú
+ * and garbles UTF-8 multi-byte sequences, so every receipt selects PC858
+ * (PC850 + €) with `ESC t 19` right after `ESC @` and all text is encoded to
+ * match. n=19 is PC858 in Epson's ESC t table and is what common Epson-
+ * compatible clones (Xprinter, 3nStar, Gadnic) use for it as well; PC858
+ * covers every Spanish character (á é í ó ú Á É Í Ó Ú ñ Ñ ü Ü ¿ ¡ °).
+ */
+export const CODE_PAGE_PC858 = 19;
+
+/** PC858 upper half: index i is the character at byte 0x80 + i. */
+const PC858_HIGH =
+  'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00AD±‗¾¶§÷¸°¨·¹³²■\u00A0';
+
+const PC858_ENCODE = new Map(Array.from(PC858_HIGH, (ch, i) => [ch, 0x80 + i]));
+
+/** Typographic characters common in pasted product names, mapped to ASCII. */
+const ASCII_FALLBACKS = new Map([
+  ['\u2018', "'"], ['\u2019', "'"], ['\u201C', '"'], ['\u201D', '"'],
+  ['\u2013', '-'], ['\u2014', '-'], ['\u2026', '...'], ['\u00A0', ' '],
+]);
+
+function encodeChar(ch, out) {
+  const cp = ch.codePointAt(0);
+  if (cp < 0x80) { out.push(cp); return; }
+  const b = PC858_ENCODE.get(ch);
+  if (b !== undefined && ch !== '\u00A0') { out.push(b); return; }
+  const mapped = ASCII_FALLBACKS.get(ch);
+  if (mapped !== undefined) { for (const c of mapped) out.push(c.charCodeAt(0)); return; }
+  // Strip accents (e.g. "ő" -> "o"); the base letter is retried so a
+  // decomposition that lands on a PC858 character still prints it.
+  const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (base && base !== ch) { for (const c of base) encodeChar(c, out); return; }
+  out.push(0x3F); // '?': never send raw UTF-8 bytes (mojibake on PC858)
+}
+
+/**
+ * Encode text for the PC858 code page. ASCII is unchanged, so receipts with
+ * no accents produce the same bytes as before.
+ * @param {string} text
+ * @returns {Uint8Array}
+ */
+export function encodeCp858(text) {
+  const out = [];
+  for (const ch of String(text).normalize('NFC')) encodeChar(ch, out);
+  return Uint8Array.from(out);
+}
+
 function textEncoder() {
-  return new TextEncoder('utf-8');
+  return { encode: encodeCp858 };
 }
 
 function buildInit() {
   return new Uint8Array([ESC, 0x40]);
+}
+
+function buildCodePage() {
+  return new Uint8Array([ESC, 0x74, CODE_PAGE_PC858]);
 }
 
 function buildCenter() {
@@ -96,6 +148,7 @@ export function buildReceiptCommands(data) {
   const chunks = [];
 
   chunks.push(buildInit());
+  chunks.push(buildCodePage());
   chunks.push(buildCashDrawer());
 
   // Store header
