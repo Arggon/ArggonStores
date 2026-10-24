@@ -7,6 +7,12 @@
 --   * owns any table, view, sequence or function in the public schema, or the schema itself
 --   * is a member of the role that owns any of those objects
 --   * is a member of azure_pg_admin (Azure Flexible Server)
+--   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; run
+--     REVOKE CREATE ON SCHEMA public FROM PUBLIC there)
+--   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
+--     pg_execute_server_program, pg_read_server_files or pg_write_server_files
+-- It also fails when any SECURITY DEFINER function exists in schema public (EXECUTE is
+-- granted to PUBLIC by default, so the app could run code with the owner's rights).
 -- It changes nothing. It prints only role and object names, never data or credentials.
 DO $$
 DECLARE
@@ -50,7 +56,25 @@ BEGIN
            AND pg_has_role(r.oid, 'azure_pg_admin', 'MEMBER') THEN
             problems := problems || format('%I is a member of azure_pg_admin', r.rolname);
         END IF;
+
+        IF has_schema_privilege(r.oid, 'public', 'CREATE') THEN
+            problems := problems || format('%I has CREATE on schema public', r.rolname);
+        END IF;
+
+        problems := problems || ARRAY(
+            SELECT format('%I is a member of %I', r.rolname, p.rolname)
+            FROM pg_roles p
+            WHERE p.rolname IN ('pg_read_all_data', 'pg_write_all_data', 'pg_execute_server_program',
+                                'pg_read_server_files', 'pg_write_server_files')
+              AND pg_has_role(r.oid, p.oid, 'MEMBER')
+        );
     END LOOP;
+
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+    );
 
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');

@@ -85,6 +85,42 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         }
     }
 
+    [Theory]
+    [InlineData("create", "GRANT CREATE ON SCHEMA public TO {0};", "REVOKE CREATE ON SCHEMA public FROM {0};", "has CREATE on schema public")]
+    [InlineData("wad", "GRANT pg_write_all_data TO {0};", "", "is a member of pg_write_all_data")]
+    [InlineData("rad", "GRANT pg_read_all_data TO {0};", "", "is a member of pg_read_all_data")]
+    [InlineData("exe", "CREATE ROLE {0}_mid NOLOGIN IN ROLE pg_execute_server_program; GRANT {0}_mid TO {0};", "DROP ROLE IF EXISTS {0}_mid;", "is a member of pg_execute_server_program")]
+    [InlineData("rsf", "GRANT pg_read_server_files TO {0};", "", "is a member of pg_read_server_files")]
+    [InlineData("wsf", "GRANT pg_write_server_files TO {0};", "", "is a member of pg_write_server_files")]
+    [InlineData("sdf", "CREATE FUNCTION public.secdef_853() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "DROP FUNCTION IF EXISTS public.secdef_853();", "SECURITY DEFINER function public.secdef_853")]
+    public async Task OwnershipCheck_Fails_OnSecurityP3Violations(string tag, string setup, string cleanup, string expected)
+    {
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var login = "p3_" + tag + "_853";
+
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN IN ROLE arggon_app;");
+        try
+        {
+            await ExecAsync(owner, script);
+            await ExecAsync(owner, string.Format(setup, login));
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains(expected, ex.MessageText);
+        }
+        finally
+        {
+            if (cleanup.Length > 0)
+            {
+                await ExecAsync(owner, string.Format(cleanup, login));
+            }
+
+            await ExecAsync(owner, $"DROP OWNED BY {login}; DROP ROLE {login};");
+            await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}_mid;");
+        }
+    }
+
     [Fact]
     public async Task AppLogin_RunsEfQueries()
     {
