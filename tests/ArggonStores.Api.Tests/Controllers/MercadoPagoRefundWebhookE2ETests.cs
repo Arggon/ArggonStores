@@ -353,6 +353,29 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     }
 
     [Fact]
+    public async Task OversizedChunkedBody_WithoutContentLength_Returns413_AndStoresNothing()
+    {
+        var padding = new string(' ', WebhookRequeuePolicy.MaxBodyBytes);
+        var body = NextBody("payment.created").Insert(1, padding);
+
+        var response = await PostAsync(ChunkedContent(body));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.False(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
+    public async Task ChunkedBody_WithinLimit_IsProcessed()
+    {
+        var response = await PostAsync(ChunkedContent(NextBody("payment.created")));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.True(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
     public async Task NewDelivery_ForFailedEvent_LeavesItFailed()
     {
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
@@ -489,7 +512,24 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return $"{{\"id\":{id},\"topic\":\"payment\",\"action\":\"{action}\",\"data\":{{\"id\":\"{PaymentId}\"}}}}";
     }
 
-    private async Task<HttpResponseMessage> PostAsync(string body)
+    // #914: a stream of unknown length is sent chunked, with no Content-Length header.
+    private static HttpContent ChunkedContent(string body)
+    {
+        var content = new StreamContent(new UnseekableStream(Encoding.UTF8.GetBytes(body)));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        content.Headers.ContentLength = null;
+        return content;
+    }
+
+    private sealed class UnseekableStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+    }
+
+    private Task<HttpResponseMessage> PostAsync(string body) =>
+        PostAsync(new StringContent(body, Encoding.UTF8, "application/json"));
+
+    private async Task<HttpResponseMessage> PostAsync(HttpContent content)
     {
         var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         var manifest = $"id:{PaymentId};request-id:req-e2e;ts:{ts};";
@@ -498,7 +538,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={PaymentId}&cliente={StoreId}")
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = content,
         };
         request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
         request.Headers.Add("x-request-id", "req-e2e");
