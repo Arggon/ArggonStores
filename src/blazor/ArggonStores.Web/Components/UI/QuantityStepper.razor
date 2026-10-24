@@ -11,7 +11,7 @@
          - this cell needs min-w-0, or it refuses to shrink below the input plus
            the unit label;
          - the input needs an explicit min-width to become shrinkable at all, and
-           min-w-11 (44px) was that floor (now min-w-[6ch], see #920): it yields width first, and it is why the
+           min-w-11 (44px) is that floor in the one-row layout (see #920 below): it yields width first, and it is why the
            stepper's minimum is the two 44px touch targets instead of the 241px its
            content wanted — which is what used to exceed the max-w-[240px] below and
            spill the + over whatever followed the stepper. Do not "simplify" it to
@@ -21,13 +21,15 @@
            middle cell; the middle cell wraps (flex-wrap) so the shrink-0 unit label
            drops below the quantity when both don't fit, instead of painting over +.
            The input is centred (text-center) so the wrapped stack reads as one.
-         - #920: the input's floor is min-w-[6ch] (in its own text-2xl font, so it
-           scales with text size) — enough for "12.345"/"1,250"/"999" — instead of a
-           px floor that clipped the value at 200% text. When the stepper's own width
-           (container query, rem-based so it tracks text size) can't fit −, the
-           6ch value and + on one row, the value cell takes a full row above the
-           buttons (order-first basis-full) and the stepper grows taller instead of
-           clipping. At 100% text in the usual >=12rem width it stays one row. *@
+         - #920 / #930: the input's floor is min-w-[calc(6ch+1rem)] (its own text-2xl
+           font, so it scales with text size), enough for "12.345"/"999", but only
+           while the value has its own row. The stepper is a size container: under
+           10rem (160px at 100% text, 320px at 200%) the value cell takes a full row
+           above −/+ (order-first basis-full) and the stepper grows taller instead of
+           clipping. At >=10rem it is inline between the buttons with dev's min-w-11
+           floor, so at 100% text the 240px and 182px (cart at 1366) steppers keep
+           dev's one-row layout with the unit inline, and every <=240px stepper
+           wraps at 200%. *@
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
@@ -35,10 +37,10 @@
             class="cursor-pointer shrink-0 w-[48px] h-[48px] min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">remove</span>
     </button>
-    <div class="flex-1 flex flex-wrap min-w-0 items-center justify-center gap-x-1 order-first basis-full @@[12rem]:order-none @@[12rem]:basis-0">
+    <div class="flex-1 flex flex-wrap min-w-0 items-center justify-center gap-x-1 order-first basis-full @@[10rem]:order-none @@[10rem]:basis-0">
         <input id="@InputId"
                @ref="_inputElement"
-               class="w-20 grow min-w-[6ch] bg-transparent border-none text-center font-headline text-2xl font-bold tabular-nums focus:ring-0 text-on-surface px-2 py-0 input-spring"
+               class="w-20 grow min-w-[calc(6ch+1rem)] @@[10rem]:min-w-11 bg-transparent border-none text-center font-headline text-2xl font-bold tabular-nums focus:ring-0 text-on-surface px-2 py-0 input-spring"
                type="number"
                value="@_displayText"
                @oninput="HandleInput"

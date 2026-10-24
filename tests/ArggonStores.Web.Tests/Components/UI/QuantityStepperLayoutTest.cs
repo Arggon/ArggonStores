@@ -45,23 +45,30 @@ public class QuantityStepperLayoutTest : BunitContext
     }
 
     [Fact]
-    public void Stepper_Input_YieldsWidthDownToThe44pxFloor_AndNotToZero()
+    public void Stepper_Input_YieldsWidthDownToTheWrapped6chFloor_AndNotToZero()
     {
         // The input is what gives up width when the container is narrow. Note the
         // mechanism: a flex item's automatic minimum size is min-content only while
-        // min-width is `auto`, so `min-w-11` is what makes the input shrinkable at
-        // all — and it floors the result at 44px, keeping the quantity legible.
-        // `min-w-0` here would be the opposite of the fix: it would let the input
-        // collapse to zero width. w-20 is the preferred width (#715 narrowed it from w-24 so
-        // "3 und" still fits on one line at 100% text once the cell can wrap).
+        // min-width is `auto`, so a non-auto min-width is what makes the input
+        // shrinkable at all. #920: in the wrapped layout (stepper under 10rem) that
+        // floor is min-w-[calc(6ch+1rem)] — 6ch of the input's own font plus its
+        // px-2 padding, so it tracks text size — while the one-row layout restores
+        // dev's 44px min-w-11 via @[10rem], keeping the quantity legible at 100%
+        // text. `min-w-0` here would be the opposite of the fix: it would let the
+        // input collapse to zero width. w-20 is the preferred width (#715 narrowed
+        // it from w-24 so "3 und" still fits on one line at 100% text once the cell
+        // can wrap).
         var input = RenderStepper().Find("#layout-stepper-input");
 
         var classes = input.ClassName;
 
         // #920: the floor is 6ch of the input's own font, not a px width, so it
         // grows with text size and "12.345" / "999" stay fully visible at 200%.
-        Assert.Contains("min-w-[6ch]", classes);
-        Assert.DoesNotContain("min-w-11", classes);
+        // It applies only while the value has its own row (stepper under 10rem);
+        // in the one-row layout dev's 44px floor is restored (#930 QA) so the unit
+        // stays inline at 100% text.
+        Assert.Contains("min-w-[calc(6ch+1rem)]", classes);
+        Assert.Contains("@[10rem]:min-w-11", classes);
         Assert.Contains("w-20", classes);
         Assert.DoesNotContain("min-w-0", classes);
     }
@@ -126,10 +133,11 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_ValueCell_TakesItsOwnRowWhenTheStepperIsTooNarrow()
     {
-        // #920: when the stepper (a size container) is under 12rem — which at 200%
-        // text is always — the value cell spans a full row above −/+ so the
-        // stepper grows taller instead of clipping the value. At >=12rem it is
-        // back inline between the buttons, keeping the 100% layout.
+        // #920: when the stepper (a size container) is under 10rem — 160px at 100%
+        // text, 320px at 200%, so every <=240px stepper wraps at 200% while the
+        // 182px (cart at 1366) and 240px steppers stay one row at 100% — the value
+        // cell spans a full row above −/+ so the stepper grows taller instead of
+        // clipping the value. At >=10rem it is inline between the buttons.
         var cut = RenderStepper();
         var root = cut.Find("div").ClassName;
         var cell = MiddleCell(cut).ClassName;
@@ -138,7 +146,22 @@ public class QuantityStepperLayoutTest : BunitContext
         Assert.Contains("flex-wrap", root);
         Assert.Contains("order-first", cell);
         Assert.Contains("basis-full", cell);
-        Assert.Contains("@[12rem]:order-none", cell);
-        Assert.Contains("@[12rem]:basis-0", cell);
+        Assert.Contains("@[10rem]:order-none", cell);
+        Assert.Contains("@[10rem]:basis-0", cell);
+    }
+
+    [Fact]
+    public void Stepper_WideValueFloor_DoesNotApplyInTheOneRowLayout()
+    {
+        // #930 QA: the 6ch floor applied in the one-row layout pushed the unit under
+        // the value at 100% text. Both breakpoints must be the same container size
+        // so the wide floor exists only while the value has its own row.
+        var cut = RenderStepper();
+        var input = cut.Find("#layout-stepper-input").ClassName;
+        var cell = MiddleCell(cut).ClassName;
+
+        Assert.DoesNotContain("@[12rem]", input + " " + cell);
+        Assert.Contains("@[10rem]:min-w-11", input);
+        Assert.Contains("@[10rem]:basis-0", cell);
     }
 }
