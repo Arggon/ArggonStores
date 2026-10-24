@@ -14,14 +14,21 @@
 # claim in the server's Entra admin list (no extra config).
 #   PG_SERVER (default postgres-zte5gyclyjcfe), PG_DATABASE (default stores),
 #   AZURE_RESOURCE_GROUP (required).
-# The connection string (with ";Command Timeout=0", #799 QA INVALID-index finding) is passed
-# ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
+# Timeouts (#826 item c): the bundle session starts with lock_timeout (MIGRATION_LOCK_TIMEOUT,
+# default 5s, via Npgsql "Options=-c lock_timeout=..."), so DDL queued behind app locks fails
+# fast instead of blocking every reader behind it. Migrations that SET lock_timeout = 0 before
+# CREATE INDEX CONCURRENTLY (#799/#800) still win (a session SET overrides the startup value;
+# RESET goes back to it). The client Command Timeout is bounded by MIGRATION_COMMAND_TIMEOUT
+# (seconds, default 900; 0 = none, the pre-#826 behavior). PosDbContextFactory honors an
+# explicit Command Timeout. An empty value means the default (ADO passes unset pipeline
+# variables as empty strings). Both are validated before any token is fetched (exit 2).
+# The connection string is passed ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
 # Token and connection string are registered with task.setsecret under Azure Pipelines.
 # The bundle is built with a placeholder connection (no secret during the build); the token
 # is fetched right before it is used.
 #
 # Exit codes: 0 ok, 1 migration/list/build failed, 2 usage, 3 auth failed (token or admin
-# lookup). Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`),
+# lookup). Exit 2 also covers an invalid MIGRATION_*_TIMEOUT. Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`),
 # AZ (default `az`), EF_BUNDLE_DIR (default a mktemp dir, removed on exit).
 set -euo pipefail
 set +x
@@ -37,6 +44,32 @@ AZ="${AZ:-az}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
 PG_DATABASE="${PG_DATABASE:-stores}"
+# Env values are never echoed when invalid: a newline in one could start an ADO ##vso logging
+# command (e.g. setting MIGRATIONS_APPLIED). Messages name the variable and the expected format only.
+if ! [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2
+  exit 2
+fi
+if ! [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2
+  exit 2
+fi
+MIGRATION_LOCK_TIMEOUT="${MIGRATION_LOCK_TIMEOUT:-5s}"
+MIGRATION_COMMAND_TIMEOUT="${MIGRATION_COMMAND_TIMEOUT:-900}"
+if ! [[ "$MIGRATION_LOCK_TIMEOUT" =~ ^[0-9]+(ms|s|min)?$ ]]; then
+  echo "##vso[task.logissue type=error]MIGRATION_LOCK_TIMEOUT is invalid: use a Postgres duration like 5s, 500ms or 2min (0 = no lock_timeout)." >&2
+  exit 2
+fi
+if ! [[ "$MIGRATION_COMMAND_TIMEOUT" =~ ^[0-9]+$ ]]; then
+  echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
+  exit 2
+fi
+# ADO parses logging commands per line and matches ##vso[ case-insensitively. Anything that
+# can carry DB- or env-controlled text goes through this before the step log: ##vso (any case)
+# and ##[ become #~#..., so no line can turn into a logging command (e.g. set MIGRATIONS_APPLIED).
+# Bracket classes instead of GNU sed's I flag, for portability.
+neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
+
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
 
 # Sets ConnectionStrings__DefaultConnection from a fresh Entra token. The token only ever
@@ -56,8 +89,8 @@ prod_connection() {
     echo "##vso[task.logissue type=error]The deploy service principal (objectId $oid) is not a Microsoft Entra admin on $PG_SERVER; deploy stopped (docs/runbooks/migrate-before-deploy.md)." >&2
     exit 3
   fi
-  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE"
-  local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=0"
+  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE (lock_timeout=$MIGRATION_LOCK_TIMEOUT, command timeout ${MIGRATION_COMMAND_TIMEOUT}s; 0 = none)" | neutralize
+  local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=$MIGRATION_COMMAND_TIMEOUT;Options=-c lock_timeout=$MIGRATION_LOCK_TIMEOUT"
   mask "$conn"
   # No --connection anywhere (#821 review): argv is visible in ps and /proc. dotnet ef and
   # the bundle both build the context through PosDbContextFactory, which reads this.
@@ -69,7 +102,11 @@ prod_connection() {
 if [ "$mode" = "list" ]; then
   prod_connection
   echo "== Migrations against prod (read-only; pending = no '(Applied)')"
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color
+  set +e
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize
+  rc=${PIPESTATUS[0]}
+  set -e
+  [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
   exit 0
 fi
 
@@ -83,7 +120,20 @@ ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTN
 
 echo "== Apply EF migrations bundle to prod"
 prod_connection
-if ! "$bundle" --no-color; then
+# Output is teed to a file only to name the failure; the bundle never prints the connection.
+# Its text can carry DB-controlled strings (exception messages), so ADO logging prefixes
+# goes through neutralize (see above) before it reaches the step log.
+blog="$dir/bundle.log"
+set +e
+"$bundle" --no-color 2>&1 | neutralize | tee "$blog"
+rc=${PIPESTATUS[0]}
+set -e
+if [ "$rc" -ne 0 ]; then
+  if grep -qE '55P03' "$blog"; then
+    echo "##vso[task.logissue type=error]A migration hit lock_timeout ($MIGRATION_LOCK_TIMEOUT): another session holds a lock it needs. Nothing past the failing step was applied. Find the blocker in pg_stat_activity, then re-run (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
+  elif grep -qE '57014|System\.TimeoutException' "$blog"; then
+    echo "##vso[task.logissue type=error]A migration exceeded the ${MIGRATION_COMMAND_TIMEOUT}s command timeout (MIGRATION_COMMAND_TIMEOUT). Check for INVALID indexes, then re-run, raising MIGRATION_COMMAND_TIMEOUT (or 0) only for a known-long migration (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
+  fi
   echo "##vso[task.logissue type=error]EF migrations bundle failed; deploy stopped. Re-run from a new process after checking for INVALID indexes (docs/runbooks/migrate-before-deploy.md)." >&2
   exit 1
 fi
