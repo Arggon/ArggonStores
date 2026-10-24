@@ -39,7 +39,11 @@
             <form @onsubmit="HandleSubmit" class="px-6 py-4 flex flex-col gap-4">
                 <div>
                     <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de barras</label>
-                    <input id="pfm-barcode" type="text" @bind="Form.Barcode" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" placeholder="Ej.: 7891234567890" />
+                    <input id="pfm-barcode" type="text" @bind="Form.Barcode" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" maxlength="@ProductValidator.BarcodeMaxLength" placeholder="Ej.: 7891234567890" />
+                    @if (HasError(nameof(Form.Barcode)))
+                    {
+                        <p id="pfm-barcode-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Barcode))</p>
+                    }
                 </div>
 
                 <div>
@@ -50,6 +54,7 @@
                            aria-invalid="@(HasError(nameof(Form.Name)) ? "true" : null)"
                            aria-describedby="@(HasError(nameof(Form.Name)) ? "pfm-name-error" : null)"
                            class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Name)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
+                           maxlength="@ProductValidator.NameMaxLength"
                            placeholder="Nombre del producto" />
                     @if (HasError(nameof(Form.Name)))
                     {
@@ -66,6 +71,10 @@
                         </span>
                         <span class="material-symbols-outlined text-[18px] text-on-surface-variant">edit</span>
                     </button>
+                    @if (HasError(nameof(Form.Description)))
+                    {
+                        <p id="pfm-description-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Description))</p>
+                    }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -128,6 +137,10 @@
                             <option value="Unit">Unidad</option>
                             <option value="Weight">Peso</option>
                         </select>
+                        @if (HasError(nameof(Form.UnitType)))
+                        {
+                            <p id="pfm-unit-type-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.UnitType))</p>
+                        }
                     </div>
                 </div>
 
@@ -422,6 +435,27 @@
         Errors.Clear();
         if (string.IsNullOrWhiteSpace(Form.Name))
             Errors[nameof(Form.Name)] = "El nombre es requerido";
+
+        // #854: the same shared catalog rules the API enforces (lengths, defined unit). The
+        // tax rate is checked below as a percentage, so the fraction rule is skipped here.
+        foreach (var error in ProductValidator.Validate(Form.Name, Form.Description, Form.Barcode, Form.UnitType, 0m))
+        {
+            switch (error.Field)
+            {
+                case ProductField.Name when error.Code == ProductValidationCode.TooLong:
+                    Errors[nameof(Form.Name)] = $"El nombre admite hasta {ProductValidator.NameMaxLength} caracteres";
+                    break;
+                case ProductField.Description:
+                    Errors[nameof(Form.Description)] = $"La descripción admite hasta {ProductValidator.DescriptionMaxLength} caracteres";
+                    break;
+                case ProductField.Barcode:
+                    Errors[nameof(Form.Barcode)] = $"El código de barras admite hasta {ProductValidator.BarcodeMaxLength} caracteres";
+                    break;
+                case ProductField.UnitType:
+                    Errors[nameof(Form.UnitType)] = "Elegí un tipo de unidad válido";
+                    break;
+            }
+        }
 
         // Invariant parse of the number inputs' DOM values: a culture-sensitive parse reads
         // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).

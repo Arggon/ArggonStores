@@ -140,6 +140,25 @@ public class ProductFormModalTest : BunitContext
         Assert.Throws<ElementNotFoundException>(() => Cut.Find("#pfm-stock"));
     }
 
+    // #854: the form runs the shared ProductValidator, so an overlong barcode is
+    // shown on the field and never sent to the API.
+    [Fact]
+    public void EditMode_OverlongBarcode_ShowsError_AndDoesNotSave()
+    {
+        var product = MakeProduct();
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        Cut.Find("#pfm-barcode").Change(new string('1', 51));
+        Submit();
+
+        Assert.Equal("El código de barras admite hasta 50 caracteres", Cut.Find("#pfm-barcode-error").TextContent);
+        _productService.Verify(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task EditMode_SaveWithChangedStock_UpdatesInventoryPreservingMinStock()
     {
