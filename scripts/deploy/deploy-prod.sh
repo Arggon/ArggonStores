@@ -135,8 +135,8 @@ API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuratio
 [ -n "$API_FQDN" ] || { echo "API FQDN not found" >&2; exit 1; }
 
 echo "== Verify API health / database readiness"
-curl -sf "https://${API_FQDN}/health/ready"; echo
-curl -sf "https://${API_FQDN}/health/live"; echo
+curl -sf --max-time 15 "https://${API_FQDN}/health/ready"; echo
+curl -sf --max-time 15 "https://${API_FQDN}/health/live"; echo
 
 echo "== Verify CORS preflight"
 headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"

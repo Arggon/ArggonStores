@@ -26,5 +26,8 @@ Tenés desactivado **Ventas con envío a domicilio** en **Configuración**. Con 
 ### Uso letra grande y el menú se esconde: ¿es un error?
 No, es a propósito. Cuando la pantalla es chica o usás letra grande, el menú lateral se esconde para dejar lugar al contenido. Abrilo con el botón **Menú de navegación**. Se cierra solo al elegir una opción, al tocar el fondo oscuro detrás del menú o con la tecla Escape.
 
+### ¿El ticket del POS sirve como factura?
+No. Lleva la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA** y la app todavía no emite facturas electrónicas. Mirá el [capítulo 5](05-ticket-y-factura.md).
+
 ### Otras consultas
 TODO: completar con consultas reales de soporte cuando haya datos. Mientras tanto, mirá el [playbook de soporte](../soporte/playbook-soporte.md) y [SUPPORT.md](../../../SUPPORT.md).

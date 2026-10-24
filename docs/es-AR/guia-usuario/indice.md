@@ -57,6 +57,10 @@
 - Uso letra grande y el menú se esconde: es a propósito
 - TODO: completar con consultas reales de soporte
 
+## Parte 8: El ticket no es una factura ([capítulo 5](05-ticket-y-factura.md))
+- Qué es el ticket del POS y la leyenda DOCUMENTO NO VÁLIDO COMO FACTURA
+- Cómo facturar mientras tanto con las herramientas de ARCA
+
 ## Anexos
 - Glosario
 - Roles y permisos (tabla)
