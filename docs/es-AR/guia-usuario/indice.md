@@ -60,4 +60,4 @@
 ## Anexos
 - Glosario
 - Roles y permisos (tabla)
-- Contacto y soporte: TODO
+- Contacto y soporte: [SUPPORT.md](../../../SUPPORT.md) (canales TODO) y [playbook de soporte](../soporte/playbook-soporte.md)

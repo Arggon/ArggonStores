@@ -160,10 +160,16 @@ stages:
       # skipped or failed pr-result leaves the output empty, so ci runs.
       dependsOn: pr_result
       condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      # Budget (#819): the folded detection + tracker steps take ~2-5 s (build 313:
+      # checkout 2 s, bootstrap/drift gate/validate under 1 s each); build + tests +
+      # format stay well under 10 min, so 55 min keeps a wide margin.
       timeoutInMinutes: 55
       steps:
         # Path detection (was the `changes` job). A PR build checks out the merge
         # commit, so HEAD^1 is the target branch and HEAD^1..HEAD is the PR's change set.
+        # fetchDepth 0 is kept for build and tests too (#819): the agent's work dir
+        # persists, so the fetch is incremental (~2 s in build 313), and detection
+        # needs HEAD^1, HEAD^2 and their history to be present.
         - checkout: self
           fetchDepth: 0
         - bash: |
@@ -171,8 +177,14 @@ stages:
             # Fail closed (QA #814): emit run-everything defaults FIRST, so a later
             # error leaves web/gate/tests=true (the final values below override them).
             # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
-            # step and job still runs; the last ci step then fails the job (red), so a
-            # broken detection never ends green or "succeeded with issues".
+            # step still runs; the last ci step then fails the job (red), so a broken
+            # detection never ends green or "succeeded with issues". css-bundle and
+            # merge-pr-harness still run on a failed ci; e2e does NOT (it needs ci
+            # to succeed).
+            # ERR trap blind spots: like `set -e`, it does not fire for a failure in an
+            # `if`/`while` test, on the left of `&&`/`||`, or in a non-last pipeline
+            # stage without pipefail. Keep every fallible command below a plain
+            # statement or assignment so a failure reaches the trap.
             # Harness: scripts/tests/ci-diff-step.test.sh.
             echo "##vso[task.setvariable variable=web;isOutput=true]true"
             echo "##vso[task.setvariable variable=gate;isOutput=true]true"
@@ -480,27 +492,30 @@ stages:
     - job: e2e
       displayName: e2e
       dependsOn: [ci, pr_result]
-      # Runs (everything) even if ci's path detection failed, but only after ci passed, never
-      # after a cancel (a custom condition ignores cancellation unless it says so),
-      # and not when pr-result reused a PR build's result.
+      # Runs only after ci passed (so NOT when ci's path detection failed: the
+      # fail-safe makes ci red), never after a cancel (a custom condition ignores
+      # cancellation unless it says so), and not when pr-result reused a PR build's
+      # result. An empty diff.tests output runs every step.
       condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
+      # Same variable name as in ci (#819): the steps of both jobs read
+      # variables['diff.tests'].
       variables:
-        RUN_TESTS: $[ dependencies.ci.outputs['diff.tests'] ]
+        diff.tests: $[ dependencies.ci.outputs['diff.tests'] ]
       timeoutInMinutes: 55
       steps:
         - bash: |
             echo "Tracker/docs-only PR (ci job, diff.tests=false): build and tests are"
             echo "skipped on purpose; this check is green because nothing they cover changed."
           displayName: Tracker/docs-only change, nothing to test
-          condition: and(succeeded(), eq(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), eq(variables['diff.tests'], 'false'))
         - checkout: self
           fetchDepth: 1
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - task: UseDotNet@2
           inputs:
             packageType: sdk
             useGlobalJson: true
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
         # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
         # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
@@ -513,11 +528,11 @@ stages:
             restoreKeys: |
               nuget | "$(Agent.OS)"
             path: $(NUGET_PACKAGES)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
         - bash: dotnet build
           displayName: Build
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,
         # arggon-pc, ...), where PLAYWRIGHT_BROWSERS_PATH persists in the agent's work dir
         # and the install step below downloads them only if missing (#778).
@@ -527,7 +542,7 @@ stages:
           inputs:
             key: 'ms-playwright | "$(Agent.OS)" | Directory.Packages.props'
             path: $(PLAYWRIGHT_BROWSERS_PATH)
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
         # Every self-hosted agent: skip the install (apt --with-deps + download check) when
         # the EXACT chromium + headless-shell revisions in the built Playwright's
@@ -544,17 +559,17 @@ stages:
             if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
           displayName: Playwright chromium (exact revision) installed?
           # Hosted agents keep the unconditional install: a restored cache still needs --with-deps (apt).
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), ne(variables['PW_HAVE'], 'true'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['PW_HAVE'], 'true'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # #806: record container kill/die/oom events and free memory while e2e runs.
         - bash: scripts/ci/e2e-infra-monitor.sh start "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: Start e2e infra monitor
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           continueOnError: true
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
@@ -564,10 +579,10 @@ stages:
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: scripts/ci/e2e-infra-monitor.sh stop "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: e2e infra summary (container kills, OOM, free memory)
-          condition: and(always(), ne(variables['RUN_TESTS'], 'false'))
+          condition: and(always(), ne(variables['diff.tests'], 'false'))
           continueOnError: true
         - bash: |
             set -u
