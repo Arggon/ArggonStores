@@ -168,7 +168,8 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         var response = await _client.PostAsJsonAsync("/api/products", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var message = await response.Content.ReadFromJsonAsync<string>();
+        // BadRequest(string) is a text/plain body, not JSON.
+        var message = await response.Content.ReadAsStringAsync();
         Assert.Matches("caracteres|Elegí Unidad o Peso", message);
     }
 
@@ -191,7 +192,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("código de barras", await response.Content.ReadFromJsonAsync<string>());
+        Assert.Contains("código de barras", await response.Content.ReadAsStringAsync());
     }
 
     private static string GenerateTestToken(Guid? storeId = null, string? fullName = null, string role = "Cashier")
