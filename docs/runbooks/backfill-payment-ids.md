@@ -63,11 +63,11 @@ dotnet ef migrations list -p src/api/ArggonStores.Infrastructure -s src/api/Argg
   --connection "$ConnectionStrings__DefaultConnection"
 ```
 
-> **STOP. Do not apply to prod without Gonzalo's explicit OK** for this step, and only after the backup above is verified and automigrate is off (#734).
+> **STOP. Do not apply to prod without Gonzalo's explicit OK** for this step, and only after the backup above is verified and automigrate is off (#734, #808).
 >
 > - [ ] Gonzalo's OK for step 2 received (date/who): ________
 > - [ ] Backup verified
-> - [ ] `deploy-prod.sh` no longer sets `db_automigrate=true` (#734)
+> - [ ] Deploying with `MIGRATIONS_APPLIED=yes` only after this step succeeded ([migrate-before-deploy.md](migrate-before-deploy.md))
 
 Then apply:
 
@@ -79,7 +79,7 @@ Then apply:
 
 Fallback, if no bundle is available: `dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"`.
 
-**Automigrate must be off for this deploy.** `deploy-prod.sh` still sets `db_automigrate=true` (line 98). That is a hard prerequisite to fix in #734 before the #759 prod deploy; until then the app would apply the migrations itself on startup instead of in this controlled step.
+**Automigrate is off in prod** (#734, #808). `scripts/deploy/deploy-prod.sh` passes `db_automigrate=false`, so the app never applies migrations on startup, and the deploy requires the `MIGRATIONS_APPLIED=yes` acknowledgement that this step ran. Follow [migrate-before-deploy.md](migrate-before-deploy.md) for the deploy itself.
 
 The #759 migrations are:
 
@@ -129,7 +129,7 @@ It backfills, checks for duplicates again, then builds and verifies all four ind
 - Re-running is safe: zero rows are updated and valid indexes are kept.
 - Exit codes: 0 success, 3 duplicates found, 1 other failure.
 
-Then roll out the new app version. Its startup auto-migrate (`Database:AutoMigrate`, #734) finds nothing pending.
+Then roll out the new app version. Its startup auto-migrate is off in prod (`db_automigrate=false`, #808); deploy it per [migrate-before-deploy.md](migrate-before-deploy.md).
 
 Manual SQL against prod: always use `psql -v ON_ERROR_STOP=1 -1 -f <file>` (no `-1` for `CONCURRENTLY` statements).
 
