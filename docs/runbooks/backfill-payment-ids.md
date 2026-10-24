@@ -67,7 +67,7 @@ dotnet ef migrations list -p src/api/ArggonStores.Infrastructure -s src/api/Argg
 >
 > - [ ] Gonzalo's OK for step 2 received (date/who): ________
 > - [ ] Backup verified
-> - [ ] Deploying with `MIGRATIONS_APPLIED=yes` only after this step succeeded ([migrate-before-deploy.md](migrate-before-deploy.md))
+> - [ ] Deploy run with `MIGRATIONS_APPLIED=yes` (skips the pipeline's automatic apply, #821) only after this step succeeded ([migrate-before-deploy.md](migrate-before-deploy.md))
 
 Then apply:
 
@@ -79,7 +79,7 @@ Then apply:
 
 Fallback, if no bundle is available: `dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"`.
 
-**Automigrate is off in prod** (#734, #808). `scripts/deploy/deploy-prod.sh` passes `db_automigrate=false`, so the app never applies migrations on startup, and the deploy requires the `MIGRATIONS_APPLIED=yes` acknowledgement that this step ran. Follow [migrate-before-deploy.md](migrate-before-deploy.md) for the deploy itself.
+**Automigrate is off in prod** (#734, #808): `scripts/deploy/deploy-prod.sh` passes `db_automigrate=false`, so the app never migrates on startup. The deploy itself (#820, #821) builds the migrations bundle from the deployed commit and runs `scripts/deploy/apply-migrations.sh apply` before rolling out, **unless** it is run with the `migrationsApplied` runtime parameter (`MIGRATIONS_APPLIED=yes`). After the manual apply in this step, run the deploy with `MIGRATIONS_APPLIED=yes` so it skips that automatic apply (without it the pipeline would apply pending migrations itself; none should be left, but keep it explicit). See [migrate-before-deploy.md](migrate-before-deploy.md).
 
 The #759 migrations are:
 
