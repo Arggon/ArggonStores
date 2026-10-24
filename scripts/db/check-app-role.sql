@@ -13,6 +13,11 @@
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
 -- It also fails when any SECURITY DEFINER function exists in schema public (EXECUTE is
 -- granted to PUBLIC by default, so the app could run code with the owner's rights).
+-- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
+-- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
+-- OrderAttentionHistory, or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- migrator's default privileges for arggon_app on tables and sequences in public are
+-- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
 DO $$
 DECLARE
@@ -68,7 +73,50 @@ BEGIN
                                 'pg_read_server_files', 'pg_write_server_files')
               AND pg_has_role(r.oid, p.oid, 'MEMBER')
         );
+
+        problems := problems || ARRAY(
+            SELECT format('%I has %s on %s', r.rolname, priv, c.relname)
+            FROM pg_class c
+            CROSS JOIN unnest(ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER']) AS priv
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+              AND has_table_privilege(r.oid, c.oid, priv)
+        );
+
+        problems := problems || ARRAY(
+            SELECT format('%I has %s on append-only %s', r.rolname, x.priv, x.rel)
+            FROM (VALUES ('OrderAttentionHistory', 'UPDATE'), ('OrderAttentionHistory', 'DELETE'),
+                         ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
+                         ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)
+            WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
+              AND has_table_privilege(r.oid, to_regclass(format('public.%I', x.rel)), x.priv)
+        );
     END LOOP;
+
+    -- Default privileges: the migrator (owner of __EFMigrationsHistory) must grant arggon_app
+    -- on future tables and sequences in public, and tables must get SELECT and INSERT only.
+    problems := problems || ARRAY(
+        SELECT format('default privileges for arggon_app on %s in public (for role %I) are missing',
+                      CASE t.objtype WHEN 'r' THEN 'tables' ELSE 'sequences' END,
+                      coalesce(pg_get_userbyid(mig.owner), '?'))
+        FROM (VALUES ('r'::"char"), ('S'::"char")) AS t(objtype)
+        CROSS JOIN (SELECT (SELECT relowner FROM pg_class WHERE oid = to_regclass('public."__EFMigrationsHistory"')) AS owner) mig
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM pg_default_acl d, aclexplode(d.defaclacl) a
+            WHERE d.defaclnamespace = 'public'::regnamespace
+              AND d.defaclobjtype = t.objtype
+              AND (mig.owner IS NULL OR d.defaclrole = mig.owner)
+              AND a.grantee = 'arggon_app'::regrole
+        )
+    );
+
+    problems := problems || ARRAY(
+        SELECT DISTINCT format('default privileges give arggon_app %s on new tables (for role %I)', a.privilege_type, pg_get_userbyid(d.defaclrole))
+        FROM pg_default_acl d, aclexplode(d.defaclacl) a
+        WHERE d.defaclobjtype = 'r'
+          AND a.grantee = 'arggon_app'::regrole
+          AND a.privilege_type NOT IN ('SELECT', 'INSERT')
+    );
 
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))

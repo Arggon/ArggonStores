@@ -49,8 +49,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 REVOKE INSERT, UPDATE, DELETE ON TABLE public."__EFMigrationsHistory" FROM arggon_app;
                 REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM arggon_app;
                 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO arggon_app;
-                ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;
-                ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;
+                ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;
+                ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;
                 """);
         }
 
@@ -62,8 +62,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 DO $$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;
-                        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;
+                        ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;
+                        ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;
                         REVOKE ALL ON ALL TABLES IN SCHEMA public FROM arggon_app;
                         REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM arggon_app;
                         REVOKE USAGE ON SCHEMA public FROM arggon_app;
