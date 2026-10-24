@@ -190,8 +190,8 @@ if (!builder.Environment.IsEnvironment("Testing"))
 
 builder.Services.AddHealthChecks()
     // Framework timeout as a backstop; the checks also bound themselves (HealthCheckTimeout).
-    .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: TimeSpan.FromSeconds(4))
-    .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: TimeSpan.FromSeconds(4))
+    .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: HealthCheckTimeout.Backstop)
+    .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: HealthCheckTimeout.Backstop)
     .AddCheck<PaymentIndexesHealthCheck>("payment_indexes", failureStatus: HealthStatus.Degraded)
     .AddCheck("api", () => HealthCheckResult.Healthy("API is running"))
     .AddAsyncCheck("pos", async ct =>
