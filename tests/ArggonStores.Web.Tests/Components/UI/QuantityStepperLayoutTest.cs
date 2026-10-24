@@ -58,7 +58,10 @@ public class QuantityStepperLayoutTest : BunitContext
 
         var classes = input.ClassName;
 
-        Assert.Contains("min-w-11", classes);
+        // #920: the floor is 6ch of the input's own font, not a px width, so it
+        // grows with text size and "12.345" / "999" stay fully visible at 200%.
+        Assert.Contains("min-w-[6ch]", classes);
+        Assert.DoesNotContain("min-w-11", classes);
         Assert.Contains("w-20", classes);
         Assert.DoesNotContain("min-w-0", classes);
     }
@@ -118,5 +121,24 @@ public class QuantityStepperLayoutTest : BunitContext
         Assert.Contains("flex-wrap", cell.ClassName);
         Assert.Contains("shrink-0", unit.ClassName);
         Assert.DoesNotContain("pr-4", unit.ClassName);
+    }
+
+    [Fact]
+    public void Stepper_ValueCell_TakesItsOwnRowWhenTheStepperIsTooNarrow()
+    {
+        // #920: when the stepper (a size container) is under 12rem — which at 200%
+        // text is always — the value cell spans a full row above −/+ so the
+        // stepper grows taller instead of clipping the value. At >=12rem it is
+        // back inline between the buttons, keeping the 100% layout.
+        var cut = RenderStepper();
+        var root = cut.Find("div").ClassName;
+        var cell = MiddleCell(cut).ClassName;
+
+        Assert.Contains("@container", root);
+        Assert.Contains("flex-wrap", root);
+        Assert.Contains("order-first", cell);
+        Assert.Contains("basis-full", cell);
+        Assert.Contains("@[12rem]:order-none", cell);
+        Assert.Contains("@[12rem]:basis-0", cell);
     }
 }
