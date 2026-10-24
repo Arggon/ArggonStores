@@ -1,0 +1,55 @@
+# Chapter 5: Shopper guide: find a store and buy online (draft)
+
+> English mirror of `docs/es-AR/guia-usuario/05-guia-cliente-compras.md`. Based on `dev` (f31c9223). UI labels are quoted in Spanish as the app shows them. Items marked **TODO** are unconfirmed.
+
+This guide is for people buying from an ArggonStores online store. Your account (sign-up, profile, addresses and **Mis pedidos**) is covered in a separate chapter (TODO).
+
+## 1. Find a store or a product (`/marketplace`)
+1. Go to `/marketplace`. At the top is the **Buscar tiendas o productos...** search box, and below it **Tiendas destacadas** (featured stores).
+2. Type what you want and tap **Explorar tiendas** (or press Enter). The search page opens (`/marketplace/stores`). With an empty search you see every store.
+3. On the search page, pick a tab:
+   - **Tiendas**: each store with its location. With no results you see "No se encontraron tiendas".
+   - **Productos**: searches every store. Each product lists the stores that carry it, with price and stock, and a **Ver tienda** button.
+4. Tapping a store takes you straight to its catalog. The store's detail page (`/marketplace/stores/{subdomain}/detail`) shows **Contacto** (phone and email, if the store added them) and an **Explorar productos** button.
+
+> Each store has its own cart, and each order is from one store only. TODO: the homepage says "Elegí productos de varias tiendas en un solo carrito" (pick products from several stores in one cart), but today the cart is kept per store. Confirm with product and fix the copy.
+
+## 2. Fill your cart (`/storefront/{subdomain}`)
+1. In the catalog, search with **Buscar productos...** and filter by category (**Todas** or a category).
+2. Tap **Agregar** on a product. For products sold by weight, choose the amount in **Seleccionar cantidad** and tap **Confirmar**. Out-of-stock products show **Agotado**.
+3. Tap a product to see its detail page, with a quantity and **Agregar al carrito**. If all available stock is already in your cart you see "Ya está en tu carrito".
+4. The cart (**Tu carrito**) lists each product, the **Subtotal** and the **Total**. You can change quantities or tap **Eliminar artículo**, then **Deshacer** to undo. On a phone, open it with **Ver carrito**.
+5. You can buy as a guest or tap **Iniciá sesión** to sign in.
+
+## 3. Complete the order: delivery or pickup
+1. Tap **Finalizar compra**.
+2. Under **Datos del pedido**, fill in **Nombre** and **Email** (required) and **Teléfono**.
+3. Under **Entrega**, choose **Envío a domicilio** (home delivery) or **Retiro en tienda** (in-store pickup). If the store doesn't deliver, this choice isn't shown and the order is for pickup.
+4. For **Envío a domicilio**, fill in **Dirección**, **Ciudad** and **Provincia** (required), plus **Dirección línea 2** and **Código postal** if you like. If you're signed in, you can pick a saved address or tick **Guardar esta dirección en mi perfil**.
+5. Tap **Confirmar pedido** (or **Cancelar** to go back to the cart).
+
+If something is missing, the app tells you: "El nombre y email del cliente son requeridos." or "Para envío a domicilio necesitamos dirección, ciudad y provincia.".
+
+TODO: delivery cost and times. The app doesn't calculate or show them; each store sets its own.
+
+## 4. Pay
+- **Envío a domicilio**: paid online with Mercado Pago.
+- **Retiro en tienda**: under **Pago**, choose **Pagar online (Mercado Pago)** or **Efectivo al retirar** (cash at pickup).
+
+After **Confirmar pedido** you see the **Pedido creado** screen with the order number (**Pedido**), **Total**, **Estado** and **Pago**:
+
+| Case | What you see |
+|---|---|
+| Paying with Mercado Pago | "Tu pedido está en espera de pago." Tap **Pagar ahora** and the app takes you to Mercado Pago. |
+| Cash at pickup | "¡Pedido confirmado!" You pay at the counter when you pick it up. |
+| The store has online payment turned off | "Recibimos tu pedido." The seller contacts you to arrange payment and delivery. |
+| The payment link couldn't be created | "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor." |
+
+When you come back from Mercado Pago you see **Estado del pedido**:
+- Payment approved: "Orden pagada. ¡Gracias!".
+- Payment rejected: "Pago fallido." ("Hubo un problema procesando tu pago. Por favor intentá de nuevo."). TODO: confirm whether **Pagar ahora** appears here to retry.
+- If the app can't find the order: "No encontramos este pedido", with **Volver a la tienda** and **Ver mis pedidos**. If you already paid, check your orders.
+
+**Crear otro pedido** takes you back to the catalog.
+
+TODO: withdrawal button ("botón de arrepentimiento", #740) isn't built yet.
