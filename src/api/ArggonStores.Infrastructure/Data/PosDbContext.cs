@@ -21,6 +21,7 @@ public class PosDbContext : DbContext
     public DbSet<EcommerceCart> EcommerceCarts => Set<EcommerceCart>();
     public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
+    public DbSet<OrderAttentionHistory> OrderAttentionHistory => Set<OrderAttentionHistory>();
     public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Store> Stores => Set<Store>();
@@ -747,6 +748,39 @@ public class PosDbContext : DbContext
                 .HasForeignKey(t => t.EcommerceOrderId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // #783: append-only attention audit. UPDATE/DELETE are rejected by the
+        // trg_OrderAttentionHistory_append_only trigger (AddOrderAttentionHistory migration),
+        // which also checks StoreId matches the order's store on INSERT. Orders are never
+        // hard-deleted, so the order FK is RESTRICT: deleting an order with history fails
+        // loudly instead of a cascade the trigger would reject anyway. ResolvedBy has no FK on
+        // purpose: an audit value must survive a user delete, and SET NULL would be an UPDATE.
+        modelBuilder.Entity<OrderAttentionHistory>(entity =>
+        {
+            entity.ToTable("OrderAttentionHistory", t =>
+            {
+                t.HasCheckConstraint("CK_OrderAttentionHistory_Event", "\"Event\" IN (1, 2)");
+                t.HasCheckConstraint("CK_OrderAttentionHistory_Reason", "\"Reason\" <> 0");
+                t.HasCheckConstraint(
+                    "CK_OrderAttentionHistory_ResolvedBy",
+                    "(\"Event\" = 2) = (\"ResolvedBy\" IS NOT NULL)");
+            });
+
+            entity.HasKey(h => h.Id);
+            entity.Property(h => h.Id).ValueGeneratedNever();
+            entity.Property(h => h.Event).HasConversion<short>();
+            entity.Property(h => h.Reason).HasConversion<int>();
+            entity.Property(h => h.ProviderPaymentId).HasMaxLength(64);
+            entity.Property(h => h.CreatedAt).IsRequired();
+
+            entity.HasOne<EcommerceOrder>()
+                .WithMany()
+                .HasForeignKey(h => h.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(h => new { h.OrderId, h.CreatedAt })
+                .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
