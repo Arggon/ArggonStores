@@ -1,0 +1,57 @@
+# Capítulo 8: Guía del cliente: tu cuenta (borrador)
+
+> Basado en el código de `dev` (67f8c7f2). Lo marcado **TODO** falta confirmar.
+
+Con una cuenta podés guardar tus datos y direcciones y ver tus pedidos de todas las tiendas. No es obligatoria: también podés comprar como invitado (guía de compras en el capítulo 6, PR #878).
+
+## 1. Creá tu cuenta (`/account/register`)
+1. En **Iniciar sesión** tocá **Registrate**, o entrá a `/account/register`.
+2. En **Crear cuenta** completá **Nombre completo**, **Email**, **Teléfono (opcional)**, **Contraseña** y **Confirmar contraseña**. La contraseña necesita "Mínimo 8 caracteres, con al menos una letra y un dígito.".
+3. Tocá **Crear cuenta**. Entrás directo a **Mi perfil**.
+
+Mensajes posibles: "El nombre completo es obligatorio.", "Ingresá un email válido." y "Las contraseñas no coinciden.".
+
+## 2. Iniciá sesión (`/login`)
+1. Entrá a `/login` (la dirección vieja `/account/login` te lleva ahí) o tocá **Iniciá sesión** en el carrito de una tienda.
+2. Completá **Usuario o email** y **Contraseña** y tocá **Iniciar sesión**. Si los datos no coinciden ves "Usuario, email o contraseña inválidos".
+3. Si ya estabas adentro ves "Ya iniciaste sesión." con links a tu perfil y tus pedidos.
+
+Si entrás a una página de tu cuenta sin sesión, ves **Iniciá sesión** ("Necesitás una cuenta para ver esta página.").
+
+TODO: recuperar la contraseña. No hay opción en la app.
+
+## 3. Tu perfil (`/account/profile`)
+En **Mi perfil**:
+- **Datos personales**: cambiá **Nombre completo** y **Teléfono** y tocá **Guardar cambios** ("Perfil actualizado.").
+- **Cambiar contraseña**: completá **Contraseña actual** y **Nueva contraseña** y tocá **Actualizar contraseña**. Ves "Contraseña actualizada. Las demás sesiones fueron cerradas.".
+
+## 4. Tus direcciones
+En **Mi perfil**, sección **Direcciones guardadas**:
+1. En **Agregar dirección** completá **Etiqueta** (por ejemplo, Casa), **Dirección**, **Ciudad** y **Estado / provincia**, y si querés **Dirección línea 2** y **Código postal**. Podés tildar **Usar como dirección predeterminada**.
+2. Tocá **Agregar dirección**.
+3. En cada dirección podés tocar **Predeterminar**, **Editar** o **Eliminar**. La predeterminada muestra **Predeterminada**.
+
+También podés guardar una dirección al comprar, con **Guardar esta dirección en mi perfil**, y elegir una guardada en el checkout.
+
+## 5. Mis pedidos (`/account/orders`)
+**Mis pedidos** es "Tu historial en todas las tiendas.". Cada fila muestra el número de **Pedido**, la tienda, la fecha, el estado y el total. Si hay más, tocá **Cargar más**. Sin pedidos ves "Todavía no tenés pedidos. ¡Explorá las tiendas del marketplace!".
+
+Tocá un pedido para ver el detalle: los productos, **Subtotal**, **Impuestos**, **Total**, la **Entrega** (**Envío a domicilio** o **Retiro en tienda**) y el **Pago** (**Tarjeta (Mercado Pago)** o **Efectivo al retirar**).
+
+- Pedido con tarjeta pendiente de pago: aparece **Pagar ahora** ("Te vamos a redirigir a Mercado Pago para completar el pago."). Si falla ves "No se pudo iniciar el pago del pedido.". TODO: confirmar si acá también pasa el error de reintento de pago ([#885](https://github.com/Arggon/ArggonStores/issues/885)).
+- Pedido en efectivo pendiente: "Este pedido se paga en efectivo al retirar. Te esperamos en la tienda para completarlo.".
+- Si el pedido no es tuyo o el link está incompleto: "No encontramos este pedido.".
+
+### Qué significa cada estado
+| Estado | Qué significa |
+|---|---|
+| **Pendiente de pago** | La tienda todavía no recibió el pago. |
+| **Pagada** | El pago se acreditó y la tienda prepara el pedido. |
+| **Completada** | La tienda entregó el pedido o lo retiraste. |
+| **Anulada** | El pedido se canceló (por la tienda o porque el pago se rechazó). |
+| **Reembolsado** | El pago se devolvió por completo o hubo un contracargo. |
+
+TODO: los estados **Fallida** y **Borrador** existen en el código, pero no está confirmado cuándo los ve un cliente.
+
+## 6. Pendiente
+- TODO: exportar tus datos o borrar tu cuenta (#742). Todavía no existe en la app.
