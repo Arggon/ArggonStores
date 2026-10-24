@@ -24,7 +24,7 @@ If you turn it on without a linked account, you'll see "Para cobrar con tarjeta,
 **Ventas con envío a domicilio** (home delivery sales) is off in **Configuración**. While it's off, the online store only offers **Retiro en tienda** (store pickup). Turn it on and tap **Guardar**.
 
 ### I use large text and the menu hides: is that a bug?
-No, it's on purpose. On small screens or with large text, the side menu hides to make room for the content. Open it with the **Menú de navegación** button. It closes when you pick an option or press Escape.
+No, it's on purpose. On small screens or with large text, the side menu hides to make room for the content. Open it with the **Menú de navegación** button. It closes when you pick an option, tap the dark backdrop behind it, or press Escape.
 
 ### Other questions
 TODO: add real support questions once there's data. Meanwhile, see the [support playbook](../support/playbook.md) and [SUPPORT.md](../../../SUPPORT.md).
