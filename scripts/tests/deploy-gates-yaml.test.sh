@@ -12,6 +12,7 @@ stage="$(line '^  - stage: deploy')"; pm="$(line 'name: pendingMigrations')"; to
 [ -n "$pm" ] && [ -n "$dp" ] && [ "$stage" -lt "$pm" ] && [ "$pm" -lt "$to" ] && [ "$to" -lt "$dp" ] && ok "gates run in the deploy stage before the apply step" || ko "order"
 sed -n "${pm:-1},${to:-1}p" "$Y" | grep -q 'arguments: list' && ok "dry-run gate runs apply-migrations.sh list (read-only)" || ko "list arguments"
 sed -n "${to:-1},${dp:-1}p" "$Y" | grep -q 'scripts/deploy/check-table-owners.sh' && ok "owner gate runs check-table-owners.sh" || ko "owner script"
+sed -n "${pm:-1},${to:-1}p" "$Y" | grep -q 'EXPECTED_PENDING: \$(EXPECTED_PENDING)' && sed -n "${pm:-1},${to:-1}p" "$Y" | grep -q 'EXPECTED_LAST_APPLIED: \$(EXPECTED_LAST_APPLIED)' && ok "dry-run gate gets the expected pending list and last applied ID" || ko "expected list env"
 for n in pendingMigrations tableOwners; do
   s="$(line "name: $n")"; sed -n "$s,$((s+12))p" "$Y" | grep -q 'continueOnError: true' && ko "$n must fail the deploy (no continueOnError)" || ok "$n fails the deploy on error"
 done

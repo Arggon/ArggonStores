@@ -728,8 +728,8 @@ stages:
                 - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
                 # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
-                # migrations bundle. 1) The pending-migrations list goes in the log so it can be
-                # compared with the release manifest. 2) The table-owner check fails the deploy
+                # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
+                # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
                 # if any public table isn't owned by the migrator (ALTERs would fail halfway).
                 - task: AzureCLI@2
                   name: pendingMigrations
@@ -742,6 +742,12 @@ stages:
                     arguments: list
                   env:
                     AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    # Optional (#939 Data M1): the release's expected pending IDs, in order
+                    # (space-separated), and the last applied ID. Without them the gate still
+                    # fails closed on an unreachable DB; release/expected-pending.txt is used
+                    # when committed. Any mismatch fails the deploy.
+                    EXPECTED_PENDING: $(EXPECTED_PENDING)
+                    EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
                 - task: AzureCLI@2
                   name: tableOwners
                   displayName: 'Gate: prod table owners = migrator (read-only)'
