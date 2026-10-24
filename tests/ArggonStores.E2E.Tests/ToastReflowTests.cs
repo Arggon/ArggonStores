@@ -41,6 +41,9 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
 
         var toast = Page.Locator(".toast-placement");
         await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
+        // Measure the settled box: toast-rise-in translates it up to 100% of its height
+        // during the 0.3s entrance, which made build 405 read it mid-flight (flaky).
+        await toast.EvaluateAsync("t => Promise.all(t.getAnimations().map(a => a.finished.catch(() => null)))");
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
         // [top, bottom, viewportHeight, scrollHeight, clientHeight]
