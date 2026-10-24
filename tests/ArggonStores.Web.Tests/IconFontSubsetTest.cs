@@ -50,11 +50,13 @@ public class IconFontSubsetTest
 
     private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
+    // Only the Blazor Web project renders icons (#786). Scanning all of src/ made C# string
+    // literals in the API (e.g. Npgsql parameter names in SQL) count as icon names.
     private static IEnumerable<string> SourceFiles()
     {
         var skip = new[] { "bin", "obj", "node_modules", "lib", "_framework" };
         var exts = new[] { ".razor", ".cs", ".html", ".js" };
-        return Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.*", SearchOption.AllDirectories)
+        return Directory.EnumerateFiles(WebProject(), "*.*", SearchOption.AllDirectories)
             .Where(f => exts.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
             .Where(f => !f.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase))
             .Where(f => !f.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(skip.Contains));
@@ -88,7 +90,7 @@ public class IconFontSubsetTest
             }
         }
 
-        Assert.True(used.Count > 50, $"the scan found only {used.Count} icon names; is it reading src/?");
+        Assert.True(used.Count > 50, $"the scan found only {used.Count} icon names; is it reading src/blazor/ArggonStores.Web?");
         Assert.True(nonIcons.Count == 0,
             "these icon elements contain text that is not a Material Symbols name: " + string.Join(", ", nonIcons));
         var missing = used.Where(n => !subset.Contains(n)).ToList();
