@@ -60,6 +60,9 @@ public class StoreSubdomainTests
     [InlineData("Admin")]
     [InlineData("  www  ")]
     [InlineData("Api")]
+    [InlineData("AutoDiscover")]
+    [InlineData(" MTA-STS ")]
+    [InlineData("Checkout")]
     public void NormalizeThenValidate_ReservedIsCaseInsensitive(string input) =>
         Assert.Equal(StoreSubdomain.ReservedMessage, StoreSubdomain.Validate(StoreSubdomain.Normalize(input)));
 
@@ -72,5 +75,24 @@ public class StoreSubdomainTests
             "status", "dashboard", "support", "help", "blog", "dev", "staging", "test",
         ];
         Assert.All(required, n => Assert.Contains(n, StoreSubdomain.Reserved));
+    }
+
+    [Theory]
+    [InlineData("autodiscover")]
+    [InlineData("autoconfig")]
+    [InlineData("mta-sts")]
+    [InlineData("billing")]
+    [InlineData("payments")]
+    [InlineData("checkout")]
+    public void Validate_MailAndPaymentNames_AreReserved(string name) =>
+        Assert.Equal(StoreSubdomain.ReservedMessage, StoreSubdomain.Validate(name));
+
+    [Fact]
+    public void Messages_AreSpanishCopyFromIssue766()
+    {
+        Assert.Equal(
+            "El subdominio tiene que tener entre 3 y 63 caracteres: letras minúsculas, números y guiones (sin guiones al principio, al final ni dobles).",
+            StoreSubdomain.InvalidFormatMessage);
+        Assert.Equal("Ese subdominio está reservado. Elegí otro.", StoreSubdomain.ReservedMessage);
     }
 }

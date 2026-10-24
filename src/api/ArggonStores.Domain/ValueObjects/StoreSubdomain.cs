@@ -12,10 +12,9 @@ public static class StoreSubdomain
     public const int MinLength = 3;
     public const int MaxLength = 63;
 
-    public const string InvalidFormatMessage =
-        "Store subdomain is invalid. Use 3 to 63 lowercase letters, numbers, and single hyphens (no leading or trailing hyphen).";
+    public const string InvalidFormatMessage = "El subdominio tiene que tener entre 3 y 63 caracteres: letras minúsculas, números y guiones (sin guiones al principio, al final ni dobles).";
 
-    public const string ReservedMessage = "This store subdomain is reserved. Choose a different one.";
+    public const string ReservedMessage = "Ese subdominio está reservado. Elegí otro.";
 
     private static readonly Regex Format = new(
         @"^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
@@ -30,7 +29,7 @@ public static class StoreSubdomain
         "status", "health", "metrics", "dashboard", "manager", "pos", "marketplace", "storefront", "store", "stores",
         "support", "help", "docs", "blog", "news", "legal", "terms", "privacy",
         "dev", "staging", "stage", "test", "testing", "qa", "demo", "sandbox", "preview", "beta", "prod", "production",
-        "root", "system", "internal", "webhook", "webhooks", "hubs", "ws", "ns1", "ns2", "localhost",
+        "root", "system", "internal", "webhook", "webhooks", "hubs", "ws", "ns1", "ns2", "localhost", "autodiscover", "autoconfig", "mta-sts", "billing", "payments", "checkout",
     };
 
     public static string Normalize(string subdomain) => subdomain.Trim().ToLowerInvariant();
