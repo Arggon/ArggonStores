@@ -113,12 +113,14 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         using var readScope = _factory.Services.CreateScope();
         var service = readScope.ServiceProvider.GetRequiredService<IOrderService>();
         var admin = await service.GetAttentionHistoryAsync(orderId, StoreId, includeResolvedBy: true);
-        Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, admin!.Select(e => e.Event));
+        Assert.NotNull(admin);
+        Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, admin.Select(e => e.Event));
         Assert.Equal(ManagerUserId, admin[1].ResolvedByUserId);
         Assert.Equal("Manager Attention", admin[1].ResolvedByName);
 
         var staff = await service.GetAttentionHistoryAsync(orderId, StoreId, includeResolvedBy: false);
-        Assert.Equal(3, staff!.Count);
+        Assert.NotNull(staff);
+        Assert.Equal(3, staff.Count);
         Assert.All(staff, e => Assert.Null(e.ResolvedByUserId));
         Assert.All(staff, e => Assert.Null(e.ResolvedByName));
 
@@ -184,8 +186,18 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         Assert.True(await ScalarAsync(context, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_OrderAttentionHistory_append_only')"));
     }
 
-    private static async Task<bool> ScalarAsync(Microsoft.EntityFrameworkCore.DbContext context, string sql) =>
-        await context.Database.SqlQueryRaw<bool>(sql + " AS \"Value\"").SingleAsync();
+    private static async Task<bool> ScalarAsync(Microsoft.EntityFrameworkCore.DbContext context, string sql)
+    {
+        var connection = context.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (bool)(await command.ExecuteScalarAsync())!;
+    }
 
     private async Task<Guid> InsertRaisedAsync(Guid orderId)
     {
