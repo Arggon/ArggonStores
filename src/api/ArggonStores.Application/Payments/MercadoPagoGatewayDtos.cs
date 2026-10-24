@@ -15,7 +15,17 @@ public class MercadoPagoPreferenceRequest
     public IReadOnlyList<MercadoPagoPreferenceItem> Items { get; init; } = [];
     public string? PayerFirstName { get; init; }
     public string? PayerSurname { get; init; }
+
+    /// <summary>
+    /// Storefront order whose status page MP sends the shopper back to (#884). When
+    /// null (POS, account pay-now), no back_urls are sent.
+    /// </summary>
+    public MercadoPagoStorefrontReturn? StorefrontReturn { get; init; }
 }
+
+/// <param name="StoreSubdomain">Subdomain of the store that owns the order.</param>
+/// <param name="OrderId">The order the shopper returns to.</param>
+public sealed record MercadoPagoStorefrontReturn(string StoreSubdomain, Guid OrderId);
 
 public class MercadoPagoPreferenceResult
 {

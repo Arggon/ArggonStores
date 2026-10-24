@@ -431,11 +431,9 @@ public class StorefrontController : ControllerBase
         {
             var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
 
-            var storefrontBaseUrl = storeDto is not null
-                ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
-                : null;
-
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl, HttpContext.RequestAborted);
+            // #884: pass only the order's own store subdomain; the gateway builds the
+            // back_urls from configuration, never from the request Host header.
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
 
             _logger.LogInformation(
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",

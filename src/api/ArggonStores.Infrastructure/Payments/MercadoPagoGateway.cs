@@ -78,6 +78,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             ExternalReference = request.ExternalReference,
             NotificationUrl = BuildWebhookUrl(storeId)
         };
+        ApplyBackUrls(paymentRequest, request.StorefrontReturn);
 
         Preference preferenceResponse;
 
@@ -204,6 +205,39 @@ public class MercadoPagoGateway : IMercadoPagoGateway
     private string BuildWebhookUrl(Guid storeId)
     {
         return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago?cliente={storeId}";
+    }
+
+    // #884: send the shopper back to the store's order status page after paying.
+    // The base URL comes only from PosSettings:StorefrontBaseUrl (never the request
+    // Host). The return page treats orderId/paymentStatus as navigation hints and
+    // reads the real state from our API with the order token; the webhook stays the
+    // source of truth for payment.
+    private void ApplyBackUrls(PreferenceRequest preference, MercadoPagoStorefrontReturn? storefrontReturn)
+    {
+        if (storefrontReturn is null
+            || string.IsNullOrWhiteSpace(storefrontReturn.StoreSubdomain)
+            || string.IsNullOrWhiteSpace(_posSettings.StorefrontBaseUrl)
+            || !Uri.TryCreate(_posSettings.StorefrontBaseUrl.Trim(), UriKind.Absolute, out var baseUri)
+            || (baseUri.Scheme != Uri.UriSchemeHttps && baseUri.Scheme != Uri.UriSchemeHttp))
+        {
+            return;
+        }
+
+        var orderPage = $"{NormalizeBaseUrl(_posSettings.StorefrontBaseUrl, string.Empty)}/marketplace/stores/"
+            + $"{Uri.EscapeDataString(storefrontReturn.StoreSubdomain.Trim())}?orderId={storefrontReturn.OrderId}&paymentStatus=";
+
+        preference.BackUrls = new PreferenceBackUrlsRequest
+        {
+            Success = orderPage + "success",
+            Pending = orderPage + "pending",
+            Failure = orderPage + "failure"
+        };
+
+        // MP rejects auto_return unless back_urls.success is https.
+        if (baseUri.Scheme == Uri.UriSchemeHttps)
+        {
+            preference.AutoReturn = "approved";
+        }
     }
 
     private string ResolveApiBaseUrl()
