@@ -99,12 +99,12 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("under_score")]
-    [InlineData("has space")]
-    [InlineData("-leading")]
-    [InlineData("trailing-")]
-    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
-    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain)
+    [InlineData("under_score", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("has space", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("-leading", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("trailing-", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a", "El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.")]
+    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
@@ -115,7 +115,7 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
     [Fact]
@@ -329,10 +329,10 @@ public class StoreServiceUnitTests
     // ── Subdomain rule (#766) ────────────────────────────────────────
 
     [Theory]
-    [InlineData("ab")]
-    [InlineData("a")]
-    [InlineData("a--b")]
-    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsInvalidFormat(string subdomain)
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a--b", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsVoseoMessage(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
@@ -340,7 +340,7 @@ public class StoreServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
     [Theory]
@@ -361,8 +361,8 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("API", StoreSubdomain.ReservedMessage)]
-    [InlineData("x", StoreSubdomain.InvalidFormatMessage)]
+    [InlineData("API", "Ese nombre está reservado. Elegí otro.")]
+    [InlineData("x", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     public async Task Create_InvalidOrReservedSubdomain_ReturnsValidationError(string subdomain, string message)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
@@ -408,8 +408,8 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("Dashboard", StoreSubdomain.ReservedMessage)]
-    [InlineData("ab", StoreSubdomain.InvalidFormatMessage)]
+    [InlineData("Dashboard", "Ese nombre está reservado. Elegí otro.")]
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     public async Task Update_ChangedSubdomain_MustFollowRule(string requested, string message)
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
