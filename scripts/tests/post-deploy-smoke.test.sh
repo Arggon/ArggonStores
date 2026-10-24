@@ -62,7 +62,10 @@ ARGS="db-scripts e1" MUST='still .vsotask.setvariable.' MUSTNOT='##vso\[task.set
 
 # revision health
 ARGS="revision" MUST='api revision check passed' check "revision: active, Healthy, Provisioned, Running passes" 0
-ARGS="revision" MUST='not the latest ready revision' check "revision: latest != ready fails" 1 LATEST=api--0000021 READY=api--0000020
+ARGS="revision" MUST='not the latest ready revision.*after 6 attempts.*section 8' check "revision: latest != ready fails after retries, with rollback hint" 1 LATEST=api--0000021 READY=api--0000020
+[ "$(grep -c '^sleep' "$T/log")" = 5 ] && ok "revision: 5 sleeps between 6 attempts" || ko "revision: retry count"
+ARGS="revision" MUST='after 2 attempts' check "revision: REVISION_RETRIES honoured" 1 ACTIVE=false REVISION_RETRIES=2
+ARGS="revision" MUST='REVISION_RETRIES is invalid' check "revision: invalid REVISION_RETRIES exits 2" 2 REVISION_RETRIES=x
 ARGS="revision" MUST='is not active' check "revision: inactive fails" 1 ACTIVE=false
 ARGS="revision" MUST="health is 'Unhealthy'" check "revision: Unhealthy fails" 1 HEALTH=Unhealthy
 ARGS="revision" MUST="provisioning is 'Failed'" check "revision: provisioning Failed fails" 1 PROV=Failed
@@ -81,18 +84,19 @@ ARGS="auth-read api.example.io" IN="$MARK" MUST='Items array' MUSTNOT='secret-te
 ARGS="auth-read api.example.io" IN="" MUST='token on stdin' MUSTNOT='^curl' check "auth-read: no token exits 2" 2
 ARGS='auth-read evil.io/x?' IN="$MARK" MUST='FQDN is invalid' MUSTNOT='^curl' check "auth-read: invalid FQDN exits 2" 2
 
-# webhook reachability
-ARGS="webhook api.example.io" MUST='GET -> 405' check "webhook: 405 (POST-only route mapped) passes" 0 CODE=405
-grep -q -- '-X GET https://api.example.io/api/webhooks/mercadopago' "$T/log" && ok "webhook: GET only, no body" || ko "webhook: method"
-grep -qE -- ' -d | --data' "$T/log" && ko "webhook: sends a body" || ok "webhook: no body sent"
-ARGS="webhook api.example.io" MUST='not mapped' check "webhook: 404 fails" 1 CODE=404
-ARGS="webhook api.example.io" MUST='HTTP 502' check "webhook: 5xx fails" 1 CODE=502
-ARGS="webhook api.example.io" MUST='HTTP 000' check "webhook: no answer fails" 1 CODE=000
+# unauthenticated API read (replaces the webhook GET check: the SPA fallback answers GETs with 200)
+ARGS="anon-api api.example.io" MUST='-> 401' check "anon-api: 401 passes" 0 CODE=401
+grep -q -- '-X GET https://api.example.io/api/products?page=1&pageSize=1' "$T/log" && ok "anon-api: GET /api/products" || ko "anon-api: url"
+grep -qE -- 'Authorization| -d | --data|-H @-' "$T/log" && ko "anon-api: sends credentials or a body" || ok "anon-api: no credentials, no body"
+ARGS="anon-api api.example.io" MUST='SPA fallback.*section 8' check "anon-api: 200 (fallback or auth off) fails with rollback hint" 1 CODE=200
+ARGS="anon-api api.example.io" MUST='HTTP 502' check "anon-api: 5xx fails" 1 CODE=502
+ARGS="anon-api api.example.io" MUST='HTTP 000' check "anon-api: no answer fails" 1 CODE=000
+ARGS='anon-api evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "anon-api: invalid FQDN exits 2" 2
 
 ARGS="bogus" check "usage error exits 2" 2
 
 # deploy-prod.sh wires every check (static: the harness for the deploy script stops at aspire).
-for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh webhook' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
+for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
   grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
 done
 

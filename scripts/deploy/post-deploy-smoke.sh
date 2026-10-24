@@ -8,10 +8,15 @@
 #                                                    active, Healthy, Provisioned, and running
 #   post-deploy-smoke.sh auth-read <api-fqdn>        logged-in read: GET /api/products (page 1, size 1)
 #                                                    with the token on stdin; expects 200 + an Items array
-#   post-deploy-smoke.sh webhook <api-fqdn>          GET on the MercadoPago webhook route: the route is
-#                                                    POST-only, so 405 proves it is mapped without
-#                                                    processing anything (no body, no signature)
+#   post-deploy-smoke.sh anon-api <api-fqdn>         unauthenticated GET /api/products must return 401
+#                                                    (ProductsController is [Authorize]; pinned by
+#                                                    ProductsControllerTests.GetProducts_WithoutAuth_Returns401).
+#                                                    Proves requests reach the API controllers and auth is on.
+#                                                    (A GET on the webhook route can't be used: the SPA
+#                                                    fallback, MapFallbackToFile, answers unmatched GETs with 200.)
 #
+# On any failed check the message points to the rollback in
+# ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then).
 # Inputs: AZURE_RESOURCE_GROUP (required for db-scripts/revision). DB_SCRIPTS_TIMEOUT (seconds,
 # default 900), SMOKE_POLL_SECONDS (default 10). Test seams (scripts/tests/post-deploy-smoke.test.sh):
 # AZ (default az), CURL (default curl), SLEEP (default sleep).
@@ -23,10 +28,12 @@ set +x
 AZ="${AZ:-az}"; CURL="${CURL:-curl}"; SLEEP="${SLEEP:-sleep}"
 DB_SCRIPTS_TIMEOUT="${DB_SCRIPTS_TIMEOUT:-900}"
 SMOKE_POLL_SECONDS="${SMOKE_POLL_SECONDS:-10}"
-for v in DB_SCRIPTS_TIMEOUT SMOKE_POLL_SECONDS; do
+REVISION_RETRIES="${REVISION_RETRIES:-6}"
+for v in DB_SCRIPTS_TIMEOUT SMOKE_POLL_SECONDS REVISION_RETRIES; do
   [[ "${!v}" =~ ^[0-9]+$ ]] || { echo "##vso[task.logissue type=error]$v is invalid: use whole seconds." >&2; exit 2; }
 done
-err() { echo "##vso[task.logissue type=error]$*" >&2; exit 1; }
+ROLLBACK_HINT="The new version is already live: decide on rollback per ArggonManager/docs/runbooks/prod-deploy-strategy.md section 8 (Rollback)."
+err() { echo "##vso[task.logissue type=error]$* $ROLLBACK_HINT" >&2; exit 1; }
 # Values from Azure or the API are reduced to a safe charset before they reach the log.
 clean() { tr -cd 'A-Za-z0-9._ -' <<<"$1"; }
 fqdn_ok() { [[ "$1" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "##vso[task.logissue type=error]API FQDN is invalid." >&2; exit 2; }; }
@@ -53,19 +60,31 @@ case "$cmd" in
     done ;;
   revision)
     : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-    names="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" -o tsv 2>/dev/null || true)"
-    latest="$(clean "$(sed -n 1p <<<"$names")")"; ready="$(clean "$(sed -n 2p <<<"$names")")"
-    [ -n "$latest" ] || err "Could not read the api's latest revision."
-    [ "$latest" = "$ready" ] || err "New api revision $latest is not the latest ready revision (ready: ${ready:-none}); traffic may still be on the old one."
-    info="$("$AZ" containerapp revision show -g "$AZURE_RESOURCE_GROUP" -n api --revision "$latest" \
-      --query "[properties.active, properties.healthState, properties.provisioningState, properties.runningState]" -o tsv 2>/dev/null || true)"
-    active="$(clean "$(sed -n 1p <<<"$info")")"; health="$(clean "$(sed -n 2p <<<"$info")")"
-    prov="$(clean "$(sed -n 3p <<<"$info")")"; running="$(clean "$(sed -n 4p <<<"$info")")"
-    echo "api revision $latest: active=$active health=$health provisioning=$prov running=$running"
-    [ "$active" = "true" ] || err "api revision $latest is not active."
-    [ "$health" = "Healthy" ] || err "api revision $latest health is '$health', not Healthy."
-    [ "$prov" = "Provisioned" ] || err "api revision $latest provisioning is '$prov', not Provisioned."
-    case "$running" in Running|RunningAtMaxScale) ;; *) err "api revision $latest running state is '$running'." ;; esac
+    # Short retry: right after `aspire deploy` the revision can still be Activating/Provisioning.
+    attempt=1
+    while :; do
+      problem=""
+      names="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" -o tsv 2>/dev/null || true)"
+      latest="$(clean "$(sed -n 1p <<<"$names")")"; ready="$(clean "$(sed -n 2p <<<"$names")")"
+      if [ -z "$latest" ]; then problem="Could not read the api's latest revision."
+      elif [ "$latest" != "$ready" ]; then problem="New api revision $latest is not the latest ready revision (ready: ${ready:-none}); traffic may still be on the old one."
+      else
+        info="$("$AZ" containerapp revision show -g "$AZURE_RESOURCE_GROUP" -n api --revision "$latest" \
+          --query "[properties.active, properties.healthState, properties.provisioningState, properties.runningState]" -o tsv 2>/dev/null || true)"
+        active="$(clean "$(sed -n 1p <<<"$info")")"; health="$(clean "$(sed -n 2p <<<"$info")")"
+        prov="$(clean "$(sed -n 3p <<<"$info")")"; running="$(clean "$(sed -n 4p <<<"$info")")"
+        echo "api revision $latest: active=$active health=$health provisioning=$prov running=$running (attempt $attempt)"
+        if [ "$active" != "true" ]; then problem="api revision $latest is not active."
+        elif [ "$health" != "Healthy" ]; then problem="api revision $latest health is '$health', not Healthy."
+        elif [ "$prov" != "Provisioned" ]; then problem="api revision $latest provisioning is '$prov', not Provisioned."
+        else case "$running" in Running|RunningAtMaxScale) ;; *) problem="api revision $latest running state is '$running'." ;; esac
+        fi
+      fi
+      [ -n "$problem" ] || break
+      [ "$attempt" -lt "$REVISION_RETRIES" ] || err "$problem (after $attempt attempts)"
+      echo "revision not ready yet: $problem Retrying in ${SMOKE_POLL_SECONDS}s."
+      "$SLEEP" "$SMOKE_POLL_SECONDS"; attempt=$((attempt + 1))
+    done
     echo "api revision check passed" ;;
   auth-read)
     fqdn="${2:-}"; fqdn_ok "$fqdn"
@@ -77,13 +96,13 @@ case "$cmd" in
     [ "$code" = "200" ] || err "Logged-in read GET /api/products returned HTTP $(clean "$code"), want 200."
     jq -e '(.items // .Items) | type == "array"' "$out" >/dev/null 2>&1 || err "Logged-in read GET /api/products did not return a paginated Items array."
     echo "Logged-in read passed (GET /api/products)" ;;
-  webhook)
+  anon-api)
     fqdn="${2:-}"; fqdn_ok "$fqdn"
-    code="$("$CURL" -sS --max-time 15 -o /dev/null -w '%{http_code}' -X GET "https://${fqdn}/api/webhooks/mercadopago" 2>/dev/null || true)"
+    code="$("$CURL" -sS --max-time 15 -o /dev/null -w '%{http_code}' -X GET "https://${fqdn}/api/products?page=1&pageSize=1" 2>/dev/null || true)"
     case "$code" in
-      405) echo "Webhook endpoint reachable (GET -> 405, POST-only route mapped; nothing processed)" ;;
-      404) err "Webhook route /api/webhooks/mercadopago is not mapped (HTTP 404)." ;;
-      *) err "Webhook endpoint check: HTTP $(clean "$code"), want 405 (5xx or no answer means the API can't take MercadoPago notifications)." ;;
+      401) echo "Unauthenticated API read rejected (GET /api/products -> 401): controllers and auth are live" ;;
+      200) err "Unauthenticated GET /api/products returned 200: either auth is off or the request hit the SPA fallback, not the API." ;;
+      *) err "Unauthenticated GET /api/products: HTTP $(clean "$code"), want 401." ;;
     esac ;;
-  *) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|webhook <fqdn>" >&2; exit 2 ;;
+  *) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|anon-api <fqdn>" >&2; exit 2 ;;
 esac

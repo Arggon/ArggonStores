@@ -56,8 +56,6 @@ if [ "${MIGRATIONS_APPLIED:-}" = "yes" ]; then
   echo "== Apply EF migrations: skipped, manual MIGRATIONS_APPLIED=yes ack (runtime parameter)"
 else
   scripts/deploy/apply-migrations.sh apply
-  # Smoke gap: prod's last applied migration must be this commit's newest one, none pending.
-  scripts/deploy/apply-migrations.sh verify
   MIGRATIONS_APPLIED=yes
   # Visible to later steps/jobs of this deploy (audit); the gate below reads the shell var.
   if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setvariable variable=MIGRATIONS_APPLIED;isOutput=true]yes"; fi
@@ -70,6 +68,9 @@ if [ "${MIGRATIONS_APPLIED:-}" != "yes" ]; then
   exit 1
 fi
 echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
+# Smoke gap: on both paths (auto apply or manual MIGRATIONS_APPLIED=yes ack), prod's last applied
+# migration must be this commit's newest one, with none pending, before aspire deploy.
+scripts/deploy/apply-migrations.sh verify
 
 echo "== Deploy to Azure (aspire deploy)"
 (
@@ -166,8 +167,8 @@ echo "== Logged-in read smoke test"
 # The token goes to the helper on stdin only (never argv).
 jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-read "$API_FQDN"
 
-echo "== Webhook endpoint reachability (no side effects)"
-scripts/deploy/post-deploy-smoke.sh webhook "$API_FQDN"
+echo "== Unauthenticated API read is rejected (401, not the SPA fallback)"
+scripts/deploy/post-deploy-smoke.sh anon-api "$API_FQDN"
 
 echo "== Wait for the db-scripts job result"
 scripts/deploy/post-deploy-smoke.sh db-scripts "$db_exec"

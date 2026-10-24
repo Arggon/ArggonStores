@@ -174,7 +174,8 @@ rc=$(dp MIGRATIONS_APPLIED=no "LIST_STDOUT=$LAST (Pending)"); check "deploy: mig
 rc=$(dp MIGRATIONS_APPLIED=no BUNDLE_EXIT=1); check "deploy: bundle fails -> stops before aspire" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no AZ_TOKEN_EXIT=1); check "deploy: token fails -> stops before aspire" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=no ADMIN_NAME=None); check "deploy: not an Entra admin -> stops before aspire" 3 "$rc" 'not a Microsoft Entra admin' 'ASPIRE_DEPLOY'
-rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, aspire reached" 42 "$rc" 'manual MIGRATIONS_APPLIED=yes ack' 'get-access-token|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, still verifies, aspire reached" 42 "$rc" 'Migration history check passed' '^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes "LIST_STDOUT=$LAST (Pending)"); check "deploy: manual ack with pending migrations -> verify stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes skips (YES runs the bundle)" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
