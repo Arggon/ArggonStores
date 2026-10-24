@@ -384,4 +384,48 @@ public class OrdersAttentionPageTest : BunitContext
 
         Assert.Empty(cut.FindAll($"[data-testid='order-attention-badge-desktop-{resolved.Id}']"));
     }
+
+    // #792: an older count response that lands after a newer one must not overwrite the badge.
+    [Fact]
+    public void AttentionCount_OutOfOrderResponses_KeepNewestCount()
+    {
+        SetupList(CancelledPaidOrder());
+        _orderService
+            .Setup(s => s.GetNeedsAttentionOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Page(CancelledPaidOrder()));
+        var first = new TaskCompletionSource<int>();
+        var second = new TaskCompletionSource<int>();
+        _orderService.SetupSequence(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>()))
+            .Returns(first.Task)
+            .Returns(second.Task);
+
+        var cut = Render<Orders>();
+        cut.Find("[data-testid='orders-attention-filter']").Click();
+
+        cut.InvokeAsync(() => second.SetResult(5));
+        cut.WaitForAssertion(() => Assert.Equal("5", cut.Find("[data-testid='orders-attention-count']").TextContent.Trim()));
+
+        cut.InvokeAsync(() => first.SetResult(9));
+        cut.WaitForAssertion(() => Assert.Equal("5", cut.Find("[data-testid='orders-attention-count']").TextContent.Trim()));
+        _orderService.Verify(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    // #792: the list load awaits the count with it, so the list still renders once both finish.
+    [Fact]
+    public void LoadOrders_WaitsForCountAndList_ThenRendersBoth()
+    {
+        SetupList(CancelledPaidOrder());
+        var count = new TaskCompletionSource<int>();
+        _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).Returns(count.Task);
+
+        var cut = Render<Orders>();
+        Assert.Empty(cut.FindAll("[data-testid='orders-attention-count']"));
+
+        cut.InvokeAsync(() => count.SetResult(4));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("4", cut.Find("[data-testid='orders-attention-count']").TextContent.Trim());
+            Assert.Contains("Cliente Reembolso", cut.Markup);
+        });
+    }
 }
