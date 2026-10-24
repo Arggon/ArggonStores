@@ -15,3 +15,5 @@
 | 9. New-store onboarding | [store-onboarding.md](store-onboarding.md) | `09-alta-de-tienda.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
+
+API reference (for integrations): [api-reference](../api-reference/README.md).
