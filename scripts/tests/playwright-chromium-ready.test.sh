@@ -54,5 +54,21 @@ if got="$(step "$t/b.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((p
 reset
 if got="$(step "$t/nope.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((pass+1)); echo "ok   missing json under set -e: exit 0, ready=false"; else fail=$((fail+1)); echo "FAIL missing json under set -e: '$got'"; fi
 
+# --verify-libs (post-install fail-fast): exit 1 + ##vso logissue naming the missing lib.
+verify() { bash "$sut" --verify-libs "$t/b.json" "$t/pw" 2>/dev/null; }
+reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
+printf '\tlibglib-2.0.so.0 => not found\n' >"$t/ldd.out"
+if got="$(verify)"; then fail=$((fail+1)); echo "FAIL verify-libs missing lib: exit 0"
+elif grep -q '^##vso\[task.logissue type=error\].*libglib-2.0.so.0' <<<"$got" && [ "$(grep -c '##vso' <<<"$got")" = 1 ]; then pass=$((pass+1)); echo "ok   verify-libs missing lib: exit 1 + logissue"
+else fail=$((fail+1)); echo "FAIL verify-libs missing lib: '$got'"; fi
+printf '\tlibx.so => not found ##vso[task.setvariable variable=X]1\n' >"$t/ldd.out"
+if got="$(verify)"; then fail=$((fail+1)); echo "FAIL verify-libs injection: exit 0"
+elif [ "$(grep -o '##vso' <<<"$got" | wc -l)" = 1 ] && ! grep -q 'setvariable' <<<"$(grep -o '##vso\[[a-z.]*' <<<"$got")"; then pass=$((pass+1)); echo "ok   verify-libs escapes injected ##vso"
+else fail=$((fail+1)); echo "FAIL verify-libs injection: '$got'"; fi
+ldd_ok
+if got="$(verify)" && ! grep -q '##vso' <<<"$got"; then pass=$((pass+1)); echo "ok   verify-libs all resolve: exit 0"; else fail=$((fail+1)); echo "FAIL verify-libs ok: '$got'"; fi
+rm "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
+if verify >/dev/null; then fail=$((fail+1)); echo "FAIL verify-libs no binary: exit 0"; else pass=$((pass+1)); echo "ok   verify-libs no binary: exit 1"; fi
+
 echo; echo "playwright-chromium-ready: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

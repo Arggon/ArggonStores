@@ -573,6 +573,11 @@ stages:
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['PW_HAVE'], 'true'))
+        # Fail fast (##vso logissue) if the headless shell's shared libs still don't resolve
+        # after the install, e.g. libglib-2.0.so.0 on an agent image without the apt deps.
+        - bash: ./scripts/ci/playwright-chromium-ready.sh --verify-libs tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)"
+          displayName: Chromium shared libraries resolve?
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
