@@ -45,7 +45,7 @@ After **Confirmar pedido** you see the **Pedido creado** screen with the order n
 | The store has online payment turned off | "Recibimos tu pedido." The seller contacts you to arrange payment and delivery. |
 | The payment link couldn't be created | "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor." |
 
-After you pay, Mercado Pago doesn't send you back to the store. Go back to the order page yourself to see how it went. TODO: the app doesn't tell Mercado Pago where to return ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
+After you pay, Mercado Pago doesn't send you back to the store. If you have an account, open **Mis pedidos** and the order to see how it went; as a guest there is currently no way back to the order status. TODO: the app doesn't tell Mercado Pago where to return ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
 
 On the order page (**Estado del pedido**):
 - Payment approved: "Orden pagada. ¡Gracias!".

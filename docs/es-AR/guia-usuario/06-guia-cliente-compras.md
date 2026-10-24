@@ -45,7 +45,7 @@ Después de **Confirmar pedido** ves la pantalla **Pedido creado** con el númer
 | La tienda no tiene el pago online activado | "Recibimos tu pedido." El vendedor se contacta con vos para coordinar el pago y la entrega. |
 | No se pudo generar el link de pago | "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor." |
 
-Después de pagar, Mercado Pago no te devuelve solo a la tienda. Volvé vos a la página del pedido para ver cómo quedó. TODO: falta que la app indique a Mercado Pago a dónde volver ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
+Después de pagar, Mercado Pago no te devuelve solo a la tienda. Si tenés cuenta, entrá a **Mis pedidos** y abrí el pedido para ver cómo quedó; como invitado, hoy no hay forma de volver a ver el estado. TODO: falta que la app indique a Mercado Pago a dónde volver ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
 
 En la página del pedido (**Estado del pedido**):
 - Pago aprobado: "Orden pagada. ¡Gracias!".
