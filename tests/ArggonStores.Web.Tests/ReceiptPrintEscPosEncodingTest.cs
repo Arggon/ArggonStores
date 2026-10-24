@@ -29,7 +29,10 @@ public class ReceiptPrintEscPosEncodingTest
     /// <summary>Runs <paramref name="expression"/> against the module and returns its bytes.</summary>
     private static byte[] RunModule(string expression)
     {
-        var url = new Uri(ModulePath()).AbsoluteUri;
+        // Import the source as a data: URL so Node treats it as ESM without a
+        // package.json "type" lookup (avoids MODULE_TYPELESS_PACKAGE_JSON).
+        var source = Convert.ToBase64String(File.ReadAllBytes(ModulePath()));
+        var url = "data:text/javascript;base64," + source;
         var script = $"const m = await import({JsonSerializer.Serialize(url)});\n" +
                      $"process.stdout.write(JSON.stringify(Array.from({expression})));\n";
         var scriptPath = Path.Combine(Path.GetTempPath(), $"receipt-print-test-{Guid.NewGuid():N}.mjs");
@@ -47,7 +50,9 @@ public class ReceiptPrintEscPosEncodingTest
             var stderrTask = process.StandardError.ReadToEndAsync();
             Assert.True(process.WaitForExit(30_000), "node timed out");
             var stdout = stdoutTask.Result;
-            Assert.True(process.ExitCode == 0, $"node failed: {stderrTask.Result}");
+            var stderr = stderrTask.Result;
+            Assert.True(process.ExitCode == 0, $"node failed: {stderr}");
+            Assert.DoesNotContain("MODULE_TYPELESS_PACKAGE_JSON", stderr);
             return JsonSerializer.Deserialize<int[]>(stdout)!.Select(b => (byte)b).ToArray();
         }
         finally
@@ -96,5 +101,29 @@ public class ReceiptPrintEscPosEncodingTest
         var bytes = RunModule("m.encodeCp858('TOTAL: $1.234,50')");
 
         Assert.Equal("TOTAL: $1.234,50"u8.ToArray(), bytes);
+    }
+
+    [Fact]
+    public void Emoji_SurrogatePair_BecomesExactlyOneQuestionMark()
+    {
+        var bytes = RunModule("m.encodeCp858('a\\u{1F600}b')");
+
+        Assert.Equal("a?b"u8.ToArray(), bytes);
+    }
+
+    [Fact]
+    public void EuroSign_MapsToPc858_0xD5()
+    {
+        var bytes = RunModule("m.encodeCp858('€5')");
+
+        Assert.Equal(new byte[] { 0xD5, (byte)'5' }, bytes);
+    }
+
+    [Fact]
+    public void NoBreakSpace_MapsToPc858_0xFF()
+    {
+        var bytes = RunModule("m.encodeCp858('a\\u00A0b')");
+
+        Assert.Equal(new byte[] { (byte)'a', 0xFF, (byte)'b' }, bytes);
     }
 }

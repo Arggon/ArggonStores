@@ -29,14 +29,14 @@ const PC858_ENCODE = new Map(Array.from(PC858_HIGH, (ch, i) => [ch, 0x80 + i]));
 /** Typographic characters common in pasted product names, mapped to ASCII. */
 const ASCII_FALLBACKS = new Map([
   ['\u2018', "'"], ['\u2019', "'"], ['\u201C', '"'], ['\u201D', '"'],
-  ['\u2013', '-'], ['\u2014', '-'], ['\u2026', '...'], ['\u00A0', ' '],
+  ['\u2013', '-'], ['\u2014', '-'], ['\u2026', '...'],
 ]);
 
 function encodeChar(ch, out) {
   const cp = ch.codePointAt(0);
   if (cp < 0x80) { out.push(cp); return; }
   const b = PC858_ENCODE.get(ch);
-  if (b !== undefined && ch !== '\u00A0') { out.push(b); return; }
+  if (b !== undefined) { out.push(b); return; }
   const mapped = ASCII_FALLBACKS.get(ch);
   if (mapped !== undefined) { for (const c of mapped) out.push(c.charCodeAt(0)); return; }
   // Strip accents (e.g. "ő" -> "o"); the base letter is retried so a
