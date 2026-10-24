@@ -69,4 +69,58 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await close.ClickAsync();
         await Expect(toast).ToHaveCountAsync(0, new() { Timeout = timeout });
     }
+
+    // #874: after a failed save focus stays on Guardar (the error is announced via
+    // role=alert); Tab reaches the toast's close button next, the message keeps
+    // most of the toast width at 200% text, and Esc closes the toast and returns
+    // focus to Guardar.
+    [Theory]
+    [InlineData(360)]
+    [InlineData(412)]
+    public async Task FailedSaveToast_TabReachesClose_EscClosesAndRestoresFocus(int width)
+    {
+        await Page.SetViewportSizeAsync(width, 800);
+        await ConfigureApiBaseUrlAsync();
+        await HardLoadAuthenticatedPageAsync("/inventory/store-settings");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var save = Page.Locator("[data-testid=store-settings-save]");
+        await Expect(save).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        var problem = JsonSerializer.Serialize(new { title = "No se pudo guardar.", detail = LongDetail, status = 500 });
+        await Page.RouteAsync("**/api/stores/*/settings", route =>
+            route.Request.Method == "PUT"
+                ? route.FulfillAsync(new() { Status = 500, ContentType = "application/problem+json", Body = problem })
+                : route.FallbackAsync());
+
+        await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
+        await save.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+
+        var toast = Page.Locator(".toast-placement[role=alert]");
+        await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
+        await toast.EvaluateAsync("t => Promise.all(t.getAnimations().map(a => a.finished.catch(() => null)))");
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
+
+        // [messageWidth, toastInnerWidth, closeWidth, closeHeight]
+        var dims = await toast.EvaluateAsync<double[]>(
+            "t => { const m = t.firstElementChild, c = t.querySelector('.toast-close'), cs = getComputedStyle(t);" +
+            " const inner = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);" +
+            " const cr = c.getBoundingClientRect(); return [m.getBoundingClientRect().width, inner, cr.width, cr.height]; }");
+        Assert.True(dims[2] >= 44 && dims[2] < 50 && dims[3] >= 44 && dims[3] < 50,
+            $"Close button is {dims[2]:0}x{dims[3]:0}; expected a 44px target, not a rem-scaled column.");
+        Assert.True(dims[0] >= dims[1] * 0.6,
+            $"Message is {dims[0]:0}px of {dims[1]:0}px toast width at {width}px with 200% text.");
+
+        var close = toast.Locator(".toast-close");
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(close).ToBeFocusedAsync(new() { Timeout = timeout });
+        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator(".toast-placement")).ToHaveCountAsync(0, new() { Timeout = timeout });
+        await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
+    }
 }

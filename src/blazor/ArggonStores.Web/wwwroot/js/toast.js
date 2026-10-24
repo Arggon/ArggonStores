@@ -297,6 +297,69 @@ export function avoidFocused(el) {
     };
 }
 
+// #874: keyboard access. Toasts render in the top layer from wherever their host
+// sits in the DOM, so in Tab order the close button can be many stops away from
+// the control that triggered the toast (6-15 on StoreSettings). Without stealing
+// focus (the error is still announced through role=alert):
+// - Esc closes the newest toast, unless focus is inside an open modal dialog
+//   that the toast is not part of (the dialog owns Esc then).
+// - For error/warning toasts, Tab from the control focused when the toast
+//   appeared moves to the close button; Tab from the close button continues
+//   after that control and Shift+Tab goes back to it.
+const keyStack = [];
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function visibleFocusables() {
+    return [...document.querySelectorAll(FOCUSABLE)].filter(n => !n.closest('.toast-placement') && n.getClientRects().length > 0);
+}
+
+export function watchKeys(el, dotnetRef, urgent) {
+    if (!el || !dotnetRef) return null;
+    const trigger = focusTarget(el);
+    const entry = { el };
+    keyStack.push(entry);
+    const closeBtn = () => el.querySelector('.toast-close');
+    const leaving = () => !el.isConnected || el.classList.contains('animate-toast-out');
+    const onKey = (e) => {
+        if (keyStack[keyStack.length - 1] !== entry || leaving() || e.defaultPrevented) return;
+        const focused = document.activeElement;
+        const inToast = el.contains(focused);
+        if (e.key === 'Escape') {
+            const modal = openModal();
+            if (!inToast && modal && modal.contains(focused) && !modal.contains(el)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (inToast) {
+                const back = trigger && trigger.isConnected ? trigger : (lastPressed && lastPressed.isConnected ? lastPressed : null);
+                back?.focus?.({ preventScroll: true });
+            }
+            dotnetRef.invokeMethodAsync('CloseFromEscape').catch(() => { });
+            return;
+        }
+        if (e.key !== 'Tab' || !urgent || e.altKey || e.ctrlKey || e.metaKey) return;
+        const btn = closeBtn();
+        if (!btn) return;
+        if (!e.shiftKey && trigger && focused === trigger) {
+            e.preventDefault();
+            btn.focus();
+        } else if (focused === btn && trigger && trigger.isConnected) {
+            e.preventDefault();
+            if (e.shiftKey) { trigger.focus(); return; }
+            const list = visibleFocusables();
+            const next = list[list.indexOf(trigger) + 1];
+            (next || trigger).focus();
+        }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return {
+        dispose: () => {
+            document.removeEventListener('keydown', onKey, true);
+            const i = keyStack.indexOf(entry);
+            if (i >= 0) keyStack.splice(i, 1);
+        }
+    };
+}
+
 export function dispose(handle) {
     handle?.dispose?.();
 }
