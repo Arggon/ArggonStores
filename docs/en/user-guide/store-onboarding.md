@@ -61,7 +61,7 @@ Details: [chapter 1, step 5](getting-started.md) and [chapter 3, section 8](mana
 - [ ] Your online store is at `/storefront/{your-subdomain}` and your marketplace page at `/marketplace/stores/{your-subdomain}`.
 - [ ] Place a test order to see what shoppers see.
 
-Details: [chapter 1, step 7](getting-started.md). What shoppers see is chapter 6 (PR #878), and their account is chapter 8 (PR #889). TODO: the production domain.
+Details: [chapter 1, step 7](getting-started.md). What shoppers see is [chapter 6](shopper-guide.md), and their account is chapter 8 (PR #889). TODO: the production domain.
 
 ## Open items
 - TODO: production domain for the store addresses.

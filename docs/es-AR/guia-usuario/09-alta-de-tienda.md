@@ -61,7 +61,7 @@ Detalle: [capítulo 1, paso 5](01-primeros-pasos-duenio.md) y [capítulo 3, secc
 - [ ] Tu tienda online está en `/storefront/{tu-subdominio}` y tu ficha del marketplace en `/marketplace/stores/{tu-subdominio}`.
 - [ ] Hacé una compra de prueba para ver lo que ve el cliente.
 
-Detalle: [capítulo 1, paso 7](01-primeros-pasos-duenio.md). Lo que ve el cliente está en el capítulo 6 (PR #878) y su cuenta en el capítulo 8 (PR #889). TODO: el dominio de producción.
+Detalle: [capítulo 1, paso 7](01-primeros-pasos-duenio.md). Lo que ve el cliente está en el [capítulo 6](06-guia-cliente-compras.md) y su cuenta en el capítulo 8 (PR #889). TODO: el dominio de producción.
 
 ## Pendiente
 - TODO: dominio de producción para las direcciones de la tienda.

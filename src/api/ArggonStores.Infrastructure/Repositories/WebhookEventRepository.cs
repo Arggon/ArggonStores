@@ -163,19 +163,22 @@ public class WebhookEventRepository : IWebhookEventRepository
         return affected == 1;
     }
 
-    public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default)
     {
+        // Store-scoped (#730): store-less events (StoreId null) never match a store.
         return await _context.WebhookEvents
             .AsNoTracking()
-            .Where(we => we.Status == WebhookEventStatus.Failed)
+            .Where(we => we.Status == WebhookEventStatus.Failed && we.StoreId == storeId)
             .OrderByDescending(we => we.UpdatedAt)
             .Take(take)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<WebhookEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
-        return await _context.WebhookEvents.FindAsync([id], cancellationToken);
+        // Store-scoped (#730): another store's or a store-less event is treated as not found.
+        return await _context.WebhookEvents
+            .SingleOrDefaultAsync(we => we.Id == id && we.StoreId == storeId, cancellationToken);
     }
 
     public async Task<int> DeleteProcessedOlderThanAsync(DateTime cutoff, CancellationToken cancellationToken = default)
