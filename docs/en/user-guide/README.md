@@ -8,5 +8,6 @@
 | 2. Cashier POS guide | [cashier-pos.md](cashier-pos.md) | `02-guia-cajero-pos.md` |
 | 3. Manager guide (panel, cash shifts, reports) | [manager-guide.md](manager-guide.md) | `03-guia-encargado.md` |
 | 4. FAQ | [faq.md](faq.md) | `04-preguntas-frecuentes.md` |
+| 5. The receipt is not an invoice | [receipt-not-invoice.md](receipt-not-invoice.md) | `05-ticket-y-factura.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).

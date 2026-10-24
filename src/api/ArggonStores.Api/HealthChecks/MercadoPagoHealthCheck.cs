@@ -32,14 +32,15 @@ public class MercadoPagoHealthCheck : IHealthCheck
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
 
-            var enabledStores = await dbContext.StoreSettings
+            // The settings query hits the DB too, so it gets the same bound (#829 follow-up).
+            var enabledStores = await HealthCheckTimeout.RunAsync(ct => dbContext.StoreSettings
                 .Where(settings => settings.MercadoPagoEnabled == true)
                 .Select(settings => new
                 {
                     settings.StoreId,
                     settings.MercadoPagoAccessTokenEncrypted
                 })
-                .ToListAsync(cancellationToken);
+                .ToListAsync(ct), HealthCheckTimeout.Database, cancellationToken);
 
             if (enabledStores.Count == 0)
             {
