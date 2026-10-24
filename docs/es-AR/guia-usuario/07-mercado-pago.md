@@ -17,13 +17,15 @@ El enlace de autorización es de un solo uso: se abre dentro de los 60 segundos 
 1. Tocá **Ingresar credenciales manualmente**. Se abre **Credenciales manuales**.
 2. Pegá el **Access Token** y la **Public Key** de tu panel de Mercado Pago. Para reemplazar las credenciales completá los dos campos juntos; si los dejás en blanco se conservan las actuales.
 3. Elegí el **Modo**: **Sandbox (pruebas)** o **Producción** (o **(Sin cambio)**).
-4. Tocá **Guardar**.
+4. Tocá **Guardar** al pie de la página (el recuadro **Credenciales manuales** no tiene botón propio). Si falta un campo ves "El Access Token es obligatorio para guardar credenciales manuales." o "La Public Key es obligatoria para guardar credenciales manuales.".
 
 Usá **Sandbox (pruebas)** solo para probar; para cobrar de verdad, **Producción**. TODO: link a la página oficial de Mercado Pago sobre credenciales de prueba y de producción.
 
 Con la cuenta vinculada ves **Public Key** (enmascarada), **Modo**, **Origen** (**OAuth (cuenta conectada)** o **Ingreso manual**) y **Última actualización**.
 
-## 2. Qué significa cada estado
+## 2. Estado de la vinculación
+TODO: estados del pago (pendiente, aprobado, rechazado) desde el lado del vendedor.
+
 | Estado | Qué significa | Qué hacer |
 |---|---|---|
 | **Configurado** | La cuenta está vinculada. | Activá **Cobrar con tarjeta (Mercado Pago)** si todavía no lo hiciste. |
@@ -38,7 +40,7 @@ Si lo activás sin cuenta vinculada, ves "Para cobrar con tarjeta, primero conec
 
 ## 4. Cómo se ve el cobro
 - **POS**: al cobrar aparece **Tarjeta (Mercado Pago)** junto a efectivo. El cajero carga la tarjeta en el formulario de Mercado Pago. Ver la [guía del cajero](02-guia-cajero-pos.md).
-- **Tienda online**: el cliente confirma el pedido y toca **Pagar ahora** para ir a Mercado Pago. Después de pagar, Mercado Pago no lo devuelve solo a la tienda (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). Si el pago se rechaza no hay reintento: el cliente hace un pedido nuevo (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). En retiro en tienda también puede elegir **Efectivo al retirar**. Sin cobro con tarjeta, el pedido se crea igual y el vendedor coordina el pago con el cliente.
+- **Tienda online**: el cliente confirma el pedido y toca **Pagar ahora** para ir a Mercado Pago. Después de pagar, Mercado Pago no lo devuelve solo a la tienda (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). Si el pago se rechaza no hay reintento: el cliente hace un pedido nuevo (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). En retiro en tienda elige entre **Pagar online (Mercado Pago)** y **Efectivo al retirar**; en envío a domicilio solo hay pago online. Si no se pudo generar el enlace de pago, el cliente ve "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor.". Sin cobro con tarjeta, el pedido se crea igual y el vendedor coordina el pago con el cliente.
 
 ## 5. Pendiente
 - TODO: qué hacer si un pago no se acredita (notificaciones fallidas y reencolado). Depende de #837 y #845.

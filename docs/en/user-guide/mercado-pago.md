@@ -17,13 +17,15 @@ The authorization link is single-use: it opens within 60 seconds, then you have 
 1. Tap **Ingresar credenciales manualmente**. **Credenciales manuales** opens.
 2. Paste the **Access Token** and **Public Key** from your Mercado Pago dashboard. To replace the credentials, fill in both fields together; leave them blank to keep the current ones.
 3. Pick the **Modo**: **Sandbox (pruebas)** (testing) or **Producción** (live), or **(Sin cambio)**.
-4. Tap **Guardar**.
+4. Tap **Guardar** at the bottom of the page (the **Credenciales manuales** box has no button of its own). If a field is missing you see "El Access Token es obligatorio para guardar credenciales manuales." or "La Public Key es obligatoria para guardar credenciales manuales.".
 
 Use **Sandbox (pruebas)** only for testing; to take real payments, use **Producción**. TODO: link to Mercado Pago's official page on test and production credentials.
 
 Once linked you see **Public Key** (masked), **Modo**, **Origen** (**OAuth (cuenta conectada)** or **Ingreso manual**) and **Última actualización**.
 
-## 2. What each status means
+## 2. Linking status
+TODO: payment statuses (pending, approved, rejected) from the seller side.
+
 | Status | Meaning | What to do |
 |---|---|---|
 | **Configurado** | The account is linked. | Turn on **Cobrar con tarjeta (Mercado Pago)** if you haven't. |
@@ -38,7 +40,7 @@ If you turn it on with no linked account, you see "Para cobrar con tarjeta, prim
 
 ## 4. What card payments look like
 - **POS**: at checkout, **Tarjeta (Mercado Pago)** appears next to cash. The cashier enters the card in the Mercado Pago form. See the [cashier guide](cashier-pos.md).
-- **Online store**: the shopper confirms the order and taps **Pagar ahora** to go to Mercado Pago. After paying, Mercado Pago doesn't send them back to the store (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). If the payment is rejected there's no retry: the shopper places a new order (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). For in-store pickup they can also choose **Efectivo al retirar** (cash at pickup). With card payments off, the order is still created and the seller arranges payment with the shopper.
+- **Online store**: the shopper confirms the order and taps **Pagar ahora** to go to Mercado Pago. After paying, Mercado Pago doesn't send them back to the store (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). If the payment is rejected there's no retry: the shopper places a new order (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). For in-store pickup they choose between **Pagar online (Mercado Pago)** and **Efectivo al retirar** (cash at pickup); delivery is online payment only. If the payment link can't be created, the shopper sees "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor.". With card payments off, the order is still created and the seller arranges payment with the shopper.
 
 ## 5. Pending
 - TODO: what to do when a payment isn't credited (failed notifications and requeue). Depends on #837 and #845.
