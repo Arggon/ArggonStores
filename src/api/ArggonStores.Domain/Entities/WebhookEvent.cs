@@ -49,6 +49,15 @@ public class WebhookEvent
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? ProcessedAt { get; private set; }
 
+    /// <summary>#845: requeues accepted from new deliveries; capped by WebhookRequeuePolicy.MaxRequeuesPerEvent.</summary>
+    public int RequeueCount { get; private set; }
+
+    /// <summary>
+    /// #845: a new delivery arrived while the event was Processing. The in-flight lease is
+    /// not taken over; when that worker saves a Processed outcome the event goes back to Pending.
+    /// </summary>
+    public bool RequeueRequested { get; private set; }
+
     /// <summary>
     /// Not persisted. The lease this worker claimed the event with (Security P3, #759):
     /// SaveOutcomeAsync only writes the outcome while the row is still Processing with

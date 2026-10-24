@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Webhooks;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -31,37 +32,97 @@ public class WebhookEventRepository : IWebhookEventRepository
         }
     }
 
-    public async Task<bool> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+    public async Task<WebhookRequeueResult> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-        // Single guarded UPDATE: no schema change. Moving a Processing row back to Pending
-        // makes the in-flight worker's conditional SaveOutcomeAsync match 0 rows (logged as
-        // a lost lease); the event is then re-claimed and re-reads the MP truth. Every
-        // order transition behind it is idempotent under the order row lock.
-        var now = DateTime.UtcNow;
         var provider = webhookEvent.Provider;
         var storeId = webhookEvent.StoreId;
         var reference = webhookEvent.ProviderReference;
         var payload = webhookEvent.RawPayload;
+        var deliveryKey = WebhookRequeuePolicy.DeliveryKey(payload);
 
-        var affected = await _context.WebhookEvents
-            .Where(we => we.Provider == provider
-                && we.StoreId == storeId
-                && we.ProviderReference == reference
-                && (we.Status == WebhookEventStatus.Processed || we.Status == WebhookEventStatus.Processing)
-                && we.RawPayload != payload)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(we => we.Status, WebhookEventStatus.Pending)
-                    .SetProperty(we => we.RawPayload, payload)
-                    .SetProperty(we => we.RetryCount, 0)
-                    .SetProperty(we => we.NextRetryAt, (DateTime?)null)
-                    .SetProperty(we => we.LockedUntil, (DateTime?)null)
-                    .SetProperty(we => we.LastError, (string?)null)
-                    .SetProperty(we => we.ProcessedAt, (DateTime?)null)
-                    .SetProperty(we => we.UpdatedAt, now),
-                cancellationToken);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var stored = await _context.WebhookEvents
+                .AsNoTracking()
+                .Where(we => we.Provider == provider && we.StoreId == storeId && we.ProviderReference == reference)
+                .Select(we => new { we.Id, we.Status, we.RawPayload, we.UpdatedAt, we.LockedUntil, we.RequeueCount, we.RequeueRequested })
+                .SingleOrDefaultAsync(cancellationToken);
 
-        return affected > 0;
+            if (stored is null || stored.Status == WebhookEventStatus.Failed)
+            {
+                return WebhookRequeueResult.NotEligible;
+            }
+
+            if (WebhookRequeuePolicy.DeliveryKey(stored.RawPayload) == deliveryKey)
+            {
+                return WebhookRequeueResult.Duplicate;
+            }
+
+            if (stored.Status == WebhookEventStatus.Pending
+                || (stored.Status == WebhookEventStatus.Processing && stored.RequeueRequested))
+            {
+                return WebhookRequeueResult.Coalesced;
+            }
+
+            if (stored.RequeueCount >= WebhookRequeuePolicy.MaxRequeuesPerEvent)
+            {
+                return WebhookRequeueResult.CapReached;
+            }
+
+            var now = DateTime.UtcNow;
+            var id = stored.Id;
+            var status = stored.Status;
+            var updatedAt = stored.UpdatedAt;
+            var lockedUntil = stored.LockedUntil;
+            var count = stored.RequeueCount;
+            var guarded = _context.WebhookEvents.Where(we => we.Id == id
+                && we.Status == status
+                && we.UpdatedAt == updatedAt
+                && we.LockedUntil == lockedUntil
+                && we.RequeueCount == count
+                && !we.RequeueRequested);
+
+            int affected;
+            WebhookRequeueResult result;
+            if (status == WebhookEventStatus.Processing)
+            {
+                // Never take over the in-flight lease: flag it; SaveOutcomeAsync requeues.
+                affected = await guarded.ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(we => we.RequeueRequested, true)
+                        .SetProperty(we => we.RequeueCount, count + 1)
+                        .SetProperty(we => we.RawPayload, payload),
+                    cancellationToken);
+                result = WebhookRequeueResult.Deferred;
+            }
+            else
+            {
+                var cooldownEnd = (updatedAt ?? DateTime.MinValue).Add(WebhookRequeuePolicy.Cooldown);
+                DateTime? nextRetryAt = cooldownEnd > now ? WebhookEvent.TruncateToMicroseconds(cooldownEnd) : null;
+                affected = await guarded.ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(we => we.Status, WebhookEventStatus.Pending)
+                        .SetProperty(we => we.RawPayload, payload)
+                        .SetProperty(we => we.RetryCount, 0)
+                        .SetProperty(we => we.NextRetryAt, nextRetryAt)
+                        .SetProperty(we => we.LockedUntil, (DateTime?)null)
+                        .SetProperty(we => we.LastError, (string?)null)
+                        .SetProperty(we => we.ProcessedAt, (DateTime?)null)
+                        .SetProperty(we => we.RequeueCount, count + 1)
+                        .SetProperty(we => we.UpdatedAt, now),
+                    cancellationToken);
+                result = WebhookRequeueResult.Requeued;
+            }
+
+            if (affected == 1)
+            {
+                return result;
+            }
+
+            // A worker changed the row between the read and the write: re-read and decide again.
+        }
+
+        return WebhookRequeueResult.Coalesced;
     }
 
     public async Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
@@ -137,19 +198,26 @@ public class WebhookEventRepository : IWebhookEventRepository
         var updatedAt = webhookEvent.UpdatedAt;
         var processedAt = webhookEvent.ProcessedAt;
 
+        // #845: a delivery that arrived while this worker held the lease flagged the row;
+        // a Processed outcome then becomes Pending so the new notification is handled.
+        // A retry (already Pending) or a dead-letter (Failed) outcome just clears the flag.
+        var requeue = status == WebhookEventStatus.Processed;
+        DateTime? requeueAt = WebhookEvent.TruncateToMicroseconds(DateTime.UtcNow.Add(WebhookRequeuePolicy.Cooldown));
+
         var affected = await _context.WebhookEvents
             .Where(we => we.Id == webhookEvent.Id
                 && we.Status == WebhookEventStatus.Processing
                 && we.LockedUntil == claimed)
             .ExecuteUpdateAsync(
                 setters => setters
-                    .SetProperty(we => we.Status, status)
+                    .SetProperty(we => we.Status, we => requeue && we.RequeueRequested ? WebhookEventStatus.Pending : status)
                     .SetProperty(we => we.RetryCount, retryCount)
-                    .SetProperty(we => we.NextRetryAt, nextRetryAt)
+                    .SetProperty(we => we.NextRetryAt, we => requeue && we.RequeueRequested ? requeueAt : nextRetryAt)
                     .SetProperty(we => we.LockedUntil, lockedUntil)
                     .SetProperty(we => we.LastError, lastError)
                     .SetProperty(we => we.UpdatedAt, updatedAt)
-                    .SetProperty(we => we.ProcessedAt, processedAt),
+                    .SetProperty(we => we.ProcessedAt, we => requeue && we.RequeueRequested ? null : processedAt)
+                    .SetProperty(we => we.RequeueRequested, false),
                 cancellationToken);
 
         // The outcome is in the database (or lost to a newer claim): never let a later

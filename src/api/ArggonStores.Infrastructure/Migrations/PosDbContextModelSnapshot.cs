@@ -1393,6 +1393,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("RequeueCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("RequeueRequested")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("RetryCount")
                         .HasColumnType("integer");
 
