@@ -130,7 +130,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        Assert.Contains("name", content, StringComparison.OrdinalIgnoreCase);
+        // #854: the shared ProductValidator copy (plain-text 400 body).
+        Assert.Equal("Ingresá el nombre del producto.", content);
     }
 
     [Fact]

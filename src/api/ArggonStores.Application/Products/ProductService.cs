@@ -188,13 +188,11 @@ public class ProductService : IProductService
 
     public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new DomainValidationException("Product name is required.");
+        // #854: the shared catalog rules (lengths, defined unit, tax 0-1) before anything else.
+        ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
-
-        ValidateTaxRate(request.TaxRate);
 
         // Issue #729: a product created without a store would be Platform-owned and
         // uneditable by anyone, so a store is required.
@@ -211,7 +209,7 @@ public class ProductService : IProductService
             request.Barcode,
             request.Name,
             request.Description,
-            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
             request.CategoryId,
             now);
@@ -272,19 +270,17 @@ public class ProductService : IProductService
             throw new CatalogOwnershipException(nameof(Product), id);
         await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new DomainValidationException("Product name is required.");
+        // #854: the shared catalog rules (lengths, defined unit, tax 0-1) before anything else.
+        ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
-
-        ValidateTaxRate(request.TaxRate);
 
         product.Update(
             request.Barcode,
             request.Name,
             request.Description,
-            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
             request.CategoryId);
 
@@ -455,26 +451,15 @@ public class ProductService : IProductService
     }
 
     /// <summary>
-    /// Rejects tax rates outside the canonical fraction range (0.21 = 21%) so no
-    /// client can persist an out-of-range rate (bug-product-form-tax-rate-percent-trap;
-    /// the bound lives once in <see cref="TaxRateSemantics"/>), and rates finer than
-    /// the supported stored scale (<see cref="TaxRateSemantics.MaxFractionDecimalDigits"/>)
-    /// so no client can persist a value the decimal(18,4) column would silently round
-    /// (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs; the POS form
-    /// enforces the equivalent percent-side bound at its boundary).
+    /// #854: runs the shared <see cref="ProductValidator"/>; the first failing rule becomes a
+    /// 400 (DomainValidationException) with its message.
     /// </summary>
-    private static void ValidateTaxRate(decimal taxRate)
+    private static void ThrowIfInvalid(string? name, string? description, string? barcode, string? unitType, decimal taxRate)
     {
-        if (!TaxRateSemantics.IsValidFraction(taxRate))
+        var errors = ProductValidator.Validate(name, description, barcode, unitType, taxRate);
+        if (errors.Count > 0)
         {
-            throw new DomainValidationException(
-                $"Tax rate must be a fraction between {TaxRateSemantics.MinFraction} and {TaxRateSemantics.MaxFraction} (0.21 = 21%).");
-        }
-
-        if (!TaxRateSemantics.IsAtSupportedFractionPrecision(taxRate))
-        {
-            throw new DomainValidationException(
-                $"Tax rate supports at most {TaxRateSemantics.MaxFractionDecimalDigits} decimal places (0.005 = 0.5%).");
+            throw new DomainValidationException(errors[0].Message);
         }
     }
 }
