@@ -6,6 +6,7 @@
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"
+SHM_SIZE="${SHM_SIZE:-1g}"   # Chromium needs more than docker's 64m /dev/shm
 SOCK="${SOCK:-/tmp/docker.sock}"; ENV_FILE="${ENV_FILE:-$D/.env}"; IMAGE="${IMAGE:-ado-agent-arggon:1}"
 FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
 [ -f "$ENV_FILE" ] || { echo "ERROR: $ENV_FILE missing (AZP_TOKEN): ask Gonzalo for a new PAT" >&2; exit 1; }
@@ -15,7 +16,7 @@ if [ "$FORCE" = 0 ] && docker inspect ado-agent-arggon >/dev/null 2>&1; then
   [ "${st#* }" = idle ] || { echo "REFUSED: arggon-box is running job ${st#* }; retry when idle or use --force" >&2; exit 3; }
 fi
 docker rm -f ado-agent-arggon >/dev/null 2>&1 || true
-docker run -d --name ado-agent-arggon -e TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$SOCK" --restart unless-stopped --network host \
+docker run -d --name ado-agent-arggon --shm-size="$SHM_SIZE" -e TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$SOCK" --restart unless-stopped --network host \
   -v "$SOCK":/var/run/docker.sock -v ado-agent-arggon-data:/azp/_work -v ado-agent-arggon-usersecrets:/root/.microsoft/usersecrets \
   --env-file "$ENV_FILE" -e AZP_URL=https://dev.azure.com/ArggonStores \
   -e AZP_POOL=Default -e CI=true -e NUGET_CERT_REVOCATION_MODE=offline -e AZURE_BICEP_USE_BINARY_FROM_PATH=true -e AZURE_BICEP_CHECK_VERSION=false -e AZP_AGENT_NAME=arggon-box "$IMAGE"

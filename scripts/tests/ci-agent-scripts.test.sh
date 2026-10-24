@@ -31,6 +31,7 @@ reset; api '{"requestId":42}'; out="$(bash "$t/run-agent-tmpsock.sh" 2>&1)"; rc=
 ok "busy agent: refuses (rc 3), no docker rm" '[ $rc = 3 ] && ! grep -q "^rm" "$t/docker.log" && grep -q "job 42" <<<"$out"'
 reset; api null; bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1; rc=$?
 ok "idle agent: recreates on quoted image" '[ $rc = 0 ] && grep -q "^rm -f ado-agent-arggon" "$t/docker.log" && grep -q "ado-agent-arggon:1$" "$t/docker.log"'
+ok "docker run gets --shm-size=1g by default" 'grep -q -- "--shm-size=1g" "$t/docker.log"'
 reset; touch "$t/api.fail"; out="$(bash "$t/run-agent-tmpsock.sh" 2>&1)"; rc=$?
 ok "API failure: refuses with clear error" '[ $rc = 3 ] && grep -q "ERROR: ADO API request failed" <<<"$out" && ! grep -q "^rm" "$t/docker.log"'
 reset; api '{"requestId":42}'; bash "$t/run-agent-tmpsock.sh" --force >/dev/null 2>&1; rc=$?
