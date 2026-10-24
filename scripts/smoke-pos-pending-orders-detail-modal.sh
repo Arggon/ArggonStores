@@ -155,7 +155,7 @@ setsid env \
 API_PID=$!
 cd - >/dev/null
 
-wait_for_url "$API_URL/health/live" "API"
+wait_for_url "$API_URL/health/ready" "API"
 
 # ── 3. Blazor WASM dev server ─────────────────────────────────────────────────
 say "Starting Blazor WASM on :$WEB_PORT"
