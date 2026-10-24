@@ -582,7 +582,7 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           continueOnError: true
         # #806 load guard: arggon-box shares a host whose load spikes (300-580 on 8 CPUs) killed
-        # Postgres and timed out Npgsql/Testcontainers. Wait (max 10 min) for load1/CPU < 3 before
+        # Postgres and timed out Npgsql/Testcontainers. Wait (max 5 min here) for load1/CPU < 3 before
         # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
