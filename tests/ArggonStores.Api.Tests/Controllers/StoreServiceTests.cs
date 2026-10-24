@@ -24,15 +24,15 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
 
     [Fact]
-    public async Task GetAll_ReturnsEmptyList_WhenNoStores()
+    public async Task GetSummaryById_ReturnsNull_WhenStoreDoesNotExist()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var result = await service.GetAllAsync();
+        var result = await service.GetSummaryByIdAsync(Guid.NewGuid());
 
-        Assert.Empty(result);
+        Assert.Null(result);
     }
 
     [Fact]

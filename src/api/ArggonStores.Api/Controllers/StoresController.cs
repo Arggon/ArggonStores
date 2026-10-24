@@ -60,12 +60,21 @@ public class StoresController : ControllerBase
         _logger = logger;
     }
 
+    /// <summary>
+    /// Lists the caller's own store only (Security #913). It used to return every tenant,
+    /// inactive stores included, to any Manager. A caller without a store claim gets 403.
+    /// </summary>
     [HttpGet]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
-        var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
-        return Ok(stores);
+        if (User.GetStoreId() is not { } storeId)
+        {
+            return Forbid();
+        }
+
+        var store = await _storeService.GetSummaryByIdAsync(storeId, HttpContext.RequestAborted);
+        return Ok(store is null ? new List<StoreSummaryDto>() : new List<StoreSummaryDto> { store });
     }
 
     [HttpGet("{id:guid}")]

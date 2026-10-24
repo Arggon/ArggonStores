@@ -30,22 +30,22 @@ public class StoreService : IStoreService
         _passwordHasher = passwordHasher;
     }
 
-    public async Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var stores = await _storeRepository.GetAllAsync(cancellationToken);
-        return stores
-            .OrderBy(s => s.Name)
-            .Select(s => new StoreSummaryDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                LogoUrl = s.LogoUrl,
-                FooterMessage = s.FooterMessage,
-                Address = s.Address,
-                Subdomain = s.Subdomain,
-                IsActive = s.IsActive
-            })
-            .ToList();
+        var s = await _storeRepository.GetByIdAsync(id, cancellationToken);
+        if (s is null)
+            return null;
+
+        return new StoreSummaryDto
+        {
+            Id = s.Id,
+            Name = s.Name,
+            LogoUrl = s.LogoUrl,
+            FooterMessage = s.FooterMessage,
+            Address = s.Address,
+            Subdomain = s.Subdomain,
+            IsActive = s.IsActive
+        };
     }
 
     public async Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)

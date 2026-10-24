@@ -24,10 +24,10 @@ public sealed class QueryCounter
 /// </summary>
 public sealed class CountingStoreService(IStoreService inner, QueryCounter counter) : IStoreService
 {
-    public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         counter.Increment();
-        return inner.GetAllAsync(cancellationToken);
+        return inner.GetSummaryByIdAsync(id, cancellationToken);
     }
 
     public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)

@@ -12,11 +12,11 @@ using Microsoft.IdentityModel.Tokens;
 namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
-/// GET /api/stores (StoresController.GetAll) is a management enumeration that lists
-/// every store, active or not, so it is gated to the Manager role — the same
-/// authorization the controller's other management actions already carry
-/// (task-gate-get-api-stores-for-cashiers). The public marketplace listing remains
-/// anonymous via /api/public/stores; single-store reads stay on GET /api/stores/{id}.
+/// GET /api/stores (StoresController.GetAll) is gated to the Manager role
+/// (task-gate-get-api-stores-for-cashiers) and returns only the caller's own store
+/// (Security #913): it used to list every tenant, inactive ones included. A caller
+/// without a store claim gets 403. The public marketplace listing remains anonymous
+/// via /api/public/stores; single-store reads stay on GET /api/stores/{id}.
 /// </summary>
 public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerAuthorizationTests>>, IAsyncLifetime
 {
@@ -83,7 +83,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     }
 
     [Fact]
-    public async Task GetAll_WithManagerToken_Returns200WithAllStoresIncludingInactive()
+    public async Task GetAll_WithManagerOfStoreA_ReturnsOnlyStoreA()
     {
         var response = await _managerClient.GetAsync("/api/stores");
 
@@ -91,10 +91,38 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var stores = await response.Content.ReadFromJsonAsync<List<StoreSummaryDto>>(JsonOptions);
         Assert.NotNull(stores);
-        Assert.Equal(2, stores.Count);
-        Assert.Contains(stores, s => s.Id == _activeStoreId && s.IsActive);
-        // The management view enumerates inactive stores too (unlike the public listing).
-        Assert.Contains(stores, s => s.Id == _inactiveStoreId && !s.IsActive);
+        var store = Assert.Single(stores);
+        Assert.Equal(_activeStoreId, store.Id);
+        // Another tenant (here the inactive one) must not leak (Security #913).
+        Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
+    }
+
+    [Fact]
+    public async Task GetAll_WithManagerOfStoreB_ReturnsOnlyStoreB()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", _inactiveStoreId));
+
+        var response = await client.GetAsync("/api/stores");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stores = await response.Content.ReadFromJsonAsync<List<StoreSummaryDto>>(JsonOptions);
+        Assert.NotNull(stores);
+        var store = Assert.Single(stores);
+        Assert.Equal(_inactiveStoreId, store.Id);
+    }
+
+    [Fact]
+    public async Task GetAll_WithManagerTokenWithoutStoreClaim_Returns403()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
+
+        var response = await client.GetAsync("/api/stores");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)

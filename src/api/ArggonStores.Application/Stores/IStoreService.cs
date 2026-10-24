@@ -5,7 +5,7 @@ namespace ArggonStores.Application.Stores;
 
 public interface IStoreService
 {
-    Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default);
     Task<StoreDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default);
