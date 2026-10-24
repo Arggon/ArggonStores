@@ -1,6 +1,7 @@
 * text=auto eol=crlf
 *.sh text eol=lf
 .githooks/* text eol=lf
+scripts/ci-agent/box/* text eol=lf
 .gitattributes text eol=lf
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
