@@ -60,6 +60,8 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
             TransactionAmount = payment.TransactionAmount,
             TransactionAmountRefunded = payment.TransactionAmountRefunded,
             CurrencyId = payment.CurrencyId,
+            StatusDetail = payment.StatusDetail,
+            DateLastUpdated = payment.DateLastUpdated,
             CollectorId = payment.CollectorId?.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
     }
