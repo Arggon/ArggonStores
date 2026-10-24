@@ -129,6 +129,55 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Null(stored.LockedUntil);
     }
 
+    [Fact]
+    public async Task NewDelivery_ForFailedEvent_LeavesItFailed()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.WebhookEvents
+                .Where(e => e.ProviderReference == PaymentId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.Status, WebhookEventStatus.Failed)
+                    .SetProperty(e => e.LastError, "dead-lettered"));
+        }
+
+        var failed = await SingleEventAsync();
+        var newBody = NextBody();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var delivery = new WebhookEvent(Guid.NewGuid(), failed.Provider, PaymentId, newBody, DateTime.UtcNow, failed.StoreId);
+            Assert.False(await repository.RequeueOnNewDeliveryAsync(delivery));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(failed.Id, stored.Id);
+        Assert.Equal(WebhookEventStatus.Failed, stored.Status);
+        Assert.Equal(failed.RawPayload, stored.RawPayload);
+        Assert.Equal("dead-lettered", stored.LastError);
+    }
+
+    [Fact]
+    public async Task RequeueOnNewDelivery_IdenticalPayload_IsNotRequeued()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var processed = await SingleEventAsync();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var replay = new WebhookEvent(Guid.NewGuid(), processed.Provider, PaymentId, processed.RawPayload, DateTime.UtcNow, processed.StoreId);
+            Assert.False(await repository.RequeueOnNewDeliveryAsync(replay));
+        }
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Equal(processed.ProcessedAt, stored.ProcessedAt);
+    }
+
     private async Task<string> DeliverAndDrainAsync(string status, decimal refunded, string action = "payment.updated")
     {
         _truth.Status = status;
