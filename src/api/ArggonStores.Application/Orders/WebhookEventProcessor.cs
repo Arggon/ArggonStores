@@ -162,6 +162,24 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
         }
 
+        // #749: refunds, chargebacks, mediations and partial refunds of a paid order are
+        // handled (not dead-lettered): OrderService decides under the order row lock.
+        if (ClassifyReversal(payment, order) is { } reversal)
+        {
+            _logger.LogInformation(
+                "Applying MercadoPago {Reversal} ({ProviderStatus}) to order {OrderId} for {ProviderReference}.",
+                reversal,
+                payment.Status,
+                orderId,
+                webhookEvent.ProviderReference);
+
+            await _orderService.ApplyPaymentReversalAsync(orderId, webhookEvent.ProviderReference, reversal, payment.Status, payment.TransactionAmountRefunded, cancellationToken);
+
+            webhookEvent.MarkProcessed();
+            await SaveOutcomeAsync(webhookEvent, cancellationToken);
+            return WebhookEventProcessingResult.Processed;
+        }
+
         // An approval for an order that is already paid is no longer short-circuited here
         // (#759): OrderService decides under the order row lock. The same payment id is an
         // idempotent no-op (no second sale, stock deduction or row); a different payment id
@@ -278,6 +296,27 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         await SaveOutcomeAsync(webhookEvent, cancellationToken);
     }
 
+    /// <summary>
+    /// #749: which reversal (if any) a payment truth represents for this order.
+    /// refunded / charged_back always go to the reversal path (a non-Paid order is ignored
+    /// and logged there). in_mediation and a partially refunded approval only count once
+    /// the order was paid; before that they keep the existing Pending/Paid mapping.
+    /// </summary>
+    internal static PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, EcommerceOrder order)
+    {
+        var status = payment.Status?.Trim().ToLowerInvariant();
+        var orderWasPaid = order.Status is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded;
+
+        return status switch
+        {
+            "refunded" => PaymentReversal.Refunded,
+            "charged_back" => PaymentReversal.ChargedBack,
+            "in_mediation" when orderWasPaid => PaymentReversal.InMediation,
+            "approved" when orderWasPaid && payment.TransactionAmountRefunded > 0m => PaymentReversal.PartialRefund,
+            _ => null
+        };
+    }
+
     // Mirrors the mapping previously inlined in MercadoPagoWebhookController.TryMapPaymentStatus.
     private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out PaymentStatus paymentStatus)
     {
@@ -289,6 +328,11 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             case "rejected":
             case "cancelled":
                 paymentStatus = PaymentStatus.Failed;
+                return true;
+            case "refunded":
+            case "charged_back":
+                // #749: routed to ApplyPaymentReversalAsync after the order checks.
+                paymentStatus = PaymentStatus.Refunded;
                 return true;
             case "pending":
             case "in_process":
