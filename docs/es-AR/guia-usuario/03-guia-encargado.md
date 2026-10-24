@@ -112,6 +112,17 @@ En un pedido **Reembolsado** ves el **Motivo** (**Reembolso** o **Contracargo**)
 
 Para cerrar cualquiera de estas alertas, revisá el caso y tocá **Marcar como resuelto**.
 
+### Historial de alertas
+En el detalle de un pedido que tuvo alertas aparece la sección **Historial de alertas**: cada vez que se abrió o se resolvió una alerta, en orden. Cada línea muestra:
+
+- **Alerta:** o **Resuelta:**, la etiqueta de la alerta (por ejemplo **Cobro duplicado**) y la fecha y hora;
+- **· Pago N.º …**: el número de pago de Mercado Pago, cuando la alerta tiene uno;
+- **· por …**: quién la marcó como resuelta. Si se resolvió sola (por ejemplo, al registrarse el reembolso de un pedido anulado), no aparece nadie.
+
+El número de pago y quién la resolvió **solo los ve el rol Encargado**; el resto del personal ve la línea sin esos datos. Se muestran hasta las últimas 200 entradas. Si la sección no carga, ves "No se pudo cargar el historial de alertas."; actualizá el pedido.
+
+> Las etiquetas del historial son las mismas de la tabla de arriba, así que también vale la nota sobre el texto de **Reembolsado**/**Contracargo** (#864).
+
 ## 6. Historial de ventas y anulaciones
 En **Ventas** (`/inventory/sales-history`) ves las ventas del mostrador.
 - Filtrá con **Desde:** y **Hasta:** y buscá por recibo o cajero.
