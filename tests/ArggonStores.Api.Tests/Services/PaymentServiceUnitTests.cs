@@ -384,4 +384,126 @@ public class PaymentServiceUnitTests
 
         Assert.Same(transaction, result);
     }
+
+    // ── #885: retry after a failed or pending payment ─────────────────
+
+    private static readonly DateTime RetryNow = new(2026, 10, 24, 15, 0, 0, DateTimeKind.Utc);
+
+    private static PaymentService CreateRetryService(
+        out Mock<IPaymentTransactionRepository> transactionRepository,
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<IMercadoPagoGateway> gateway)
+    {
+        CreateService(out transactionRepository, out var userRepository, out unitOfWork, out gateway);
+        return new PaymentService(
+            transactionRepository.Object,
+            userRepository.Object,
+            unitOfWork.Object,
+            gateway.Object,
+            new PaymentRetryPolicy(TimeSpan.FromMinutes(60)),
+            new FixedTimeProvider(RetryNow));
+    }
+
+    private static EcommerceOrder BuildOrder(EcommerceOrderStatus status, PaymentStatus paymentStatus, DateTime createdAt)
+    {
+        var order = new EcommerceOrder(
+            OrderId, StoreId, Guid.NewGuid(), "order-token", "Jane Doe", "jane@example.com", null,
+            FulfillmentMethod.Delivery, null, null, null, null, null, null,
+            100m, 10m, 110m, createdAt, status, paymentStatus);
+        order.Items =
+        [
+            new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Milk", "1234567890", 10m, 2m, 0.21m, 20m, 4.20m, 24.20m)
+        ];
+        return order;
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_FailedOrderInsideRetryWindow_ReusesTransactionWithNewPreference()
+    {
+        var service = CreateRetryService(out var transactionRepository, out var unitOfWork, out var gateway);
+        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-20), providerReference: "pref-old");
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, RetryNow.AddMinutes(-20));
+
+        var result = await service.CreateAccountPaymentPreferenceAsync(OrderId, order);
+
+        Assert.Equal(PreferenceId, result.PreferenceId);
+        Assert.Equal(PreferenceId, existing.ProviderReference);
+        transactionRepository.Verify(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_PendingRetryWithPendingTransaction_SupersedesPreferenceWithoutThrowing()
+    {
+        var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
+        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-old");
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, RetryNow.AddMinutes(-5));
+
+        var first = await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
+        var second = await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
+
+        Assert.Equal(first, second);
+        Assert.Equal(PreferenceId, existing.ProviderReference);
+        Assert.Equal(PaymentStatus.Pending, existing.Status);
+        transactionRepository.Verify(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_FailedOrderPastRetryWindow_ThrowsExpiredMessage_NoGatewayCall()
+    {
+        var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
+        var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, RetryNow.AddMinutes(-61));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAccountPaymentPreferenceAsync(OrderId, order));
+
+        Assert.Equal(PaymentRetryPolicy.ExpiredMessage, ex.Message);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Double-charge guard: a paid (or fulfilled) order never opens a preference, even
+    // when the oldest transaction row is not the paid one (#759 multi-row orders).
+    [Theory]
+    [InlineData(EcommerceOrderStatus.Paid, PaymentStatus.Paid)]
+    [InlineData(EcommerceOrderStatus.Fulfilled, PaymentStatus.Paid)]
+    public async Task CreatePaymentPreference_PaidOrder_Throws_NoGatewayCall(EcommerceOrderStatus status, PaymentStatus paymentStatus)
+    {
+        var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-10)));
+        var order = BuildOrder(status, paymentStatus, RetryNow.AddMinutes(-10));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda"));
+
+        Assert.Equal("Este pedido ya fue pagado.", ex.Message);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(EcommerceOrderStatus.Cancelled, PaymentStatus.Failed)]
+    [InlineData(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending)]
+    [InlineData(EcommerceOrderStatus.Draft, PaymentStatus.Pending)]
+    public async Task CreatePaymentPreference_NotPayableOrder_Throws_NoGatewayCall(EcommerceOrderStatus status, PaymentStatus paymentStatus)
+    {
+        var service = CreateRetryService(out _, out _, out var gateway);
+        var order = BuildOrder(status, paymentStatus, RetryNow.AddMinutes(-10));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda"));
+
+        Assert.Equal("Este pedido ya no se puede pagar en línea.", ex.Message);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
+    }
 }

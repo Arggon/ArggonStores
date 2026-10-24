@@ -23,7 +23,7 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     /// payment-preference endpoint fails closed anyway.
     /// </summary>
     public bool ShowsPayNow =>
-        OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
+        (OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending" || IsRetryableFailedPayment)
         && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
 
@@ -35,6 +35,13 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         !ReturningFromPayment
         && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
         && IsCashOrder;
+
+    /// <summary>#885: a rejected or cancelled MercadoPago payment (order and payment
+    /// both Failed) can be retried with "Pagar ahora"; the server enforces the retry
+    /// window and never opens a preference for a paid order.</summary>
+    private bool IsRetryableFailedPayment =>
+        string.Equals(OrderConfirmation?.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(OrderConfirmation?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
 
     private bool IsCashOrder =>
         string.Equals(OrderConfirmation?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);

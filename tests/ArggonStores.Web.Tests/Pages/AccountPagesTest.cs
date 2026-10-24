@@ -1216,4 +1216,36 @@ public class AccountPagesTest : BunitContext
         Assert.Contains("Envío a domicilio", cut.Markup);
         Assert.Contains("Av Siempre Viva 123", cut.Markup);
     }
+
+    // #885: a rejected/cancelled MP payment leaves the card order Failed; the detail
+    // page offers "Pagar ahora" again and the retry reaches the account endpoint.
+    [Fact]
+    public async Task OrderDetail_FailedCardPayment_ShowsPayNow_AndRetries()
+    {
+        SetupDetail(SampleDetail(status: "Failed", paymentStatus: "Failed"));
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = AllowedInitPoint, PreferenceId = "pref-retry" });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(AllowedInitPoint, Nav.Uri));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    // #885: a cancelled order with a failed payment is not retryable.
+    [Fact]
+    public void OrderDetail_CancelledOrderFailedPayment_NoPayNow()
+    {
+        SetupDetail(SampleDetail(status: "Cancelled", paymentStatus: "Failed"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+    }
 }

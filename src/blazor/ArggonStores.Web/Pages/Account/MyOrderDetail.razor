@@ -148,7 +148,15 @@
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
         && PendingPaymentStates.Contains(order.Status);
 
-    private bool IsPendingCardOrder => IsPendingPayment && IsCardOrder;
+    // #885: a rejected or cancelled MP payment leaves the order Failed with a Failed
+    // payment; the shopper can retry it ("Pagar ahora"). The server enforces the
+    // retry window and the double-charge guard.
+    private bool IsFailedPayment =>
+        order is not null
+        && string.Equals(order.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(order.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsPendingCardOrder => (IsPendingPayment || IsFailedPayment) && IsCardOrder;
 
     private bool IsPendingCashOrder =>
         IsPendingPayment && !IsCardOrder;

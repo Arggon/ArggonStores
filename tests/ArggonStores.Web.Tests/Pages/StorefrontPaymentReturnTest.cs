@@ -590,4 +590,42 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
         Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
+
+    // #885: the status lookup returns the order without its OrderToken. A failed or
+    // pending return must still let "Pagar ahora" call the API with the stored token
+    // instead of failing client-side with "Error inesperado al iniciar el pago."
+    [Theory]
+    [InlineData("PendingPayment", "Pending", "pending")]
+    [InlineData("Failed", "Failed", "failure")]
+    public void PaymentReturn_PayNowRetry_UsesStoredToken(string status, string paymentStatus, string returnStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-885");
+        JSInterop.SetupVoid("localStorage.removeItem", _ => true);
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-885", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, Status = status, PaymentStatus = paymentStatus, Total = 10m },
+                false, false, null, false));
+        _storefrontService
+            .Setup(s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse
+            {
+                InitPoint = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=retry-885",
+                PreferenceId = "retry-885"
+            });
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus={returnStatus}");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
+        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("pref_id=retry-885", Nav.Uri));
+        Assert.DoesNotContain("Error inesperado", cut.Markup);
+        _storefrontService.Verify(
+            s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
 }

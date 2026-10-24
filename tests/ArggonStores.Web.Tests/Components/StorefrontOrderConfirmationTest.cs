@@ -230,4 +230,33 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
+
+    // #885: a rejected or cancelled MP payment (order and payment Failed) offers a retry.
+    [Fact]
+    public void ShowsPayNow_WhenPaymentFailed()
+    {
+        var order = MakeOrder(status: "Failed", paymentStatus: "Failed");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "failed"));
+
+        Assert.Contains("Pago fallido.", cut.Markup);
+        Assert.Contains("Pagar ahora", cut.Markup);
+    }
+
+    // #885: a failed payment on an order that is no longer payable (cancelled, paid)
+    // never offers the retry.
+    [Theory]
+    [InlineData("Cancelled", "Failed")]
+    [InlineData("Paid", "Paid")]
+    [InlineData("Refunded", "Refunded")]
+    public void HidesPayNow_WhenOrderNotRetryable(string status, string paymentStatus)
+    {
+        var order = MakeOrder(status: status, paymentStatus: paymentStatus);
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+    }
 }

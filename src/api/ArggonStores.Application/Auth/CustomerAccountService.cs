@@ -449,7 +449,9 @@ public class CustomerAccountService : ICustomerAccountService
         // reconcile (ApplyPaymentStatus throws for Cancelled). The storefront's
         // abandoned-payment retry is still PendingPayment, so this is exactly the
         // payable set. Fulfilled/Paid statuses fall here too, before PaymentService.
-        if (order.Status != EcommerceOrderStatus.PendingPayment)
+        // #885: a rejected/cancelled MP payment leaves the order Failed; PaymentService
+        // decides whether that retry is still inside its window.
+        if (order.Status is not (EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Failed))
             return Error.Validation("Order.PaymentPreference", "Este pedido ya no se puede pagar en línea.");
 
         try

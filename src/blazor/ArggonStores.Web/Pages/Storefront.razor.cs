@@ -169,7 +169,15 @@ public partial class Storefront
                     var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
                     if (orderResult.Data != null)
                     {
-                        orderConfirmation = orderResult.Data;
+                        // #885: the status lookup returns no OrderToken, and "Pagar
+                        // ahora" needs it for the payment-preference call. Keep the
+                        // stored token in memory (it is removed from localStorage below
+                        // for terminal statuses) so a retry after a failed or pending
+                        // return reaches the API instead of throwing client-side.
+                        orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
+                            ? orderResult.Data with { OrderToken = savedToken }
+                            : orderResult.Data;
+                        paymentPreferenceUrl = null;
                         paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
 
                         // Issue #64 token hygiene: once the return lookup resolved the
@@ -314,7 +322,7 @@ public partial class Storefront
         }
         catch (Exception ex)
         {
-            checkoutError = "Error inesperado al iniciar el pago.";
+            checkoutError = "No pudimos iniciar el pago. Intentá de nuevo; si el pedido ya venció, hacé un pedido nuevo.";
             Logger.LogWarning(ex, "Error starting payment for order {OrderId}", orderConfirmation.Id);
             isRedirecting = false;
         }

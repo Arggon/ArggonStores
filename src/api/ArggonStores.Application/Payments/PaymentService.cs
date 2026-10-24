@@ -11,17 +11,23 @@ public class PaymentService : IPaymentService
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMercadoPagoGateway _mercadoPagoGateway;
+    private readonly PaymentRetryPolicy _retryPolicy;
+    private readonly TimeProvider _timeProvider;
 
     public PaymentService(
         IPaymentTransactionRepository paymentTransactionRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
-        IMercadoPagoGateway mercadoPagoGateway)
+        IMercadoPagoGateway mercadoPagoGateway,
+        PaymentRetryPolicy? retryPolicy = null,
+        TimeProvider? timeProvider = null)
     {
         _paymentTransactionRepository = paymentTransactionRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _mercadoPagoGateway = mercadoPagoGateway;
+        _retryPolicy = retryPolicy ?? PaymentRetryPolicy.Default;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
@@ -66,6 +72,13 @@ public class PaymentService : IPaymentService
         {
             throw new DomainValidationException("Esta orden se paga en efectivo al retirar.");
         }
+
+        // #885: the order status is the double-charge guard. Only an order still
+        // awaiting payment, or one whose MercadoPago payment was rejected/cancelled
+        // (order Failed, reservation already released) inside the retry window, opens
+        // a preference. A later approval of a Failed order deducts stock atomically
+        // (OrderService.DeductUnlessReservedAsync), so the stock rules still hold.
+        EnsureRetryable(order);
 
         var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
 
@@ -122,6 +135,32 @@ public class PaymentService : IPaymentService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return (result.InitPoint, result.PreferenceId);
+    }
+
+    private void EnsureRetryable(EcommerceOrder order)
+    {
+        if (order.Status == EcommerceOrderStatus.PendingPayment)
+        {
+            return;
+        }
+
+        if (order.Status is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled || order.PaymentStatus == PaymentStatus.Paid)
+        {
+            throw new DomainValidationException("Este pedido ya fue pagado.");
+        }
+
+        if (order.Status == EcommerceOrderStatus.Failed && order.PaymentStatus == PaymentStatus.Failed)
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            if (now - order.CreatedAt > _retryPolicy.Window)
+            {
+                throw new DomainValidationException(PaymentRetryPolicy.ExpiredMessage);
+            }
+
+            return;
+        }
+
+        throw new DomainValidationException("Este pedido ya no se puede pagar en línea.");
     }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePosPaymentPreferenceAsync(

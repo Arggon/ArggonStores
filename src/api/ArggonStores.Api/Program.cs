@@ -432,6 +432,8 @@ builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
 builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
+builder.Services.AddSingleton(new PaymentRetryPolicy(
+    TimeSpan.FromMinutes(builder.Configuration.GetSection("Orders:Reservation").GetValue("CardTtlMinutes", 60))));
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
