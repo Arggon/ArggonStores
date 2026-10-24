@@ -99,7 +99,10 @@ public static class OrderAttentionDisplay
     private static string GetReversalBannerMessage(bool chargedBack, string? status)
     {
         var what = chargedBack
-            ? "Contracargo: el cliente desconoció el pago en Mercado Pago."
+            // Paid/Fulfilled/Cancelled orders can have several payments: "un pago" (#896 Designer note).
+            ? (status is "paid" or "fulfilled" or "cancelled"
+                ? "Contracargo: el cliente desconoció un pago en Mercado Pago."
+                : "Contracargo: el cliente desconoció el pago en Mercado Pago.")
             : "Pago reembolsado en Mercado Pago.";
         var rest = status switch
         {
