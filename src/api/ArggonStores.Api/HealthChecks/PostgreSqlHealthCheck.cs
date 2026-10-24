@@ -29,7 +29,8 @@ public class PostgreSqlHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy(ex.Message);
+            // Issue #791: never put the exception text in the result description.
+            return HealthCheckResult.Unhealthy("PostgreSQL is not reachable", ex);
         }
     }
 }
