@@ -126,6 +126,8 @@ stages:
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
+        - bash: ./scripts/tests/wait-for-load.test.sh
+          displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -392,6 +394,14 @@ stages:
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # #806 load guard: arggon-box shares a host whose load spikes (300-580 on 8 CPUs) killed
+        # Postgres and timed out Npgsql/Testcontainers. Wait (max 10 min) for load1/CPU < 3 before
+        # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
+        - bash: scripts/ci/wait-for-load.sh
+          displayName: Wait for host load (self-hosted load guard)
+          timeoutInMinutes: 12
+          continueOnError: true
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         # Transient-flake safety net (#260): one retry of the whole test script.
         - bash: |
             set -euo pipefail
@@ -556,6 +566,14 @@ stages:
           displayName: Start e2e infra monitor
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'))
           continueOnError: true
+        # #806 load guard: arggon-box shares a host whose load spikes (300-580 on 8 CPUs) killed
+        # Postgres and timed out Npgsql/Testcontainers. Wait (max 10 min) for load1/CPU < 3 before
+        # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
+        - bash: scripts/ci/wait-for-load.sh
+          displayName: Wait for host load (self-hosted load guard)
+          timeoutInMinutes: 12
+          continueOnError: true
+          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
