@@ -10,11 +10,37 @@
 # ready=false, so the caller installs. Used by the e2e job on every self-hosted agent
 # (azure-pipelines.yml). Tests: scripts/tests/playwright-chromium-ready.test.sh
 #
-# Usage: scripts/ci/playwright-chromium-ready.sh BROWSERS_JSON BROWSERS_PATH
+# --verify-libs (after the install step): fail fast instead. Exits 1 with a
+# ##vso[task.logissue type=error] naming the unresolved libraries (e.g. libglib-2.0.so.0)
+# or the missing binary, so e2e stops before 10+ minutes of opaque browser-launch failures.
+#
+# Usage: scripts/ci/playwright-chromium-ready.sh [--verify-libs] BROWSERS_JSON BROWSERS_PATH  (flag in any position; bad usage exits 2)
 set -uo pipefail
 LDD="${PW_READY_LDD:-ldd}"   # overridable for hermetic tests
-json="${1:-}"; dir="${2:-}"
-no() { echo "ready=false"; [ -n "${1:-}" ] && echo "reason: $1" >&2; exit 0; }
+usage() { echo "usage: $0 [--verify-libs] BROWSERS_JSON BROWSERS_PATH" >&2; exit 2; }
+VERIFY=0; pos=()
+for a in "$@"; do
+  case "$a" in
+    --verify-libs) VERIFY=1 ;;
+    -*) echo "unknown option: $a" >&2; usage ;;
+    *) pos+=("$a") ;;
+  esac
+done
+[ "${#pos[@]}" -le 2 ] || usage
+[ "$VERIFY" = 1 ] && [ "${#pos[@]}" -ne 2 ] && usage
+json="${pos[0]:-}"; dir="${pos[1]:-}"
+# no MESSAGE [libs]: not ready. In --verify-libs mode, fail with a hint that fits the cause:
+# 'libs' (real unresolved .so files) -> apt deps in the agent image; anything else -> playwright install.
+no() {
+  if [ "$VERIFY" = 1 ]; then
+    local hint="Run 'playwright install chromium' for this Playwright version"
+    [ "${2:-}" = libs ] && hint="Install the Chromium apt deps in the agent image (ado-agent-arggon:1, see runbook)"
+    # strip '#', ';', ']' and newlines so the message can't inject logging commands
+    local msg; msg="$(tr -d '#;]\r\n' <<<"${1:-unknown}" | sed 's/[ .]*$//')"
+    echo "##vso[task.logissue type=error]Chromium not launchable: $msg. $hint."
+    exit 1
+  fi
+  echo "ready=false"; [ -n "${1:-}" ] && echo "reason: $1" >&2; exit 0; }
 [ -f "$json" ] || no "browsers.json not found: $json"
 [ -d "$dir" ] || no "browsers path not found: $dir"
 revs="$(python3 - "$json" <<'PY' 2>/dev/null
@@ -31,11 +57,11 @@ print("\n".join(out))
 PY
 )" || no "could not read chromium revisions from $json"
 while read -r d; do
-  [ -f "$dir/$d/INSTALLATION_COMPLETE" ] || no "missing or incomplete: $dir/$d"
+  [ "$VERIFY" = 1 ] || [ -f "$dir/$d/INSTALLATION_COMPLETE" ] || no "missing or incomplete: $dir/$d"
 done <<<"$revs"
 shell_dir="$(grep '^chromium_headless_shell-' <<<"$revs")"
 bin="$dir/$shell_dir/chrome-headless-shell-linux64/chrome-headless-shell"
 [ -x "$bin" ] || no "headless shell binary not found: $bin"
 libs="$("$LDD" "$bin" 2>&1)" || no "ldd failed on $bin"
-missing="$(grep 'not found' <<<"$libs")" && no "missing shared libraries: $(tr -s ' \t\n' ' ' <<<"$missing")"
-echo "ready=true"
+missing="$(grep 'not found' <<<"$libs")" && no "missing shared libraries: $(awk '{print $1}' <<<"$missing" | paste -sd, - | sed 's/,/, /g')" libs
+if [ "$VERIFY" = 1 ]; then echo "chromium shared libraries: all resolve"; else echo "ready=true"; fi
