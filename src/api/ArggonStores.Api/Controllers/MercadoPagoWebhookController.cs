@@ -159,6 +159,15 @@ public class MercadoPagoWebhookController : ControllerBase
                 notification.PaymentId,
                 storeId);
         }
+        else if (await _webhookEventRepository.RequeueOnNewDeliveryAsync(webhookEvent))
+        {
+            // #823: a later notification for the same payment id (refund, chargeback,
+            // mediation, partial refund): the stored event is processed again.
+            _logger.LogInformation(
+                "Requeued MercadoPago webhook event for {ProviderReference} of store {StoreId} on a new delivery.",
+                notification.PaymentId,
+                storeId);
+        }
         else
         {
             _logger.LogDebug(

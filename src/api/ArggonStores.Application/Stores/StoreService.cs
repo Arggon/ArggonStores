@@ -13,7 +13,6 @@ namespace ArggonStores.Application.Stores;
 
 public class StoreService : IStoreService
 {
-    private static readonly Regex SubdomainRegex = new(@"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$", RegexOptions.CultureInvariant);
     private static readonly Regex PhoneRegex = new(@"^[0-9+() -]{7,20}$", RegexOptions.CultureInvariant);
 
     private readonly IStoreRepository _storeRepository;
@@ -105,6 +104,10 @@ public class StoreService : IStoreService
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             return Error.Validation("Store.Subdomain", "Store subdomain is required.");
 
+        request.Subdomain = StoreSubdomain.Normalize(request.Subdomain);
+        if (StoreSubdomain.Validate(request.Subdomain) is { } createSubdomainError)
+            return Error.Validation("Store.Subdomain", createSubdomainError);
+
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
         if (existingStore is not null)
             return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
@@ -170,9 +173,9 @@ public class StoreService : IStoreService
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             return Error.Validation("Store.Subdomain", "Store subdomain is required.");
 
-        request.Subdomain = request.Subdomain.Trim().ToLowerInvariant();
-        if (!SubdomainRegex.IsMatch(request.Subdomain))
-            return Error.Validation("Store.Subdomain", "Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).");
+        request.Subdomain = StoreSubdomain.Normalize(request.Subdomain);
+        if (StoreSubdomain.Validate(request.Subdomain) is { } registerSubdomainError)
+            return Error.Validation("Store.Subdomain", registerSubdomainError);
 
         if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
             return Error.Validation("Store.Email", "Store email is invalid.");
@@ -228,6 +231,20 @@ public class StoreService : IStoreService
 
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
+            // #766: only a new or changed subdomain must follow the rule; a store whose
+            // existing subdomain predates it (grandfathered) can still be saved unchanged.
+            var normalized = StoreSubdomain.Normalize(request.Subdomain);
+            if (string.Equals(normalized, store.Subdomain, StringComparison.OrdinalIgnoreCase))
+            {
+                request.Subdomain = store.Subdomain;
+            }
+            else
+            {
+                if (StoreSubdomain.Validate(normalized) is { } updateSubdomainError)
+                    return Error.Validation("Store.Subdomain", updateSubdomainError);
+                request.Subdomain = normalized;
+            }
+
             var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
             if (existingStore is not null && existingStore.Id != id)
                 return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
