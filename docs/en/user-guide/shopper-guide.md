@@ -1,14 +1,14 @@
-# Chapter 5: Shopper guide: find a store and buy online (draft)
+# Chapter 6: Shopper guide: find a store and buy online (draft)
 
-> English mirror of `docs/es-AR/guia-usuario/05-guia-cliente-compras.md`. Based on `dev` (f31c9223). UI labels are quoted in Spanish as the app shows them. Items marked **TODO** are unconfirmed.
+> English mirror of `docs/es-AR/guia-usuario/06-guia-cliente-compras.md`. Based on `dev` (f31c9223). UI labels are quoted in Spanish as the app shows them. Items marked **TODO** are unconfirmed.
 
 This guide is for people buying from an ArggonStores online store. Your account (sign-up, profile, addresses and **Mis pedidos**) is covered in a separate chapter (TODO).
 
 ## 1. Find a store or a product (`/marketplace`)
 1. Go to `/marketplace`. At the top is the **Buscar tiendas o productos...** search box, and below it **Tiendas destacadas** (featured stores).
-2. Type what you want and tap **Explorar tiendas** (or press Enter). The search page opens (`/marketplace/stores`). With an empty search you see every store.
+2. Type what you want and tap **Explorar tiendas** (or press Enter). The search page opens (`/marketplace/stores`) on the **Productos** tab; with no results you see "No se encontraron productos". With an empty search you see every store.
 3. On the search page, pick a tab:
-   - **Tiendas**: each store with its location. With no results you see "No se encontraron tiendas".
+   - **Tiendas**: each store with its location.
    - **Productos**: searches every store. Each product lists the stores that carry it, with price and stock, and a **Ver tienda** button.
 4. Tapping a store takes you straight to its catalog. The store's detail page (`/marketplace/stores/{subdomain}/detail`) shows **Contacto** (phone and email, if the store added them) and an **Explorar productos** button.
 
@@ -45,9 +45,12 @@ After **Confirmar pedido** you see the **Pedido creado** screen with the order n
 | The store has online payment turned off | "Recibimos tu pedido." The seller contacts you to arrange payment and delivery. |
 | The payment link couldn't be created | "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor." |
 
-When you come back from Mercado Pago you see **Estado del pedido**:
+After you pay, Mercado Pago doesn't send you back to the store. Go back to the order page yourself to see how it went. TODO: the app doesn't tell Mercado Pago where to return ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
+
+On the order page (**Estado del pedido**):
 - Payment approved: "Orden pagada. ¡Gracias!".
-- Payment rejected: "Pago fallido." ("Hubo un problema procesando tu pago. Por favor intentá de nuevo."). TODO: confirm whether **Pagar ahora** appears here to retry.
+- Payment rejected or cancelled: "Pago fallido." ("Hubo un problema procesando tu pago. Por favor intentá de nuevo."). **Pagar ahora** isn't shown: to buy, place a new order.
+- Payment pending, or Mercado Pago's notice hasn't arrived yet: you see "Tu pedido está en espera de pago." with **Pagar ahora**, but tapping it currently shows "Error inesperado al iniciar el pago.". TODO: known app bug ([#885](https://github.com/Arggon/ArggonStores/issues/885)).
 - If the app can't find the order: "No encontramos este pedido", with **Volver a la tienda** and **Ver mis pedidos**. If you already paid, check your orders.
 
 **Crear otro pedido** takes you back to the catalog.

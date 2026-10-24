@@ -1,4 +1,4 @@
-# Capítulo 5: Guía del cliente: encontrá una tienda y comprá online (borrador)
+# Capítulo 6: Guía del cliente: encontrá una tienda y comprá online (borrador)
 
 > Basado en el código de `dev` (f31c9223). Lo marcado **TODO** falta confirmar.
 
@@ -6,9 +6,9 @@ Esta guía es para quien compra en una tienda online de ArggonStores. Tu cuenta 
 
 ## 1. Encontrá una tienda o un producto (`/marketplace`)
 1. Entrá a `/marketplace`. Arriba ves el buscador **Buscar tiendas o productos...** y abajo **Tiendas destacadas**.
-2. Escribí lo que buscás y tocá **Explorar tiendas** (o Enter). Se abre la búsqueda (`/marketplace/stores`). Si no escribís nada, ves todas las tiendas.
+2. Escribí lo que buscás y tocá **Explorar tiendas** (o Enter). Se abre la búsqueda (`/marketplace/stores`) en la pestaña **Productos**; si no hay resultados ves "No se encontraron productos". Si no escribís nada, ves todas las tiendas.
 3. En la búsqueda elegís la pestaña:
-   - **Tiendas**: cada tienda con su ubicación. Si no hay resultados ves "No se encontraron tiendas".
+   - **Tiendas**: cada tienda con su ubicación.
    - **Productos**: busca en todas las tiendas. Cada producto muestra en qué tiendas está, con precio y stock, y el botón **Ver tienda**.
 4. Al tocar una tienda entrás directo a su catálogo. La ficha de la tienda (`/marketplace/stores/{subdominio}/detail`) muestra **Contacto** (teléfono y email, si la tienda los cargó) y el botón **Explorar productos**.
 
@@ -45,9 +45,12 @@ Después de **Confirmar pedido** ves la pantalla **Pedido creado** con el númer
 | La tienda no tiene el pago online activado | "Recibimos tu pedido." El vendedor se contacta con vos para coordinar el pago y la entrega. |
 | No se pudo generar el link de pago | "La orden se creó pero hubo un error al generar el enlace de pago. Contactá al vendedor." |
 
-Al volver de Mercado Pago ves **Estado del pedido**:
+Después de pagar, Mercado Pago no te devuelve solo a la tienda. Volvé vos a la página del pedido para ver cómo quedó. TODO: falta que la app indique a Mercado Pago a dónde volver ([#884](https://github.com/Arggon/ArggonStores/issues/884)).
+
+En la página del pedido (**Estado del pedido**):
 - Pago aprobado: "Orden pagada. ¡Gracias!".
-- Pago rechazado: "Pago fallido." ("Hubo un problema procesando tu pago. Por favor intentá de nuevo."). TODO: confirmar si en este caso aparece **Pagar ahora** para reintentar.
+- Pago rechazado o cancelado: "Pago fallido." ("Hubo un problema procesando tu pago. Por favor intentá de nuevo."). No aparece **Pagar ahora**: para comprar, hacé un pedido nuevo.
+- Pago pendiente, o si el aviso de Mercado Pago todavía no llegó: ves "Tu pedido está en espera de pago." con **Pagar ahora**, pero hoy al tocarlo aparece "Error inesperado al iniciar el pago.". TODO: error conocido de la app ([#885](https://github.com/Arggon/ArggonStores/issues/885)).
 - Si la app no encuentra el pedido: "No encontramos este pedido", con **Volver a la tienda** y **Ver mis pedidos**. Si ya pagaste, revisá tus pedidos.
 
 **Crear otro pedido** vuelve al catálogo.

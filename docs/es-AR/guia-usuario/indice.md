@@ -23,7 +23,7 @@
 6. Pedidos online pendientes desde el POS
 7. Cerrar el turno
 
-## Parte 3: Cliente de la tienda online — ✏️ `05-guia-cliente-compras.md` (ítems 1-4)
+## Parte 3: Cliente de la tienda online — ✏️ `06-guia-cliente-compras.md` (ítems 1-4)
 1. ✏️ Encontrar una tienda o un producto en el marketplace (`/marketplace`)
 2. ✏️ Comprar en la tienda (`/storefront/{subdominio}`): carrito y checkout
 3. ✏️ Envío a domicilio o retiro en tienda
