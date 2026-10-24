@@ -609,6 +609,48 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("MercadoPagoOAuthStates");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("Event")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
+
+                    b.ToTable("OrderAttentionHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_Event", "\"Event\" IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_Reason", "\"Reason\" <> 0");
+
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_ResolvedBy", "(\"Event\" = 2) = (\"ResolvedBy\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1537,6 +1579,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.EcommerceOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

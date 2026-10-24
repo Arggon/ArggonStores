@@ -21,6 +21,8 @@ public interface IOrderService
         int page = 1, int pageSize = 20, CancellationToken ct = default);
     /// <summary>Gets how many orders need attention, for the filter badge (#758).</summary>
     Task<int> GetAttentionCountAsync(CancellationToken ct = default);
+    /// <summary>Gets the order's attention history, newest first, latest 200 rows (#783). ResolvedBy and the payment id only reach Managers.</summary>
+    Task<List<OrderAttentionHistoryDto>> GetAttentionHistoryAsync(Guid id, CancellationToken ct = default);
     /// <summary>Marks the order's attention flag as resolved (Manager only, #758).</summary>
     Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, string expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken ct = default);
     /// <summary>Updates the status of an order (e.g., "confirmed", "shipped", "cancelled").</summary>
