@@ -26,6 +26,10 @@ public class PaymentServiceUnitTests
         unitOfWork = new Mock<IUnitOfWork>();
         gateway = new Mock<IMercadoPagoGateway>();
 
+        transactionRepository
+            .Setup(r => r.ListByOrderIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new List<PaymentTransaction>());
+
         gateway
             .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
@@ -39,6 +43,8 @@ public class PaymentServiceUnitTests
             unitOfWork.Object,
             gateway.Object);
     }
+
+    private static List<PaymentTransaction> Rows(params PaymentTransaction?[] rows) => rows.OfType<PaymentTransaction>().ToList();
 
     private static EcommerceOrder BuildOrder()
     {
@@ -76,8 +82,8 @@ public class PaymentServiceUnitTests
         var service = CreateService(out var transactionRepository, out _, out var unitOfWork, out _);
 
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         var order = BuildOrder();
 
@@ -102,8 +108,8 @@ public class PaymentServiceUnitTests
 
         var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existing);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(existing));
 
         var order = BuildOrder();
 
@@ -121,8 +127,8 @@ public class PaymentServiceUnitTests
 
         var paid = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(paid);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(paid));
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreatePaymentPreferenceAsync(OrderId, BuildOrder()));
@@ -135,8 +141,8 @@ public class PaymentServiceUnitTests
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
 
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         var order = BuildOrder();
 
@@ -156,8 +162,8 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         await service.CreatePaymentPreferenceAsync(OrderId, BuildOrder(), storeSubdomain: "tienda-a");
 
@@ -172,8 +178,8 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         await service.CreatePaymentPreferenceAsync(OrderId, BuildOrder());
 
@@ -186,8 +192,8 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         var (initPoint, _) = await service.CreateAccountPaymentPreferenceAsync(OrderId, BuildOrder());
 
@@ -202,8 +208,8 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         await service.CreatePaymentPreferenceAsync(OrderId, BuildOrder(), storeSubdomain: "tienda-a");
 
@@ -217,8 +223,8 @@ public class PaymentServiceUnitTests
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
 
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PaymentTransaction?)null);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
         // Weight-based line: 0.5 kg at $1.39/kg — MercadoPago rejects quantity 0.
         var order = BuildOrder();
@@ -423,8 +429,8 @@ public class PaymentServiceUnitTests
         var service = CreateRetryService(out var transactionRepository, out var unitOfWork, out var gateway);
         var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-20), providerReference: "pref-old");
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existing);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(existing));
 
         var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, RetryNow.AddMinutes(-20));
 
@@ -442,8 +448,8 @@ public class PaymentServiceUnitTests
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
         var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-old");
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existing);
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(existing));
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, RetryNow.AddMinutes(-5));
 
@@ -477,8 +483,8 @@ public class PaymentServiceUnitTests
     {
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
         transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-10)));
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-10))));
         var order = BuildOrder(status, paymentStatus, RetryNow.AddMinutes(-10));
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda"));

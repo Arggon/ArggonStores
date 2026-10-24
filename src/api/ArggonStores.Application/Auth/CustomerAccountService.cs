@@ -433,7 +433,10 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.NotFound("Order.NotFound", "Order not found.");
 
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
-        return ToDetailDto(order, store);
+        return ToDetailDto(order, store) with
+        {
+            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, cancellationToken)
+        };
     }
 
     public async Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)

@@ -80,13 +80,20 @@ public class PaymentService : IPaymentService
         // (OrderService.DeductUnlessReservedAsync), so the stock rules still hold.
         EnsureRetryable(order);
 
-        var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
 
-        if (existingTransaction?.Status == PaymentStatus.Paid)
+        if (rows.Any(t => t.Status == PaymentStatus.Paid))
         {
             // User-facing: this message travels to shoppers through the account
             // pay-now endpoint, so it stays in Spanish like the cash copy above.
             throw new DomainValidationException("Este pedido ya fue pagado.");
+        }
+
+        // #885 (QA): MP is still deciding a payment (pending / in_process review). A new
+        // preference now could be paid as well, so the shopper waits for the outcome.
+        if (rows.Any(IsInReview))
+        {
+            throw new DomainValidationException(PaymentRetryPolicy.InReviewMessage);
         }
 
         var items = order.Items.Select(item =>
@@ -117,29 +124,48 @@ public class PaymentService : IPaymentService
             ExpiresAt = _retryPolicy.DeadlineFor(order.CreatedAt)
         }, cancellationToken);
 
-        var transaction = existingTransaction ?? new PaymentTransaction(
-            Guid.NewGuid(),
-            orderId,
-            "MercadoPago",
-            order.Total,
-            PaymentStatus.Pending,
-            DateTime.UtcNow,
-            providerReference: result.PreferenceId);
-
-        if (existingTransaction is not null)
+        // #885 (QA): the preference lives on the order's single unbound row (no MP payment
+        // id yet). A retry updates that row's reference, so the approval webhook binds it
+        // (OrderService.RecordProviderPayment) instead of inserting a row with no
+        // reference. Rows already bound to a payment keep their own preference id (#759).
+        // Only when every row is bound (the earlier payment was rejected) does the retry
+        // open one new unbound row for its preference.
+        var unbound = rows.FirstOrDefault(IsUnbound);
+        if (unbound is not null)
         {
-            transaction.SetProviderReference(result.PreferenceId);
+            unbound.SetProviderReference(result.PreferenceId);
         }
-
-        if (existingTransaction is null)
+        else
         {
-            await _paymentTransactionRepository.AddAsync(transaction, cancellationToken);
+            await _paymentTransactionRepository.AddAsync(new PaymentTransaction(
+                Guid.NewGuid(),
+                orderId,
+                "MercadoPago",
+                order.Total,
+                PaymentStatus.Pending,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                providerReference: result.PreferenceId), cancellationToken);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return (result.InitPoint, result.PreferenceId);
     }
+
+    public async Task<bool> HasPaymentInReviewAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
+        return rows.Any(IsInReview);
+    }
+
+    // A row bound to an MP payment that is still Pending (MP pending / in_process).
+    private static bool IsInReview(PaymentTransaction t) =>
+        t.ProviderPaymentId is not null && t.Status == PaymentStatus.Pending;
+
+    // Same rule as OrderService.RecordProviderPayment's unbound row: no payment id, and
+    // not a pre-#759 row carrying a numeric payment id in ProviderReference.
+    private static bool IsUnbound(PaymentTransaction t) =>
+        t.ProviderPaymentId is null && !long.TryParse(t.ProviderReference, out _);
 
     private void EnsureRetryable(EcommerceOrder order)
     {

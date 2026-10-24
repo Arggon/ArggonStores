@@ -1248,4 +1248,17 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
         Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
     }
+
+    // #885 (QA): a card order whose payment MP is reviewing shows no retry, only the review copy.
+    [Fact]
+    public void OrderDetail_PaymentInReview_NoPayNow_ShowsReviewCopy()
+    {
+        SetupDetail(SampleDetail() with { PaymentInReview = true });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-in-review-copy']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

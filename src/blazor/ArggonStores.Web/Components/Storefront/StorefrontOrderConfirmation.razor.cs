@@ -24,6 +24,7 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     /// </summary>
     public bool ShowsPayNow =>
         (OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending" || IsRetryableFailedPayment)
+        && OrderConfirmation?.PaymentInReview != true
         && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
 
@@ -49,8 +50,13 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     /// <summary>True when the store's online payment is off and the order still
     /// awaits payment — the copy explains the pay-on-coordination path. Cash
     /// pickup orders have their own copy (task-pickup-cash-payment).</summary>
+    /// <summary>#885: Mercado Pago is reviewing a payment; the retry is hidden and the
+    /// confirmation explains why.</summary>
+    public bool PaymentInReview => OrderConfirmation?.PaymentInReview == true && !IsCashOrder;
+
     public bool AwaitsCoordinatedPayment =>
-        !ShowsPayNow
+        !PaymentInReview
+        && !ShowsPayNow
         && !AwaitsCashAtPickup
         && OrderConfirmation is not null
         && OrderConfirmation.PaymentStatus?.ToLowerInvariant() == "pending";

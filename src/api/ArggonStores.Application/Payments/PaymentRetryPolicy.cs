@@ -12,6 +12,8 @@ public sealed record PaymentRetryPolicy(TimeSpan Window)
 {
     public const string ExpiredMessage = "Se venció el tiempo para pagar este pedido. Hacé un pedido nuevo.";
 
+    public const string InReviewMessage = "Mercado Pago está revisando tu pago. Esperá a que se confirme antes de volver a intentar.";
+
     /// <summary>Default for Orders:Reservation:CardTtlMinutes.</summary>
     public const int DefaultCardTtlMinutes = 60;
 

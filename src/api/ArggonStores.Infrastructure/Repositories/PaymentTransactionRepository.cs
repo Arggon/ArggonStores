@@ -20,4 +20,12 @@ public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPay
             .OrderBy(pt => pt.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<List<PaymentTransaction>> ListByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.PaymentTransactions
+            .Where(pt => pt.EcommerceOrderId == orderId)
+            .OrderBy(pt => pt.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
 }

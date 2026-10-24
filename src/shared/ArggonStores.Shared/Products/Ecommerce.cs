@@ -113,6 +113,8 @@ public record EcommerceOrderDto
     public string? Notes { get; init; }
     /// <summary>Token for anonymous order access without authentication.</summary>
     public string? OrderToken { get; init; }
+    /// <summary>#885: Mercado Pago is still reviewing a payment for this order (storefront status lookup only).</summary>
+    public bool PaymentInReview { get; init; }
     /// <summary>Order subtotal before taxes.</summary>
     public decimal SubTotal { get; init; }
     /// <summary>Total tax amount.</summary>
@@ -253,6 +255,8 @@ public record PublicOrderDto
     public DateTimeOffset? PaidAt { get; init; }
     /// <summary>Items included in the order.</summary>
     public List<EcommerceOrderItemDto> Items { get; init; } = [];
+    /// <summary>#885: Mercado Pago is still reviewing a payment for this order; no retry offered.</summary>
+    public bool PaymentInReview { get; init; }
 }
 
 /// <summary>Public-facing shopping cart details returned by the storefront API.</summary>

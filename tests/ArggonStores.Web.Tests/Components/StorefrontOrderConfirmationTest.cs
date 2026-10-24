@@ -259,4 +259,16 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
+
+    // #885 (QA): while MP reviews a payment the retry is hidden and the copy explains why.
+    [Fact]
+    public void HidesPayNow_AndShowsReviewCopy_WhenPaymentInReview()
+    {
+        var order = MakeOrder() with { PaymentInReview = true };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.Contains("Mercado Pago está revisando tu pago", cut.Find("[data-testid='order-confirmation-in-review']").TextContent);
+    }
 }
