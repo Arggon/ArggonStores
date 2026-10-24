@@ -88,9 +88,20 @@ MODE=bogus case_am "usage error exits 2" 2
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=0$' case_am "apply: MIGRATION_*_TIMEOUT=0 override restores no timeouts" 0 MIGRATION_COMMAND_TIMEOUT=0 MIGRATION_LOCK_TIMEOUT=0
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=3600;Options=-c lock_timeout=750ms$' case_am "apply: custom timeouts passed through" 0 MIGRATION_COMMAND_TIMEOUT=3600 MIGRATION_LOCK_TIMEOUT=750ms
 MODE=apply MUST='lock_timeout=5s, command timeout 900s' case_am "apply: effective timeouts logged" 0
-MODE=apply MUST='MIGRATION_LOCK_TIMEOUT=.*is invalid' MUSTNOT='get-access-token|^bundle |migrations bundle' case_am "apply: invalid lock timeout exits 2 before build or token" 2 "MIGRATION_LOCK_TIMEOUT=5s;Host=evil"
-MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT=.*is invalid' MUSTNOT='get-access-token|^bundle ' case_am "apply: invalid command timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=15m
-MODE=list MUST='MIGRATION_COMMAND_TIMEOUT=.*is invalid' MUSTNOT='get-access-token' case_am "list: invalid timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=-1
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT='Host=evil|get-access-token|^bundle |migrations bundle' case_am "apply: invalid lock timeout exits 2 before build or token" 2 "MIGRATION_LOCK_TIMEOUT=5s;Host=evil"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token|^bundle ' case_am "apply: invalid command timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=15m
+MODE=list MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token' case_am "list: invalid timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=-1
+INJ=$'5s\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes'
+VSO_BAD='setvariable|MIGRATIONS_APPLIED|^##vso\[task\.setvariable'
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in lock timeout rejected, value not echoed" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in command timeout rejected, value not echoed" 2 "MIGRATION_COMMAND_TIMEOUT=$INJ"
+MODE=list MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "list: newline ##vso injection rejected" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='PG_SERVER is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_SERVER rejected" 2 "PG_SERVER=$INJ"
+MODE=apply MUST='PG_DATABASE is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_DATABASE rejected" 2 "PG_DATABASE=$INJ"
+# Only one ##vso line (the logissue) may appear on an injection attempt.
+MODE=apply case_am "apply: injection rejected (exit)" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"; n="$(grep -c '##vso' "$T/stdout")"; [ "$n" = 1 ] && ok "apply: injection output has exactly one ##vso line (logissue)" || ko "apply: injection output has $n ##vso lines"
+MODE=apply MUST='bundle failed; deploy stopped' MUSTNOT='hit lock_timeout|command timeout \(MIGRATION' case_am "apply: dropped connection gets no timeout hint" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException (0x80004005): Exception while reading from stream ---> System.IO.EndOfStreamException: Attempted to read past the end of the stream."
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: 57014 named as command timeout" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=57014: canceling statement due to user request"
 MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
 MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: command timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt"
 MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other failure gets only the generic message" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=42P07: relation already exists"

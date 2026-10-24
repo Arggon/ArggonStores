@@ -43,14 +43,24 @@ AZ="${AZ:-az}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
 PG_DATABASE="${PG_DATABASE:-stores}"
+# Env values are never echoed when invalid: a newline in one could start an ADO ##vso logging
+# command (e.g. setting MIGRATIONS_APPLIED). Messages name the variable and the expected format only.
+if ! [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2
+  exit 2
+fi
+if ! [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2
+  exit 2
+fi
 MIGRATION_LOCK_TIMEOUT="${MIGRATION_LOCK_TIMEOUT:-5s}"
 MIGRATION_COMMAND_TIMEOUT="${MIGRATION_COMMAND_TIMEOUT:-900}"
 if ! [[ "$MIGRATION_LOCK_TIMEOUT" =~ ^[0-9]+(ms|s|min)?$ ]]; then
-  echo "##vso[task.logissue type=error]MIGRATION_LOCK_TIMEOUT='$MIGRATION_LOCK_TIMEOUT' is invalid: use a Postgres duration like 5s, 500ms or 2min (0 = no lock_timeout)." >&2
+  echo "##vso[task.logissue type=error]MIGRATION_LOCK_TIMEOUT is invalid: use a Postgres duration like 5s, 500ms or 2min (0 = no lock_timeout)." >&2
   exit 2
 fi
 if ! [[ "$MIGRATION_COMMAND_TIMEOUT" =~ ^[0-9]+$ ]]; then
-  echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT='$MIGRATION_COMMAND_TIMEOUT' is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
+  echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
   exit 2
 fi
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
@@ -106,9 +116,9 @@ set +e
 rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" -ne 0 ]; then
-  if grep -qiE '55P03|lock timeout' "$blog"; then
+  if grep -qE '55P03' "$blog"; then
     echo "##vso[task.logissue type=error]A migration hit lock_timeout ($MIGRATION_LOCK_TIMEOUT): another session holds a lock it needs. Nothing past the failing step was applied. Find the blocker in pg_stat_activity, then re-run (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
-  elif grep -qiE '57014|Timeout during reading|command timeout|Exception while reading from stream' "$blog"; then
+  elif grep -qE '57014|System\.TimeoutException' "$blog"; then
     echo "##vso[task.logissue type=error]A migration exceeded the ${MIGRATION_COMMAND_TIMEOUT}s command timeout (MIGRATION_COMMAND_TIMEOUT). Check for INVALID indexes, then re-run, raising MIGRATION_COMMAND_TIMEOUT (or 0) only for a known-long migration (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
   fi
   echo "##vso[task.logissue type=error]EF migrations bundle failed; deploy stopped. Re-run from a new process after checking for INVALID indexes (docs/runbooks/migrate-before-deploy.md)." >&2
