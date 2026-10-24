@@ -425,12 +425,28 @@ stages:
             # Start each attempt from a clean slate so the coverage gate only
             # ever aggregates reports from the successful attempt.
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
+            # #912: TRX per project in the agent temp dir (cleared per attempt, so a retry publishes
+            # only its own run). An absolute LogFileName keeps coverage in tests/*/TestResults.
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
+        - task: PublishTestResults@2
+          displayName: Publish Api + Web test results (TRX)
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
+          continueOnError: true
+          timeoutInMinutes: 5
+          inputs:
+            testResultsFormat: VSTest
+            testResultsFiles: '*.trx'
+            searchFolder: $(Agent.TempDirectory)/trx
+            mergeTestResults: true
+            failTaskOnFailedTests: false
+            testRunTitle: 'Api + Web tests, build $(Build.BuildNumber) ($(Agent.Name))'
         - bash: |
             set -euo pipefail
             python3 - <<'PY'
@@ -608,11 +624,25 @@ stages:
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.E2E.Tests --no-build
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
+            dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
+        - task: PublishTestResults@2
+          displayName: Publish E2E test results (TRX)
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
+          continueOnError: true
+          timeoutInMinutes: 5
+          inputs:
+            testResultsFormat: VSTest
+            testResultsFiles: 'e2e.trx'
+            searchFolder: $(Agent.TempDirectory)/trx
+            mergeTestResults: true
+            failTaskOnFailedTests: false
+            testRunTitle: 'E2E tests, build $(Build.BuildNumber) ($(Agent.Name))'
         - bash: scripts/ci/e2e-infra-monitor.sh stop "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: e2e infra summary (container kills, OOM, free memory)
           condition: and(always(), ne(variables['diff.tests'], 'false'))
