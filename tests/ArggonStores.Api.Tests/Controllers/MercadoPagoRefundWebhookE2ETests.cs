@@ -6,11 +6,13 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Webhooks;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -25,6 +27,8 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     private const string AccessToken = "TEST_ACCESS_TOKEN_E2E";
     private const string CollectorId = "246813579";
     private const string PaymentId = "823001";
+
+    private static readonly WebhookRequeueOptions Defaults = new();
 
     private static readonly Guid OrderId = Guid.Parse("82300000-0000-0000-0000-000000000001");
     private static readonly Guid StoreId = Guid.Parse("82300000-0000-0000-0000-000000000002");
@@ -110,23 +114,242 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     }
 
     [Fact]
-    public async Task NewDelivery_WhileEventIsProcessing_RequeuesIt()
+    public async Task NewDelivery_WhileEventIsProcessing_DoesNotStealLease_RequeuesAfterItFinishes()
     {
+        _truth.Status = "approved";
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
-        Guid eventId;
+        WebhookEvent workerA;
         using (var scope = _factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
-            var claimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5));
-            eventId = Assert.Single(claimed).Id;
+            workerA = Assert.Single(await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)));
         }
 
+        var claimed = await SingleEventAsync();
+
+        // A new notification arrives while worker A holds the lease.
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
 
+        var flagged = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Processing, flagged.Status);
+        Assert.Equal(claimed.LockedUntil, flagged.LockedUntil);
+        Assert.True(flagged.RequeueRequested);
+        Assert.Equal(1, flagged.RequeueCount);
+
+        // Worker B cannot claim while A's lease is valid; a further delivery coalesces.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            Assert.Empty(await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)));
+            var another = new WebhookEvent(Guid.NewGuid(), flagged.Provider, PaymentId, NextBody(), DateTime.UtcNow, flagged.StoreId);
+            Assert.Equal(WebhookRequeueResult.Coalesced, await repository.RequeueOnNewDeliveryAsync(another));
+        }
+
+        // Worker A finishes: its outcome is saved (lease intact), then the event is Pending again.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
+            Assert.True((await processor.ProcessAsync(workerA)).Succeeded, workerA.LastError);
+        }
+
+        var requeued = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Pending, requeued.Status);
+        Assert.False(requeued.RequeueRequested);
+        Assert.Null(requeued.LockedUntil);
+        Assert.NotNull(requeued.NextRetryAt);
+        Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
+
+        // The requeued event re-reads the MP truth, which is now the refund.
+        _truth.Status = "refunded";
+        _truth.Refunded = 55m;
+        await ExpireCooldownAsync();
+        await DrainAsync();
+
+        var (order, _) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Refunded, order.Status);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+    }
+
+    [Fact]
+    public async Task NewDelivery_ByteOnlyDifference_SameIdAndAction_IsNotRequeued()
+    {
+        var body = await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var processed = await SingleEventAsync();
+        await ExpireCooldownAsync();
+
+        using var parsed = JsonDocument.Parse(body);
+        var id = parsed.RootElement.GetProperty("id").GetRawText();
+        var reordered = $"{{ \"data\" : {{ \"id\" : \"{PaymentId}\" }},\n  \"action\": \"payment.created\", \"topic\": \"payment\", \"id\": {id} }}";
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(reordered)).StatusCode);
+
         var stored = await SingleEventAsync();
-        Assert.Equal(eventId, stored.Id);
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Equal(processed.RawPayload, stored.RawPayload);
+        Assert.Equal(0, stored.RequeueCount);
+    }
+
+    [Fact]
+    public async Task NewDelivery_InsideCooldown_IsDeferred_AndFurtherDeliveriesCoalesce()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var processed = await SingleEventAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+        var deferred = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Pending, deferred.Status);
+        Assert.Equal(1, deferred.RequeueCount);
+        Assert.NotNull(deferred.NextRetryAt);
+        Assert.True(deferred.NextRetryAt >= processed.UpdatedAt!.Value.Add(Defaults.Cooldown).AddMilliseconds(-1));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            Assert.Empty(await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)));
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+        }
+
+        var coalesced = await SingleEventAsync();
+        Assert.Equal(1, coalesced.RequeueCount);
+        Assert.Equal(deferred.RawPayload, coalesced.RawPayload);
+        Assert.Equal(deferred.NextRetryAt, coalesced.NextRetryAt);
+    }
+
+    [Fact]
+    public async Task AtRequeueCap_RefundStatusChange_IsStillProcessed_AndResetsCap()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        await SetRequeueCountAsync(Defaults.MaxRequeuesPerEvent);
+        var atCap = await SingleEventAsync();
+
+        _factory.Logs.Clear();
+        _truth.Status = "refunded";
+        _truth.Refunded = 55m;
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+
+        // Throttled, not dropped: Pending until the capped interval has passed.
+        var throttled = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Pending, throttled.Status);
+        Assert.Equal(Defaults.MaxRequeuesPerEvent, throttled.RequeueCount);
+        Assert.True(throttled.NextRetryAt >= atCap.UpdatedAt!.Value.Add(Defaults.CappedInterval).AddMilliseconds(-1));
+        Assert.Contains(_factory.Logs, l => l.Level == LogLevel.Warning && l.Message.Contains("requeue cap"));
+
+        await ExpireCooldownAsync();
+        await DrainAsync();
+
+        var (order, _) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Refunded, order.Status);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+        var processed = await SingleEventAsync();
+        Assert.Equal(0, processed.RequeueCount);
+        Assert.NotEqual(atCap.LastProviderState, processed.LastProviderState);
+
+        // A chargeback after that is processed at the normal pace again.
+        await DeliverAndDrainAsync("charged_back", 55m);
+        Assert.Equal(OrderAttentionReason.ChargedBack, (await LoadAsync()).Order.AttentionReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AtRequeueCap_UnchangedStatus_StaysCapped(bool variedBody)
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        await SetRequeueCountAsync(Defaults.MaxRequeuesPerEvent);
+        var atCap = await SingleEventAsync();
+        Assert.NotNull(atCap.LastProviderState);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var body = NextBody();
+            if (variedBody)
+            {
+                body = body.Insert(1, $" \"pad{i}\": \"{new string('x', i + 1)}\",\n ");
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await PostAsync(body)).StatusCode);
+            var throttled = await SingleEventAsync();
+            Assert.Equal(WebhookEventStatus.Pending, throttled.Status);
+            Assert.True(throttled.NextRetryAt > DateTime.UtcNow.Add(Defaults.Cooldown));
+
+            await ExpireCooldownAsync();
+            await DrainAsync();
+
+            var stored = await SingleEventAsync();
+            Assert.Equal(Defaults.MaxRequeuesPerEvent, stored.RequeueCount);
+            Assert.Equal(atCap.LastProviderState, stored.LastProviderState);
+        }
+
+        Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
+    }
+
+    [Fact]
+    public async Task ParallelDeliveries_OneBelowCap_OnlyOneRequeueWins_AndCountNeverExceedsCap()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        await SetRequeueCountAsync(Defaults.MaxRequeuesPerEvent - 1);
+        await ExpireCooldownAsync();
+
+        var results = await ParallelRequeueAsync(8);
+
+        Assert.Equal(1, results.Count(r => r == WebhookRequeueResult.Requeued));
+        Assert.DoesNotContain(WebhookRequeueResult.Deferred, results);
+        Assert.Equal(Defaults.MaxRequeuesPerEvent, (await SingleEventAsync()).RequeueCount);
+    }
+
+    [Fact]
+    public async Task ParallelDeliveries_InsideCooldown_OneDeferredRequeue_RestCoalesce()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var processed = await SingleEventAsync();
+
+        var results = await ParallelRequeueAsync(8);
+
+        Assert.Equal(1, results.Count(r => r == WebhookRequeueResult.Requeued));
+        Assert.All(results.Where(r => r != WebhookRequeueResult.Requeued), r => Assert.True(r is WebhookRequeueResult.Coalesced or WebhookRequeueResult.Contended, r.ToString()));
+        var stored = await SingleEventAsync();
         Assert.Equal(WebhookEventStatus.Pending, stored.Status);
-        Assert.Null(stored.LockedUntil);
+        Assert.Equal(1, stored.RequeueCount);
+        Assert.True(stored.NextRetryAt >= processed.UpdatedAt!.Value.Add(Defaults.Cooldown).AddMilliseconds(-1));
+    }
+
+    [Fact]
+    public async Task NewDelivery_ForAnotherStoresEvent_ChangesNothing()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        await ExpireCooldownAsync();
+        var processed = await SingleEventAsync();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var foreign = new WebhookEvent(Guid.NewGuid(), processed.Provider, PaymentId, NextBody(), DateTime.UtcNow, Guid.NewGuid());
+            Assert.Equal(WebhookRequeueResult.NotEligible, await repository.RequeueOnNewDeliveryAsync(foreign));
+        }
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Equal(processed.RawPayload, stored.RawPayload);
+        Assert.Equal(processed.UpdatedAt, stored.UpdatedAt);
+        Assert.Equal(0, stored.RequeueCount);
+    }
+
+    [Fact]
+    public async Task OversizedBody_IsRejectedBeforeParsing_AndStoresNothing()
+    {
+        var padding = new string(' ', WebhookRequeuePolicy.MaxBodyBytes);
+        var body = NextBody("payment.created").Insert(1, padding);
+
+        var response = await PostAsync(body);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.False(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
     }
 
     [Fact]
@@ -148,7 +371,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
             var delivery = new WebhookEvent(Guid.NewGuid(), failed.Provider, PaymentId, newBody, DateTime.UtcNow, failed.StoreId);
-            Assert.False(await repository.RequeueOnNewDeliveryAsync(delivery));
+            Assert.Equal(WebhookRequeueResult.NotEligible, await repository.RequeueOnNewDeliveryAsync(delivery));
         }
 
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
@@ -219,7 +442,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
             var replay = new WebhookEvent(Guid.NewGuid(), processed.Provider, PaymentId, processed.RawPayload, DateTime.UtcNow, processed.StoreId);
-            Assert.False(await repository.RequeueOnNewDeliveryAsync(replay));
+            Assert.Equal(WebhookRequeueResult.Duplicate, await repository.RequeueOnNewDeliveryAsync(replay));
         }
 
         var stored = await SingleEventAsync();
@@ -232,6 +455,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         _truth.Status = status;
         _truth.Refunded = refunded;
         var body = NextBody(action);
+        await ExpireCooldownAsync();
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(body)).StatusCode);
         Assert.Equal(WebhookEventStatus.Pending, (await SingleEventAsync()).Status);
         await DrainAsync();
@@ -267,6 +491,45 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         }
 
         throw new TimeoutException("Webhook event was not processed.");
+    }
+
+    private async Task SetRequeueCountAsync(int count)
+    {
+        await using var context = _fixture.CreateContext();
+        await context.WebhookEvents
+            .Where(e => e.ProviderReference == PaymentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.RequeueCount, count));
+    }
+
+    // N deliveries for the same payment, each on its own scope and connection, released together.
+    private async Task<WebhookRequeueResult[]> ParallelRequeueAsync(int count)
+    {
+        var stored = await SingleEventAsync();
+        var bodies = Enumerable.Range(0, count).Select(_ => NextBody()).ToArray();
+        using var start = new ManualResetEventSlim(false);
+        var tasks = bodies.Select(body => Task.Run(async () =>
+        {
+            using var scope = _factory.Services.CreateScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var delivery = new WebhookEvent(Guid.NewGuid(), stored.Provider, PaymentId, body, DateTime.UtcNow, stored.StoreId);
+            start.Wait();
+            return await repository.RequeueOnNewDeliveryAsync(delivery);
+        })).ToArray();
+        start.Set();
+        return await Task.WhenAll(tasks);
+    }
+
+    // #845: a Processed event is only requeued after the cooldown; age the stored row
+    // instead of waiting for it.
+    private async Task ExpireCooldownAsync()
+    {
+        var aged = DateTime.UtcNow.Subtract(Defaults.CappedInterval).AddSeconds(-5);
+        await using var context = _fixture.CreateContext();
+        await context.WebhookEvents
+            .Where(e => e.ProviderReference == PaymentId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.UpdatedAt, aged)
+                .SetProperty(e => e.NextRetryAt, e => e.NextRetryAt == null ? null : aged));
     }
 
     private string NextBody(string action = "payment.updated")
@@ -383,11 +646,36 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
     private sealed class E2EFactory(string connectionString, PaymentTruth truth) : IntegrationTestFactory(connectionString)
     {
+        public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Logs { get; } = new();
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureServices(services =>
-                services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(new TruthHttpClient(truth))));
+            {
+                services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(new TruthHttpClient(truth)));
+                services.AddSingleton<ILoggerProvider>(new CapturingLoggerProvider(Logs));
+            });
         }
+    }
+
+    private sealed class CapturingLoggerProvider(System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(logs);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CapturingLogger(System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> logs) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            logs.Enqueue((logLevel, formatter(state, exception)));
     }
 }
