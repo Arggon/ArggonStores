@@ -52,13 +52,14 @@ public class QuantityStepperLayoutTest : BunitContext
         // min-width is `auto`, so `min-w-11` is what makes the input shrinkable at
         // all — and it floors the result at 44px, keeping the quantity legible.
         // `min-w-0` here would be the opposite of the fix: it would let the input
-        // collapse to zero width. w-24 stays the preferred width.
+        // collapse to zero width. w-20 is the preferred width (#715 narrowed it from w-24 so
+        // "3 und" still fits on one line at 100% text once the cell can wrap).
         var input = RenderStepper().Find("#layout-stepper-input");
 
         var classes = input.ClassName;
 
         Assert.Contains("min-w-11", classes);
-        Assert.Contains("w-24", classes);
+        Assert.Contains("w-20", classes);
         Assert.DoesNotContain("min-w-0", classes);
     }
 
@@ -85,8 +86,10 @@ public class QuantityStepperLayoutTest : BunitContext
 
             Assert.Contains("min-w-[44px]", classes);
             Assert.Contains("min-h-[44px]", classes);
-            Assert.Contains("w-12", classes);
-            Assert.Contains("h-12", classes);
+            // #715: fixed px, not rem, so 200% text doesn't double them to 96px.
+            Assert.Contains("w-[48px]", classes);
+            Assert.Contains("h-[48px]", classes);
+            Assert.Contains("shrink-0", classes);
         }
     }
 
@@ -101,5 +104,19 @@ public class QuantityStepperLayoutTest : BunitContext
         Assert.Contains("w-full", root);
         Assert.Contains("max-w-[240px]", root);
         Assert.Contains("mx-auto", root);
+    }
+
+    [Fact]
+    public void Stepper_UnitLabel_WrapsBelowTheQuantityInsteadOfOverlappingPlus()
+    {
+        // #715: at 200% text the unit label ran into the + button. The middle cell
+        // wraps and the label never shrinks, so it moves to its own line instead.
+        var cut = RenderStepper();
+        var cell = MiddleCell(cut);
+        var unit = cut.Find("div > div > span");
+
+        Assert.Contains("flex-wrap", cell.ClassName);
+        Assert.Contains("shrink-0", unit.ClassName);
+        Assert.DoesNotContain("pr-4", unit.ClassName);
     }
 }
