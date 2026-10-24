@@ -39,10 +39,40 @@ public class WebhookRequeuePolicyTests
     }
 
     [Fact]
-    public void Limits_AreBounded()
+    public void Options_Defaults_AreValid()
     {
+        var options = new WebhookRequeueOptions();
         Assert.Equal(64 * 1024, WebhookRequeuePolicy.MaxBodyBytes);
-        Assert.InRange(WebhookRequeuePolicy.MaxRequeuesPerEvent, 5, 50);
-        Assert.True(WebhookRequeuePolicy.Cooldown >= TimeSpan.FromSeconds(30));
+        Assert.Equal(20, options.MaxRequeuesPerEvent);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.Cooldown);
+        Assert.Equal(TimeSpan.FromMinutes(15), options.CappedInterval);
+        Assert.Empty(options.Validate());
+    }
+
+    [Theory]
+    [InlineData(0, 30, 900)]
+    [InlineData(1001, 30, 900)]
+    [InlineData(20, -1, 900)]
+    [InlineData(20, 3601, 3601)]
+    [InlineData(20, 30, 59)]
+    [InlineData(20, 30, 86401)]
+    [InlineData(20, 600, 300)]
+    public void Options_OutOfBounds_FailValidation(int max, int cooldownSeconds, int cappedSeconds)
+    {
+        var options = new WebhookRequeueOptions
+        {
+            MaxRequeuesPerEvent = max,
+            Cooldown = TimeSpan.FromSeconds(cooldownSeconds),
+            CappedInterval = TimeSpan.FromSeconds(cappedSeconds),
+        };
+        Assert.NotEmpty(options.Validate());
+    }
+
+    [Fact]
+    public void Options_Validator_FailsOnBadOptions()
+    {
+        var validator = new ArggonStores.Api.Options.WebhookRequeueOptionsValidator();
+        Assert.True(validator.Validate(null, new WebhookRequeueOptions()).Succeeded);
+        Assert.True(validator.Validate(null, new WebhookRequeueOptions { MaxRequeuesPerEvent = 0 }).Failed);
     }
 }

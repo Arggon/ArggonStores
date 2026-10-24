@@ -16,12 +16,14 @@ public interface IWebhookEventRepository
     /// <item>Deliveries are compared by notification id + action, not raw bytes
     /// (<see cref="WebhookRequeuePolicy.DeliveryKey"/>); a byte-only difference is a Duplicate.</item>
     /// <item>A Processed event is requeued, but not sooner than
-    /// <see cref="WebhookRequeuePolicy.Cooldown"/> after its last update (NextRetryAt defers it).</item>
+    /// <see cref="WebhookRequeueOptions.Cooldown"/> after its last update (NextRetryAt defers it).</item>
     /// <item>A Processing event's lease is never taken over: it is flagged
     /// (<see cref="WebhookEvent.RequeueRequested"/>) and <see cref="SaveOutcomeAsync"/> turns a
     /// Processed outcome back into Pending.</item>
-    /// <item>A Pending or already-flagged event coalesces; at most
-    /// <see cref="WebhookRequeuePolicy.MaxRequeuesPerEvent"/> requeues per event.</item>
+    /// <item>A Pending or already-flagged event coalesces. Past
+    /// <see cref="WebhookRequeueOptions.MaxRequeuesPerEvent"/> requeues the event is throttled to
+    /// <see cref="WebhookRequeueOptions.CappedInterval"/> (never dropped); the count resets
+    /// when processing sees a new MP payment state.</item>
     /// <item>Failed (dead-lettered) events are left for the operator.</item>
     /// </list>
     /// Writes are guarded UPDATEs on the loaded state (optimistic), retried a few times when

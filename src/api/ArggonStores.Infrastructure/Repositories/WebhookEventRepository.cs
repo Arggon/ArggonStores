@@ -4,6 +4,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Webhooks;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace ArggonStores.Infrastructure.Repositories;
@@ -11,10 +12,12 @@ namespace ArggonStores.Infrastructure.Repositories;
 public class WebhookEventRepository : IWebhookEventRepository
 {
     private readonly PosDbContext _context;
+    private readonly WebhookRequeueOptions _requeueOptions;
 
-    public WebhookEventRepository(PosDbContext context)
+    public WebhookEventRepository(PosDbContext context, IOptions<WebhookRequeueOptions>? requeueOptions = null)
     {
         _context = context;
+        _requeueOptions = requeueOptions?.Value ?? new WebhookRequeueOptions();
     }
 
     public async Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
@@ -64,10 +67,12 @@ public class WebhookEventRepository : IWebhookEventRepository
                 return WebhookRequeueResult.Coalesced;
             }
 
-            if (stored.RequeueCount >= WebhookRequeuePolicy.MaxRequeuesPerEvent)
-            {
-                return WebhookRequeueResult.CapReached;
-            }
+            // #845: past the cap the event is throttled, never dropped (a real refund or
+            // chargeback must still be processed); the processor resets the count when the
+            // MP payment state changes.
+            var atCap = stored.RequeueCount >= _requeueOptions.MaxRequeuesPerEvent;
+            var interval = atCap ? _requeueOptions.CappedInterval : _requeueOptions.Cooldown;
+            var nextCount = atCap ? stored.RequeueCount : stored.RequeueCount + 1;
 
             var now = DateTime.UtcNow;
             var id = stored.Id;
@@ -90,14 +95,14 @@ public class WebhookEventRepository : IWebhookEventRepository
                 affected = await guarded.ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(we => we.RequeueRequested, true)
-                        .SetProperty(we => we.RequeueCount, count + 1)
+                        .SetProperty(we => we.RequeueCount, nextCount)
                         .SetProperty(we => we.RawPayload, payload),
                     cancellationToken);
-                result = WebhookRequeueResult.Deferred;
+                result = atCap ? WebhookRequeueResult.Throttled : WebhookRequeueResult.Deferred;
             }
             else
             {
-                var cooldownEnd = (updatedAt ?? DateTime.MinValue).Add(WebhookRequeuePolicy.Cooldown);
+                var cooldownEnd = (updatedAt ?? DateTime.MinValue).Add(interval);
                 DateTime? nextRetryAt = cooldownEnd > now ? WebhookEvent.TruncateToMicroseconds(cooldownEnd) : null;
                 affected = await guarded.ExecuteUpdateAsync(
                     setters => setters
@@ -108,10 +113,10 @@ public class WebhookEventRepository : IWebhookEventRepository
                         .SetProperty(we => we.LockedUntil, (DateTime?)null)
                         .SetProperty(we => we.LastError, (string?)null)
                         .SetProperty(we => we.ProcessedAt, (DateTime?)null)
-                        .SetProperty(we => we.RequeueCount, count + 1)
+                        .SetProperty(we => we.RequeueCount, nextCount)
                         .SetProperty(we => we.UpdatedAt, now),
                     cancellationToken);
-                result = WebhookRequeueResult.Requeued;
+                result = atCap ? WebhookRequeueResult.Throttled : WebhookRequeueResult.Requeued;
             }
 
             if (affected == 1)
@@ -122,7 +127,7 @@ public class WebhookEventRepository : IWebhookEventRepository
             // A worker changed the row between the read and the write: re-read and decide again.
         }
 
-        return WebhookRequeueResult.Coalesced;
+        return WebhookRequeueResult.Contended;
     }
 
     public async Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
@@ -202,7 +207,16 @@ public class WebhookEventRepository : IWebhookEventRepository
         // a Processed outcome then becomes Pending so the new notification is handled.
         // A retry (already Pending) or a dead-letter (Failed) outcome just clears the flag.
         var requeue = status == WebhookEventStatus.Processed;
-        DateTime? requeueAt = WebhookEvent.TruncateToMicroseconds(DateTime.UtcNow.Add(WebhookRequeuePolicy.Cooldown));
+        var saveNow = DateTime.UtcNow;
+        DateTime? requeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.Cooldown));
+        DateTime? cappedRequeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.CappedInterval));
+        var maxRequeues = _requeueOptions.MaxRequeuesPerEvent;
+
+        // #845: a new MP payment state (fetched from the API, not the unsigned body) resets
+        // the requeue cap; otherwise the stored count (which concurrent deliveries may have
+        // raised) is left alone.
+        var stateChanged = webhookEvent.ProviderStateChanged;
+        var providerState = webhookEvent.LastProviderState;
 
         var affected = await _context.WebhookEvents
             .Where(we => we.Id == webhookEvent.Id
@@ -212,12 +226,16 @@ public class WebhookEventRepository : IWebhookEventRepository
                 setters => setters
                     .SetProperty(we => we.Status, we => requeue && we.RequeueRequested ? WebhookEventStatus.Pending : status)
                     .SetProperty(we => we.RetryCount, retryCount)
-                    .SetProperty(we => we.NextRetryAt, we => requeue && we.RequeueRequested ? requeueAt : nextRetryAt)
+                    .SetProperty(we => we.NextRetryAt, we => requeue && we.RequeueRequested
+                        ? (!stateChanged && we.RequeueCount >= maxRequeues ? cappedRequeueAt : requeueAt)
+                        : nextRetryAt)
                     .SetProperty(we => we.LockedUntil, lockedUntil)
                     .SetProperty(we => we.LastError, lastError)
                     .SetProperty(we => we.UpdatedAt, updatedAt)
                     .SetProperty(we => we.ProcessedAt, we => requeue && we.RequeueRequested ? null : processedAt)
-                    .SetProperty(we => we.RequeueRequested, false),
+                    .SetProperty(we => we.RequeueRequested, false)
+                    .SetProperty(we => we.RequeueCount, we => stateChanged ? 0 : we.RequeueCount)
+                    .SetProperty(we => we.LastProviderState, we => providerState ?? we.LastProviderState),
                 cancellationToken);
 
         // The outcome is in the database (or lost to a newer claim): never let a later

@@ -184,12 +184,17 @@ public class MercadoPagoWebhookController : ControllerBase
                         storeId,
                         requeue);
                     break;
-                case WebhookRequeueResult.CapReached:
+                case WebhookRequeueResult.Throttled:
                     _logger.LogWarning(
-                        "MercadoPago webhook event for {ProviderReference} of store {StoreId} reached the requeue cap of {MaxRequeues}; new delivery ignored.",
+                        "MercadoPago webhook event for {ProviderReference} of store {StoreId} is at its requeue cap; new delivery throttled, not dropped.",
                         notification.PaymentId,
-                        storeId,
-                        WebhookRequeuePolicy.MaxRequeuesPerEvent);
+                        storeId);
+                    break;
+                case WebhookRequeueResult.Contended:
+                    _logger.LogWarning(
+                        "MercadoPago webhook delivery for {ProviderReference} of store {StoreId} was dropped after repeated concurrent updates of the stored event.",
+                        notification.PaymentId,
+                        storeId);
                     break;
                 default:
                     _logger.LogDebug(

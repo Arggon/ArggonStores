@@ -234,6 +234,9 @@ builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSet
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments
 // that do not configure PosSettings (Testing) are unaffected.
 builder.Services.AddPosSettingsValidation();
+builder.Services.Configure<ArggonStores.Domain.Webhooks.WebhookRequeueOptions>(builder.Configuration.GetSection(ArggonStores.Domain.Webhooks.WebhookRequeueOptions.SectionName));
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Domain.Webhooks.WebhookRequeueOptions>, ArggonStores.Api.Options.WebhookRequeueOptionsValidator>();
+builder.Services.AddOptions<ArggonStores.Domain.Webhooks.WebhookRequeueOptions>().ValidateOnStart();
 builder.Services.Configure<ArggonStores.Domain.Configuration.MercadoPagoApplicationSettings>(
     builder.Configuration.GetSection("MercadoPagoApplication"));
 var mercadopagoFallbackEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:FallbackEnabled", false);

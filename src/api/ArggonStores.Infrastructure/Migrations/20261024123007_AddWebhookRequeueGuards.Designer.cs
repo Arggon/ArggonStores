@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261024100651_AddWebhookRequeueGuards")]
+    [Migration("20261024123007_AddWebhookRequeueGuards")]
     partial class AddWebhookRequeueGuards
     {
         /// <inheritdoc />
@@ -610,6 +610,48 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("MercadoPagoOAuthStates");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("Event")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
+
+                    b.ToTable("OrderAttentionHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_Event", "\"Event\" IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_Reason", "\"Reason\" <> 0");
+
+                            t.HasCheckConstraint("CK_OrderAttentionHistory_ResolvedBy", "(\"Event\" = 2) = (\"ResolvedBy\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>
@@ -1373,6 +1415,10 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("text");
 
+                    b.Property<string>("LastProviderState")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime?>("LockedUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -1540,6 +1586,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.EcommerceOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

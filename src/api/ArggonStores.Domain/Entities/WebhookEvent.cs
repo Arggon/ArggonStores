@@ -49,8 +49,31 @@ public class WebhookEvent
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? ProcessedAt { get; private set; }
 
-    /// <summary>#845: requeues accepted from new deliveries; capped by WebhookRequeuePolicy.MaxRequeuesPerEvent.</summary>
+    /// <summary>
+    /// #845: requeues accepted from new deliveries since the last MP payment state change;
+    /// past WebhookRequeueOptions.MaxRequeuesPerEvent the event is throttled.
+    /// </summary>
     public int RequeueCount { get; private set; }
+
+    /// <summary>
+    /// #845: fingerprint of the MP payment truth fetched by the last processing (status,
+    /// status_detail, refunded amount, date_last_updated). Comes from the MP API, never
+    /// from the unsigned body, so a varied body cannot reset the requeue cap.
+    /// </summary>
+    public string? LastProviderState { get; private set; }
+
+    /// <summary>Not persisted: the processing that just ran saw a new <see cref="LastProviderState"/>.</summary>
+    public bool ProviderStateChanged { get; private set; }
+
+    /// <summary>Records the fetched MP payment state; a change resets the requeue cap on save.</summary>
+    public void RecordProviderState(string state)
+    {
+        if (!string.Equals(state, LastProviderState, StringComparison.Ordinal))
+        {
+            ProviderStateChanged = true;
+            LastProviderState = state;
+        }
+    }
 
     /// <summary>
     /// #845: a new delivery arrived while the event was Processing. The in-flight lease is

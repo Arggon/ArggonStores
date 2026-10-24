@@ -13,16 +13,6 @@ public static class WebhookRequeuePolicy
     /// <summary>Webhook bodies above this size are rejected (413) before parsing.</summary>
     public const int MaxBodyBytes = 64 * 1024;
 
-    /// <summary>Most requeues a single stored event accepts; later deliveries are ignored with a Warning.</summary>
-    public const int MaxRequeuesPerEvent = 20;
-
-    /// <summary>
-    /// A Processed event is not reprocessed sooner than this after its last update. A new
-    /// delivery inside the window is deferred (NextRetryAt) rather than dropped, and further
-    /// deliveries before it runs coalesce into that one requeue.
-    /// </summary>
-    public static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(30);
-
     /// <summary>
     /// Identity of a delivery: the notification <c>id</c> plus <c>action</c>, not the raw bytes,
     /// so whitespace or key-order changes are the same delivery. Falls back to the raw payload
@@ -73,6 +63,13 @@ public enum WebhookRequeueResult
     /// <summary>The event is Processing: flagged to be requeued when that worker finishes. The lease is untouched.</summary>
     Deferred,
 
-    /// <summary>The per-event requeue cap is reached: nothing changed.</summary>
-    CapReached,
+    /// <summary>
+    /// The per-event cap is reached: requeued (or flagged) at the slower
+    /// <see cref="WebhookRequeueOptions.CappedInterval"/>. Never dropped, so a refund or
+    /// chargeback is still processed; the cap resets when MP reports a new payment state.
+    /// </summary>
+    Throttled,
+
+    /// <summary>Lost the optimistic write to concurrent workers three times; the delivery was not applied.</summary>
+    Contended,
 }
