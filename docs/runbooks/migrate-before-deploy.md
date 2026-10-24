@@ -1,5 +1,10 @@
 # Apply database migrations before a prod deploy (#734, #820)
 
+> **Policy:** when, how often and with which gates prod deploys happen is set by the accepted
+> [production deploy policy](../../ArggonManager/docs/runbooks/prod-deploy-strategy.md)
+> (release manifest, backups/PITR, migration split D1/D2/D3, rollback). This page covers the
+> mechanics of applying migrations.
+
 Prod no longer runs EF migrations at API startup: `scripts/deploy/deploy-prod.sh` passes
 `Parameters__db_automigrate=false`. Several replicas could race on startup, and a long
 migration failed health checks. Dev, staging and E2E may still auto-migrate.
