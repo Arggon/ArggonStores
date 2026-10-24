@@ -16,7 +16,7 @@ S
 cat > "$tmp/heavy" <<'S'
 #!/usr/bin/env bash
 echo "HEAVY"; [ -n "${HEAVY_LOCK_HELD:-}" ] && echo "NESTED"
-export HEAVY_LOCK_HELD=1; exec "$@"
+export HEAVY_LOCK_HELD=1; exec flock "$DOTNET_SHIM_LOCK" "$@"
 S
 chmod +x "$tmp/dotnet" "$tmp/heavy"; : > "$tmp/lock"
 
@@ -37,15 +37,30 @@ run "$shim"
 check "no args passes through" '! grep -q HEAVY <<<"$out" && grep -q "REAL args= " <<<"$out"'
 run "$shim" info
 check "no-reuse env always forced" 'grep -q "reuse=1 srv=0 shared=false" <<<"$out"'
-run HEAVY_LOCK_HELD=1 "$shim" build
+run HEAVY_LOCK_HELD=1 flock "$tmp/lock" "$shim" build
 check "recursion guard: inside heavy runs real directly" '! grep -q HEAVY <<<"$out" && grep -q "REAL args=build" <<<"$out"'
 # Nested: heavy -> shim -> (heavy again?) must not happen.
 run "$tmp/heavy" "$shim" build
-check "nested call under heavy does not re-enter heavy" '[ "$(grep -c HEAVY <<<"$out")" = 1 ] && ! grep -q NESTED <<<"$out"'
+check "nested call under heavy does not re-enter heavy (and no false warning)" '! grep -q warning <<<"$out" && [ "$(grep -c HEAVY <<<"$out")" = 1 ] && ! grep -q NESTED <<<"$out"'
 run DOTNET_SHIM_HEAVY="$tmp/missing" "$shim" build
 check "no heavy: passthrough" '[ $rc = 0 ] && ! grep -q HEAVY <<<"$out" && grep -q "REAL args=build" <<<"$out"'
+check "no heavy (ADO container): silent, no warning" '! grep -q warning <<<"$out"'
 run DOTNET_SHIM_LOCK="$tmp/nolock" "$shim" build
-check "no lock file (agent container): passthrough" '! grep -q HEAVY <<<"$out" && grep -q "REAL args=build" <<<"$out"'
+check "heavy present, lock missing: passthrough + one-line warning" '! grep -q HEAVY <<<"$out" && grep -q "REAL args=build" <<<"$out" && [ "$(grep -c "warning: .*nolock missing" <<<"$out")" = 1 ]'
+run DOTNET_SHIM_LOCK="$tmp/nolock" DOTNET_SHIM_HEAVY="$tmp/missing" "$shim" build
+check "heavy and lock both missing: silent" '! grep -q warning <<<"$out"'
+run DOTNET_SHIM_LOCK="$tmp/nolock" "$shim" --info
+check "lock missing, light command: no warning" '! grep -q warning <<<"$out"'
+run HEAVY_LOCK_HELD=1 "$shim" build
+check "inherited HEAVY_LOCK_HELD with no holder: warns, runs real" 'grep -q "warning: HEAVY_LOCK_HELD is set but" <<<"$out" && grep -q "REAL args=build" <<<"$out" && ! grep -q "^HEAVY" <<<"$out"'
+out="$(env -u MSBUILDDISABLENODEREUSE HEAVY_LOCK_HELD=1 DOTNET_SHIM_REAL="$tmp/dotnet" DOTNET_SHIM_HEAVY="$tmp/heavy" DOTNET_SHIM_LOCK="$tmp/lock" flock "$tmp/lock" "$shim" build 2>&1)"; rc=$?
+check "HEAVY_LOCK_HELD with real holder: no warning, no deadlock" '[ $rc = 0 ] && ! grep -q warning <<<"$out" && grep -q "REAL args=build" <<<"$out"'
+for o in "--roll-forward Major" "--additionalprobingpath /p" "--depsfile x.deps.json" "--runtimeconfig x.json" "--fx-version 10.0.0"; do
+  run "$shim" $o build
+  check "value host option skipped: $o build -> heavy" 'grep -q "^HEAVY" <<<"$out"'
+done
+run "$shim" --roll-forward build app.dll
+check "value of --roll-forward named like a subcommand is not the subcommand" '! grep -q "^HEAVY" <<<"$out"'
 run "$shim" ./app.dll
 check "running a dll passes through" '! grep -q HEAVY <<<"$out"'
 
@@ -55,6 +70,10 @@ out="$(env -u HEAVY_LOCK_HELD DOTNET_SHIM_REAL="$tmp/none" DOTNET_SHIM_HEAVY="$t
 check "missing real path falls back to next dotnet on PATH" '[ $rc = 0 ] && grep -q "REAL args=--info" <<<"$out"'
 out="$(env -u HEAVY_LOCK_HELD DOTNET_SHIM_REAL="$tmp/none" PATH="$tmp/bin:/usr/bin:/bin" dotnet --info 2>&1)"; rc=$?
 check "no real dotnet anywhere: exit 127, no loop" '[ $rc = 127 ] && grep -q "no real dotnet" <<<"$out"'
+
+# Repo copy of heavy keeps the contract the shim relies on.
+h="$root/scripts/ci-agent/box/heavy"; out="$(cat "$h")"
+check "repo heavy exports HEAVY_LOCK_HELD and flocks /tmp/heavy-build.lock" 'grep -q "export HEAVY_LOCK_HELD=1" "$h" && grep -q "flock /tmp/heavy-build.lock" "$h"'
 
 # Installer
 b="$tmp/inst"

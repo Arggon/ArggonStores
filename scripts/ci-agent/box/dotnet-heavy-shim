@@ -22,16 +22,32 @@ if [ ! -x "$real" ]; then
   [ -n "$real" ] || { echo "dotnet-heavy-shim: no real dotnet found" >&2; exit 127; }
 fi
 
-# Already inside heavy (it exports HEAVY_LOCK_HELD=1): never re-lock.
-[ -n "${HEAVY_LOCK_HELD:-}" ] && exec "$real" "$@"
-
-sub=""
-for a in "$@"; do case "$a" in -*) ;; *) sub="$a"; break ;; esac; done
+sub=""; skip=0
+for a in "$@"; do
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case "$a" in
+    --roll-forward|--additionalprobingpath|--depsfile|--runtimeconfig|--fx-version|--additional-deps) skip=1 ;;
+    -*) ;;
+    *) sub="$a"; break ;;
+  esac
+done
 case "$sub" in
   build|test|format|publish|pack|run|msbuild|restore|clean|vstest|watch|build-server) is_heavy=1 ;;
   *) is_heavy=0 ;;
 esac
 
+# Already inside heavy (it exports HEAVY_LOCK_HELD=1): never re-lock. If nobody actually
+# holds the lock, the flag was leaked into this env: warn (cheap non-blocking probe).
+if [ -n "${HEAVY_LOCK_HELD:-}" ]; then
+  if [ "$is_heavy" = 1 ] && [ -e "$lock" ] && command -v flock >/dev/null \
+     && flock -n "$lock" true 2>/dev/null; then
+    echo "dotnet-heavy-shim: warning: HEAVY_LOCK_HELD is set but $lock is not held; running unlocked" >&2
+  fi
+  exec "$real" "$@"
+fi
+if [ "$is_heavy" = 1 ] && [ -x "$heavy" ] && [ ! -e "$lock" ]; then
+  echo "dotnet-heavy-shim: warning: $lock missing; running $sub without the heavy lock" >&2
+fi
 if [ "$is_heavy" = 1 ] && [ -x "$heavy" ] && [ -e "$lock" ]; then
   exec "$heavy" "$real" "$@"
 fi
