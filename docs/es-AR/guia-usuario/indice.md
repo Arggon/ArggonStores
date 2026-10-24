@@ -28,7 +28,7 @@
 2. ✏️ Comprar en la tienda (`/storefront/{subdominio}`): carrito y checkout
 3. ✏️ Envío a domicilio o retiro en tienda
 4. ✏️ Pagar con Mercado Pago
-5. Tu cuenta: registro, perfil, direcciones, mis pedidos (`/account/...`)
+5. ✏️ Tu cuenta (`08-guia-cliente-cuenta.md`): registro, perfil, direcciones, mis pedidos (`/account/...`)
 
 ## Parte 4: Mercado Pago — ✏️ `07-mercado-pago.md` (ítems 1-3)
 1. ✏️ Vincular la cuenta (OAuth) desde Configuración
