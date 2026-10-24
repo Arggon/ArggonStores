@@ -10,7 +10,7 @@ En este capítulo vas a dejar tu tienda lista para vender en el mostrador y onli
    - **Nombre de la tienda**
    - **Subdominio**: es la dirección de tu tienda online (ver el paso 7). Reglas:
      - letras, números y guiones, sin guion al principio ni al final (las mayúsculas se pasan a minúsculas solas);
-     - de 1 a 63 caracteres (no se aceptan subdominios de 2 caracteres);
+     - de 3 a 63 caracteres;
      - no puede estar usado por otra tienda.
    - **Dirección**, **Teléfono** y **Email**
    - **Usuario** y **Contraseña**: con estos datos vas a entrar al panel
