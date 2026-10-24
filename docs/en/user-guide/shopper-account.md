@@ -48,10 +48,11 @@ Tap an order for its detail: products, **Subtotal**, **Impuestos**, **Total**, *
 | **Pendiente de pago** | The store hasn't received payment yet. |
 | **Pagada** | Payment went through and the store is preparing the order. |
 | **Completada** | The store delivered the order or you picked it up. |
-| **Anulada** | The order was cancelled (by the store, or because the payment was rejected). |
+| **Anulada** | The store cancelled it, or the time to pay ran out. |
+| **Fallida** | The payment was rejected. Place a new order (#885). |
 | **Reembolsado** | The payment was fully refunded or charged back. |
 
-TODO: the **Fallida** and **Borrador** statuses exist in the code, but it's unconfirmed when a shopper sees them.
+TODO: the **Borrador** status exists in the code, but it's unconfirmed when a shopper sees it.
 
 ## 6. Pending
 - TODO: export your data or delete your account (#742). Not built yet.

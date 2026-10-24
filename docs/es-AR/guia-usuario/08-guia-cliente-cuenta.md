@@ -48,10 +48,11 @@ Tocá un pedido para ver el detalle: los productos, **Subtotal**, **Impuestos**,
 | **Pendiente de pago** | La tienda todavía no recibió el pago. |
 | **Pagada** | El pago se acreditó y la tienda prepara el pedido. |
 | **Completada** | La tienda entregó el pedido o lo retiraste. |
-| **Anulada** | El pedido se canceló (por la tienda o porque el pago se rechazó). |
+| **Anulada** | La tienda lo canceló o venció el tiempo para pagar. |
+| **Fallida** | El pago fue rechazado. Hacé un pedido nuevo (#885). |
 | **Reembolsado** | El pago se devolvió por completo o hubo un contracargo. |
 
-TODO: los estados **Fallida** y **Borrador** existen en el código, pero no está confirmado cuándo los ve un cliente.
+TODO: el estado **Borrador** existe en el código, pero no está confirmado cuándo lo ve un cliente.
 
 ## 6. Pendiente
 - TODO: exportar tus datos o borrar tu cuenta (#742). Todavía no existe en la app.
