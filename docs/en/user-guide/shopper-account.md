@@ -2,7 +2,7 @@
 
 > English mirror of `docs/es-AR/guia-usuario/08-guia-cliente-cuenta.md`. Based on `dev` (67f8c7f2). UI labels are quoted in Spanish as the app shows them. Items marked **TODO** are unconfirmed.
 
-An account saves your details and addresses and shows your orders from every store. It's optional: you can also buy as a guest (the buying guide is chapter 6, PR #878).
+An account saves your details and addresses and shows your orders from every store. It's optional: you can also buy as a guest (see the [shopper guide, chapter 6](shopper-guide.md)).
 
 ## 1. Create your account (`/account/register`)
 1. On **Iniciar sesión**, tap **Registrate**, or go to `/account/register`.

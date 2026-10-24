@@ -9,6 +9,7 @@
 | 3. Manager guide (panel, cash shifts, reports) | [manager-guide.md](manager-guide.md) | `03-guia-encargado.md` |
 | 4. FAQ | [faq.md](faq.md) | `04-preguntas-frecuentes.md` |
 | 5. The receipt is not an invoice | [receipt-not-invoice.md](receipt-not-invoice.md) | `05-ticket-y-factura.md` |
+| 6. Shopper guide: find a store and buy online | [shopper-guide.md](shopper-guide.md) | `06-guia-cliente-compras.md` |
 | 8. Shopper guide: your account | [shopper-account.md](shopper-account.md) | `08-guia-cliente-cuenta.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).

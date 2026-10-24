@@ -2,7 +2,7 @@
 
 > Basado en el código de `dev` (67f8c7f2). Lo marcado **TODO** falta confirmar.
 
-Con una cuenta podés guardar tus datos y direcciones y ver tus pedidos de todas las tiendas. No es obligatoria: también podés comprar como invitado (guía de compras en el capítulo 6, PR #878).
+Con una cuenta podés guardar tus datos y direcciones y ver tus pedidos de todas las tiendas. No es obligatoria: también podés comprar como invitado (ver la [guía de compras, capítulo 6](06-guia-cliente-compras.md)).
 
 ## 1. Creá tu cuenta (`/account/register`)
 1. En **Iniciar sesión** tocá **Registrate**, o entrá a `/account/register`.
