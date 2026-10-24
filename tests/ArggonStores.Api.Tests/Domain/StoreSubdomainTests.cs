@@ -1,5 +1,4 @@
 using ArggonStores.Shared.Store;
-using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Tests.Domain;
 
