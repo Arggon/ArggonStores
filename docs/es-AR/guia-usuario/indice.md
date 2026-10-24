@@ -49,7 +49,7 @@
 2. Reportes (`/inventory/reports`): totales, ventas por día, productos más vendidos, stock y turnos de caja
 3. Productos más vendidos y estadísticas de ventas
 
-## Parte 7: Preguntas frecuentes
+## Parte 7: Preguntas frecuentes ([capítulo 4](04-preguntas-frecuentes.md))
 - ¿Por qué no veo Reportes? (solo Manager)
 - ¿Por qué no me deja aprobar mi propio cierre?
 - No aparece "Tarjeta (Mercado Pago)" al cobrar
