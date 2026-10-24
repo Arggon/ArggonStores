@@ -63,46 +63,46 @@
            per-status counts and the money sum have no server aggregation, so
            their cards say "en esta página" instead of dressing page-scoped
            values up as totals. *@
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6 [&>*]:min-w-0">
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">orders</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Total pedidos</p>
                         <p class="text-xl font-bold font-headline text-on-surface" data-testid="orders-kpi-total">@totalCount</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">pending</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Pendientes en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "PendingPayment")</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Completados en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "Fulfilled")</p>
                     </div>
                 </div>
             </Card>
             <Card Hover="false" Class="p-5">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
                     </div>
-                    <div>
+                    <div class="min-w-0 [overflow-wrap:break-word]">
                         <p class="text-xs text-on-surface-variant font-medium">Ingresos en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@FormatMoney(orders.Sum(o => o.Total))</p>
                     </div>
@@ -173,7 +173,7 @@
                                     @if (order.Status == "PendingPayment")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Paid")'
-                                                class="whitespace-nowrap px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed-dim transition-colors">
                                             Marcar como Pagado
                                         </button>
                                     }
@@ -211,61 +211,62 @@
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var order in orders)
             {
-                @* task-orders-rows-keyboard: the card mirrors the desktop row's
-                   keyboard path — tabindex="0" + role="button" (it is not a table
-                   container, so the button role is valid here) and Enter/Space
-                   opens the same detail modal a tap opens. *@
-                <div data-testid="@($"order-card-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                     tabindex="0" role="button"
-                     @onclick="() => ShowOrderDetails(order)"
-                     @onkeydown="e => HandleRowActivateKeyDown(e, order)">
-                    <div class="flex items-center justify-between">
-                        <div class="min-w-0 flex-1">
-                            <p class="text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</p>
-                            <p class="text-xs text-on-surface-variant font-mono mt-0.5">#@order.OrderToken</p>
-                        </div>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) ml-3 shrink-0">
-                            @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                <div data-testid="@($"order-item-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 min-w-0">
+                    @* #804 (axe nested-interactive): the card used to be a role="button"
+                       container holding the status buttons. The open-details target is
+                       now a real <button> over the summary, and the status buttons are
+                       its siblings, so Enter/Space/click still open the modal natively
+                       and the actions never sit inside another control. *@
+                    <button type="button" data-testid="@($"order-card-{order.Id}")"
+                            class="w-full min-w-0 text-left flex flex-col gap-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            @onclick="() => ShowOrderDetails(order)">
+                        <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 w-full">
+                            <span class="block min-w-0 flex-1">
+                                <span class="block text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</span>
+                                <span class="block text-xs text-on-surface-variant font-mono mt-0.5 [overflow-wrap:anywhere]">#@order.OrderToken</span>
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) shrink-0">
+                                @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                            </span>
                         </span>
-                    </div>
 
-                    @if (OrderAttentionDisplay.ShowRowBadge(order))
-                    {
-                        <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="@($"self-start inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
-                            @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                        @if (OrderAttentionDisplay.ShowRowBadge(order))
+                        {
+                            <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="@($"self-start inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
+                                @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
+                            </span>
+                        }
+                        <span class="flex flex-wrap items-center gap-2 w-full">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                                @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                            </span>
+                            <span class="text-base font-bold text-on-surface ml-auto min-w-0 [overflow-wrap:break-word]">@FormatMoney(order.Total)</span>
                         </span>
-                    }
-                    <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
-                            @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
-                        </span>
-                        <span class="text-base font-bold text-on-surface shrink-0 ml-auto">@FormatMoney(order.Total)</span>
-                    </div>
 
-                    <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
+                        <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
+                    </button>
 
-                    @* Same stopPropagation contract as the desktop actions cell:
-                       the status buttons must not bubble clicks OR keydowns up to
-                       the card's open-details handlers. *@
-                    <div class="flex gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                    @* The status buttons are siblings of the open-details button
+                       (#804), not inside it, so no stopPropagation is needed here. *@
+                    <div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-outline-variant/20" data-testid="@($"order-actions-{order.Id}")">
                         @if (order.Status == "PendingPayment")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Paid")'
-                                    class="flex-1 px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                    class="flex-1 min-h-11 px-3 py-1.5 bg-primary-fixed text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed-dim transition-colors">
                                 Marcar como Pagado
                             </button>
                         }
                         else if (order.Status == "Paid")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
-                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                    class="flex-1 min-h-11 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
                                 Completar
                             </button>
                         }
                         @if (order.Status is not ("Cancelled" or "Refunded"))
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
-                                    class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                    class="min-h-11 px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
                                 Cancelar
                             </button>
                         }
@@ -345,13 +346,16 @@
                      DescribedBy="@(selectedOrder.NeedsAttention ? "order-attention-banner" : null)"
                      Class="glass-modal rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseOrderDetails">
-            <div class="flex justify-between items-start mb-6">
-                <div>
-                    <h2 id="@orderDetailTitleId" tabindex="-1" @ref="orderDetailHeading" class="text-xl font-bold text-on-surface focus:outline-none">Detalles del pedido</h2>
-                    <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
+            @* #824 QA P2: at 360px with 200% text the title + token pushed the X past the
+               dialog edge. The title column shrinks and wraps (min-w-0 flex-1); the X is a
+               44px target pinned top-right (shrink-0). *@
+            <div class="flex items-start gap-2 mb-6" data-testid="order-detail-header">
+                <div class="min-w-0 flex-1">
+                    <h2 id="@orderDetailTitleId" tabindex="-1" @ref="orderDetailHeading" lang="es" class="text-xl font-bold text-on-surface focus:outline-none [overflow-wrap:break-word] hyphens-auto">Detalles del pedido</h2>
+                    <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="order-detail-token">@selectedOrder.OrderToken</p>
                 </div>
-                <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                <button type="button" @onclick="CloseOrderDetails" aria-label="Cerrar" data-testid="order-detail-close" class="shrink-0 -mr-2 -mt-2 inline-flex items-center justify-center min-h-11 min-w-11 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
+                    <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">close</span>
                 </button>
             </div>
 
@@ -380,7 +384,10 @@
                         {
                             <span class="hidden sm:inline-flex shrink-0" data-testid="order-attention-icon" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">error</span></span>
                         }
-                        <div class="min-w-0 flex-1">
+                        @* #804: break-word only breaks a word that can't fit on its own line
+                           ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
+                           break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
+                        <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
                             <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
@@ -420,7 +427,7 @@
 
             @if (selectedOrder.Status == "Refunded")
             {
-                <div data-testid="order-refunded-info" class="mb-6 rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
+                <div data-testid="order-refunded-info" lang="es" class="mb-6 min-w-0 [overflow-wrap:break-word] hyphens-auto rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass("Refunded")">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</span>
                     <span class="ml-2">Motivo: @OrderAttentionDisplay.GetRefundedReasonLabel(selectedOrder.AttentionReason)</span>
                     @if (selectedOrder.StockRestoredAt is { } restoredAt)
@@ -439,7 +446,7 @@
                     <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Información del cliente</h3>
                     <div class="bg-surface-container/30 p-4 rounded-lg">
                         <p class="text-on-surface font-medium">@selectedOrder.CustomerName</p>
-                        <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerEmail</p>
+                        <p class="text-on-surface-variant text-sm [overflow-wrap:anywhere]">@selectedOrder.CustomerEmail</p>
                         <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerPhone</p>
                     </div>
                 </div>
@@ -454,7 +461,7 @@
 
             <div class="mb-6">
                 <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Artículos</h3>
-                <div class="bg-surface-container/30 rounded-lg overflow-hidden border border-outline-variant/10">
+                <div class="bg-surface-container/30 rounded-lg overflow-x-auto border border-outline-variant/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" tabindex="0" role="region" aria-label="Artículos del pedido">
                     <table class="w-full">
                         <thead class="bg-surface-container/50">
                             <tr>
@@ -482,8 +489,8 @@
                 </div>
             </div>
 
-            <div class="flex justify-between items-end">
-                <div>
+            <div class="flex flex-wrap justify-between items-end gap-4">
+                <div class="min-w-0">
                     <div class="mb-2">
                         <span class="text-sm text-on-surface-variant mr-2">Estado:</span>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(selectedOrder.Status)">
@@ -498,7 +505,7 @@
                         Creado: @FormatCreatedAt(selectedOrder.CreatedAt)
                     </div>
                 </div>
-                <div class="text-right">
+                <div class="min-w-0 max-w-full text-right [overflow-wrap:break-word]" data-testid="order-detail-totals">
                     <div class="text-sm text-on-surface-variant mb-1">Subtotal: @FormatMoney(selectedOrder.SubTotal)</div>
                     @if (FeatureFlags.AreTaxesEnabled)
                     {
@@ -754,7 +761,7 @@
 
     private string GetStatusClass(string status) => status switch
     {
-        "Paid" => "bg-primary/10 text-primary",
+        "Paid" => "bg-primary-fixed text-on-primary-fixed",
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
         "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",

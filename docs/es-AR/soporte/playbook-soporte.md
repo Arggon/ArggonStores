@@ -77,22 +77,22 @@ En **Pedidos**, el botón **Necesita atención** muestra pedidos con una alerta.
 |---|---|
 | **Reembolso pendiente** | Pedido cancelado con pago aprobado: devolver el pago en Mercado Pago. |
 | **Cobro duplicado** | El cliente pagó más de una vez: devolver el pago que sobra. |
-| **En mediación** | Responder el reclamo desde la cuenta de Mercado Pago. |
-| **Reembolso parcial** | El stock no se repuso solo: corregirlo a mano si hace falta. |
+| **En mediación** | TODO: la app todavía no genera esta alerta. Cuando lo haga: responder el reclamo desde la cuenta de Mercado Pago. |
+| **Reembolso parcial** | TODO: la app todavía no genera esta alerta. Cuando lo haga: corregir el stock a mano si hace falta. |
 | **Reembolsado** / **Contracargo** | TODO: la app todavía no genera estas alertas (pendiente de #823). |
 
 Si al tocar **Marcar como resuelto** falla porque la alerta cambió, que actualice el pedido y lo intente de nuevo.
 
 ### 3.7 Otros mensajes del POS
-- **"Sin conexión"**: que recargue la página.
+- **"Sin conexión"** (en la barra de pedidos pendientes del POS): las actualizaciones de pedidos en vivo están pausadas ("Sin conexión con el servidor — las actualizaciones en vivo están pausadas"). No significa que el POS esté sin internet. Que recargue la página; si sigue igual, escalá.
 - Errores de la impresora (WebUSB): ver la [guía del cajero](../guia-usuario/02-guia-cajero-pos.md). Chrome o Edge funcionan mejor.
 
 ## 4. Escalar a ingeniería
 Si el caso no se resuelve con los pasos de arriba:
-1. Abrí un **issue en GitHub** en `Arggon/ArggonStores` para **ArggonStores PM**.
+1. Abrí un **issue en GitHub** en `Arggon/ArggonStores` con las etiquetas `bug`, un `area:*` (`area:payments`, `area:manager`, `area:data`, `area:fiscal-arca` o `area:docs`) y una prioridad (`priority-critical`, `priority-high`, `priority-medium` o `priority-low`).
 2. Título: qué pasa, en una línea (por ejemplo, "Pedido pagado sigue Pendiente de pago").
 3. En el cuerpo poné: tienda (subdominio), rol, pantalla, mensaje exacto, número de pedido o recibo, número de pago de Mercado Pago, fecha y hora **con zona horaria**, y qué pasos de este playbook ya probaste.
 4. **Sin datos personales** ni credenciales.
-5. PM lo prioriza y lo pasa al tablero de `ArggonManager/`.
+5. El equipo de producto lo revisa, lo prioriza y lo pasa al tablero de `ArggonManager/`.
 
 Para problemas de seguridad, no abras un issue público: seguí [`SECURITY.md`](../../../SECURITY.md).

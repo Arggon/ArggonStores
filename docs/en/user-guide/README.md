@@ -7,5 +7,6 @@
 | 1. Getting started for shop owners | [getting-started.md](getting-started.md) | `01-primeros-pasos-duenio.md` |
 | 2. Cashier POS guide | [cashier-pos.md](cashier-pos.md) | `02-guia-cajero-pos.md` |
 | 3. Manager guide (panel, cash shifts, reports) | [manager-guide.md](manager-guide.md) | `03-guia-encargado.md` |
+| 4. FAQ | [faq.md](faq.md) | `04-preguntas-frecuentes.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
