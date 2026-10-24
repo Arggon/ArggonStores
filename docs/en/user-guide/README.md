@@ -16,8 +16,5 @@
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
 
-<<<<<<< HEAD
 Platform operators: [admin guide](../admin-guide/README.md).
-=======
 API reference (for integrations): [api-reference](../api-reference/README.md).
->>>>>>> origin/dev
