@@ -15,18 +15,23 @@
            stepper's minimum is the two 44px touch targets instead of the 241px its
            content wanted — which is what used to exceed the max-w-[240px] below and
            spill the + over whatever followed the stepper. Do not "simplify" it to
-           min-w-0: that would let the quantity collapse to zero width. *@
+           min-w-0: that would let the quantity collapse to zero width.
+         - #715: the buttons are fixed 48px (not rem w-12), shrink-0, so at 200% text
+           they stay 48px touch targets instead of growing to 96px and eating the
+           middle cell; the middle cell wraps (flex-wrap) so the shrink-0 unit label
+           drops below the quantity when both don't fit, instead of painting over +.
+           The input is centred (text-center) so the wrapped stack reads as one. *@
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
             aria-label="Disminuir cantidad"
-            class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+            class="cursor-pointer shrink-0 w-[48px] h-[48px] min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">remove</span>
     </button>
-    <div class="flex-1 flex min-w-0 items-center justify-center gap-1">
+    <div class="flex-1 flex flex-wrap min-w-0 items-center justify-center gap-x-1">
         <input id="@InputId"
                @ref="_inputElement"
-               class="w-24 min-w-11 bg-transparent border-none @(string.IsNullOrEmpty(Unit) ? "text-center" : "text-right") font-headline text-2xl font-bold tabular-nums focus:ring-0 text-on-surface px-2 py-0 input-spring"
+               class="w-20 grow min-w-11 bg-transparent border-none text-center font-headline text-2xl font-bold tabular-nums focus:ring-0 text-on-surface px-2 py-0 input-spring"
                type="number"
                value="@_displayText"
                @oninput="HandleInput"
@@ -40,14 +45,14 @@
                step="any" />
         @if (!string.IsNullOrEmpty(Unit))
         {
-            <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">@Unit</span>
+            <span class="shrink-0 text-on-surface-variant font-headline font-bold text-lg px-1">@Unit</span>
         }
     </div>
     <button type="button"
             @onclick="Increment"
             disabled="@(_value >= Max)"
             aria-label="Aumentar cantidad"
-            class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+            class="cursor-pointer shrink-0 w-[48px] h-[48px] min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">add</span>
     </button>
 </div>
