@@ -39,6 +39,16 @@ ok "MSBUILD_MAXCPU overrides the node cap" 'grep -q -- "-e ARGGON_MSBUILD_MAXCPU
 m='${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}'
 ok "pipeline: build and ci tests pass the cap" '[ "$(grep -cF -- "$m" "$root/azure-pipelines.yml")" -ge 4 ]'
 ok "cap expands to nothing when unset, -m:2 when set" '[ -z "$(unset ARGGON_MSBUILD_MAXCPU; eval echo "$m")" ] && [ "$(ARGGON_MSBUILD_MAXCPU=2; eval echo "$m")" = -m:2 ]'
+ok "docker run gets --oom-score-adj -500 and --memory/--memory-swap 8g by default" 'grep -q -- "--oom-score-adj -500 --memory 8g --memory-swap 8g " "$t/docker.log"'
+reset; api null; OOM_SCORE_ADJ=0 AGENT_MEMORY=6g AGENT_MEMORY_SWAP=7g bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1
+ok "OOM_SCORE_ADJ, AGENT_MEMORY and AGENT_MEMORY_SWAP override" 'grep -q -- "--oom-score-adj 0 --memory 6g --memory-swap 7g " "$t/docker.log"'
+reset; api null; MSBUILD_MAXCPU= bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1; rc=$?
+ok "empty MSBUILD_MAXCPU is accepted (no cap)" '[ $rc = 0 ] && grep -q -- "-e ARGGON_MSBUILD_MAXCPU= " "$t/docker.log"'
+rej() { rv="${1%%=*}"; reset; api null; out="$(env "$1" bash "$t/run-agent-tmpsock.sh" --force 2>&1)"; rc=$?
+  ok "rejects $1 (rc 2, no docker rm/run)" '[ $rc = 2 ] && grep -q "^ERROR: $rv" <<<"$out" && ! grep -q "^rm\|^run" "$t/docker.log" 2>/dev/null'; }
+for v in "MSBUILD_MAXCPU=0" "MSBUILD_MAXCPU=100" "MSBUILD_MAXCPU=2 -p:Foo=bar" "MSBUILD_MAXCPU=x" \
+         "OOM_SCORE_ADJ=-1001" "OOM_SCORE_ADJ=1001" "OOM_SCORE_ADJ=abc" "OOM_SCORE_ADJ=--5" \
+         "AGENT_MEMORY=8gb" "AGENT_MEMORY=0" "AGENT_MEMORY=8g;x" "AGENT_MEMORY_SWAP=lots" "AGENT_MEMORY_SWAP=-2"; do rej "$v"; done
 reset; touch "$t/api.fail"; out="$(bash "$t/run-agent-tmpsock.sh" 2>&1)"; rc=$?
 ok "API failure: refuses with clear error" '[ $rc = 3 ] && grep -q "ERROR: ADO API request failed" <<<"$out" && ! grep -q "^rm" "$t/docker.log"'
 reset; api '{"requestId":42}'; bash "$t/run-agent-tmpsock.sh" --force >/dev/null 2>&1; rc=$?
