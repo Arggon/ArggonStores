@@ -68,7 +68,7 @@ Los clientes que cargás acá son los que el cajero puede elegir en el POS (el c
 ## 5. Pedidos online
 En **Pedidos** (`/inventory/orders`) ves los pedidos de la tienda online.
 
-**Estados:** **Pendiente de pago**, **Pagada**, **Completada** y **Anulada**. Filtrá con **Todos los estados**. TODO: el estado **Reembolsado** ya aparece en la pantalla, pero la app todavía no lo asigna (queda pendiente de #823).
+**Estados:** **Pendiente de pago**, **Pagada**, **Completada** y **Anulada**. Filtrá con **Todos los estados**. El estado **Reembolsado** lo asigna la app después de un reembolso total o contracargo (ver más abajo).
 
 **Acciones en cada pedido:**
 - **Pendiente de pago**: **Marcar como Pagado**.
@@ -86,12 +86,31 @@ El botón **Necesita atención** filtra los pedidos con una alerta. El número e
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Devolvé el pago de más desde Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Respondé el reclamo en Mercado Pago. |
 | **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Corregí el stock a mano si hace falta. |
-| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. TODO: la app todavía no genera esta alerta (pendiente de #823). |
-| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. TODO: la app todavía no genera esta alerta (pendiente de #823). |
+| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. Ver [Reembolsos y contracargos](#reembolsos-contracargos-y-el-estado-reembolsado). |
+| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. Ver [Reembolsos y contracargos](#reembolsos-contracargos-y-el-estado-reembolsado). |
 
 El aviso lista los **Pagos en Mercado Pago** con su número. La app **no devuelve plata**: el reembolso lo hacés vos desde tu cuenta de Mercado Pago. Cuando lo resolviste, tocá **Marcar como resuelto** ("Pedido marcado como resuelto"). Si la alerta cambió mientras la mirabas, actualizá el pedido y probá de nuevo.
 
-TODO (pendiente de #823): en un pedido **Reembolsado** ves el motivo (**Reembolso** o **Contracargo**) y si el stock se repuso solo o no ("El stock de este pedido no se repuso").
+### Reembolsos, contracargos y el estado Reembolsado
+La app se entera de los reembolsos, contracargos y mediaciones por los avisos de Mercado Pago. **No devuelve plata por su cuenta**: los reembolsos los hacés vos (o los resuelve Mercado Pago) desde tu cuenta de Mercado Pago.
+
+| Qué pasó en Mercado Pago | Qué hace la app |
+|---|---|
+| Reembolso total o contracargo de un pedido **Pagada** | El pedido pasa a **Reembolsado**, el stock se repone **automáticamente una sola vez** y aparece la alerta **Reembolsado** o **Contracargo**. Si el pedido tenía una venta registrada, esa venta queda anulada. |
+| Reembolso total o contracargo de un pedido **Completada** | Solo aparece la alerta y se registra el monto reembolsado. El estado y el stock no cambian: vos decidís qué hacer con la mercadería devuelta. |
+| Pedido pagado dos veces (**Cobro duplicado**) y se reembolsa uno de los pagos | La alerta **Reembolsado** reemplaza a **Cobro duplicado** (la etiqueta "Cobro duplicado" deja de verse). El pedido sigue **Pagada** porque el otro pago lo cubre, y el stock no cambia. |
+| Pedido **Anulada** con **Reembolso pendiente**, después reembolsado | La app registra el reembolso en el pago y la alerta **Reembolso pendiente** se resuelve sola. El stock no cambia (ya se repuso al cancelar). |
+| **Reembolso parcial** | Solo la alerta, para revisión manual. El estado y el stock no cambian solos. TODO: actualizar si cambia la decisión sobre reembolsos parciales. |
+| **En mediación** | Solo la alerta. El estado y el stock no cambian. |
+
+> **Ojo con el texto de la alerta:** hoy las alertas **Reembolsado** y **Contracargo** siempre dicen "El pedido quedó como Reembolsado.", incluso en pedidos **Completada** o con **Cobro duplicado**, que no pasan a **Reembolsado**. Es un error de texto conocido. Fijate el **Estado** del pedido: si sigue **Pagada** o **Completada**, ignorá esa frase.
+
+En un pedido **Reembolsado** ves el **Motivo** (**Reembolso** o **Contracargo**) y uno de estos textos:
+
+- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario).": el stock ya volvió solo, como movimiento de entrada. El movimiento aparece en **Panel → Movimientos recientes**. No tenés que hacer nada.
+- "El stock de este pedido no se repuso.": el stock no volvió solo. Revisalo y corregilo a mano en **Inventario**. TODO: la nota del movimiento (reembolso o contracargo y el número de pago de Mercado Pago) se guarda, pero hoy la app no la muestra.
+
+Para cerrar cualquiera de estas alertas, revisá el caso y tocá **Marcar como resuelto**.
 
 ## 6. Historial de ventas y anulaciones
 En **Ventas** (`/inventory/sales-history`) ves las ventas del mostrador.
