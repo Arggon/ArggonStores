@@ -424,10 +424,20 @@
                     <span class="material-symbols-outlined text-[16px] align-middle mr-1" aria-hidden="true">error</span>No se pudo cargar el historial de alertas.
                 </p>
             }
+            else if (attentionHistory is { Count: 0 })
+            {
+                <p data-testid="order-attention-history-empty" role="status" class="mb-6 text-xs text-on-surface-variant">
+                    Sin historial de alertas: el historial se registra desde que se habilitó esta función, y esta alerta es anterior.
+                </p>
+            }
             else if (attentionHistory is { Count: > 0 })
             {
                 <section data-testid="order-attention-history" aria-labelledby="order-attention-history-heading" class="mb-6 min-w-0 rounded-xl border border-outline-variant/20 bg-surface-container/30 p-3 sm:p-4 text-sm text-on-surface">
                     <h3 id="order-attention-history-heading" class="font-semibold mb-2">Historial de alertas</h3>
+                    @if (attentionHistory.Count >= OrderAttentionHistoryDto.Limit)
+                    {
+                        <p data-testid="order-attention-history-capped" class="mb-2 text-xs text-on-surface-variant">Mostrando las últimas @OrderAttentionHistoryDto.Limit entradas.</p>
+                    }
                     <ol class="min-w-0 space-y-2">
                         @foreach (var entry in attentionHistory)
                         {
@@ -442,6 +452,11 @@
                                 @if (entry.ResolvedByName is not null)
                                 {
                                     <span data-testid="order-attention-history-resolved-by"> · por @entry.ResolvedByName</span>
+                                }
+                                else if (entry.ResolvedByUserId is not null)
+                                {
+                                    @* #851: the resolver's user no longer exists (Managers only get the id). *@
+                                    <span data-testid="order-attention-history-resolved-by"> · por usuario eliminado</span>
                                 }
                             </li>
                         }
@@ -778,6 +793,8 @@
             var history = await OrderService.GetAttentionHistoryAsync(order.Id);
             if (ReferenceEquals(selectedOrder, order) || selectedOrder?.Id == order.Id)
             {
+                // #851: a successful reload clears an earlier load error.
+                attentionHistoryError = false;
                 attentionHistory = history;
                 await InvokeAsync(StateHasChanged);
             }
