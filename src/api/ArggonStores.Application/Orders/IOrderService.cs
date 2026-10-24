@@ -26,6 +26,14 @@ public interface IOrderService
     /// <summary>Orders with an active attention flag, scoped to the store (#758).</summary>
     Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The order's attention history, newest first, capped at the latest
+    /// OrderService.AttentionHistoryLimit (200) rows (#783). Null when the order is not in
+    /// <paramref name="storeId"/>. ResolvedBy and the MercadoPago payment id are filled only
+    /// when <paramref name="includeAdminFields"/> (store admins, i.e. Managers).
+    /// </summary>
+    Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeAdminFields, CancellationToken cancellationToken = default);
+
     /// <summary>How many orders have an active attention flag, scoped to the store (#758).</summary>
     Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default);
 

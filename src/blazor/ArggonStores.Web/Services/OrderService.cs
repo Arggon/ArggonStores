@@ -71,6 +71,12 @@ public class OrderService : IOrderService
         return result?.Count ?? 0;
     }
 
+    public async Task<List<OrderAttentionHistoryDto>> GetAttentionHistoryAsync(Guid id, CancellationToken ct = default)
+    {
+        // Not cached: a resolve or a webhook raise must show up on the next open.
+        return await _apiClient.GetAsync<List<OrderAttentionHistoryDto>>($"/api/storefront/orders/{id}/attention-history", ct) ?? [];
+    }
+
     public async Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, string expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("orders");
