@@ -239,91 +239,6 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── CreateAsync (typed ErrorOr errors) ───────────────────────────
-
-    [Fact]
-    public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
-    {
-        var service = CreateService(out var storeRepository, out var userRepository, out _, out _, out _);
-
-        var request = BuildRequest(username: null, password: null);
-
-        var result = await service.CreateAsync(request);
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Once);
-        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Create_WithOwnerCredentials_CreatesOwnerUser()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
-            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Value.Id), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
-    {
-        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
-
-        storeRepository
-            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateUsername_ReturnsValidationErrorWithCuratedCopy()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        userRepository
-            .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
-        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
-    }
-
-    [Theory]
-    [InlineData("", "Store.Name", "Store name is required.")]
-    [InlineData("   ", "Store.Address", "Store address is required.")]
-    public async Task Create_MissingRequiredField_ReturnsValidationError(string value, string code, string description)
-    {
-        var service = CreateService(out _, out _, out _, out _, out _);
-
-        var request = BuildRequest();
-        if (code == "Store.Name")
-            request.Name = value;
-        else
-            request.Address = value;
-
-        var result = await service.CreateAsync(request);
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal(code, result.FirstError.Code);
-        Assert.Equal(description, result.FirstError.Description);
-    }
-
     // ── Lookup & lifecycle ───────────────────────────────────────────
 
     // ── Subdomain rule (#766) ────────────────────────────────────────
@@ -358,36 +273,6 @@ public class StoreServiceUnitTests
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
         Assert.Equal(StoreSubdomain.ReservedMessage, result.FirstError.Description);
         storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Theory]
-    [InlineData("API", "Ese subdominio está reservado. Elegí otro.")]
-    [InlineData("x", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
-    public async Task Create_InvalidOrReservedSubdomain_ReturnsValidationError(string subdomain, string message)
-    {
-        var service = CreateService(out _, out _, out _, out _, out _);
-
-        var result = await service.CreateAsync(BuildRequest(subdomain: subdomain, username: null, password: null));
-
-        Assert.True(result.IsError);
-        Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(message, result.FirstError.Description);
-    }
-
-    [Fact]
-    public async Task Create_ValidSubdomain_IsNormalized()
-    {
-        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
-        Store? added = null;
-        storeRepository
-            .Setup(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()))
-            .Callback<Store, CancellationToken>((s, _) => added = s)
-            .Returns(Task.CompletedTask);
-
-        var result = await service.CreateAsync(BuildRequest(subdomain: "  Mi-Tienda  ", username: null, password: null));
-
-        Assert.False(result.IsError);
-        Assert.Equal("mi-tienda", added!.Subdomain);
     }
 
     [Theory]

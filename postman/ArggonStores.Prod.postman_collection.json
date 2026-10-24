@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7f6c3e1e-8a2b-4c1d-9e3f-5a6b7c8d9e0f",
     "name": "ArggonStores API — Producción",
-    "description": "Colección para la API de ArggonStores en producción.\n\nBase URL: {{baseUrl}}\n\n## Endpoints incluidos\n\n- Auth: login y refresh de token.\n- Stores:\n  - **Crear tienda** (`POST /api/stores`) — requiere rol `Manager` y que el usuario tenga un claim `StoreId` (el filtro `RequireStore` del controlador devuelve 403 si el Manager no pertenece a una tienda).\n  - **Registrar tienda** (`POST /api/stores/register`) — público, con rate limiting (`RegisterPolicy`, por defecto 10 intentos cada 15 min).\n  - Consultas auxiliares: listar, obtener por ID y por subdominio.\n\n## Uso\n\n1. Ejecutar **Login** con credenciales válidas de producción. El script de tests guarda automáticamente el `accessToken` en la variable de colección (la autorización Bearer se aplica a toda la colección).\n2. Ejecutar **Create Store (Manager)** o **Register Store (Público)**. El body ya trae datos de ejemplo. El `storeId` y `subdomain` de la tienda creada se guardan en variables para los endpoints de consulta.\n\n## Notas\n\n- Las credenciales del usuario seed salen de las variables de entorno `SEED_DEFAULT_USERNAME` / `SEED_DEFAULT_PASSWORD` (en dev el login documentado es `admin` / `admin123`). En producción usa un usuario `Manager` existente.\n- `POST /api/stores` valida menos que `POST /api/stores/register`: por ejemplo, no normaliza el subdominio a minúsculas ni valida formato de email/teléfono. Si se envían `ownerUsername`/`ownerPassword`, debe ir ambos y el username debe ser único.\n- Respuestas de error de dominio: `400 Bad Request` con el mensaje de validación. Rate limit excedido: `429` con header `Retry-After`.\n- Endpoints de rid eligibles: `/health`, `/health/ready`.",
+    "description": "Colección para la API de ArggonStores en producción.\n\nBase URL: {{baseUrl}}\n\n## Endpoints incluidos\n\n- Auth: login y refresh de token.\n- Stores:\n  - **Registrar tienda** (`POST /api/stores/register`) — público, con rate limiting (`RegisterPolicy`, por defecto 10 intentos cada 15 min).\n  - Consultas auxiliares: listar, obtener por ID y por subdominio.\n\n## Uso\n\n1. Ejecutar **Login** con credenciales válidas de producción. El script de tests guarda automáticamente el `accessToken` en la variable de colección (la autorización Bearer se aplica a toda la colección).\n2. Ejecutar **Register Store (Público)**. El body ya trae datos de ejemplo. El `storeId` y `subdomain` de la tienda creada se guardan en variables para los endpoints de consulta.\n\n## Notas\n\n- Las credenciales del usuario seed salen de las variables de entorno `SEED_DEFAULT_USERNAME` / `SEED_DEFAULT_PASSWORD` (en dev el login documentado es `admin` / `admin123`). En producción usa un usuario `Manager` existente.\n- `POST /api/stores` (alta de tienda por un Manager) se eliminó (#931): los Managers no crean tiendas. El alta es solo por `POST /api/stores/register`.\n- Respuestas de error de dominio: `400 Bad Request` con el mensaje de validación. Rate limit excedido: `429` con header `Retry-After`.\n- Endpoints de rid eligibles: `/health`, `/health/ready`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -151,54 +151,6 @@
       "name": "Stores",
       "item": [
         {
-          "name": "Create Store (Manager)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Create Store 201', () => pm.response.to.have.status(201));",
-                  "const res = pm.response.json();",
-                  "if (res.id) {",
-                  "  pm.collectionVariables.set('storeId', res.id);",
-                  "  pm.collectionVariables.set('subdomain', res.subdomain);",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Mi Nueva Tienda\",\n  \"address\": \"Av. Corrientes 1234, CABA\",\n  \"phone\": \"+54 11 5555 1234\",\n  \"email\": \"tienda@mitienda.com\",\n  \"hours\": \"Lun-Sáb 09:00-21:00\",\n  \"logoUrl\": null,\n  \"footerMessage\": null,\n  \"latitude\": -34.6037,\n  \"longitude\": -58.3816,\n  \"subdomain\": \"mi-tienda\",\n  \"ownerUsername\": \"manager.mitienda\",\n  \"ownerPassword\": \"Cambiar123!\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/stores",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "stores"
-              ]
-            },
-            "description": "**Crea una nueva tienda.** Requiere rol `Manager`.\n\nCuerpo: `CreateStoreDto`.\n\n- Campos obligatorios según validación de dominio: `name`, `address`, `subdomain`.\n- `ownerUsername` + `ownerPassword`: opcionales, but si uno se envía el otro también es obligatorio. Si se indican, se crea un usuario `Manager` asignado a la nueva tienda.\n- El `subdomain` debe ser único (validación de existencia).\n\nRespuesta: `201 Created` con `StoreDto` y header `Location` apuntando a `GET /api/stores/{id}`.\n\n⚠️ **Importante:** el controlador tiene el filtro `[RequireStore]` a nivel de clase. Si el usuario autenticado no tiene un claim `StoreId` (es decir, no pertenece a ninguna tienda), la respuesta será `403 Forbidden` aunque tenga rol `Manager`. En ese caso usa **Register Store (Público)** o asigna el usuario a una tienda.\n\nSi el login lo hace un usuario de una tienda existente, el `storeId` del claim no interfiere: el filtro solo compara cuando el endpoint recibe `{id}` en la ruta."
-          }
-        },
-        {
           "name": "Register Store (Público)",
           "auth": {
             "type": "noauth"
@@ -247,7 +199,7 @@
                 "register"
               ]
             },
-            "description": "**Registra una tienda sin autenticación** (self-service / onboarding público). Requiere `ownerUsername` y `ownerPassword` — son **obligatorios** aquí (a diferencia de `POST /api/stores`).\n\nValidaciones adicionales que sí aplican en este endpoint:\n\n- `subdomain`: obligatorio y debe cumplir `^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$` (minúsculas, números, guiones, máx. 63 chars). Se normaliza a minúsculas.\n- `email`: formato válido si se envía.\n- `phone`: regex `^[0-9+() -]{7,20}$`.\n- Usuario owner: username único.\n\nRespuesta: `201 Created` con `RegisterStoreResponseDto` → `{ storeId, userId }`.\n\nRate limiting: `RegisterPolicy` (por defecto 10 intentos / 15 min por IP). Excedido → `429`."
+            "description": "**Registra una tienda sin autenticación** (self-service / onboarding público). Requiere `ownerUsername` y `ownerPassword` — son **obligatorios**.\n\nValidaciones adicionales que sí aplican en este endpoint:\n\n- `subdomain`: obligatorio y debe cumplir `^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$` (minúsculas, números, guiones, máx. 63 chars). Se normaliza a minúsculas.\n- `email`: formato válido si se envía.\n- `phone`: regex `^[0-9+() -]{7,20}$`.\n- Usuario owner: username único.\n\nRespuesta: `201 Created` con `RegisterStoreResponseDto` → `{ storeId, userId }`.\n\nRate limiting: `RegisterPolicy` (por defecto 10 intentos / 15 min por IP). Excedido → `429`."
           }
         },
         {
@@ -308,7 +260,7 @@
           }
         }
       ],
-      "description": "Alta y consulta de tiendas. Crea una nueva tienda con `POST /api/stores` (Manager autenticado) o `POST /api/stores/register` (público)."
+      "description": "Alta y consulta de tiendas. Crea una nueva tienda con `POST /api/stores/register` (público)."
     }
   ]
 }

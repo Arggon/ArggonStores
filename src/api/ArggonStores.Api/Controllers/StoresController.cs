@@ -271,24 +271,6 @@ public class StoresController : ControllerBase
         return Ok(store);
     }
 
-    [HttpPost]
-    [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<StoreDto>> Create([FromBody] CreateStoreDto request)
-    {
-        // Typed result errors only (task-migrate-storescontroller-to-typed-result-errors):
-        // no catch-and-echo of exception messages — coded errors are mapped by
-        // ErrorHttpMapper and unexpected exceptions fall to the global handler's
-        // generic 500.
-        var result = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
-        if (result.IsError)
-        {
-            _logger.LogWarning("Error creating store: {Error}", result.FirstError.Description);
-            return this.ToActionResult(result.FirstError);
-        }
-
-        return CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value);
-    }
-
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Register)]

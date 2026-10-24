@@ -55,12 +55,6 @@ public class StoreCrudService : IStoreCrudService
             ct);
     }
 
-    public Task<StoreDto> CreateStoreAsync(CreateStoreDto request, CancellationToken ct = default)
-    {
-        _cache.InvalidateByPrefix("stores");
-        return _apiClient.PostAsync<StoreDto>("/api/stores", request, ct);
-    }
-
     public Task<RegisterStoreResponseDto> RegisterStoreAsync(CreateStoreDto request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("stores");
