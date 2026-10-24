@@ -683,6 +683,13 @@ stages:
       # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
       - name: ASPIRE_CLI_VERSION
         value: '13.5.0'
+      # Prod migration command timeout (catalog-ownership follow-up to #910): 0 = no Npgsql
+      # Command Timeout, so AddCatalogOwnership's long ALTER OWNER/backfill isn't cut at the
+      # script's 900s default. A MIGRATION_COMMAND_TIMEOUT in group arggonstores-prod or set at
+      # queue time wins (coalesce skips unset/empty). The job's timeoutInMinutes (55) and the
+      # ~1h Entra token still bound the run; lock_timeout keeps its 5s default.
+      - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
+        value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '0') ]
     jobs:
       - deployment: deploy
         displayName: deploy
@@ -739,6 +746,8 @@ stages:
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
                     DRY_RUN: $(DEPLOY_DRY_RUN)
                     ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
+                    # Read by apply-migrations.sh (validated: whole seconds, 0 = none).
+                    MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh

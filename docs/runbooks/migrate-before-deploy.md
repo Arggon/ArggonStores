@@ -52,6 +52,17 @@ An empty value means the default (`5s` / `900`), because ADO passes unset pipeli
 empty strings. Invalid values stop the script with exit 2 before any build or token. The step log names the
 cause when the bundle fails on either timeout.
 
+**Prod deploy stage:** `azure-pipelines.yml` passes `MIGRATION_COMMAND_TIMEOUT` to
+`deploy-prod.sh` explicitly, defaulting to `0` (no command timeout) so `AddCatalogOwnership`
+(#910 era, see [catalog-ownership-migration.md](catalog-ownership-migration.md)) isn't cut off at
+900s. A `MIGRATION_COMMAND_TIMEOUT` value in variable group `arggonstores-prod`, or one set at queue
+time, overrides it (for example `900` to restore the bound once the long migration is applied).
+`MIGRATION_LOCK_TIMEOUT` is not mapped, so prod keeps `5s`. With no command timeout the run is
+still bounded by the deploy job's `timeoutInMinutes: 55` (which also covers the bundle build,
+`aspire deploy` and the smoke tests) and by the Entra token's ~1h lifetime. If a migration may run
+longer than about 30 minutes, apply it by hand with `MIGRATIONS_APPLIED=yes` instead of raising
+the job timeout. Local and manual runs of the script still default to `900`.
+
 - Migrations that `SET lock_timeout = 0` before `CREATE INDEX CONCURRENTLY` (#799/#800,
   `AddAttentionAndRestoreIndexes`) still work: a session `SET` overrides the startup value, and
   their `RESET lock_timeout` goes back to 5s. Migrations with `SET LOCAL lock_timeout = '5s'`

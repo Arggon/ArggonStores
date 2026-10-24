@@ -26,7 +26,7 @@ dotnet ef database update \
 unset ConnectionStrings__DefaultConnection
 ```
 
-`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated deploy uses 900s and 5s by default; see [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts) for the `MIGRATION_COMMAND_TIMEOUT=0` override.
+`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated prod deploy passes `MIGRATION_COMMAND_TIMEOUT=0` (overridable) and keeps the 5s lock timeout; the script's own default is 900s. See [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts) for the `MIGRATION_COMMAND_TIMEOUT=0` override.
 
 ## Ownership rules applied by the backfill
 
