@@ -20,7 +20,8 @@
 # CREATE INDEX CONCURRENTLY (#799/#800) still win (a session SET overrides the startup value;
 # RESET goes back to it). The client Command Timeout is bounded by MIGRATION_COMMAND_TIMEOUT
 # (seconds, default 900; 0 = none, the pre-#826 behavior). PosDbContextFactory honors an
-# explicit Command Timeout. Both are validated before any token is fetched (exit 2).
+# explicit Command Timeout. An empty value means the default (ADO passes unset pipeline
+# variables as empty strings). Both are validated before any token is fetched (exit 2).
 # The connection string is passed ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
 # Token and connection string are registered with task.setsecret under Azure Pipelines.
 # The bundle is built with a placeholder connection (no secret during the build); the token
@@ -63,6 +64,12 @@ if ! [[ "$MIGRATION_COMMAND_TIMEOUT" =~ ^[0-9]+$ ]]; then
   echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
   exit 2
 fi
+# ADO parses logging commands per line and matches ##vso[ case-insensitively. Anything that
+# can carry DB- or env-controlled text goes through this before the step log: ##vso (any case)
+# and ##[ become #~#..., so no line can turn into a logging command (e.g. set MIGRATIONS_APPLIED).
+# Bracket classes instead of GNU sed's I flag, for portability.
+neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
+
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
 
 # Sets ConnectionStrings__DefaultConnection from a fresh Entra token. The token only ever
@@ -82,7 +89,7 @@ prod_connection() {
     echo "##vso[task.logissue type=error]The deploy service principal (objectId $oid) is not a Microsoft Entra admin on $PG_SERVER; deploy stopped (docs/runbooks/migrate-before-deploy.md)." >&2
     exit 3
   fi
-  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE (lock_timeout=$MIGRATION_LOCK_TIMEOUT, command timeout ${MIGRATION_COMMAND_TIMEOUT}s; 0 = none)"
+  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE (lock_timeout=$MIGRATION_LOCK_TIMEOUT, command timeout ${MIGRATION_COMMAND_TIMEOUT}s; 0 = none)" | neutralize
   local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=$MIGRATION_COMMAND_TIMEOUT;Options=-c lock_timeout=$MIGRATION_LOCK_TIMEOUT"
   mask "$conn"
   # No --connection anywhere (#821 review): argv is visible in ps and /proc. dotnet ef and
@@ -95,7 +102,11 @@ prod_connection() {
 if [ "$mode" = "list" ]; then
   prod_connection
   echo "== Migrations against prod (read-only; pending = no '(Applied)')"
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color
+  set +e
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize
+  rc=${PIPESTATUS[0]}
+  set -e
+  [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
   exit 0
 fi
 
@@ -111,11 +122,10 @@ echo "== Apply EF migrations bundle to prod"
 prod_connection
 # Output is teed to a file only to name the failure; the bundle never prints the connection.
 # Its text can carry DB-controlled strings (exception messages), so ADO logging prefixes
-# (##vso[ and ##[) are broken up as #~# before they reach the step log: no line it prints can
-# become a logging command (e.g. task.setvariable MIGRATIONS_APPLIED).
+# goes through neutralize (see above) before it reaches the step log.
 blog="$dir/bundle.log"
 set +e
-"$bundle" --no-color 2>&1 | sed -u 's/##vso/#~#vso/g; s/##\[/#~#[/g' | tee "$blog"
+"$bundle" --no-color 2>&1 | neutralize | tee "$blog"
 rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" -ne 0 ]; then

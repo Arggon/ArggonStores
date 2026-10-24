@@ -32,7 +32,7 @@ echo "dotnet $*" >> "$LOG"
 echo "ENV_CONN[$1 $2 $3]=$ConnectionStrings__DefaultConnection" >> "$LOG"
 case "$1 $2 $3" in
   "tool restore "*) exit 0 ;;
-  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; exit "${LIST_EXIT:-0}" ;;
+  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
@@ -109,6 +109,29 @@ MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other f
 BOUT=$'42P07: boom\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##[error]fake'
 MODE=apply MUST='^#~#vso\[task\.setvariable' MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (failure)" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT"
 MODE=apply MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (success)" 0 "BUNDLE_OUT=$BOUT"
+NOVSO() { n="$(grep -i '##vso' "$T/stdout" | grep -vc '^##vso\[task\.\(logissue\|setsecret\)')"; [ "$n" = 0 ] && ok "$1: no case-insensitive ##vso left" || ko "$1: $n ##vso lines left"; }
+# Two matches on one line, and leading whitespace before ##vso[, are all neutralized.
+BOUT3="x ##vso[task.setvariable variable=A]1 ##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes
+   ##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+MODE=apply MUST='^x #~#vso\[task\.setvariable variable=A\]1 #~#VSO\[task' case_am "apply: two ##vso on one line both neutralized" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: two per line"
+MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before ##vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
+# list (DRY_RUN) output goes through the same filter, stderr included, and keeps its exit code.
+LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
+MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
+MODE=list MUST='EF migrations list failed' MUSTNOT='##\[error\]fake' case_am "list: failure exit preserved through the filter" 1 LIST_EXIT=3 "LIST_OUT=$LOUT"; NOVSO "list: failure"
+# Empty timeouts (ADO passes unset variables as "") mean the defaults, not exit 2.
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_LOCK_TIMEOUT uses 5s" 0 MIGRATION_LOCK_TIMEOUT=
+MODE=apply MUST='Command Timeout=900;' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_COMMAND_TIMEOUT uses 900" 0 MIGRATION_COMMAND_TIMEOUT=
+MODE=list MUSTNOT='is invalid' case_am "list: both timeouts empty use the defaults" 0 MIGRATION_LOCK_TIMEOUT= MIGRATION_COMMAND_TIMEOUT=
+# ADO matches ##vso[ case-insensitively: mixed-case variants must be neutralized too (case kept).
+for V in VSO Vso vSo; do
+  BOUT2="42P07: boom
+##${V}[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+  for X in 1 0; do
+    MODE=apply MUST="^#~#${V}\[task\.setvariable" case_am "apply: ##${V}[ in bundle output neutralized (exit $X)" "$X" "BUNDLE_EXIT=$X" "BUNDLE_OUT=$BOUT2"
+    NOVSO "apply: ##${V}[ (exit $X)"
+  done
+done
 MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout still named through the filter" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
 # --connection must never come back (argv is visible in ps and /proc).
 for m in apply list; do

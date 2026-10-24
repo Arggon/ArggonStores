@@ -48,7 +48,8 @@ and no lock_timeout, so DDL could queue behind app locks and block every reader 
 | `MIGRATION_LOCK_TIMEOUT` | `5s` | Session `lock_timeout` from connection start (`Options=-c lock_timeout=...`). DDL that can't get its lock in time fails with `55P03` instead of queueing. Postgres duration: `500ms`, `5s`, `2min`; `0` = none. |
 | `MIGRATION_COMMAND_TIMEOUT` | `900` | Npgsql `Command Timeout` in seconds for each statement; `PosDbContextFactory` honors an explicit value. `0` = none (the pre-#826 behavior). |
 
-Invalid values stop the script with exit 2 before any build or token. The step log names the
+An empty value means the default (`5s` / `900`), because ADO passes unset pipeline variables as
+empty strings. Invalid values stop the script with exit 2 before any build or token. The step log names the
 cause when the bundle fails on either timeout.
 
 - Migrations that `SET lock_timeout = 0` before `CREATE INDEX CONCURRENTLY` (#799/#800,
