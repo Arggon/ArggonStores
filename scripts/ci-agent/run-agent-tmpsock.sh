@@ -16,7 +16,7 @@ if [ "$FORCE" = 0 ] && docker inspect ado-agent-arggon >/dev/null 2>&1; then
   [ "${st#* }" = idle ] || { echo "REFUSED: arggon-box is running job ${st#* }; retry when idle or use --force" >&2; exit 3; }
 fi
 docker rm -f ado-agent-arggon >/dev/null 2>&1 || true
-docker run -d --name ado-agent-arggon --shm-size="$SHM_SIZE" -e TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$SOCK" --restart unless-stopped --network host \
+docker run -d --name ado-agent-arggon --shm-size="$SHM_SIZE" --oom-score-adj "${OOM_SCORE_ADJ:--500}" -e TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$SOCK" --restart unless-stopped --network host \
   -v "$SOCK":/var/run/docker.sock -v ado-agent-arggon-data:/azp/_work -v ado-agent-arggon-usersecrets:/root/.microsoft/usersecrets \
   --env-file "$ENV_FILE" -e AZP_URL=https://dev.azure.com/ArggonStores \
   -e AZP_POOL=Default -e CI=true -e NUGET_CERT_REVOCATION_MODE=offline -e AZURE_BICEP_USE_BINARY_FROM_PATH=true -e AZURE_BICEP_CHECK_VERSION=false -e AZP_AGENT_NAME=arggon-box "$IMAGE"
