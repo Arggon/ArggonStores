@@ -592,8 +592,7 @@ stages:
             LOAD_GUARD_TIMEOUT_SEC: '300'
           timeoutInMinutes: 7
           continueOnError: true
-          # TODO(#831): switch RUN_TESTS to diff.tests when #831 (which renames it) merges.
-          condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
