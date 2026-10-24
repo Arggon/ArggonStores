@@ -132,6 +132,32 @@ public class ToastTest : BunitContext
         Assert.Contains("break-words", toast.QuerySelector("div")!.GetAttribute("class"));
     }
 
+    // #825: a long toast at 200% text grew taller than the viewport. The container
+    // scrolls inside itself (CSS on .toast-placement); the close button stays pinned,
+    // keeps a 44px target, and the text breaks only between letters as a last resort.
+    [Fact]
+    public void LongToast_CloseButtonIsStickyAndTappable_AndTextBreaksWords()
+    {
+        var cut = RenderTimed(0, () => { });
+        var toast = cut.Find(".toast-placement");
+        Assert.Equal("true", toast.GetAttribute("aria-atomic"));
+        Assert.False(string.IsNullOrEmpty(toast.GetAttribute("aria-live")));
+
+        var close = cut.Find(".toast-placement > button[aria-label='Cerrar']");
+        Assert.Contains("toast-close", close.ClassList);
+        Assert.Contains("sticky", close.ClassList);
+        Assert.Contains("top-0", close.ClassList);
+        Assert.Contains("self-start", close.ClassList);
+        Assert.Contains("shrink-0", close.ClassList);
+        Assert.Contains("h-11", close.ClassList);
+        Assert.Contains("w-11", close.ClassList);
+
+        var text = cut.Find(".toast-placement > div");
+        Assert.Contains("break-words", text.ClassList);
+        Assert.Contains("min-w-0", text.ClassList);
+        Assert.DoesNotContain("break-all", text.ClassList);
+    }
+
     [Fact]
     public void MessageText_IsSpanishAndHyphenated()
     {
