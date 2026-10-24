@@ -1,6 +1,6 @@
 # Capítulo 9: Alta de tienda, de cero a vender (borrador)
 
-> Basado en el código de `dev` (6b0081d6). Es una lista de pasos: el detalle de cada uno está en el capítulo que se enlaza. Lo marcado **TODO** falta confirmar.
+> Basado en el código de `dev`. Es una lista de pasos: el detalle de cada uno está en el capítulo que se enlaza. Lo marcado **TODO** falta confirmar.
 
 Seguí los pasos en orden. Cuando termines, tu tienda puede vender en el mostrador y online.
 

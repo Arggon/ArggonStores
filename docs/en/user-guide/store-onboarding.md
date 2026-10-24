@@ -1,6 +1,6 @@
 # Chapter 9: New-store onboarding, from zero to selling (draft)
 
-> English mirror of `docs/es-AR/guia-usuario/09-alta-de-tienda.md`. Based on `dev` (6b0081d6). It's a checklist: each step links to the chapter with the details. Items marked **TODO** are still unconfirmed.
+> English mirror of `docs/es-AR/guia-usuario/09-alta-de-tienda.md`. Based on `dev`. It's a checklist: each step links to the chapter with the details. Items marked **TODO** are still unconfirmed.
 
 Follow the steps in order. When you're done, your store can sell at the counter and online.
 
