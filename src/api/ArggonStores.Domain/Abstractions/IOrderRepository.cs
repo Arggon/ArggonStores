@@ -42,10 +42,11 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     void AddAttentionHistory(OrderAttentionHistory entry);
 
     /// <summary>
-    /// The order's attention history, oldest first, with the resolver's full name, scoped to
-    /// <paramref name="storeId"/> (#783). Uses IX_OrderAttentionHistory_OrderId_CreatedAt.
+    /// The order's attention history, newest first and capped at <paramref name="limit"/> rows,
+    /// with the resolver's full name, scoped to <paramref name="storeId"/> (#783). Uses
+    /// IX_OrderAttentionHistory_OrderId_CreatedAt.
     /// </summary>
-    Task<List<(OrderAttentionHistory Entry, string? ResolvedByName)>> GetAttentionHistoryAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
+    Task<List<(OrderAttentionHistory Entry, string? ResolvedByName)>> GetAttentionHistoryAsync(Guid orderId, Guid storeId, int limit, CancellationToken cancellationToken = default);
 
     Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default);
 

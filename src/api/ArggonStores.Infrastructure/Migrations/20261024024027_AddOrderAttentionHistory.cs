@@ -15,7 +15,14 @@ namespace ArggonStores.Infrastructure.Migrations
     /// raises for every role, including the table owner (REVOKE would not bind the owner, and
     /// FK cascades run as the owner; the order FK is RESTRICT so there is no cascade). The
     /// same trigger function checks on INSERT that StoreId equals the order's store.
-    /// TRUNCATE is deliberately not blocked (test resets use it; it needs owner rights).
+    /// Known bypasses (Architect P3): the table owner can DISABLE or DROP the trigger; a session
+    /// with session_replication_role = replica skips it; TRUNCATE (incl. TRUNCATE ... CASCADE from
+    /// EcommerceOrders) fires no row trigger and is deliberately not blocked (test resets use it).
+    /// All need owner/superuser rights, so the table is append-only against normal app writes,
+    /// not against the owner, until the ADR-0008 role split gives the app a non-owner role.
+    /// The function pins search_path = public, pg_temp and schema-qualifies its objects. The SQL
+    /// is safe to re-run by hand: CREATE OR REPLACE FUNCTION, DROP TRIGGER IF EXISTS before
+    /// CREATE TRIGGER, and IF EXISTS in Down.
     /// Down drops the table (and with it the trigger), then the function: it discards the
     /// history recorded since Up, which the app can live without (it falls back to the
     /// current flag on EcommerceOrders and the structured audit log).
@@ -59,18 +66,15 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "OrderAttentionHistory",
                 columns: new[] { "OrderId", "CreatedAt" });
 
-            migrationBuilder.CreateIndex(
-                name: "IX_OrderAttentionHistory_StoreId",
-                table: "OrderAttentionHistory",
-                column: "StoreId");
-
             migrationBuilder.Sql(
                 """
-                CREATE FUNCTION "OrderAttentionHistory_guard"() RETURNS trigger
-                LANGUAGE plpgsql AS $$
+                CREATE OR REPLACE FUNCTION public."OrderAttentionHistory_guard"() RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = public, pg_temp
+                AS $$
                 BEGIN
                     IF TG_OP = 'INSERT' THEN
-                        IF NOT EXISTS (SELECT 1 FROM "EcommerceOrders" o
+                        IF NOT EXISTS (SELECT 1 FROM public."EcommerceOrders" o
                                        WHERE o."Id" = NEW."OrderId" AND o."StoreId" = NEW."StoreId") THEN
                             RAISE EXCEPTION 'OrderAttentionHistory: StoreId % does not match the store of order %', NEW."StoreId", NEW."OrderId"
                                 USING ERRCODE = '23514';
@@ -83,9 +87,10 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
             migrationBuilder.Sql(
                 """
+                DROP TRIGGER IF EXISTS "trg_OrderAttentionHistory_append_only" ON "OrderAttentionHistory";
                 CREATE TRIGGER "trg_OrderAttentionHistory_append_only"
                 BEFORE INSERT OR UPDATE OR DELETE ON "OrderAttentionHistory"
-                FOR EACH ROW EXECUTE FUNCTION "OrderAttentionHistory_guard"();
+                FOR EACH ROW EXECUTE FUNCTION public."OrderAttentionHistory_guard"();
                 """);
         }
 
@@ -95,10 +100,9 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             // Dropping the table drops its trigger; the function goes after it.
-            migrationBuilder.DropTable(
-                name: "OrderAttentionHistory");
+            migrationBuilder.Sql("""DROP TABLE IF EXISTS "OrderAttentionHistory";""");
 
-            migrationBuilder.Sql("""DROP FUNCTION IF EXISTS "OrderAttentionHistory_guard"();""");
+            migrationBuilder.Sql("""DROP FUNCTION IF EXISTS public."OrderAttentionHistory_guard"();""");
         }
     }
 }

@@ -16,6 +16,9 @@ public class OrderService : IOrderService
 {
     private const int MaxReceiptNumberingAttempts = 3;
 
+    /// <summary>Most recent attention history rows returned per order (#783, Security P3).</summary>
+    public const int AttentionHistoryLimit = 200;
+
     // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
     // is absorbed with a fresh re-read; a conflict that survives the retry
     // budget is a typed conflict, never a 500.
@@ -397,25 +400,26 @@ public class OrderService : IOrderService
         return storedUtc.Ticks / 10 == expected.UtcDateTime.Ticks / 10;
     }
 
-    public async Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeResolvedBy, CancellationToken cancellationToken = default)
+    public async Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeAdminFields, CancellationToken cancellationToken = default)
     {
         if (await _orderRepository.GetByIdAsync(orderId, cancellationToken) is not { } order || order.StoreId != storeId)
         {
             return null;
         }
 
-        var rows = await _orderRepository.GetAttentionHistoryAsync(orderId, storeId, cancellationToken);
+        var rows = await _orderRepository.GetAttentionHistoryAsync(orderId, storeId, AttentionHistoryLimit, cancellationToken);
 
-        // #783 (Gonzalo): who resolved a flag is visible to store admins (Managers) only. The
-        // field is never filled for other staff, so it can't leak through the JSON.
+        // #783 (Gonzalo, Security P3): who resolved a flag and the MercadoPago payment id are
+        // visible to store admins (Managers) only. They are never filled for other staff, so
+        // they can't leak through the JSON.
         return rows.Select(r => new OrderAttentionHistoryDto
         {
             Event = r.Entry.Event.ToString(),
             Reason = r.Entry.Reason.ToString(),
-            PaymentId = r.Entry.ProviderPaymentId,
+            PaymentId = includeAdminFields ? r.Entry.ProviderPaymentId : null,
             At = DateTime.SpecifyKind(r.Entry.CreatedAt, DateTimeKind.Utc),
-            ResolvedByUserId = includeResolvedBy ? r.Entry.ResolvedBy : null,
-            ResolvedByName = includeResolvedBy ? r.ResolvedByName : null,
+            ResolvedByUserId = includeAdminFields ? r.Entry.ResolvedBy : null,
+            ResolvedByName = includeAdminFields ? r.ResolvedByName : null,
         }).ToList();
     }
 

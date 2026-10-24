@@ -499,8 +499,9 @@ public class StorefrontController : ControllerBase
     }
 
     /// <summary>
-    /// Full attention history of an order (#783), store-scoped. Who resolved each flag is
-    /// returned to store admins (Manager) only; Cashiers get the same rows without it.
+    /// Attention history of an order (#783), store-scoped, newest first, capped at the latest
+    /// 200 rows. Who resolved each flag and the MercadoPago payment id are returned to store
+    /// admins (Manager) only; Cashiers get the same rows without them.
     /// </summary>
     [HttpGet("orders/{id:guid}/attention-history")]
     [Authorize(Roles = "Manager,Cashier")]

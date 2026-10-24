@@ -185,7 +185,7 @@ public record OrderAttentionHistoryDto
     public string Event { get; init; } = string.Empty;
     /// <summary>The reason raised or resolved (same names as EcommerceOrderDto.AttentionReason).</summary>
     public string Reason { get; init; } = string.Empty;
-    /// <summary>MercadoPago payment id that triggered a raise, when there was one.</summary>
+    /// <summary>Store admins (Manager) only: MercadoPago payment id that triggered a raise. Never sent to other staff.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PaymentId { get; init; }
     /// <summary>When it happened (UTC).</summary>

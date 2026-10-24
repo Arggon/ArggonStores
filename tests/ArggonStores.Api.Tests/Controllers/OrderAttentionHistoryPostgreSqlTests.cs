@@ -112,19 +112,22 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
 
         using var readScope = _factory.Services.CreateScope();
         var service = readScope.ServiceProvider.GetRequiredService<IOrderService>();
-        var admin = await service.GetAttentionHistoryAsync(orderId, StoreId, includeResolvedBy: true);
+        var admin = await service.GetAttentionHistoryAsync(orderId, StoreId, includeAdminFields: true);
         Assert.NotNull(admin);
+        // Newest first.
         Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, admin.Select(e => e.Event));
+        Assert.Equal(new[] { "7832", null, "7831" }, admin.Select(e => e.PaymentId));
         Assert.Equal(ManagerUserId, admin[1].ResolvedByUserId);
         Assert.Equal("Manager Attention", admin[1].ResolvedByName);
 
-        var staff = await service.GetAttentionHistoryAsync(orderId, StoreId, includeResolvedBy: false);
+        var staff = await service.GetAttentionHistoryAsync(orderId, StoreId, includeAdminFields: false);
         Assert.NotNull(staff);
         Assert.Equal(3, staff.Count);
         Assert.All(staff, e => Assert.Null(e.ResolvedByUserId));
         Assert.All(staff, e => Assert.Null(e.ResolvedByName));
+        Assert.All(staff, e => Assert.Null(e.PaymentId));
 
-        Assert.Null(await service.GetAttentionHistoryAsync(orderId, OtherStoreId, includeResolvedBy: true));
+        Assert.Null(await service.GetAttentionHistoryAsync(orderId, OtherStoreId, includeAdminFields: true));
     }
 
     [Fact]

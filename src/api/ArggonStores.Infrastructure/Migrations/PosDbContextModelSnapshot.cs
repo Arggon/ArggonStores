@@ -638,9 +638,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId")
-                        .HasDatabaseName("IX_OrderAttentionHistory_StoreId");
-
                     b.HasIndex("OrderId", "CreatedAt")
                         .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
 

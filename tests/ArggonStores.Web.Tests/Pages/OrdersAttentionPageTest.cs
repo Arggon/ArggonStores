@@ -427,4 +427,22 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
         _orderService.Verify(s => s.GetAttentionHistoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public void Detail_HistoryLoadFails_ShowsVisibleErrorLine()
+    {
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"));
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "No se pudo cargar el historial de alertas.",
+            cut.Find("[data-testid='order-attention-history-error']").TextContent));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+    }
 }

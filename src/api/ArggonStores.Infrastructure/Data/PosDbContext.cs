@@ -781,8 +781,6 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(h => new { h.OrderId, h.CreatedAt })
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
-            entity.HasIndex(h => h.StoreId)
-                .HasDatabaseName("IX_OrderAttentionHistory_StoreId");
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
