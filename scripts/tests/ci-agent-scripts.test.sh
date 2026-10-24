@@ -48,5 +48,16 @@ reset; bash "$t/recover-after-reboot.sh" >/dev/null 2>&1; rc=$?
 ok "recover without .env (not --check): fails" '[ $rc = 1 ]'
 mv "$t/env.bak" "$t/.env"
 
+# start.sh (container entrypoint): token never in argv, unset before run.sh.
+mkdir "$t/agent"; cd "$t/agent"
+printf '#!/bin/bash\necho "ARGV: $*" >>"%s/cfg.log"; echo "ENV: ${VSTS_AGENT_INPUT_TOKEN:-none}" >>"%s/cfg.log"; touch .agent\n' "$t" "$t" >config.sh
+printf '#!/bin/bash\necho "RUN AZP=${AZP_TOKEN:-unset} VSTS=${VSTS_AGENT_INPUT_TOKEN:-unset}" >"%s/run.log"\n' "$t" >run.sh
+chmod +x config.sh run.sh; rm -f "$t/cfg.log" "$t/run.log"
+AZP_URL=https://example.invalid AZP_TOKEN="$SECRET" bash "$t/start.sh" >/dev/null 2>&1; cd - >/dev/null
+ok "start.sh: config.sh gets the token via env, never argv" 'grep -q "ENV: $SECRET" "$t/cfg.log" && ! grep "^ARGV" "$t/cfg.log" | grep -q -- "$SECRET\|--token"'
+ok "start.sh: run.sh starts with AZP_TOKEN and VSTS_AGENT_INPUT_TOKEN unset" 'grep -q "RUN AZP=unset VSTS=unset" "$t/run.log"'
+ok "start.sh: no -u/--token with the token anywhere" '! grep -q -- "-u \":\$AZP_TOKEN\|--token" "$t/start.sh"'
+ok "start.sh: unset comes before exec ./run.sh" 'awk "/^unset AZP_TOKEN/{u=NR} /^exec .\/run.sh/{r=NR} END{exit !(u && r && u<r)}" "$t/start.sh"'
+
 echo; echo "ci-agent-scripts: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
