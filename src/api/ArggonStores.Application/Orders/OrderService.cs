@@ -1313,9 +1313,19 @@ public class OrderService : IOrderService
     /// </summary>
     private async Task PublishAttentionRaisedAsync(IReadOnlyList<AttentionAuditEntry> audit, EcommerceOrderStatus status, CancellationToken cancellationToken)
     {
+        // #792: best-effort. The flag is already committed; a failing publish must not
+        // replace the paid-after-cancellation exception (or other outcome) that follows.
         foreach (var entry in audit.DistinctBy(e => e.OrderId))
         {
-            await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
+            try
+            {
+                await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A cancelled request is not a publish failure: OperationCanceledException propagates.
+                _logger.LogWarning(ex, "Order-changed hub publish failed for order {OrderId}", entry.OrderId);
+            }
         }
     }
 

@@ -633,10 +633,13 @@
             ordersLoadError = null;
             ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
-            _ = LoadAttentionCount();
-            var result = attentionOnly
-                ? await OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
-                : await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            // #792: await the badge count with the list; LoadAttentionCount drops stale responses.
+            var countTask = LoadAttentionCount();
+            var listTask = attentionOnly
+                ? OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
+                : OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            await Task.WhenAll(countTask, listTask);
+            var result = await listTask;
             ordersLoadFailed = result.IsError;
             if (result.Data != null)
             {
@@ -663,11 +666,20 @@
         await LoadOrders();
     }
 
+    // #792: only the newest count request may update the badge.
+    private int attentionCountRequestId;
+
     private async Task LoadAttentionCount()
     {
+        var requestId = ++attentionCountRequestId;
         try
         {
-            attentionCount = await OrderService.GetAttentionCountAsync();
+            var count = await OrderService.GetAttentionCountAsync();
+            if (requestId != attentionCountRequestId)
+            {
+                return;
+            }
+            attentionCount = count;
             StateHasChanged();
         }
         catch (Exception ex)
