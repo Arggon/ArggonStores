@@ -3,7 +3,7 @@
 > Estado: primera versión (issue #902). Describe solo lo que hace el código en `dev`. Lo que no verificamos queda como **TODO**.
 > Versión en inglés: [docs/en/api-reference/README.md](../../en/api-reference/README.md).
 
-Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de pedidos. Las formas exactas de cada DTO quedan para una segunda pasada (ver [Pendientes](#pendientes)). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs:597-600`).
+Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de solicitudes. Las formas exactas de cada DTO quedan para una segunda pasada (ver [Pendientes](#pendientes)). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs:597-600`).
 
 ## Cómo leer las tablas
 
@@ -13,8 +13,8 @@ Esta referencia es un **mapa de endpoints** agrupado por controlador: método, r
   - `Manager`, `Cashier`: roles del JWT de personal.
   - `cliente`: política `Customer` (claim `SubjectType` de cliente, `Program.cs:374`).
 - **Tienda**: `[RequireStore]` (`Filters/RequireStoreAttribute.cs:10-38`). Exige que el token tenga la tienda del usuario; si no, devuelve **403**. Si la ruta tiene el parámetro indicado (por defecto `storeId`, o `id` cuando se aclara), tiene que ser tu tienda o devuelve **403**. Se saltea en endpoints anónimos.
-- **Límite**: política de `RateLimiting/RateLimiterPolicyExtensions.cs` (ver [Límites](#límites-de-pedidos)). "—" significa sin política propia.
-- Las rutas de esta tabla son relativas a la API (`/api/...`).
+- **Límite**: política de `RateLimiting/RateLimiterPolicyExtensions.cs` (ver [Límites](#límites-de-solicitudes)). "—" significa sin política propia.
+- Las rutas se muestran completas, tal como las expone la API (empiezan con `/api/`).
 
 ## Autenticación del personal — `AuthController` (`src/api/ArggonStores.Api/Controllers/AuthController.cs`)
 
@@ -128,7 +128,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 | Método | Ruta | Rol / alcance | Límite | Línea |
 |---|---|---|---|---|
-| GET | /api/stores | Manager (devuelve **todas** las tiendas, ver [Seguridad](#observaciones-de-seguridad)) | — | :63-69 |
+| GET | /api/stores | Manager | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = tu tienda | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = tu tienda | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = tu tienda | — | :95-98 |
@@ -154,7 +154,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 | Método | Ruta | Auth | Límite | Línea |
 |---|---|---|---|---|
-| GET | /api/storefront/products | anónimo (con caché) | PublicRead | :65-71 |
+| GET | /api/storefront/products?subdomain= | anónimo (con caché) | PublicRead | :65-71 |
 | GET | /api/storefront/products/{id}?subdomain= | anónimo | PublicRead | :89-92 |
 | GET | /api/storefront/categories?subdomain= | anónimo (con caché) | PublicRead | :104-110 |
 | GET | /api/storefront/carts/{id}?subdomain= | anónimo | PublicRead | :122-125 |
@@ -196,7 +196,7 @@ Sin `[RequireStore]` en el controlador. TODO: documentar cómo se resuelve la ti
 - **Excepción no controlada** (`Program.cs:560-583`): **500** con `{ "error": "Internal Server Error", "statusCode": 500, "traceId": "..." }`.
 - **401/403**: sin token o rol → 401/403 de ASP.NET; `[RequireStore]` → 403.
 
-## Límites de pedidos
+## Límites de solicitudes
 
 Todos por IP salvo StorefrontPaymentPreference. Los valores por defecto se pueden cambiar por configuración (`RateLimiterPolicyExtensions.cs:166-173`). Al superarlos, la respuesta es **429** con header `Retry-After` y cuerpo `{ "error": "Demasiados intentos. Intentá nuevamente en N segundos|minutos", "retryAfter": N }` (:117-151).
 
@@ -213,16 +213,6 @@ Todos por IP salvo StorefrontPaymentPreference. Los valores por defecto se puede
 | PublicRead | 100 cada 60 s (deslizante) | :98-99 |
 | AuthenticatedApi | 100 cada 15 min (fija) | :103-104 |
 | Webhook | 100 cada 60 s (deslizante) | :114-115 |
-
-## Observaciones de seguridad
-
-Las mandamos a revisar; no cambian lo que hace el código hoy.
-
-1. `GET /api/stores` (`StoresController.cs:63-69`) llama a `GetAllAsync` sin filtrar por tienda: cualquier Manager con tienda ve todas las tiendas de la plataforma (`StoreSummaryDto`). Ya reportado en el PR #909.
-2. `GET /api/stores/subdomain/{subdomain}` (`:264-271`) no tiene `ParameterName`: cualquier usuario de staff puede leer el `StoreDto` completo de otra tienda por subdominio. TODO: comparar contra `/api/public/stores/{subdomain}`.
-3. `POST /api/stores` (`:274-276`) deja que un Manager cree otra tienda. TODO: confirmar si es intencional.
-4. `CashController`, `CategoriesController`, `StorefrontController` (endpoints de staff) y `MarketplaceController` no tienen `[RequireStore]`. TODO: verificar que el servicio filtre por la tienda del token.
-5. `POST /api/auth/logout` es anónimo: depende de que el refresh token del cuerpo sea válido (`AuthController.cs:85-88`).
 
 ## Pendientes
 

@@ -127,7 +127,7 @@ No `[RequireStore]`. TODO: confirm whether categories are global or per store (`
 
 | Method | Route | Role / scope | Limit | Line |
 |---|---|---|---|---|
-| GET | /api/stores | Manager (returns **all** stores, see [Security](#security-observations)) | — | :63-69 |
+| GET | /api/stores | Manager | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = your store | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = your store | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = your store | — | :95-98 |
@@ -153,7 +153,7 @@ No `[RequireStore]`. TODO: confirm whether categories are global or per store (`
 
 | Method | Route | Auth | Limit | Line |
 |---|---|---|---|---|
-| GET | /api/storefront/products | anonymous (cached) | PublicRead | :65-71 |
+| GET | /api/storefront/products?subdomain= | anonymous (cached) | PublicRead | :65-71 |
 | GET | /api/storefront/products/{id}?subdomain= | anonymous | PublicRead | :89-92 |
 | GET | /api/storefront/categories?subdomain= | anonymous (cached) | PublicRead | :104-110 |
 | GET | /api/storefront/carts/{id}?subdomain= | anonymous | PublicRead | :122-125 |
@@ -212,16 +212,6 @@ Per IP except StorefrontPaymentPreference. Defaults can be overridden by configu
 | PublicRead | 100 per 60 s (sliding) | :98-99 |
 | AuthenticatedApi | 100 per 15 min (fixed) | :103-104 |
 | Webhook | 100 per 60 s (sliding) | :114-115 |
-
-## Security observations
-
-Flagged for review; they don't change what the code does today.
-
-1. `GET /api/stores` (`StoresController.cs:63-69`) calls `GetAllAsync` with no store filter: any Manager with a store sees every store on the platform (`StoreSummaryDto`). Already raised in PR #909.
-2. `GET /api/stores/subdomain/{subdomain}` (`:264-271`) has no `ParameterName`: any staff user can read another store's full `StoreDto` by subdomain. TODO: compare with `/api/public/stores/{subdomain}`.
-3. `POST /api/stores` (`:274-276`) lets a Manager create another store. TODO: confirm intent.
-4. `CashController`, `CategoriesController`, the staff endpoints of `StorefrontController` and `MarketplaceController` have no `[RequireStore]`. TODO: verify the services filter by the token's store.
-5. `POST /api/auth/logout` is anonymous; it relies on the refresh token in the body being valid (`AuthController.cs:85-88`).
 
 ## Follow-ups
 
