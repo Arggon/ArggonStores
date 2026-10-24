@@ -8,7 +8,7 @@
 3. ✏️ Productos y categorías: alta desde el catálogo, edición, baja, código de barras (`/inventory/products`, §2)
 4. ✏️ Stock y precios por tienda (§3). TODO: historial de precios (no hay pantalla)
 5. ✏️ Clientes: alta, edición, historial de compras (`/inventory/customers`, §4)
-6. ✏️ Pedidos online: estados, acciones, pedidos que necesitan atención y reembolsos o contracargos (`/inventory/orders`, §5)
+6. ✏️ Pedidos online: estados, acciones, pedidos que necesitan atención, historial de alertas y reembolsos o contracargos (`/inventory/orders`, §5)
 7. ✏️ Historial de ventas y anulaciones (`/inventory/sales-history`, §6)
 8. ✏️ Datos de la tienda, menú **Mi tienda** (`/inventory/store-details`, §7)
 9. ✏️ Configuración de la tienda (`/inventory/store-settings`, §8): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
@@ -30,10 +30,10 @@
 4. ✏️ Pagar con Mercado Pago
 5. ✏️ Tu cuenta (`08-guia-cliente-cuenta.md`): registro, perfil, direcciones, mis pedidos (`/account/...`)
 
-## Parte 4: Mercado Pago
-1. Vincular la cuenta (OAuth) desde Configuración
-2. Activar "Cobrar con tarjeta"
-3. Cobros en el POS y en la tienda online
+## Parte 4: Mercado Pago — ✏️ `07-mercado-pago.md` (ítems 1-3)
+1. ✏️ Vincular la cuenta (OAuth) desde Configuración
+2. ✏️ Activar "Cobrar con tarjeta"
+3. ✏️ Cobros en el POS y en la tienda online
 4. Qué hacer si un pago no se acredita (webhooks fallidos y reencolado, solo Manager)
 5. TODO: comisiones, reintegros y devoluciones
 
