@@ -146,6 +146,8 @@ Voiding doesn't refund anything in Mercado Pago. For a card sale, refund the pay
 Tap **Guardar**. The receipt still says **DOCUMENTO NO VÁLIDO COMO FACTURA** (not a valid invoice). TODO: update once electronic invoicing (ARCA) exists.
 
 ## 8. Store settings
+> For Mercado Pago (linking, statuses and card payments), see [chapter 7](mercado-pago.md).
+
 In **Configuración de la tienda** (`/inventory/store-settings`):
 - **Exigir aprobador independiente**: on by default. While it's on, nobody can approve or adjust their own cash-shift close (see section 10).
 - **Ventas con envío a domicilio**: when off, the online store offers in-store pickup only.
