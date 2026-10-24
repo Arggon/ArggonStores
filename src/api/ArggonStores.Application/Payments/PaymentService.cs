@@ -158,9 +158,15 @@ public class PaymentService : IPaymentService
         return rows.Any(IsInReview);
     }
 
-    // A row bound to an MP payment that is still Pending (MP pending / in_process).
+    // A card payment MP is reviewing (in_process). An offline ticket (Rapipago / Pago
+    // Fácil) also stays "pending", but for days; it must not stop the shopper from paying
+    // another way inside the window (#924 handles ticket expiry).
+    // Known gap (#924): two simultaneous retries on an order whose rows are all bound can
+    // each add an unbound row. Harmless (the approval binds by payment id); not locked.
     private static bool IsInReview(PaymentTransaction t) =>
-        t.ProviderPaymentId is not null && t.Status == PaymentStatus.Pending;
+        t.ProviderPaymentId is not null
+        && t.Status == PaymentStatus.Pending
+        && string.Equals(t.ProviderStatus, "in_process", StringComparison.OrdinalIgnoreCase);
 
     // Same rule as OrderService.RecordProviderPayment's unbound row: no payment id, and
     // not a pre-#759 row carrying a numeric payment id in ProviderReference.

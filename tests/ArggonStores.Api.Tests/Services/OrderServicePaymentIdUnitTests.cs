@@ -253,11 +253,10 @@ public class OrderServicePaymentIdUnitTests
         h.Orders.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
     }
 
-    [Theory]
-    [InlineData("in_process")]
-    [InlineData("pending")]
-    public async Task Retry_WhileMpReviewsPayment_IsRefused(string providerStatus)
+    [Fact]
+    public async Task Retry_WhileMpReviewsCardPayment_IsRefused()
     {
+        const string providerStatus = "in_process";
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
         row.RecordProviderPayment("111", PaymentStatus.Pending, providerStatus, DateTime.UtcNow.AddMinutes(-4));
@@ -268,6 +267,26 @@ public class OrderServicePaymentIdUnitTests
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() => payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda"));
         Assert.Equal(ArggonStores.Application.Payments.PaymentRetryPolicy.InReviewMessage, ex.Message);
         Assert.Equal("pref-1", row.ProviderReference);
+    }
+
+    // Agent Lead (#907 low 1): a pending offline ticket (Rapipago / Pago Fácil) does not
+    // block paying another way; the retry opens its own row and the ticket row is untouched.
+    [Fact]
+    public async Task Retry_WithPendingOfflineTicket_IsAllowed()
+    {
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        var ticket = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
+        ticket.RecordProviderPayment("111", PaymentStatus.Pending, "pending", DateTime.UtcNow.AddMinutes(-4));
+        order.PaymentTransactions.Add(ticket);
+        var payments = RetryPaymentService(order, out _);
+
+        Assert.False(await payments.HasPaymentInReviewAsync(order.Id));
+        var (initPoint, _) = await payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda");
+
+        Assert.Contains("pref-2", initPoint);
+        Assert.Equal("pref-1", ticket.ProviderReference);
+        Assert.Equal(2, order.PaymentTransactions.Count);
+        Assert.Single(order.PaymentTransactions, t => t.ProviderPaymentId is null && t.ProviderReference == "pref-2");
     }
 
     [Fact]
