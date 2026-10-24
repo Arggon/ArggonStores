@@ -37,6 +37,25 @@ public class PaymentService : IPaymentService
         string? storeSubdomain = null,
         CancellationToken cancellationToken = default)
     {
+        var storefrontReturn = string.IsNullOrWhiteSpace(storeSubdomain)
+            ? null
+            : new MercadoPagoStorefrontReturn(storeSubdomain, orderId);
+        return await CreateOrderPreferenceAsync(orderId, order, storefrontReturn, accountReturnOrderId: null, cancellationToken);
+    }
+
+    public Task<(string InitPoint, string PreferenceId)> CreateAccountPaymentPreferenceAsync(
+        Guid orderId,
+        EcommerceOrder order,
+        CancellationToken cancellationToken = default)
+        => CreateOrderPreferenceAsync(orderId, order, storefrontReturn: null, accountReturnOrderId: orderId, cancellationToken);
+
+    private async Task<(string InitPoint, string PreferenceId)> CreateOrderPreferenceAsync(
+        Guid orderId,
+        EcommerceOrder order,
+        MercadoPagoStorefrontReturn? storefrontReturn,
+        Guid? accountReturnOrderId,
+        CancellationToken cancellationToken)
+    {
         // Order StoreId is required (orders are store-scoped at creation).
         var storeId = order.StoreId;
 
@@ -77,9 +96,8 @@ public class PaymentService : IPaymentService
         {
             ExternalReference = orderId.ToString(),
             Items = items,
-            StorefrontReturn = string.IsNullOrWhiteSpace(storeSubdomain)
-                ? null
-                : new MercadoPagoStorefrontReturn(storeSubdomain, orderId)
+            StorefrontReturn = storefrontReturn,
+            AccountReturnOrderId = accountReturnOrderId
         }, cancellationToken);
 
         var transaction = existingTransaction ?? new PaymentTransaction(

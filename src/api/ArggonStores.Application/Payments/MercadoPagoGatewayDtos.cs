@@ -18,9 +18,16 @@ public class MercadoPagoPreferenceRequest
 
     /// <summary>
     /// Storefront order whose status page MP sends the shopper back to (#884). When
-    /// null (POS, account pay-now), no back_urls are sent.
+    /// null (POS, account pay-now), no storefront back_urls are sent.
     /// </summary>
     public MercadoPagoStorefrontReturn? StorefrontReturn { get; init; }
+
+    /// <summary>
+    /// Account order whose detail page (/account/orders/{id}) MP sends the shopper back
+    /// to after the account "Pagar ahora" flow (#892). Ignored when
+    /// <see cref="StorefrontReturn"/> is set.
+    /// </summary>
+    public Guid? AccountReturnOrderId { get; init; }
 }
 
 /// <param name="StoreSubdomain">Subdomain of the store that owns the order.</param>
