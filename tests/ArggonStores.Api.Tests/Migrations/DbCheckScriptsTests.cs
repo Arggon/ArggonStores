@@ -1,4 +1,5 @@
 using System.Text;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace ArggonStores.Tests.Migrations;
 /// <summary>
 /// The read-only psql gate scripts in <c>scripts/db/</c> (D1 prechecks, D3 owner checks) run through
 /// the real <c>psql</c> inside the shared Testcontainers Postgres. Contract: ALL PASS exits 0, any FAIL
-/// raises and psql exits 3 (ON_ERROR_STOP).
+/// raises and psql exits 3. psql is run WITHOUT <c>-v ON_ERROR_STOP=1</c>, so these also prove each
+/// script sets <c>ON_ERROR_STOP</c> itself.
 /// </summary>
 public class DbCheckScriptsTests
 {
@@ -59,6 +61,58 @@ public class DbCheckScriptsTests
         }
     }
 
+    [Fact]
+    public async Task D1Prechecks_InvalidPhase_FailsWithExit3()
+    {
+        var db = await CreateDatabaseAsync("d1bad", LastBeforeD1);
+        var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=Post");
+        Assert.True(exit == 3, output);
+        Assert.Contains("invalid -v phase=Post", output);
+    }
+
+    [Theory]
+    [InlineData("-v api_login=x", "missing -v migrator")]
+    [InlineData("-v migrator=postgres", "missing -v api_login")]
+    public async Task D3OwnerChecks_MissingVariable_FailsWithExit3(string vars, string expected)
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "d3-owner-checks.sql", vars);
+        Assert.True(exit == 3, output);
+        Assert.Contains(expected, output);
+    }
+
+    [Fact]
+    public async Task RestoreVerify_MissingCutoff_FailsWithExit3()
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "restore-verify.sql", "");
+        Assert.True(exit == 3, output);
+        Assert.Contains("missing -v cutoff", output);
+    }
+
+    [Fact]
+    public async Task RestoreVerify_ChecksumDoesNotDependOnSessionTimeZone()
+    {
+        var db = await CreateDatabaseAsync("rv", target: null);
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql(SharedPostgreSqlContainer.GetConnectionString(db)).Options;
+        await using (var context = new PosDbContext(options))
+        {
+            context.WebhookEvents.Add(new WebhookEvent(Guid.NewGuid(), "mp", "ref-1", "{}", new DateTime(2026, 10, 1, 12, 30, 45, 123, DateTimeKind.Utc)));
+            await context.SaveChangesAsync();
+        }
+
+        const string vars = "-v cutoff='2026-10-27 10:00:00+00'";
+        var (exitUtc, utc) = await RunPsqlAsync(db, "restore-verify.sql", vars, "PGTZ=UTC PGDATESTYLE='SQL, DMY'");
+        var (exitBa, ba) = await RunPsqlAsync(db, "restore-verify.sql", vars, "PGTZ=America/Argentina/Buenos_Aires PGDATESTYLE='German'");
+        Assert.True(exitUtc == 0, utc);
+        Assert.True(exitBa == 0, ba);
+
+        static string Line(string output) => output.Split('\n').Single(l => l.TrimStart().StartsWith("WebhookEvents", StringComparison.Ordinal) && l.Split('|').Length == 3);
+        Assert.Contains("| 1 |", Line(utc).Replace("  ", " "));
+        Assert.Equal(Line(utc), Line(ba));
+        Assert.Contains("UTC", utc);
+        Assert.Contains("ISO, YMD", ba);
+    }
+
     private static async Task<string> CreateDatabaseAsync(string suffix, string? target)
     {
         var name = $"dbcheck_{suffix}_{Guid.NewGuid():N}"[..40];
@@ -78,13 +132,13 @@ public class DbCheckScriptsTests
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<(long Exit, string Output)> RunPsqlAsync(string db, string script, string vars)
+    private static async Task<(long Exit, string Output)> RunPsqlAsync(string db, string script, string vars, string env = "")
     {
         var container = SharedPostgreSqlContainer.Container;
         var path = $"/tmp/{Guid.NewGuid():N}-{script}";
         var bytes = await File.ReadAllBytesAsync(Path.Combine(RepoRoot(), "scripts", "db", script));
         await container.CopyAsync(bytes, path);
-        var cmd = $"psql -U postgres -d {db} -X -v ON_ERROR_STOP=1 {vars} -f {path}";
+        var cmd = $"{env} psql -U postgres -d {db} -X {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
     }

@@ -4,15 +4,16 @@
 --        -v api_login=api_identity-zte5gyclyjcfe -f d3-owner-checks.sql
 -- Each check prints 'Dnn <check> | PASS/FAIL/INFO | detail | expected: ...'. Any FAIL raises an
 -- exception at the end, so psql exits 3 (gate: fail on non-zero). Extension-owned objects are skipped.
+\set ON_ERROR_STOP on
 \if :{?migrator}
 \else
 \echo 'set -v migrator=<role that runs the EF bundle>'
-\quit
+DO $$BEGIN RAISE EXCEPTION 'missing -v migrator'; END$$;
 \endif
 \if :{?api_login}
 \else
 \echo 'set -v api_login=<role the API connects as>'
-\quit
+DO $$BEGIN RAISE EXCEPTION 'missing -v api_login'; END$$;
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
@@ -94,8 +95,8 @@ BEGIN
       SELECT pg_get_userbyid(relowner) owner FROM pg_class WHERE relnamespace='public'::regnamespace
       UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='public'::regnamespace
       UNION ALL SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') o
-     WHERE owner <> 'pg_database_owner' AND pg_has_role(api, owner, 'USAGE');
-    res := res || ARRAY[['D11 api login owns nothing in public (incl. via inherited membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
+     WHERE owner <> 'pg_database_owner' AND pg_has_role(api, owner, 'MEMBER');
+    res := res || ARRAY[['D11 api login owns nothing in public (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
       coalesce('inherits/owns via: '||v_txt, 'none'), '0']];
     SELECT pg_has_role(api, mig, 'MEMBER') INTO v_bool;
     res := res || ARRAY[['D12 api login not a member of the migrator', CASE WHEN NOT v_bool THEN 'PASS' ELSE 'FAIL' END, v_bool::text, 'false']];

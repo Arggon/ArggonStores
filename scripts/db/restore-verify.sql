@@ -1,16 +1,22 @@
 -- Restore-test verification (ArggonStores Data). READ-ONLY. Run the SAME file on the source (prod) and on
 -- the restored scratch server with the same cutoff, then diff the two outputs (they must be identical
--- except the server/now lines).   psql "$CONN" -X -v ON_ERROR_STOP=1 -v cutoff='2026-10-27 10:00:00+00' -f restore-verify.sql
+-- except the server/now header line). TimeZone/DateStyle are pinned (UTC, ISO YMD) and printed in that header.   psql "$CONN" -X -v ON_ERROR_STOP=1 -v cutoff='2026-10-27 10:00:00+00' -f restore-verify.sql
 -- cutoff = the PITR restore time (UTC). Only columns that never change after insert are hashed, and only
 -- rows created at or before the cutoff, so later writes on the source don't cause false mismatches.
+\set ON_ERROR_STOP on
 \if :{?cutoff}
 \else
 \echo 'set -v cutoff=<restore point, UTC>'
-\quit
+DO $$BEGIN RAISE EXCEPTION 'missing -v cutoff'; END$$;
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '600s';
-SELECT current_setting('server_version') AS server_version, inet_server_addr() AS server, now() AS run_at;  -- differs, ignore in diff
+-- Pin text rendering so source and copy hash the same bytes whatever the client/server defaults.
+SET LOCAL TimeZone = 'UTC';
+SET LOCAL DateStyle = 'ISO, YMD';
+SET LOCAL IntervalStyle = 'postgres';
+SET LOCAL extra_float_digits = 0;
+SELECT current_setting('server_version') AS server_version, inet_server_addr() AS server, now() AS run_at, current_setting('TimeZone') AS timezone, current_setting('DateStyle') AS datestyle;  -- differs, ignore in diff
 -- V1 migration history (restore must show the pre-D1 state: last = 20261016184042_AddSaleCustomer)
 SELECT count(*) AS migrations, max("MigrationId") AS last_migration FROM "__EFMigrationsHistory";
 -- V2 invalid indexes (expected 0 rows)

@@ -5,6 +5,7 @@
 --   phase=post          : expect last migration 20261023113542_AddAttentionAndRestoreIndexes
 -- Sizing SELECTs print first (INFO). The check block then prints one NOTICE per check and an exception if any check is FAIL, so psql exits 3 (gate = fail on non-zero exit).
 -- Writes nothing: results are RAISE NOTICE lines 'Cnn <check> | PASS/FAIL/INFO | detail | expected: ...'.
+\set ON_ERROR_STOP on
 \if :{?phase}
 \else
 \set phase pre
@@ -13,6 +14,8 @@ BEGIN READ ONLY;
 SET LOCAL statement_timeout = '120s';
 SET LOCAL lock_timeout = '2s';
 SELECT set_config('d1.phase', :'phase', true);
+DO $$BEGIN IF current_setting('d1.phase') NOT IN ('pre','post') THEN
+  RAISE EXCEPTION 'invalid -v phase=% (use pre or post)', current_setting('d1.phase'); END IF; END$$;
 
 -- Sizing (INFO, judged by hand: Sales size sets the non-concurrent IX_Sales_OrderId build time)
 SELECT c.relname AS "table", s.n_live_tup AS est_rows, pg_size_pretty(pg_total_relation_size(c.oid)) AS total_size,
