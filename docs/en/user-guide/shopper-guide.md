@@ -8,7 +8,7 @@ This guide is for people buying from an ArggonStores online store. Your account 
 1. Go to `/marketplace`. At the top is the **Buscar tiendas o productos...** search box, and below it **Tiendas destacadas** (featured stores).
 2. Type what you want and tap **Explorar tiendas** (or press Enter). The search page opens (`/marketplace/stores`) on the **Productos** tab; with no results you see "No se encontraron productos". With an empty search you see every store.
 3. On the search page, pick a tab:
-   - **Tiendas**: each store with its location.
+   - **Tiendas**: each store with its location. With no results you see "No se encontraron tiendas".
    - **Productos**: searches every store. Each product lists the stores that carry it, with price and stock, and a **Ver tienda** button.
 4. Tapping a store takes you straight to its catalog. The store's detail page (`/marketplace/stores/{subdomain}/detail`) shows **Contacto** (phone and email, if the store added them) and an **Explorar productos** button.
 

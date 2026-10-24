@@ -8,7 +8,7 @@ Esta guía es para quien compra en una tienda online de ArggonStores. Tu cuenta 
 1. Entrá a `/marketplace`. Arriba ves el buscador **Buscar tiendas o productos...** y abajo **Tiendas destacadas**.
 2. Escribí lo que buscás y tocá **Explorar tiendas** (o Enter). Se abre la búsqueda (`/marketplace/stores`) en la pestaña **Productos**; si no hay resultados ves "No se encontraron productos". Si no escribís nada, ves todas las tiendas.
 3. En la búsqueda elegís la pestaña:
-   - **Tiendas**: cada tienda con su ubicación.
+   - **Tiendas**: cada tienda con su ubicación. Si no hay resultados ves "No se encontraron tiendas".
    - **Productos**: busca en todas las tiendas. Cada producto muestra en qué tiendas está, con precio y stock, y el botón **Ver tienda**.
 4. Al tocar una tienda entrás directo a su catálogo. La ficha de la tienda (`/marketplace/stores/{subdominio}/detail`) muestra **Contacto** (teléfono y email, si la tienda los cargó) y el botón **Explorar productos**.
 
