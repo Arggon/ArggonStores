@@ -30,10 +30,10 @@
 4. Pagar con Mercado Pago
 5. Tu cuenta: registro, perfil, direcciones, mis pedidos (`/account/...`)
 
-## Parte 4: Mercado Pago
-1. Vincular la cuenta (OAuth) desde Configuración
-2. Activar "Cobrar con tarjeta"
-3. Cobros en el POS y en la tienda online
+## Parte 4: Mercado Pago — ✏️ `07-mercado-pago.md` (ítems 1-3)
+1. ✏️ Vincular la cuenta (OAuth) desde Configuración
+2. ✏️ Activar "Cobrar con tarjeta"
+3. ✏️ Cobros en el POS y en la tienda online
 4. Qué hacer si un pago no se acredita (webhooks fallidos y reencolado, solo Manager)
 5. TODO: comisiones, reintegros y devoluciones
 

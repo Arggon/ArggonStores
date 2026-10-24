@@ -44,6 +44,8 @@ En **Productos** (`/inventory/products`):
 Por ahora no hay carga masiva: los productos se cargan de a uno.
 
 ## 5. Vinculá Mercado Pago
+> Todo el detalle está en el [capítulo 7: Mercado Pago](07-mercado-pago.md).
+
 1. En **Configuración de la tienda**, sección **Mercado Pago**, tocá el botón para vincular tu cuenta. Vas a ir a Mercado Pago a autorizar y después volvés a ArggonStores. Por seguridad, el enlace de autorización es de un solo uso, vence a los pocos minutos y tenés que completarlo en el mismo navegador donde lo iniciaste: si tardás, volvé a empezar desde el botón.
 2. Ya vinculada, activá **Cobrar con tarjeta (Mercado Pago)**. Así se habilita la opción "Tarjeta (Mercado Pago)" en el POS y el pago en la tienda online.
 

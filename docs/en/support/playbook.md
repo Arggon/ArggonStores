@@ -27,6 +27,8 @@ If a non-Manager opens the dashboard, the app sends them to the home page. That 
 ## 3. Common cases
 
 ### 3.1 Mercado Pago isn't linked or the card option is missing
+Guide to send the Manager: [chapter 7: Mercado Pago](../user-guide/mercado-pago.md).
+
 **Symptoms:** "Tarjeta (Mercado Pago)" doesn't show in the POS or the online store, or turning on **Cobrar con tarjeta (Mercado Pago)** shows "Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago o ingresá las credenciales a mano." (to take card payments, first link your Mercado Pago account or enter the credentials by hand).
 
 **Check** (with the Manager, in **Configuración** → **Mercado Pago**):

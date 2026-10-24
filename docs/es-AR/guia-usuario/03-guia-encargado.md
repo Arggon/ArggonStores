@@ -116,6 +116,8 @@ En **Detalles de la tienda** (`/inventory/store-details`) editás:
 Tocá **Guardar**. Recordá que el recibo sigue diciendo **DOCUMENTO NO VÁLIDO COMO FACTURA**. TODO: actualizar cuando exista la facturación electrónica (ARCA).
 
 ## 8. Configuración de la tienda
+> Para Mercado Pago (vinculación, estados y cobro con tarjeta), ver el [capítulo 7](07-mercado-pago.md).
+
 En **Configuración de la tienda** (`/inventory/store-settings`):
 - **Exigir aprobador independiente**: viene activado. Con esta opción activada, nadie puede aprobar ni ajustar su propio cierre de caja (ver sección 10).
 - **Ventas con envío a domicilio**: si lo desactivás, la tienda online solo ofrece retiro en tienda.

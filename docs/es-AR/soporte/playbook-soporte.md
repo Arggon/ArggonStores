@@ -27,6 +27,8 @@ Si un usuario que no es Manager entra al panel, la app lo manda al inicio. No es
 ## 3. Casos comunes
 
 ### 3.1 Mercado Pago no está vinculado o no aparece la opción de tarjeta
+Guía para mandarle al Manager: [capítulo 7: Mercado Pago](../guia-usuario/07-mercado-pago.md).
+
 **Síntomas:** en el POS o en la tienda online no aparece "Tarjeta (Mercado Pago)", o al activar **Cobrar con tarjeta (Mercado Pago)** sale "Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago o ingresá las credenciales a mano."
 
 **Qué revisar** (con el Manager, en **Configuración** → **Mercado Pago**):

@@ -8,5 +8,6 @@
 | 2. Cashier POS guide | [cashier-pos.md](cashier-pos.md) | `02-guia-cajero-pos.md` |
 | 3. Manager guide (panel, cash shifts, reports) | [manager-guide.md](manager-guide.md) | `03-guia-encargado.md` |
 | 4. FAQ | [faq.md](faq.md) | `04-preguntas-frecuentes.md` |
+| 7. Mercado Pago | [mercado-pago.md](mercado-pago.md) | `07-mercado-pago.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
