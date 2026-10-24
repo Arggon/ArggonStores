@@ -99,10 +99,10 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("under_score", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
-    [InlineData("has space", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
-    [InlineData("-leading", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
-    [InlineData("trailing-", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("under_score", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("has space", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("-leading", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("trailing-", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
     [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a", "El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.")]
     public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain, string expected)
     {
@@ -331,7 +331,7 @@ public class StoreServiceUnitTests
     [Theory]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     [InlineData("a", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
-    [InlineData("a--b", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("a--b", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
     public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsVoseoMessage(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
@@ -361,7 +361,7 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("API", "Ese nombre está reservado. Elegí otro.")]
+    [InlineData("API", "Ese subdominio está reservado. Elegí otro.")]
     [InlineData("x", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     public async Task Create_InvalidOrReservedSubdomain_ReturnsValidationError(string subdomain, string message)
     {
@@ -408,7 +408,7 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("Dashboard", "Ese nombre está reservado. Elegí otro.")]
+    [InlineData("Dashboard", "Ese subdominio está reservado. Elegí otro.")]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     public async Task Update_ChangedSubdomain_MustFollowRule(string requested, string message)
     {

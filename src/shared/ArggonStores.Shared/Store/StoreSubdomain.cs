@@ -17,9 +17,9 @@ public static class StoreSubdomain
 
     public const string TooLongMessage = "El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.";
 
-    public const string InvalidCharactersMessage = "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.";
+    public const string InvalidCharactersMessage = "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.";
 
-    public const string ReservedMessage = "Ese nombre está reservado. Elegí otro.";
+    public const string ReservedMessage = "Ese subdominio está reservado. Elegí otro.";
 
     private static readonly Regex Format = new(
         @"^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",

@@ -179,8 +179,8 @@ public class StoreDetailsPageTest : BunitContext
     // #766: the Manager form shows the same voseo text as the API.
     [Theory]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
-    [InlineData("Admin", "Ese nombre está reservado. Elegí otro.")]
-    [InlineData("mi_tienda", "El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.")]
+    [InlineData("Admin", "Ese subdominio está reservado. Elegí otro.")]
+    [InlineData("mi_tienda", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
     public void ClientValidation_ChangedSubdomain_ShowsSharedVoseoMessage(string value, string expected)
     {
         var cut = RenderWithStore();

@@ -90,7 +90,7 @@ public class StoresRegisterErrorSanitizationTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.", body);
+        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.", body);
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public class StoresRegisterErrorSanitizationTests
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("Ese nombre está reservado. Elegí otro.", await response.Content.ReadAsStringAsync());
+        Assert.Equal("Ese subdominio está reservado. Elegí otro.", await response.Content.ReadAsStringAsync());
     }
 
     private static CreateStoreDto ValidRequest(string subdomain) => new()

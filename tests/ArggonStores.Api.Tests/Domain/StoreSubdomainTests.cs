@@ -97,8 +97,8 @@ public class StoreSubdomainTests
     {
         Assert.Equal("El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.", StoreSubdomain.TooShortMessage);
         Assert.Equal("El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.", StoreSubdomain.TooLongMessage);
-        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin guiones al principio, al final ni dobles. Corregilo y probá de nuevo.", StoreSubdomain.InvalidCharactersMessage);
-        Assert.Equal("Ese nombre está reservado. Elegí otro.", StoreSubdomain.ReservedMessage);
+        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.", StoreSubdomain.InvalidCharactersMessage);
+        Assert.Equal("Ese subdominio está reservado. Elegí otro.", StoreSubdomain.ReservedMessage);
     }
 
     // The read-only report (scripts/sql/766-noncompliant-subdomains.sql) inlines the reserved
