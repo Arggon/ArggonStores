@@ -5,7 +5,7 @@
 Seguí los pasos en orden. Cuando termines, tu tienda puede vender en el mostrador y online.
 
 ## 1. Creá tu cuenta y tu tienda
-- [ ] Entrá a **Comenzá a vender** (`/marketplace/start-selling`) y tocá **Crear tienda**.
+- [ ] Entrá a **Comenzá a vender** (`/marketplace/start-selling`) y tocá **Crear mi tienda**.
 - [ ] Completá **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **Usuario** y **Contraseña**, y tocá **Crear tienda**.
 - [ ] La tienda queda publicada al instante y tu cuenta queda como **Manager** (encargado).
 
@@ -55,13 +55,13 @@ Detalle: [capítulo 1, paso 6](01-primeros-pasos-duenio.md), [capítulo 2](02-gu
 - [ ] En **Configuración**, sección **Mercado Pago**, vinculá tu cuenta.
 - [ ] Activá **Cobrar con tarjeta (Mercado Pago)** para cobrar con tarjeta en el POS y en la tienda online.
 
-Detalle: [capítulo 1, paso 5](01-primeros-pasos-duenio.md) y [capítulo 3, sección 8](03-guia-encargado.md). La guía completa de Mercado Pago está en el capítulo 7 (PR #882).
+Detalle: [capítulo 1, paso 5](01-primeros-pasos-duenio.md) y [capítulo 3, sección 8](03-guia-encargado.md). La guía completa de Mercado Pago está en el [capítulo 7](07-mercado-pago.md).
 
 ## 9. Compartí tu tienda online
-- [ ] Tu tienda online está en `/storefront/{tu-subdominio}` y tu ficha del marketplace en `/marketplace/stores/{tu-subdominio}`.
+- [ ] Tu tienda online está en `/storefront/{tu-subdominio}` (también se abre en `/marketplace/stores/{tu-subdominio}`) y tu ficha del marketplace en `/marketplace/stores/{tu-subdominio}/detail`.
 - [ ] Hacé una compra de prueba para ver lo que ve el cliente.
 
-Detalle: [capítulo 1, paso 7](01-primeros-pasos-duenio.md). Lo que ve el cliente está en el [capítulo 6](06-guia-cliente-compras.md) y su cuenta en el capítulo 8 (PR #889). TODO: el dominio de producción.
+Detalle: [capítulo 1, paso 7](01-primeros-pasos-duenio.md). Lo que ve el cliente está en el [capítulo 6](06-guia-cliente-compras.md) y su cuenta en el [capítulo 8](08-guia-cliente-cuenta.md). TODO: el dominio de producción.
 
 ## Pendiente
 - TODO: dominio de producción para las direcciones de la tienda.

@@ -5,7 +5,7 @@
 Follow the steps in order. When you're done, your store can sell at the counter and online.
 
 ## 1. Create your account and store
-- [ ] Go to **Comenzá a vender** (`/marketplace/start-selling`) and tap **Crear tienda**.
+- [ ] Go to **Comenzá a vender** (`/marketplace/start-selling`) and tap **Crear mi tienda**.
 - [ ] Fill in **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **Usuario** and **Contraseña**, and tap **Crear tienda**.
 - [ ] The store is published right away and your account becomes the **Manager**.
 
@@ -55,13 +55,13 @@ Details: [chapter 1, step 6](getting-started.md), [chapter 2](cashier-pos.md) an
 - [ ] In **Configuración**, **Mercado Pago** section, link your account.
 - [ ] Turn on **Cobrar con tarjeta (Mercado Pago)** to take card payments at the POS and in the online store.
 
-Details: [chapter 1, step 5](getting-started.md) and [chapter 3, section 8](manager-guide.md). The full Mercado Pago guide is chapter 7 (PR #882).
+Details: [chapter 1, step 5](getting-started.md) and [chapter 3, section 8](manager-guide.md). The full Mercado Pago guide is [chapter 7](mercado-pago.md).
 
 ## 9. Share your online store
-- [ ] Your online store is at `/storefront/{your-subdomain}` and your marketplace page at `/marketplace/stores/{your-subdomain}`.
+- [ ] Your online store is at `/storefront/{your-subdomain}` (`/marketplace/stores/{your-subdomain}` opens it too) and your marketplace page at `/marketplace/stores/{your-subdomain}/detail`.
 - [ ] Place a test order to see what shoppers see.
 
-Details: [chapter 1, step 7](getting-started.md). What shoppers see is [chapter 6](shopper-guide.md), and their account is chapter 8 (PR #889). TODO: the production domain.
+Details: [chapter 1, step 7](getting-started.md). What shoppers see is [chapter 6](shopper-guide.md), and their account is [chapter 8](shopper-account.md). TODO: the production domain.
 
 ## Open items
 - TODO: production domain for the store addresses.
