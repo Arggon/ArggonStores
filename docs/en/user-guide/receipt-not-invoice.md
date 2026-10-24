@@ -5,7 +5,7 @@
 ## What the POS receipt is
 Every POS receipt, both the thermal printout and the PDF, carries the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). It records the sale for your customer, but **it isn't a fiscal comprobante**.
 
-The top of the receipt shows whatever store details you entered in **Mi tienda**: legal name, address, phone, CUIT, Ingresos Brutos, VAT status and start of activities. The app prints only the details you entered and never makes any up. Showing your CUIT on the receipt doesn't make it an invoice.
+The top of the receipt shows whatever store details you entered in **Mi tienda**: legal name (only when it differs from the store name), address, phone, CUIT, Ingresos Brutos, VAT status and start of activities. The app prints only the details you entered and never makes any up. Showing your CUIT on the receipt doesn't make it an invoice.
 
 ## ArggonStores doesn't issue electronic invoices yet
 Today the app doesn't issue electronic invoices and doesn't connect to ARCA. TODO: update this chapter once ARCA integration ships.
@@ -13,8 +13,12 @@ Today the app doesn't issue electronic invoices and doesn't connect to ARCA. TOD
 ## How to invoice meanwhile
 Use ARCA's own tools. According to ARCA, the options include:
 - **Comprobantes en línea**: a clave fiscal service that issues invoices, credit notes and debit notes, among other comprobantes.
-- **Facturador Móvil**: ARCA's app for generating electronic comprobantes. It's Android only.
+- **Facturador Móvil**: ARCA's app for generating electronic comprobantes. Check ARCA's site for which devices it supports.
 - For monotributistas, ARCA also lists the **Facturador** and fiscal controllers.
+
+Comprobantes issued through Comprobantes en línea or Facturador Móvil already include the QR code ARCA requires (RG 4892/2020); you don't add it yourself.
+
+For sales to a final consumer of ARS 10,000,000 or more, the comprobante must identify the buyer (CUIT, CUIL, CDI or DNI) under RG 5700/2025. Check with your accountant which details apply to you.
 
 Which comprobante you need and how to set it up (for example, the point of sale) depends on your situation. Follow ARCA's guides and check with your accountant.
 
@@ -23,4 +27,7 @@ Official sources (in Spanish):
 - [Facturación: ayuda sobre el monotributo, ARCA](https://www.arca.gob.ar/monotributo/ayuda/facturacion.asp)
 - [Facturador Móvil, ARCA](https://www.arca.gob.ar/facturadormovil/)
 
-TODO (Legal): review this text and confirm whether specific regulations should be cited.
+Regulations (for reference, not advice; in Spanish):
+- [RG 4291/2018: electronic comprobantes regime (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/189308/20180803)
+- [RG 4892/2020: QR code on electronic comprobantes (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/239173/20201224)
+- [RG 5700/2025: final consumer identification (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/326006/20250527)
