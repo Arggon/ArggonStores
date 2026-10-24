@@ -214,6 +214,22 @@ export function watchHold(el, dotnetRef) {
     return { dispose: stop };
 }
 
+// True when something other than this toast should get Esc: an open popover
+// (native :popover-open or [data-popover-open]) or dialog that is not a toast,
+// or a focused widget that reports an expanded popup (combobox, menu button).
+export function otherEscOwner(el, focused) {
+    const isOther = n => n !== el && !n.closest('.toast-placement') && !n.contains(el) && n.getClientRects().length > 0;
+    let popovers = [];
+    try { popovers = [...document.querySelectorAll(':popover-open')]; } catch { /* no :popover-open support */ }
+    const open = [
+        ...popovers,
+        ...document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden]), [role="menu"]:not([hidden]), [role="listbox"]:not([hidden]), [data-popover-open]'),
+    ];
+    if (open.some(isOther)) return true;
+    const expanded = focused instanceof Element ? focused.closest('[aria-expanded="true"]') : null;
+    return !!(expanded && !expanded.closest('.toast-placement'));
+}
+
 function openModal() {
     const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')]
         .filter(d => d.isConnected && d.getClientRects().length > 0);
@@ -301,8 +317,9 @@ export function avoidFocused(el) {
 // sits in the DOM, so in Tab order the close button can be many stops away from
 // the control that triggered the toast (6-15 on StoreSettings). Without stealing
 // focus (the error is still announced through role=alert):
-// - Esc closes the newest toast, unless focus is inside an open modal dialog
-//   that the toast is not part of (the dialog owns Esc then).
+// - Esc closes the newest toast when focus is inside it, or when no other open
+//   popover, dialog or expanded widget can handle Esc (otherEscOwner); otherwise
+//   the event is left untouched for that owner.
 // - For error/warning toasts, Tab from the control focused when the toast
 //   appeared moves to the close button; Tab from the close button continues
 //   after that control and Shift+Tab goes back to it.
@@ -325,8 +342,11 @@ export function watchKeys(el, dotnetRef, urgent) {
         const focused = document.activeElement;
         const inToast = el.contains(focused);
         if (e.key === 'Escape') {
-            const modal = openModal();
-            if (!inToast && modal && modal.contains(focused) && !modal.contains(el)) return;
+            // Focus outside the toast: leave Esc alone (no preventDefault, no
+            // stopPropagation) whenever another open popover, dialog or expanded
+            // widget can handle it (Reviewer on #899: the toast swallowed Esc for
+            // non-modal popovers).
+            if (!inToast && otherEscOwner(el, focused)) return;
             e.preventDefault();
             e.stopPropagation();
             if (inToast) {

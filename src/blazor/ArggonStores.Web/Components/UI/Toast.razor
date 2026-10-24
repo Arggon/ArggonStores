@@ -287,7 +287,8 @@
     /// <summary>Esc pressed inside the toast (the document-level watch covers focus elsewhere).</summary>
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseFromEscape() : Task.CompletedTask;
 
-    /// <summary>Called from toast.js watchKeys on Esc. Focus restore is done in JS.</summary>
+    /// <summary>Called from toast.js watchKeys on Esc, only when focus is in the toast or no other
+    /// open popover/dialog owns Esc (otherEscOwner). Focus restore is done in JS.</summary>
     [JSInvokable]
     public Task CloseFromEscape() => disposed || isDismissed || !isVisible ? Task.CompletedTask : Close();
 

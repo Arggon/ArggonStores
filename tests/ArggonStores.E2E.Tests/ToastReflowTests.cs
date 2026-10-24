@@ -123,4 +123,54 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Expect(Page.Locator(".toast-placement")).ToHaveCountAsync(0, new() { Timeout = timeout });
         await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
     }
+
+    // Reviewer on #899: with a toast showing, Esc pressed in a non-modal popover
+    // must reach the popover (no preventDefault/stopPropagation) and leave the
+    // toast open; once the popover is gone, Esc closes the toast again.
+    [Fact]
+    public async Task OpenPopover_KeepsEsc_ToastStaysOpen()
+    {
+        await Page.SetViewportSizeAsync(1280, 800);
+        await ConfigureApiBaseUrlAsync();
+        await HardLoadAuthenticatedPageAsync("/inventory/store-settings");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var save = Page.Locator("[data-testid=store-settings-save]");
+        await Expect(save).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        var problem = JsonSerializer.Serialize(new { title = "No se pudo guardar.", detail = LongDetail, status = 500 });
+        await Page.RouteAsync("**/api/stores/*/settings", route =>
+            route.Request.Method == "PUT"
+                ? route.FulfillAsync(new() { Status = 500, ContentType = "application/problem+json", Body = problem })
+                : route.FallbackAsync());
+
+        await save.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        var toast = Page.Locator(".toast-placement[role=alert]");
+        await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        // A non-modal popover with its own Esc handler, focus inside it.
+        await Page.EvaluateAsync(@"() => {
+            const p = document.createElement('div');
+            p.id = 'esc-probe'; p.setAttribute('data-popover-open', '');
+            p.innerHTML = '<button id=""esc-probe-btn"">x</button>';
+            window.__escSeen = null;
+            p.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                window.__escSeen = { prevented: e.defaultPrevented };
+                p.remove(); save();
+            });
+            const save = () => document.querySelector('[data-testid=store-settings-save]').focus();
+            document.body.appendChild(p);
+            document.getElementById('esc-probe-btn').focus();
+        }");
+
+        await Page.Keyboard.PressAsync("Escape");
+        var seen = await Page.EvaluateAsync<bool?>("() => window.__escSeen && window.__escSeen.prevented");
+        Assert.False(seen ?? true, "The popover's Esc handler did not run, or saw a prevented event.");
+        await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator(".toast-placement")).ToHaveCountAsync(0, new() { Timeout = timeout });
+    }
 }
