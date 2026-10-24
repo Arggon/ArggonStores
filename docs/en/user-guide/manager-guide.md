@@ -68,7 +68,7 @@ These are the customers a cashier can pick in the POS (cashiers can't create the
 ## 5. Online orders
 **Pedidos** (`/inventory/orders`) lists your online store orders.
 
-**Statuses:** **Pendiente de pago**, **Pagada**, **Completada** and **Anulada**. Filter with **Todos los estados**. The app sets **Reembolsado** after a full refund or chargeback (see below; depends on #823).
+**Statuses:** **Pendiente de pago**, **Pagada**, **Completada** and **Anulada**. Filter with **Todos los estados**. The app sets **Reembolsado** after a full refund or chargeback (see below).
 
 **Actions on each order:**
 - **Pendiente de pago**: **Marcar como Pagado**.
@@ -86,14 +86,12 @@ The **Necesita atención** button filters orders with an alert. The number is th
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Refund the extra payment in Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Answer the dispute in Mercado Pago. |
 | **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Fix the stock manually if needed. |
-| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status) (depends on #823). |
-| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status) (depends on #823). |
+| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
+| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
 
 The banner lists the **Pagos en Mercado Pago** with their numbers. The app **doesn't refund money**. You refund from your own Mercado Pago account. Once it's handled, tap **Marcar como resuelto** ("Pedido marcado como resuelto"). If the alert changed while you were viewing it, refresh the order and try again.
 
 ### Refunds, chargebacks and the Refunded status
-> **Depends on #823.** This section describes the behavior in #823, which hasn't shipped yet. It ships together with that change, never before.
-
 The app learns about refunds, chargebacks and mediations from Mercado Pago's notifications. **It doesn't move money on its own**: refunds are done by you (or settled by Mercado Pago) in your Mercado Pago account.
 
 | What happened in Mercado Pago | What the app does |
@@ -105,7 +103,7 @@ The app learns about refunds, chargebacks and mediations from Mercado Pago's not
 | **Reembolso parcial** (partial refund) | Alert only, for manual review. Status and stock don't change on their own. TODO: update if the partial-refund decision changes. |
 | **En mediación** (in mediation) | Alert only. Status and stock don't change. |
 
-> **Watch the alert text:** the **Reembolsado** and **Contracargo** alerts currently always say "El pedido quedó como Reembolsado." ("The order is now Refunded"), even for **Completada** and double-charge orders, which don't become **Reembolsado**. This is a known copy bug in #823. Check the order's **Estado**: if it's still **Pagada** or **Completada**, ignore that sentence.
+> **Watch the alert text:** the **Reembolsado** and **Contracargo** alerts currently always say "El pedido quedó como Reembolsado." ("The order is now Refunded"), even for **Completada** and double-charge orders, which don't become **Reembolsado**. This is a known copy bug. Check the order's **Estado**: if it's still **Pagada** or **Completada**, ignore that sentence.
 
 A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**) and one of these texts:
 

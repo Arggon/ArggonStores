@@ -77,9 +77,9 @@ In **Pedidos**, the **Necesita atención** button shows orders with a flag. The 
 |---|---|
 | **Reembolso pendiente** | Order cancelled with an approved payment: refund it in Mercado Pago. |
 | **Cobro duplicado** | The customer paid more than once: refund the extra payment. |
-| **En mediación** | Flag only (depends on #823): answer the claim from the Mercado Pago account. |
-| **Reembolso parcial** | Flag only, manual review (depends on #823): fix the stock by hand if needed. |
-| **Reembolsado** / **Contracargo** | On a Pagada order: it becomes Reembolsado and stock is restored once automatically. On a Completada order: flag only (depends on #823). See the [manager guide](../user-guide/manager-guide.md#refunds-chargebacks-and-the-refunded-status). |
+| **En mediación** | Flag only: answer the claim from the Mercado Pago account. |
+| **Reembolso parcial** | Flag only, manual review: fix the stock by hand if needed. |
+| **Reembolsado** / **Contracargo** | On a Pagada order: it becomes Reembolsado and stock is restored once automatically. On a Completada order: flag only. See the [manager guide](../user-guide/manager-guide.md#refunds-chargebacks-and-the-refunded-status). |
 
 If **Marcar como resuelto** fails because the flag changed, have them refresh the order and try again.
 
