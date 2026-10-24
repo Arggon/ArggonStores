@@ -76,5 +76,5 @@ Every action asks for confirmation.
 | No **Tarjeta (Mercado Pago)** option | The Manager must link Mercado Pago and enable card payments. |
 | **WebUSB no soportado** | Use desktop Chrome or Edge, or **Descargar PDF**. |
 | **No se encontró una impresora térmica compatible** or print fails | Check the USB connection, tap **Reintentar**, or use **Descargar PDF**. |
-| Orders show **Sin conexión** | Check the internet connection and reload the page. |
+| Orders show **Sin conexión** | Live order updates are paused. Reload the page. |
 | "Escaneo omitido" | Rescan the item. |
