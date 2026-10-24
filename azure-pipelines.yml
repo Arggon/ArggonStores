@@ -18,6 +18,14 @@
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
+# #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
+# releases whose migrations were applied by hand (skips the bundle step). Auto master deploys never need it: the bundle step sets the gate.
+parameters:
+  - name: migrationsApplied
+    displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
+    type: boolean
+    default: false
+
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
   # dev batch can delay a master (deploy) build until it finishes.
@@ -116,6 +124,8 @@ stages:
           displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
         - bash: ./scripts/tests/ci-diff-step.test.sh
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
+        - bash: ./scripts/tests/apply-migrations.test.sh
+          displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -628,6 +638,7 @@ stages:
                 - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
                 - task: AzureCLI@2
+                  name: deployProd
                   displayName: Deploy, smoke-test and publish the POS
                   inputs:
                     azureSubscription: arggonstores-prod-azure
@@ -654,7 +665,10 @@ stages:
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                     # ignores anything but true/false, so prod keeps its current value.
                     TAXES_ENABLED: $(TAXES_ENABLED)
-                    # #734: required ack that prod migrations were applied first
-                    # (docs/runbooks/migrate-before-deploy.md). Set MIGRATIONS_APPLIED=yes at
-                    # queue time; unset passes the literal "$(MIGRATIONS_APPLIED)" and the gate fails.
-                    MIGRATIONS_APPLIED: $(MIGRATIONS_APPLIED)
+                    # #734/#820: manual ack for the migrations gate, from the runtime parameter
+                    # `migrationsApplied` (no UI variable needed). Auto deploys leave it 'no' and
+                    # pass the gate through the bundle step (Entra token of this service connection).
+                    ${{ if eq(parameters.migrationsApplied, true) }}:
+                      MIGRATIONS_APPLIED: 'yes'
+                    ${{ else }}:
+                      MIGRATIONS_APPLIED: 'no'
