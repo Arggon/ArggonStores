@@ -82,4 +82,54 @@ public class OrderAttentionAndPaymentIdTests
         Assert.Throws<DomainValidationException>(() => row.RecordProviderPayment("2", PaymentStatus.Paid, "approved", DateTime.UtcNow));
         Assert.Equal("1", row.ProviderPaymentId);
     }
+
+    // #749: Paid -> Refunded, idempotent, never from another status or via TransitionTo.
+    [Fact]
+    public void MarkRefunded_FromPaid_SetsRefunded_ThenIsIdempotent()
+    {
+        var order = NewOrder();
+        Assert.True(order.MarkRefunded(DateTime.UtcNow));
+        Assert.Equal(EcommerceOrderStatus.Refunded, order.Status);
+        Assert.Equal(PaymentStatus.Refunded, order.PaymentStatus);
+        Assert.False(order.MarkRefunded(DateTime.UtcNow));
+        Assert.Throws<InvalidStatusException>(() => order.TransitionTo(EcommerceOrderStatus.Cancelled));
+    }
+
+    [Fact]
+    public void MarkRefunded_FromNonPaid_Throws()
+    {
+        var order = new EcommerceOrder(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "tok", "Jane", "jane@example.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null, 100m, 10m, 110m, DateTime.UtcNow,
+            EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null);
+        Assert.Throws<DomainValidationException>(() => order.MarkRefunded(DateTime.UtcNow));
+        Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
+    }
+
+    [Fact]
+    public void RecordRefundedAmount_IsClampedToAmount()
+    {
+        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
+        row.RecordRefundedAmount(500m);
+        Assert.Equal(110m, row.RefundedAmount);
+        row.RecordRefundedAmount(-1m);
+        Assert.Equal(0m, row.RefundedAmount);
+    }
+
+    [Fact]
+    public void AutoResolveAttention_OnlyResolvesTheExpectedActiveReason()
+    {
+        var order = NewOrder();
+        Assert.False(order.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        order.RaiseAttention(OrderAttentionReason.DoubleCharge, DateTime.UtcNow);
+        Assert.False(order.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        Assert.True(order.NeedsAttention);
+
+        var other = NewOrder();
+        other.RaiseAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow);
+        Assert.True(other.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+        Assert.False(other.NeedsAttention);
+        Assert.Null(other.AttentionResolvedBy);
+        Assert.False(other.AutoResolveAttention(OrderAttentionReason.RefundRequired, DateTime.UtcNow));
+    }
 }

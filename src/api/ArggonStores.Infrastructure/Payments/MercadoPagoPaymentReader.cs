@@ -58,6 +58,7 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
             Status = payment.Status ?? string.Empty,
             ExternalReference = payment.ExternalReference,
             TransactionAmount = payment.TransactionAmount,
+            TransactionAmountRefunded = payment.TransactionAmountRefunded,
             CurrencyId = payment.CurrencyId,
             CollectorId = payment.CollectorId?.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
