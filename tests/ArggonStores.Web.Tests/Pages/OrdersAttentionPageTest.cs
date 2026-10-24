@@ -373,6 +373,83 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.False(string.IsNullOrWhiteSpace(OrderAttentionDisplay.GetBannerMessage(reason)));
     }
 
+    [Theory]
+    [InlineData("Refunded", "Refunded", "Pago reembolsado en Mercado Pago. El pedido pasó a «Reembolsado» y el stock se repuso.")]
+    [InlineData("ChargedBack", "Refunded", "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido pasó a «Reembolsado» y el stock se repuso.")]
+    [InlineData("Refunded", "Paid", "Pago reembolsado en Mercado Pago. El pedido sigue en «Pagada» porque otro pago lo cubre; el stock no cambió.")]
+    [InlineData("ChargedBack", "Paid", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido sigue en «Pagada» porque otro pago lo cubre; el stock no cambió.")]
+    [InlineData("Refunded", "Fulfilled", "Pago reembolsado en Mercado Pago. El pedido ya estaba en «Completada»: no cambió de estado ni se repuso stock. Revisalo a mano.")]
+    [InlineData("ChargedBack", "Fulfilled", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido ya estaba en «Completada»: no cambió de estado ni se repuso stock. Revisalo a mano.")]
+    [InlineData("Refunded", "Cancelled", "Pago reembolsado en Mercado Pago. El pedido ya estaba en «Anulada», así que no cambia de estado. No hace falta hacer nada más.")]
+    [InlineData("ChargedBack", "Cancelled", "Contracargo: el cliente desconoció un pago en Mercado Pago. El pedido ya estaba en «Anulada», así que no cambia de estado; revisá el reclamo en Mercado Pago.")]
+    [InlineData("Refunded", "PendingPayment", "Pago reembolsado en Mercado Pago. Revisá el estado del pedido.")]
+    [InlineData("ChargedBack", "PendingPayment", "Contracargo: el cliente desconoció el pago en Mercado Pago. Revisá el pedido.")]
+    public void BannerMessage_RefundCopy_DependsOnOrderStatus(string reason, string status, string expected)
+    {
+        var message = OrderAttentionDisplay.GetBannerMessage(reason, status);
+
+        Assert.Equal(expected, message);
+        if (status != "Refunded")
+        {
+            Assert.DoesNotContain("Reembolsado", message);
+            Assert.DoesNotContain("stock se repuso", message);
+        }
+    }
+
+    [Theory]
+    [InlineData("Refunded", "Cancelled", "Anulada", "No hace falta hacer nada más.")]
+    [InlineData("ChargedBack", "Cancelled", "Anulada", "revisá el reclamo en Mercado Pago.")]
+    [InlineData("Refunded", "PendingPayment", "Pendiente de pago", "Revisá el estado del pedido.")]
+    [InlineData("ChargedBack", "PendingPayment", "Pendiente de pago", "Revisá el pedido.")]
+    public void Detail_ReversalOnNonRefundedOrder_BannerNeverClaimsReembolsado(string reason, string status, string customer, string expectedEnd)
+    {
+        var order = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = $"Cliente {customer}",
+            Status = status,
+            PaymentStatus = "Refunded",
+            Total = 1500m,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttentionReason = reason,
+            NeedsAttention = true,
+        };
+        SetupList(order);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains($"Cliente {customer}", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var message = cut.Find("#order-attention-message").TextContent;
+        Assert.EndsWith(expectedEnd, message);
+        Assert.DoesNotContain("Reembolsado", message);
+    }
+
+    [Fact]
+    public void Detail_PaidOrderWithRefundedDuplicate_BannerSaysStillPaid()
+    {
+        var paid = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Duplicado",
+            Status = "Paid",
+            PaymentStatus = "Paid",
+            Total = 1500m,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttentionReason = "Refunded",
+            NeedsAttention = true,
+        };
+        SetupList(paid);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Duplicado", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var message = cut.Find("#order-attention-message").TextContent;
+        Assert.Contains("sigue en «Pagada»", message);
+        Assert.DoesNotContain("Reembolsado", message);
+    }
+
     [Fact]
     public void ResolvedFlag_ShowsNoBadge()
     {
@@ -489,7 +566,33 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "No se pudo cargar el historial de alertas.",
             cut.Find("[data-testid='order-attention-history-error']").TextContent));
-        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+        // #897: the error keeps the section heading for context.
+        Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
+    }
+
+    [Fact]
+    public void Detail_HistoryLoadFails_RetryReloadsHistory()
+    {
+        // #897: "Reintentar" re-runs the same history load.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"))
+            .ReturnsAsync([new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-error']")));
+
+        var retry = cut.Find("[data-testid='order-attention-history-retry']");
+        Assert.Equal("Reintentar", retry.TextContent.Trim());
+        Assert.Contains("min-h-11", retry.ClassName);
+        retry.Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-retry']"));
     }
 
     private IRenderedComponent<Orders> OpenFlaggedWithHistory(EcommerceOrderDto flagged, List<OrderAttentionHistoryDto> history)
@@ -536,7 +639,7 @@ public class OrdersAttentionPageTest : BunitContext
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow, ResolvedByUserId = Guid.NewGuid() }]);
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "por usuario eliminado",
+            "por un usuario eliminado",
             cut.Find("[data-testid='order-attention-history-resolved-by']").TextContent));
     }
 
@@ -558,9 +661,11 @@ public class OrdersAttentionPageTest : BunitContext
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), []);
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "el historial se registra desde que se habilitó esta función",
+            "Esta alerta es anterior al historial, así que no tiene entradas.",
             cut.Find("[data-testid='order-attention-history-empty']").TextContent));
-        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+        // #897: the empty state sits inside the section, under its heading.
+        Assert.NotNull(cut.Find("[data-testid='order-attention-history'] [data-testid='order-attention-history-empty']"));
+        Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
 
     [Fact]

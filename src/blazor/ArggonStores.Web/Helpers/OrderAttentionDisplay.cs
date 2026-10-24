@@ -76,13 +76,51 @@ public static class OrderAttentionDisplay
         _ => "Necesita atención"
     };
 
-    /// <summary>Banner headline telling the Manager what happened and what to do.</summary>
-    public static string GetBannerMessage(string? reason) => reason?.Trim().ToLowerInvariant() switch
+    /// <summary>
+    /// Banner headline telling the Manager what happened and what to do. Refund and
+    /// chargeback copy depends on the order status (#864): only a Refunded order says it
+    /// moved to «Reembolsado»; Paid, Fulfilled, Cancelled and any other status get copy
+    /// that never claims a status change.
+    /// </summary>
+    public static string GetBannerMessage(string? reason, string? status = null)
+    {
+        var normalizedReason = reason?.Trim().ToLowerInvariant();
+        if (normalizedReason is "refunded" or "chargedback")
+        {
+            return GetReversalBannerMessage(normalizedReason == "chargedback", status?.Trim().ToLowerInvariant());
+        }
+
+        return GetDefaultBannerMessage(normalizedReason);
+    }
+
+    // Designer copy (#896 VERDICT): status labels in «…» after "en" so the gender of
+    // "pedido" never clashes with the label; only a Refunded order claims the status
+    // change, and only there is the stock line true (MarkRefunded restores it once, #823).
+    private static string GetReversalBannerMessage(bool chargedBack, string? status)
+    {
+        var what = chargedBack
+            // Paid/Fulfilled/Cancelled orders can have several payments: "un pago" (#896 Designer note).
+            ? (status is "paid" or "fulfilled" or "cancelled"
+                ? "Contracargo: el cliente desconoció un pago en Mercado Pago."
+                : "Contracargo: el cliente desconoció el pago en Mercado Pago.")
+            : "Pago reembolsado en Mercado Pago.";
+        var rest = status switch
+        {
+            "refunded" => "El pedido pasó a «Reembolsado» y el stock se repuso.",
+            "paid" => "El pedido sigue en «Pagada» porque otro pago lo cubre; el stock no cambió.",
+            "fulfilled" => "El pedido ya estaba en «Completada»: no cambió de estado ni se repuso stock. Revisalo a mano.",
+            "cancelled" => chargedBack
+                ? "El pedido ya estaba en «Anulada», así que no cambia de estado; revisá el reclamo en Mercado Pago."
+                : "El pedido ya estaba en «Anulada», así que no cambia de estado. No hace falta hacer nada más.",
+            _ => chargedBack ? "Revisá el pedido." : "Revisá el estado del pedido.",
+        };
+        return $"{what} {rest}";
+    }
+
+    private static string GetDefaultBannerMessage(string? reason) => reason switch
     {
         "refundrequired" => "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.",
         "doublecharge" => "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago.",
-        "refunded" => "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado.",
-        "chargedback" => "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado.",
         "inmediation" => "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago.",
         "partialrefund" => "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano.",
         _ => "Este pedido necesita tu atención."

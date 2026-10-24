@@ -61,6 +61,9 @@
 - Qué es el ticket del POS y la leyenda DOCUMENTO NO VÁLIDO COMO FACTURA
 - Cómo facturar mientras tanto con las herramientas de ARCA
 
+## Parte 9: Alta de tienda, de cero a vender — ✏️ [capítulo 9](09-alta-de-tienda.md)
+- Lista de pasos para un comercio nuevo: cuenta y tienda, datos y configuración, productos y stock, personal y roles, primera venta en el POS, Mercado Pago y tienda online
+
 ## Anexos
 - Glosario
 - Roles y permisos (tabla)

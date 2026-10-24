@@ -12,5 +12,6 @@
 | 6. Shopper guide: find a store and buy online | [shopper-guide.md](shopper-guide.md) | `06-guia-cliente-compras.md` |
 | 7. Mercado Pago | [mercado-pago.md](mercado-pago.md) | `07-mercado-pago.md` |
 | 8. Shopper guide: your account | [shopper-account.md](shopper-account.md) | `08-guia-cliente-cuenta.md` |
+| 9. New-store onboarding | [store-onboarding.md](store-onboarding.md) | `09-alta-de-tienda.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
