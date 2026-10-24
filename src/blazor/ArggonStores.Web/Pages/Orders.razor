@@ -425,6 +425,37 @@
                 </div>
             }
 
+            @if (attentionHistoryError)
+            {
+                <p data-testid="order-attention-history-error" role="status" class="mb-6 text-xs text-error">
+                    <span class="material-symbols-outlined text-[16px] align-middle mr-1" aria-hidden="true">error</span>No se pudo cargar el historial de alertas.
+                </p>
+            }
+            else if (attentionHistory is { Count: > 0 })
+            {
+                <section data-testid="order-attention-history" aria-labelledby="order-attention-history-heading" class="mb-6 min-w-0 rounded-xl border border-outline-variant/20 bg-surface-container/30 p-3 sm:p-4 text-sm text-on-surface">
+                    <h3 id="order-attention-history-heading" class="font-semibold mb-2">Historial de alertas</h3>
+                    <ol class="min-w-0 space-y-2">
+                        @foreach (var entry in attentionHistory)
+                        {
+                            <li class="min-w-0" data-testid="order-attention-history-entry" data-event="@entry.Event">
+                                <span class="font-medium">@(entry.Event == "Resolved" ? "Resuelta" : "Alerta"):</span>
+                                @OrderAttentionDisplay.GetBadgeLabel(entry.Reason)
+                                <span class="text-on-surface-variant">· @FormatCreatedAt(entry.At)</span>
+                                @if (entry.PaymentId is not null)
+                                {
+                                    <span class="font-mono [overflow-wrap:anywhere]"> · Pago N.º @entry.PaymentId</span>
+                                }
+                                @if (entry.ResolvedByName is not null)
+                                {
+                                    <span data-testid="order-attention-history-resolved-by"> · por @entry.ResolvedByName</span>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
+
             @if (selectedOrder.Status == "Refunded")
             {
                 <div data-testid="order-refunded-info" lang="es" class="mb-6 min-w-0 [overflow-wrap:break-word] hyphens-auto rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
@@ -548,6 +579,8 @@
     private bool attentionOnly;
     private int attentionCount;
     private bool isResolvingAttention;
+    private List<OrderAttentionHistoryDto>? attentionHistory;
+    private bool attentionHistoryError;
     private string? resolveAttentionError;
     private string? resolvedToast;
     private bool focusHeadingAfterRender;
@@ -669,6 +702,7 @@
             if (updated != null && selectedOrder?.Id == id)
             {
                 selectedOrder = updated;
+                _ = LoadAttentionHistory(updated);
             }
 
             // #790 P1-3: announce the result and keep focus in the dialog (the banner holding
@@ -745,6 +779,37 @@
         resolveAttentionError = null;
         resolvedToast = null;
         selectedOrder = order;
+        attentionHistory = null;
+        attentionHistoryError = false;
+        _ = LoadAttentionHistory(order);
+    }
+
+    // #783: full reason history per order. Only orders that ever had a flag can have rows.
+    private async Task LoadAttentionHistory(EcommerceOrderDto order)
+    {
+        if (string.IsNullOrEmpty(order.AttentionReason) || order.AttentionReason == "None")
+        {
+            return;
+        }
+
+        try
+        {
+            var history = await OrderService.GetAttentionHistoryAsync(order.Id);
+            if (ReferenceEquals(selectedOrder, order) || selectedOrder?.Id == order.Id)
+            {
+                attentionHistory = history;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load the attention history of order {OrderId}", order.Id);
+            if (selectedOrder?.Id == order.Id)
+            {
+                attentionHistoryError = true;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
     }
 
     private void CloseOrderDetails()

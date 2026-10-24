@@ -419,7 +419,9 @@ public class OrdersAttentionPageTest : BunitContext
         _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).Returns(count.Task);
 
         var cut = Render<Orders>();
+        // The list waits for the count (Task.WhenAll): nothing from the list renders yet.
         Assert.Empty(cut.FindAll("[data-testid='orders-attention-count']"));
+        Assert.DoesNotContain("Cliente Reembolso", cut.Markup);
 
         cut.InvokeAsync(() => count.SetResult(4));
         cut.WaitForAssertion(() =>
@@ -427,5 +429,66 @@ public class OrdersAttentionPageTest : BunitContext
             Assert.Equal("4", cut.Find("[data-testid='orders-attention-count']").TextContent.Trim());
             Assert.Contains("Cliente Reembolso", cut.Markup);
         });
+    }
+
+    [Fact]
+    public void Detail_ShowsFullAttentionHistory_WithResolverOnlyWhenReturned()
+    {
+        // #783: every raise and resolve, oldest first. The API only returns the resolver to
+        // store admins; the page renders it only when present.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", PaymentId = "111", At = new DateTimeOffset(2026, 10, 23, 12, 1, 0, TimeSpan.Zero) },
+                new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = new DateTimeOffset(2026, 10, 23, 12, 3, 0, TimeSpan.Zero), ResolvedByName = "Ana Admin" },
+                new OrderAttentionHistoryDto { Event = "Raised", Reason = "RefundRequired", PaymentId = "222", At = new DateTimeOffset(2026, 10, 23, 12, 5, 0, TimeSpan.Zero) },
+            ]);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[data-testid='order-attention-history-entry']").Count));
+        var entries = cut.FindAll("[data-testid='order-attention-history-entry']");
+        Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, entries.Select(e => e.GetAttribute("data-event")));
+        Assert.Contains("Cobro duplicado", entries[0].TextContent);
+        Assert.Contains("Pago N.º 111", entries[0].TextContent);
+        Assert.Contains("por Ana Admin", entries[1].TextContent);
+        Assert.Contains("Reembolso pendiente", entries[2].TextContent);
+        Assert.Single(cut.FindAll("[data-testid='order-attention-history-resolved-by']"));
+    }
+
+    [Fact]
+    public void Detail_OrderWithoutAttention_DoesNotFetchHistory()
+    {
+        var plain = CancelledPaidOrder() with { AttentionReason = "None", NeedsAttention = false, AttentionRaisedAt = null };
+        SetupList(plain);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+        _orderService.Verify(s => s.GetAttentionHistoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Detail_HistoryLoadFails_ShowsVisibleErrorLine()
+    {
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"));
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "No se pudo cargar el historial de alertas.",
+            cut.Find("[data-testid='order-attention-history-error']").TextContent));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
     }
 }

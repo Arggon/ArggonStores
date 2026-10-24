@@ -26,7 +26,7 @@ public class OrderAttentionPublishFailureUnitTests
         return order;
     }
 
-    private static (OrderService Service, Mock<IOrderChangedPublisher> Publisher) Create(EcommerceOrder order, EcommerceOrderStatus lockedStatus)
+    private static (OrderService Service, Mock<IOrderChangedPublisher> Publisher) Create(EcommerceOrder order, EcommerceOrderStatus lockedStatus, Exception? publishError = null)
     {
         var orders = new Mock<IOrderRepository>();
         var unitOfWork = new Mock<IUnitOfWork>();
@@ -40,7 +40,7 @@ public class OrderAttentionPublishFailureUnitTests
         orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lockedStatus);
         publisher
             .Setup(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("hub down"));
+            .ThrowsAsync(publishError ?? new InvalidOperationException("hub down"));
 
         var service = new OrderService(
             orders.Object,
@@ -94,5 +94,16 @@ public class OrderAttentionPublishFailureUnitTests
         order.PaymentTransactions.Add(row);
 
         await AssertPaidAfterCancellationSurvives(order, EcommerceOrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task PublisherCancelled_PropagatesOperationCanceledException()
+    {
+        var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        var (service, _) = Create(order, EcommerceOrderStatus.Cancelled, new OperationCanceledException());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.UpdatePaymentStatusAsync(order.Id, "999", nameof(PaymentStatus.Paid), "approved"));
     }
 }

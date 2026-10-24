@@ -16,6 +16,9 @@ public class OrderService : IOrderService
 {
     private const int MaxReceiptNumberingAttempts = 3;
 
+    /// <summary>Most recent attention history rows returned per order (#783, Security P3).</summary>
+    public const int AttentionHistoryLimit = 200;
+
     // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
     // is absorbed with a fresh re-read; a conflict that survives the retry
     // budget is a typed conflict, never a 500.
@@ -397,6 +400,29 @@ public class OrderService : IOrderService
         return storedUtc.Ticks / 10 == expected.UtcDateTime.Ticks / 10;
     }
 
+    public async Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeAdminFields, CancellationToken cancellationToken = default)
+    {
+        if (await _orderRepository.GetByIdAsync(orderId, cancellationToken) is not { } order || order.StoreId != storeId)
+        {
+            return null;
+        }
+
+        var rows = await _orderRepository.GetAttentionHistoryAsync(orderId, storeId, AttentionHistoryLimit, cancellationToken);
+
+        // #783 (Gonzalo, Security P3): who resolved a flag and the MercadoPago payment id are
+        // visible to store admins (Managers) only. They are never filled for other staff, so
+        // they can't leak through the JSON.
+        return rows.Select(r => new OrderAttentionHistoryDto
+        {
+            Event = r.Entry.Event.ToString(),
+            Reason = r.Entry.Reason.ToString(),
+            PaymentId = includeAdminFields ? r.Entry.ProviderPaymentId : null,
+            At = DateTime.SpecifyKind(r.Entry.CreatedAt, DateTimeKind.Utc),
+            ResolvedByUserId = includeAdminFields ? r.Entry.ResolvedBy : null,
+            ResolvedByName = includeAdminFields ? r.ResolvedByName : null,
+        }).ToList();
+    }
+
     public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
         _orderRepository.CountNeedsAttentionAsync(storeId, cancellationToken);
 
@@ -456,6 +482,8 @@ public class OrderService : IOrderService
             {
                 throw new OrderConcurrencyException("El pedido no tiene una alerta activa.");
             }
+
+            _orderRepository.AddAttentionHistory(OrderAttentionHistory.Resolved(order, resolvedReason, resolvedBy, now));
 
             await _unitOfWork.SaveChangesAsync(ct);
             return true;
@@ -627,7 +655,7 @@ public class OrderService : IOrderService
                     // claim is the primary guard (one winner per order, same transaction as
                     // the stock writes); the partial unique index on StockMovements
                     // (EcommerceOrderId, ProductId, Reason) is the backstop.
-                    await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.OrderToken} cancelled", ct);
+                    await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.Id} cancelled", ct);
 
                     var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
                     if (sale is not null && sale.Status == SaleStatus.Completed)
@@ -861,6 +889,208 @@ public class OrderService : IOrderService
         return MapOrder(order);
     }
 
+    public async Task<EcommerceOrderDto> ApplyPaymentReversalAsync(
+        Guid orderId,
+        string providerPaymentId,
+        PaymentReversal reversal,
+        string? providerStatus,
+        decimal? refundedAmount,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(providerPaymentId))
+        {
+            throw new DomainValidationException("Provider payment id is required.");
+        }
+
+        var paymentId = providerPaymentId.Trim();
+        var now = DateTime.UtcNow;
+        var audit = new List<AttentionAuditEntry>();
+        EcommerceOrder? order = null;
+        string? ignored = null;
+        var refunded = false;
+        var autoResolved = false;
+
+        try
+        {
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                // The execution strategy can re-run this delegate: start from a clean slate.
+                _unitOfWork.ClearChangeTracker();
+                audit.Clear();
+                ignored = null;
+                refunded = false;
+                autoResolved = false;
+
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct)
+                    ?? throw new OrderNotFoundException("Order not found.");
+
+                order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
+                ignored = ApplyPaymentReversalUnderLock(order, committed, paymentId, reversal, providerStatus, refundedAmount, now, audit, out refunded, out autoResolved);
+
+                if (refunded)
+                {
+                    // Exactly-once restore (#759 guard): the StockRestoredAt claim is the
+                    // primary guard, the partial unique index on StockMovements the backstop.
+                    var label = reversal == PaymentReversal.ChargedBack ? "chargeback" : "refund";
+                    await RestoreOrderStockOnceAsync(order, order.StoreId, null, now, $"Order {order.Id} {label} (MercadoPago payment {paymentId})", ct);
+
+                    var sale = await _saleRepository.GetByExternalIdAsync(order.Id, ct);
+                    if (sale is not null && sale.Status == SaleStatus.Completed)
+                    {
+                        sale.Void();
+                        _saleRepository.Update(sale);
+                    }
+                }
+
+                await _unitOfWork.SaveChangesAsync(ct);
+                return true;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(ex, StockMovement.OrderStockRestoreUniqueIndexName))
+        {
+            // Backstop fired: another writer already restored this order's stock. The
+            // transaction rolled back; the retried notification finds the order Refunded.
+            throw new OrderConcurrencyException("El stock del pedido ya fue repuesto por otra operación. Reintentá.");
+        }
+
+        if (ignored is not null)
+        {
+            _logger.LogWarning(
+                "Ignored MercadoPago {Reversal} for payment {ProviderPaymentId} on order {OrderId}: {Reason}",
+                reversal,
+                paymentId,
+                orderId,
+                ignored);
+        }
+
+        WriteAttentionAudit(audit);
+
+        if (autoResolved)
+        {
+            _logger.LogWarning(
+                "AUDIT order-attention-auto-resolved: order {OrderId} store {StoreId} resolved {ResolvedReason} automatically at {ResolvedAt:o}: MercadoPago {Reversal} of payment {ProviderPaymentId} on the cancelled order.",
+                order!.Id,
+                order.StoreId,
+                OrderAttentionReason.RefundRequired,
+                now,
+                reversal,
+                paymentId);
+        }
+
+        if (refunded)
+        {
+            _logger.LogWarning(
+                "AUDIT order-refunded: order {OrderId} store {StoreId} moved to Refunded by MercadoPago {Reversal} of payment {ProviderPaymentId}; stock restored once at {StockRestoredAt:o}.",
+                order!.Id,
+                order.StoreId,
+                reversal,
+                paymentId,
+                now);
+            await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
+        }
+
+        if (refunded || autoResolved || audit.Count > 0)
+        {
+            await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
+        }
+
+        return MapOrder(order!);
+    }
+
+    /// <summary>
+    /// #749 decision, under the order row lock. Returns why the notification was ignored
+    /// (null when applied); <paramref name="refunded"/> is true when the order just moved
+    /// Paid → Refunded and its stock must be restored.
+    /// </summary>
+    private static string? ApplyPaymentReversalUnderLock(
+        EcommerceOrder order,
+        EcommerceOrderStatus committed,
+        string paymentId,
+        PaymentReversal reversal,
+        string? providerStatus,
+        decimal? refundedAmount,
+        DateTime now,
+        List<AttentionAuditEntry> audit,
+        out bool refunded,
+        out bool autoResolved)
+    {
+        refunded = false;
+        autoResolved = false;
+
+        var isFullReversal = reversal is PaymentReversal.Refunded or PaymentReversal.ChargedBack;
+
+        // PM call 3 (#823): a Cancelled order whose payment was refunded: record the refund on
+        // the payment row, and auto-resolve an active RefundRequired flag (paid after cancel).
+        // QA P3 (#823): also when a Cancel won the race against the refund. Stock is
+        // untouched, the cancellation already handled it.
+        var cancelledRefund = isFullReversal && committed == EcommerceOrderStatus.Cancelled;
+
+        if (!cancelledRefund
+            && committed is not (EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded))
+        {
+            return $"order is {committed}, not Paid.";
+        }
+
+        var row = order.PaymentTransactions.FirstOrDefault(t => IsSamePayment(t, paymentId));
+        if (row is null)
+        {
+            return "the payment is not recorded on this order.";
+        }
+
+        var status = string.IsNullOrWhiteSpace(providerStatus) ? null : providerStatus.Trim();
+        var sameStatus = string.Equals(row.ProviderStatus, status, StringComparison.OrdinalIgnoreCase);
+        var sameAmount = refundedAmount is null || row.RefundedAmount == Math.Clamp(refundedAmount.Value, 0m, row.Amount);
+        if (sameStatus && sameAmount && (!isFullReversal || row.Status == PaymentStatus.Refunded))
+        {
+            return "replayed notification (same provider status already recorded).";
+        }
+
+        var rowStatus = isFullReversal ? PaymentStatus.Refunded : row.Status;
+        row.RecordProviderPayment(paymentId, rowStatus, status, now);
+        if (isFullReversal)
+        {
+            row.RecordRefundedAmount(refundedAmount ?? row.Amount);
+        }
+        else if (refundedAmount is { } partial)
+        {
+            row.RecordRefundedAmount(partial);
+        }
+
+        var reason = reversal switch
+        {
+            PaymentReversal.ChargedBack => OrderAttentionReason.ChargedBack,
+            PaymentReversal.Refunded => OrderAttentionReason.Refunded,
+            PaymentReversal.InMediation => OrderAttentionReason.InMediation,
+            _ => OrderAttentionReason.PartialRefund
+        };
+
+        if (cancelledRefund)
+        {
+            autoResolved = order.AutoResolveAttention(OrderAttentionReason.RefundRequired, now);
+            return null;
+        }
+
+        // PM call 2 (#823): on a Fulfilled order a full reversal only flags (normal
+        // precedence) and records the amount above; no status or stock change.
+        if (isFullReversal && committed == EcommerceOrderStatus.Paid)
+        {
+            // A double-charged order is still paid by its other payment: refunding the
+            // extra charge flags the order but neither refunds it nor restores stock.
+            // Reviewer low (#823): a legacy Paid row with no provider payment id (pre-#759,
+            // not backfilled) does NOT count as "still paid" here, so such a double-charged
+            // order would be refunded and restored. Unlikely after the #759 backfill.
+            var stillPaidByOther = order.PaymentTransactions.Any(t =>
+                !ReferenceEquals(t, row) && t.Status == PaymentStatus.Paid && HasProviderPaymentId(t));
+            if (!stillPaidByOther)
+            {
+                refunded = order.MarkRefunded(now);
+            }
+        }
+
+        RaiseAttention(order, reason, paymentId, now, audit);
+        return null;
+    }
+
     private bool IsDuplicateOrderSale(DbUpdateException ex) =>
         _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.OrderIdUniqueIndexName)
         || _dbExceptionInspector.IsUniqueViolationOn(ex, Sale.ExternalIdUniqueIndexName);
@@ -1091,8 +1321,9 @@ public class OrderService : IOrderService
             {
                 await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // A cancelled request is not a publish failure: OperationCanceledException propagates.
                 _logger.LogWarning(ex, "Order-changed hub publish failed for order {OrderId}", entry.OrderId);
             }
         }
@@ -1157,10 +1388,17 @@ public class OrderService : IOrderService
     /// Raises the shared attention flag (PM precedence keeps the more severe reason) and
     /// queues an audit entry for every raised reason, kept or not.
     /// </summary>
-    private static void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
+    private void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
     {
         var previous = order.AttentionResolvedAt is null ? order.AttentionReason : OrderAttentionReason.None;
-        order.RaiseAttention(reason, now);
+        if (order.RaiseAttention(reason, now))
+        {
+            // #783: one append-only history row whenever the stored reason is set or
+            // overwritten, in the same transaction as the order update. A raise kept back by
+            // precedence changes nothing and stays in the structured log only.
+            _orderRepository.AddAttentionHistory(OrderAttentionHistory.Raised(order, reason, paymentId, now));
+        }
+
         audit.Add(new AttentionAuditEntry(order.Id, order.StoreId, reason, previous, order.AttentionReason, paymentId, now));
     }
 
