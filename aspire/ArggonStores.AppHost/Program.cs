@@ -1,3 +1,4 @@
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
 
@@ -98,6 +99,20 @@ var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
         .WithPgAdmin());
 var storesDb = postgres.AddDatabase("stores-db", "stores");
 
+// Least-privilege DB login for the API (PR-B, follow-up to #910). By default every
+// resource that references the Azure Flexible Server is made an Entra *administrator*
+// on it (azure_pg_admin), and `aspire deploy` re-applies that on every deploy, so the
+// API could never run as the non-owner role arggon_app. Clear those defaults and grant
+// admin explicitly only where it is needed (db-scripts, below). The migrator
+// (github-actions-arggonstores, see scripts/deploy/apply-migrations.sh) is not managed
+// here and keeps its admin rights.
+postgres.ClearDefaultRoleAssignments();
+
+// The API's dedicated DB identity. It is NOT a Postgres admin: an operator creates its
+// login once with pgaadauth_create_principal(..., isAdmin => false) and grants it
+// arggon_app (see the PR-B body / docs/runbooks/app-db-role.md).
+var apiDbIdentity = builder.AddAzureUserAssignedIdentity("api-db-identity");
+
 // ═══════════════════════════════════════════
 // .NET API
 // ═══════════════════════════════════════════
@@ -105,6 +120,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
+    .WithAzureUserAssignedIdentity(apiDbIdentity)
     .WithHttpHealthCheck("/health/ready")
     .PublishAsAzureContainerApp((_, containerApp) =>
     {
@@ -176,6 +192,14 @@ if (forwardedHeadersKnownNetwork is not null)
 if (builder.ExecutionContext.IsPublishMode)
 {
     api.WithEnvironment("PosSettings__CurrencyCode", "ARS");
+
+    // Entra token auth with an explicit Username: the API logs in as its non-admin
+    // identity (no password; EnrichAzureNpgsqlDbContext supplies the token). Overrides
+    // the values set above / by WithReference. Local dev keeps the container login.
+    var apiDbConnection = ReferenceExpression.Create(
+        $"{storesDb.Resource.ConnectionStringExpression};Username={apiDbIdentity.Resource.PrincipalName}");
+    api.WithEnvironment("ConnectionStrings__DefaultConnection", apiDbConnection);
+    api.WithEnvironment("ConnectionStrings__stores-db", apiDbConnection);
 }
 
 // ═══════════════════════════════════════════
@@ -219,6 +243,9 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
     {
         job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
     });
+// db-scripts keeps its Entra admin on the server (unchanged from before PR-B): with the
+// defaults cleared above, re-add the server's (empty-role) default assignment for it only.
+dbScripts.WithAnnotation(new RoleAssignmentAnnotation(postgres.Resource, new HashSet<RoleDefinition>()));
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
