@@ -5,7 +5,7 @@
 ## What the POS receipt is
 Every POS receipt, both the thermal printout and the PDF, carries the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). It records the sale for your customer, but **it isn't a fiscal comprobante**.
 
-The top of the receipt shows whatever store details you entered in **Mi tienda**: legal name (only when it differs from the store name), address, phone, CUIT, Ingresos Brutos, VAT status and start of activities. The app prints only the details you entered and never makes any up. Showing your CUIT on the receipt doesn't make it an invoice.
+The top of the receipt shows whatever store details you entered in **Mi tienda**: legal name (only when it differs from the store name), address, phone, CUIT, Ingresos Brutos, VAT status and start of activities. The app prints only the details you entered and never makes any up. Showing your CUIT on the receipt doesn't make it an invoice. The QR code on the PDF receipt only identifies the store and the receipt number: it isn't ARCA's fiscal QR.
 
 ## ArggonStores doesn't issue electronic invoices yet
 Today the app doesn't issue electronic invoices and doesn't connect to ARCA. TODO: update this chapter once ARCA integration ships.
@@ -27,7 +27,7 @@ Official sources (in Spanish):
 - [Facturación: ayuda sobre el monotributo, ARCA](https://www.arca.gob.ar/monotributo/ayuda/facturacion.asp)
 - [Facturador Móvil, ARCA](https://www.arca.gob.ar/facturadormovil/)
 
-Regulations (for reference, not advice; in Spanish):
+Regulations as of October 2026 (for reference, not advice; in Spanish). TODO (Legal): review this chapter, because [RG 5893/2026](https://www.boletinoficial.gob.ar/detalleAviso/primera/346598/20260831) amends RG 4290 and 4291 from November 1, 2026.
 - [RG 4291/2018: electronic comprobantes regime (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/189308/20180803)
 - [RG 4892/2020: QR code on electronic comprobantes (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/239173/20201224)
 - [RG 5700/2025: final consumer identification (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/326006/20250527)

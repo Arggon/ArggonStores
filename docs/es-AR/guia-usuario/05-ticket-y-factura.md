@@ -5,7 +5,7 @@
 ## Qué es el ticket del POS
 Cada recibo que da el POS, tanto el impreso en la impresora térmica como el PDF, lleva la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. Sirve como constancia de la venta para tu cliente, pero **no es un comprobante fiscal**.
 
-Arriba del recibo aparecen los datos de tu tienda que hayas cargado en **Mi tienda**: razón social (solo si es distinta del nombre de la tienda), domicilio, teléfono, CUIT, Ingresos Brutos, condición frente al IVA e inicio de actividades. La app solo imprime los datos que cargaste y no inventa ninguno. Que el CUIT aparezca en el recibo no lo convierte en una factura.
+Arriba del recibo aparecen los datos de tu tienda que hayas cargado en **Mi tienda**: razón social (solo si es distinta del nombre de la tienda), domicilio, teléfono, CUIT, Ingresos Brutos, condición frente al IVA e inicio de actividades. La app solo imprime los datos que cargaste y no inventa ninguno. Que el CUIT aparezca en el recibo no lo convierte en una factura. El código QR que trae el recibo en PDF solo identifica la tienda y el número de recibo: no es el QR fiscal de ARCA.
 
 ## ArggonStores todavía no emite facturas electrónicas
 Hoy la app no emite facturas electrónicas ni se conecta con ARCA. TODO: actualizar este capítulo cuando exista la integración con ARCA.
@@ -27,7 +27,7 @@ Fuentes oficiales:
 - [Facturación: ayuda sobre el monotributo, ARCA](https://www.arca.gob.ar/monotributo/ayuda/facturacion.asp)
 - [Facturador Móvil, ARCA](https://www.arca.gob.ar/facturadormovil/)
 
-Normativa (para consulta, no es asesoramiento):
+Normativa vigente a octubre de 2026 (para consulta, no es asesoramiento). TODO (Legal): revisar este capítulo, porque la [RG 5893/2026](https://www.boletinoficial.gob.ar/detalleAviso/primera/346598/20260831) modifica las RG 4290 y 4291 desde el 1 de noviembre de 2026.
 - [RG 4291/2018: régimen de emisión de comprobantes electrónicos (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/189308/20180803)
 - [RG 4892/2020: código QR en comprobantes electrónicos (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/239173/20201224)
 - [RG 5700/2025: identificación del consumidor final (Boletín Oficial)](https://www.boletinoficial.gob.ar/detalleAviso/primera/326006/20250527)
