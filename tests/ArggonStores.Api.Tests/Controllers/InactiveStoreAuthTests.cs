@@ -58,6 +58,9 @@ public class InactiveStoreAuthTests : IClassFixture<PostgreSqlDatabaseFixture<In
         await _factory.DisposeAsync();
     }
 
+    private static string WithoutTraceId(string body) =>
+        System.Text.RegularExpressions.Regex.Replace(body, "\"traceId\":\"[^\"]*\"", "\"traceId\":\"\"");
+
     private Task<HttpResponseMessage> LoginAsync() =>
         _client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Username = Username, Password = Password });
 
@@ -98,7 +101,7 @@ public class InactiveStoreAuthTests : IClassFixture<PostgreSqlDatabaseFixture<In
 
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
         Assert.Equal(badPassword.StatusCode, login.StatusCode);
-        Assert.Equal(await badPassword.Content.ReadAsStringAsync(), await login.Content.ReadAsStringAsync());
+        Assert.Equal(WithoutTraceId(await badPassword.Content.ReadAsStringAsync()), WithoutTraceId(await login.Content.ReadAsStringAsync()));
     }
 
     [Fact]
