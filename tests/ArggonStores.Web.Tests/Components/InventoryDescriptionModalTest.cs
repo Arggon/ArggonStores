@@ -49,10 +49,28 @@ public class InventoryDescriptionModalTest : BunitContext
             .Add(c => c.Description, "Original")
             .Add(c => c.OnDescriptionSaved, EventCallback.Factory.Create<string>(this, t => savedText = t)));
 
-        cut.Find("textarea").Change("Updated description");
+        cut.Find("textarea").Input("Updated description");
         cut.Find("[data-testid='inventory-description-modal-save']").Click();
 
         Assert.Equal("Updated description", savedText);
+    }
+
+    // #854 P2-2: the limit is visible while typing (maxlength + live counter).
+    [Fact]
+    public void Textarea_HasMaxLength_AndLiveCounter()
+    {
+        var cut = Render<InventoryDescriptionModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Description, "Hola"));
+
+        var textarea = cut.Find("textarea");
+        Assert.Equal("1000", textarea.GetAttribute("maxlength"));
+        var counter = cut.Find("[data-testid='inventory-description-modal-counter']");
+        Assert.Equal("4/1000", counter.TextContent.Trim());
+        Assert.Equal(counter.Id, textarea.GetAttribute("aria-describedby"));
+
+        textarea.Input("Hola mundo");
+        Assert.Equal("10/1000", cut.Find("[data-testid='inventory-description-modal-counter']").TextContent.Trim());
     }
 
     [Fact]

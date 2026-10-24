@@ -1,5 +1,8 @@
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Products;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Shared;
 
@@ -15,12 +18,30 @@ public class ProductValidatorTests
     public void UnitTypes_MatchTheDomainEnum() =>
         Assert.Equal(Enum.GetNames<UnitType>(), ProductValidator.UnitTypes);
 
+    // Reviewer low: derive the column sizes from the EF model, not hard-coded numbers, so a
+    // migration that changes a column fails here until the validator follows.
     [Fact]
-    public void Limits_MatchTheColumns()
+    public void Limits_MatchTheEfModelColumns()
     {
-        Assert.Equal(200, ProductValidator.NameMaxLength);
-        Assert.Equal(1000, ProductValidator.DescriptionMaxLength);
-        Assert.Equal(50, ProductValidator.BarcodeMaxLength);
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql("Host=localhost;Database=model-only")
+            .Options;
+        using var context = new PosDbContext(options);
+        var product = context.Model.FindEntityType(typeof(Product))!;
+
+        Assert.Equal(product.FindProperty(nameof(Product.Name))!.GetMaxLength(), ProductValidator.NameMaxLength);
+        Assert.Equal(product.FindProperty(nameof(Product.Description))!.GetMaxLength(), ProductValidator.DescriptionMaxLength);
+        Assert.Equal(product.FindProperty(nameof(Product.Barcode))!.GetMaxLength(), ProductValidator.BarcodeMaxLength);
+    }
+
+    [Fact]
+    public void Messages_AreSpanish_AndSayHowToFix()
+    {
+        var errors = Valid(name: " ", description: new string('d', 1001), barcode: new string('1', 51), unitType: "Box");
+        Assert.Equal("Ingresá el nombre del producto.", errors.Single(e => e.Field == ProductField.Name).Message);
+        Assert.Equal("La descripción puede tener hasta 1000 caracteres. Acortala.", errors.Single(e => e.Field == ProductField.Description).Message);
+        Assert.Equal("El código de barras puede tener hasta 50 caracteres. Revisá que esté bien copiado.", errors.Single(e => e.Field == ProductField.Barcode).Message);
+        Assert.Equal("Elegí Unidad o Peso.", errors.Single(e => e.Field == ProductField.UnitType).Message);
     }
 
     [Fact]

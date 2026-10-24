@@ -155,7 +155,77 @@ public class ProductFormModalTest : BunitContext
         Cut.Find("#pfm-barcode").Change(new string('1', 51));
         Submit();
 
-        Assert.Equal("El código de barras admite hasta 50 caracteres", Cut.Find("#pfm-barcode-error").TextContent);
+        Assert.Equal("El código de barras puede tener hasta 50 caracteres. Revisá que esté bien copiado", Cut.Find("#pfm-barcode-error").TextContent);
+        _productService.Verify(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private void RenderEdit() =>
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, MakeProduct())
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+    // #854 P3-3: no maxlength on the barcode, so a long paste is flagged, not silently cut.
+    [Fact]
+    public void Barcode_HasNoMaxLength_SoPastesAreNotTruncated()
+    {
+        RenderEdit();
+        Assert.False(Cut.Find("#pfm-barcode").HasAttribute("maxlength"));
+    }
+
+    // #854 P2-1: the error is tied to the field (aria-invalid, aria-describedby, red border).
+    [Fact]
+    public void OverlongBarcode_MarksTheFieldInvalid()
+    {
+        RenderEdit();
+        Cut.Find("#pfm-barcode").Change(new string('1', 51));
+        Submit();
+
+        var input = Cut.Find("#pfm-barcode");
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        Assert.Equal("pfm-barcode-error", input.GetAttribute("aria-describedby"));
+        Assert.Contains("border-error", input.ClassName);
+    }
+
+    [Fact]
+    public void ValidBarcode_IsNotMarkedInvalid()
+    {
+        RenderEdit();
+        var input = Cut.Find("#pfm-barcode");
+        Assert.False(input.HasAttribute("aria-invalid"));
+        Assert.False(input.HasAttribute("aria-describedby"));
+    }
+
+    [Fact]
+    public void OverlongDescription_ShowsError_OnTheDescriptionButton_AndDoesNotSave()
+    {
+        RenderEdit();
+        Cut.Find("#pfm-description").Click();
+        Cut.Find("[data-testid='inventory-description-modal-input']").Input(new string('d', 1001));
+        Cut.Find("[data-testid='inventory-description-modal-save']").Click();
+        Submit();
+
+        Assert.Equal("La descripción puede tener hasta 1000 caracteres. Acortala", Cut.Find("#pfm-description-error").TextContent);
+        var button = Cut.Find("#pfm-description");
+        Assert.Equal("true", button.GetAttribute("aria-invalid"));
+        Assert.Equal("pfm-description-error", button.GetAttribute("aria-describedby"));
+        Assert.Contains("border-error", button.ClassName);
+        _productService.Verify(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void UndefinedUnitType_ShowsError_OnTheSelect_AndDoesNotSave()
+    {
+        RenderEdit();
+        Cut.Find("#pfm-unit-type").Change("Box");
+        Submit();
+
+        Assert.Equal("Elegí Unidad o Peso", Cut.Find("#pfm-unit-type-error").TextContent);
+        var select = Cut.Find("#pfm-unit-type");
+        Assert.Equal("true", select.GetAttribute("aria-invalid"));
+        Assert.Equal("pfm-unit-type-error", select.GetAttribute("aria-describedby"));
+        Assert.Contains("border-error", select.ClassName);
         _productService.Verify(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -250,7 +320,7 @@ public class ProductFormModalTest : BunitContext
         var textarea = Cut.Find("textarea");
         Assert.Equal(string.Empty, textarea.TextContent);
 
-        textarea.Change("Nueva descripción");
+        textarea.Input("Nueva descripción");
         Cut.FindAll("button").First(b => b.TextContent.Trim() == "Guardar").Click();
 
         Assert.Contains("Nueva descripción", Cut.Find("#pfm-description").TextContent);

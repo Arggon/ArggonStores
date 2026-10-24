@@ -7,6 +7,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Inventory;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Tests.Common;
 using Microsoft.IdentityModel.Tokens;
@@ -132,7 +133,68 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)
+    // ── #854: the shared ProductValidator returns a 400 on create and update ──
+
+    private void UseManagerToken() =>
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", GenerateTestToken(TestStoreId, "Test Manager", role: "Manager"));
+
+    private static CreateProductRequest ValidCreate() => new()
+    {
+        Barcode = "7790000000854",
+        Name = "Yerba 854",
+        Price = 100m,
+        UnitType = "Unit",
+        TaxRate = 0.21m,
+        CategoryId = MilkCategoryId,
+    };
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("barcode")]
+    [InlineData("description")]
+    [InlineData("unit")]
+    public async Task CreateProduct_InvalidField_Returns400_WithSpanishMessage(string field)
+    {
+        UseManagerToken();
+        var request = field switch
+        {
+            "name" => ValidCreate() with { Name = new string('n', ProductValidator.NameMaxLength + 1) },
+            "barcode" => ValidCreate() with { Barcode = new string('1', ProductValidator.BarcodeMaxLength + 1) },
+            "description" => ValidCreate() with { Description = new string('d', ProductValidator.DescriptionMaxLength + 1) },
+            _ => ValidCreate() with { UnitType = "7" },
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var message = await response.Content.ReadFromJsonAsync<string>();
+        Assert.Matches("caracteres|Elegí Unidad o Peso", message);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_OverlongBarcode_Returns400()
+    {
+        UseManagerToken();
+        var created = await _client.PostAsJsonAsync("/api/products", ValidCreate());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var product = (await created.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions))!;
+
+        var response = await _client.PutAsJsonAsync($"/api/products/{product.Id}", new UpdateProductRequest
+        {
+            Barcode = new string('1', ProductValidator.BarcodeMaxLength + 1),
+            Name = "Yerba 854",
+            Price = 100m,
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            CategoryId = MilkCategoryId,
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("código de barras", await response.Content.ReadFromJsonAsync<string>());
+    }
+
+    private static string GenerateTestToken(Guid? storeId = null, string? fullName = null, string role = "Cashier")
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
@@ -145,7 +207,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         {
             new("UserId", TestUserId.ToString()),
             new("Username", "testcashier"),
-            new(ClaimTypes.Role, "Cashier"),
+            new(ClaimTypes.Role, role),
             new(JwtRegisteredClaimNames.Sub, "testcashier"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };

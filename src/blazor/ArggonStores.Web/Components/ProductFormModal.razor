@@ -39,7 +39,13 @@
             <form @onsubmit="HandleSubmit" class="px-6 py-4 flex flex-col gap-4">
                 <div>
                     <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de barras</label>
-                    <input id="pfm-barcode" type="text" @bind="Form.Barcode" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" maxlength="@ProductValidator.BarcodeMaxLength" placeholder="Ej.: 7891234567890" />
+                    @* #854 P3-3: no maxlength here, so a too-long pasted barcode is never silently cut into a
+                       different code; the inline error asks the user to check it instead. *@
+                    <input id="pfm-barcode" type="text" @bind="Form.Barcode"
+                           aria-invalid="@(HasError(nameof(Form.Barcode)) ? "true" : null)"
+                           aria-describedby="@(HasError(nameof(Form.Barcode)) ? "pfm-barcode-error" : null)"
+                           class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Barcode)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
+                           placeholder="Ej.: 7891234567890" />
                     @if (HasError(nameof(Form.Barcode)))
                     {
                         <p id="pfm-barcode-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Barcode))</p>
@@ -65,7 +71,9 @@
                 <div>
                     <span class="block text-sm font-medium text-on-surface-variant mb-1">Descripción</span>
                     <button type="button" id="pfm-description" @ref="descriptionButtonRef" @onclick="OpenDescriptionSubModal"
-                            class="w-full flex items-center justify-between px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-left text-on-surface hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors">
+                            aria-invalid="@(HasError(nameof(Form.Description)) ? "true" : null)"
+                            aria-describedby="@(HasError(nameof(Form.Description)) ? "pfm-description-error" : null)"
+                            class="w-full flex items-center justify-between px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Description)) ? "border-error" : "border-outline-variant/30") text-left text-on-surface hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors">
                         <span class="truncate @(string.IsNullOrWhiteSpace(Form.Description) ? "text-on-surface-variant/60" : "")">
                             @(string.IsNullOrWhiteSpace(Form.Description) ? "Descripción opcional" : Form.Description)
                         </span>
@@ -133,7 +141,9 @@
                     <div>
                         <label for="pfm-unit-type" class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de unidad <span class="text-error">*</span></label>
                         <select id="pfm-unit-type" @bind="Form.UnitType"
-                                class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
+                                aria-invalid="@(HasError(nameof(Form.UnitType)) ? "true" : null)"
+                                aria-describedby="@(HasError(nameof(Form.UnitType)) ? "pfm-unit-type-error" : null)"
+                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.UnitType)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
                             <option value="Unit">Unidad</option>
                             <option value="Weight">Peso</option>
                         </select>
@@ -443,16 +453,16 @@
             switch (error.Field)
             {
                 case ProductField.Name when error.Code == ProductValidationCode.TooLong:
-                    Errors[nameof(Form.Name)] = $"El nombre admite hasta {ProductValidator.NameMaxLength} caracteres";
+                    Errors[nameof(Form.Name)] = $"El nombre puede tener hasta {ProductValidator.NameMaxLength} caracteres. Acortalo";
                     break;
                 case ProductField.Description:
-                    Errors[nameof(Form.Description)] = $"La descripción admite hasta {ProductValidator.DescriptionMaxLength} caracteres";
+                    Errors[nameof(Form.Description)] = $"La descripción puede tener hasta {ProductValidator.DescriptionMaxLength} caracteres. Acortala";
                     break;
                 case ProductField.Barcode:
-                    Errors[nameof(Form.Barcode)] = $"El código de barras admite hasta {ProductValidator.BarcodeMaxLength} caracteres";
+                    Errors[nameof(Form.Barcode)] = $"El código de barras puede tener hasta {ProductValidator.BarcodeMaxLength} caracteres. Revisá que esté bien copiado";
                     break;
                 case ProductField.UnitType:
-                    Errors[nameof(Form.UnitType)] = "Elegí un tipo de unidad válido";
+                    Errors[nameof(Form.UnitType)] = "Elegí Unidad o Peso";
                     break;
             }
         }

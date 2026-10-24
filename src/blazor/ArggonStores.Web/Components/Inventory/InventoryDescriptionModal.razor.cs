@@ -20,6 +20,7 @@ public partial class InventoryDescriptionModal : ComponentBase
     // Names the dialog: the visible heading is the title of this surface
     // (same convention as StorefrontWeightModal's titleId).
     private readonly string titleId = $"inventory-description-title-{Guid.NewGuid():N}";
+    private readonly string counterId = $"inventory-description-counter-{Guid.NewGuid():N}";
 
     protected override void OnParametersSet()
     {

@@ -26,7 +26,7 @@ public sealed record ProductValidationError(ProductField Field, ProductValidatio
 /// #854 (T0b of #815): the single set of catalog-product rules. The API enforces it on every
 /// master product create and edit (ProductService), the Blazor product form runs the same
 /// rules before submitting, and catalog suggestions (T4, #858) adopt it too. Limits match
-/// the database columns (Products.Name 200, Description 1000, Barcode 50). The GTIN check
+/// the database columns (pinned to the EF model by a test) (Products.Name 200, Description 1000, Barcode 50). The GTIN check
 /// digit and the IVA allow-list are later additions (design §8, T7).
 /// </summary>
 public static class ProductValidator
@@ -61,26 +61,26 @@ public static class ProductValidator
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            errors.Add(new(ProductField.Name, ProductValidationCode.Required, "Product name is required."));
+            errors.Add(new(ProductField.Name, ProductValidationCode.Required, "Ingresá el nombre del producto."));
         }
         else if (name.Length > NameMaxLength)
         {
-            errors.Add(new(ProductField.Name, ProductValidationCode.TooLong, $"Product name must be at most {NameMaxLength} characters."));
+            errors.Add(new(ProductField.Name, ProductValidationCode.TooLong, $"El nombre puede tener hasta {NameMaxLength} caracteres. Acortalo."));
         }
 
         if (description is { Length: > DescriptionMaxLength })
         {
-            errors.Add(new(ProductField.Description, ProductValidationCode.TooLong, $"Product description must be at most {DescriptionMaxLength} characters."));
+            errors.Add(new(ProductField.Description, ProductValidationCode.TooLong, $"La descripción puede tener hasta {DescriptionMaxLength} caracteres. Acortala."));
         }
 
         if (barcode is { Length: > BarcodeMaxLength })
         {
-            errors.Add(new(ProductField.Barcode, ProductValidationCode.TooLong, $"Barcode must be at most {BarcodeMaxLength} characters."));
+            errors.Add(new(ProductField.Barcode, ProductValidationCode.TooLong, $"El código de barras puede tener hasta {BarcodeMaxLength} caracteres. Revisá que esté bien copiado."));
         }
 
         if (!IsDefinedUnitType(unitType))
         {
-            errors.Add(new(ProductField.UnitType, ProductValidationCode.Undefined, $"Unit type must be one of: {string.Join(", ", UnitTypes)}."));
+            errors.Add(new(ProductField.UnitType, ProductValidationCode.Undefined, "Elegí Unidad o Peso."));
         }
 
         if (!TaxRateSemantics.IsValidFraction(taxRate))
