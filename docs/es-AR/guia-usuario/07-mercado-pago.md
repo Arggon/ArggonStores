@@ -11,7 +11,7 @@ Tenés dos formas.
 1. Tocá **Conectar cuenta Mercado Pago**. Vas a Mercado Pago, autorizás y volvés a ArggonStores.
 2. Si salió bien, ves "Cuenta de Mercado Pago conectada correctamente.". Si no, "No se pudo conectar la cuenta de Mercado Pago.".
 
-El enlace de autorización es de un solo uso y vence a los 60 segundos. Si tardás, volvé a tocar el botón. Si no se puede generar, ves "No se pudo generar el enlace de autorización.".
+El enlace de autorización es de un solo uso: se abre dentro de los 60 segundos y después tenés 10 minutos para autorizar en Mercado Pago, en el mismo navegador. Si tardás, volvé a tocar el botón. Si no se puede generar, ves "No se pudo generar el enlace de autorización.".
 
 **Con credenciales a mano**
 1. Tocá **Ingresar credenciales manualmente**. Se abre **Credenciales manuales**.
@@ -38,7 +38,7 @@ Si lo activás sin cuenta vinculada, ves "Para cobrar con tarjeta, primero conec
 
 ## 4. Cómo se ve el cobro
 - **POS**: al cobrar aparece **Tarjeta (Mercado Pago)** junto a efectivo. El cajero carga la tarjeta en el formulario de Mercado Pago. Ver la [guía del cajero](02-guia-cajero-pos.md).
-- **Tienda online**: el cliente confirma el pedido y toca **Pagar ahora** para ir a Mercado Pago. En retiro en tienda también puede elegir **Efectivo al retirar**. Sin cobro con tarjeta, el pedido se crea igual y el vendedor coordina el pago con el cliente.
+- **Tienda online**: el cliente confirma el pedido y toca **Pagar ahora** para ir a Mercado Pago. Después de pagar, Mercado Pago no lo devuelve solo a la tienda (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). Si el pago se rechaza no hay reintento: el cliente hace un pedido nuevo (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). En retiro en tienda también puede elegir **Efectivo al retirar**. Sin cobro con tarjeta, el pedido se crea igual y el vendedor coordina el pago con el cliente.
 
 ## 5. Pendiente
 - TODO: qué hacer si un pago no se acredita (notificaciones fallidas y reencolado). Depende de #837 y #845.

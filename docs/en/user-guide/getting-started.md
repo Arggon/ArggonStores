@@ -34,7 +34,7 @@ Barcode, description and stock are optional. Price changes are kept in a history
 ## 5. Link Mercado Pago
 > Full details are in [chapter 7: Mercado Pago](mercado-pago.md).
 
-1. In settings, link your account; you authorize it on Mercado Pago. The authorization link is single-use, expires after a few minutes, and must be completed in the same browser that started it, so if it lapses, start again from the button.
+1. In settings, link your account; you authorize it on Mercado Pago. The authorization link is single-use: it opens within 60 seconds, then you have 10 minutes to authorize on Mercado Pago, and it must be completed in the same browser that started it, so if it lapses, start again from the button.
 2. Then turn on **Cobrar con tarjeta (Mercado Pago)**.
 
 The link renews automatically. If renewal keeps failing for more than 180 days, settings show a **Requiere reautorización** badge and a banner. Use **Reautorizar cuenta Mercado Pago** to authorize again.

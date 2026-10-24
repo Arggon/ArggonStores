@@ -11,7 +11,7 @@ There are two ways.
 1. Tap **Conectar cuenta Mercado Pago**. You go to Mercado Pago, authorize, and come back to ArggonStores.
 2. On success you see "Cuenta de Mercado Pago conectada correctamente.". Otherwise, "No se pudo conectar la cuenta de Mercado Pago.".
 
-The authorization link is single-use and expires after 60 seconds. If you take too long, tap the button again. If it can't be created, you see "No se pudo generar el enlace de autorización.".
+The authorization link is single-use: it opens within 60 seconds, then you have 10 minutes to authorize on Mercado Pago, in the same browser. If you take too long, tap the button again. If it can't be created, you see "No se pudo generar el enlace de autorización.".
 
 **With manual credentials**
 1. Tap **Ingresar credenciales manualmente**. **Credenciales manuales** opens.
@@ -38,7 +38,7 @@ If you turn it on with no linked account, you see "Para cobrar con tarjeta, prim
 
 ## 4. What card payments look like
 - **POS**: at checkout, **Tarjeta (Mercado Pago)** appears next to cash. The cashier enters the card in the Mercado Pago form. See the [cashier guide](cashier-pos.md).
-- **Online store**: the shopper confirms the order and taps **Pagar ahora** to go to Mercado Pago. For in-store pickup they can also choose **Efectivo al retirar** (cash at pickup). With card payments off, the order is still created and the seller arranges payment with the shopper.
+- **Online store**: the shopper confirms the order and taps **Pagar ahora** to go to Mercado Pago. After paying, Mercado Pago doesn't send them back to the store (TODO: [#884](https://github.com/Arggon/ArggonStores/issues/884)). If the payment is rejected there's no retry: the shopper places a new order (TODO: [#885](https://github.com/Arggon/ArggonStores/issues/885)). For in-store pickup they can also choose **Efectivo al retirar** (cash at pickup). With card payments off, the order is still created and the seller arranges payment with the shopper.
 
 ## 5. Pending
 - TODO: what to do when a payment isn't credited (failed notifications and requeue). Depends on #837 and #845.
