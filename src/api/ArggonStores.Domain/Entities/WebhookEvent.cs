@@ -158,7 +158,8 @@ public class WebhookEvent
         RetryCount = 0;
         NextRetryAt = null;
         LockedUntil = null;
-        LastError = null;
+        // LastError is kept (#730) so the failure evidence survives a requeue;
+        // it is overwritten by the next failure or cleared when processing succeeds.
         UpdatedAt = DateTime.UtcNow;
     }
 }
