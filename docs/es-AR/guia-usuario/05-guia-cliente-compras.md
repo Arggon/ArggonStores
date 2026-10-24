@@ -12,7 +12,7 @@ Esta guía es para quien compra en una tienda online de ArggonStores. Tu cuenta 
    - **Productos**: busca en todas las tiendas. Cada producto muestra en qué tiendas está, con precio y stock, y el botón **Ver tienda**.
 4. Al tocar una tienda entrás directo a su catálogo. La ficha de la tienda (`/marketplace/stores/{subdominio}/detail`) muestra **Contacto** (teléfono y email, si la tienda los cargó) y el botón **Explorar productos**.
 
-> Cada tienda tiene su propio carrito y cada pedido es de una sola tienda. TODO: la portada dice "Elegí productos de varias tiendas en un solo carrito", pero hoy el carrito se guarda por tienda. Confirmar con producto y corregir el texto.
+> **Un carrito por tienda.** Cada tienda tiene su propio carrito y cada pedido es de una sola tienda. Si querés comprar en dos tiendas, hacés dos compras separadas, cada una con su propio **Finalizar compra**. La portada dice "Elegí productos de varias tiendas en un solo carrito": ese texto se está corrigiendo.
 
 ## 2. Armá tu carrito (`/storefront/{subdominio}`)
 1. En el catálogo podés buscar con **Buscar productos...** y filtrar por categoría (**Todas** o una categoría).

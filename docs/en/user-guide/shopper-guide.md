@@ -12,7 +12,7 @@ This guide is for people buying from an ArggonStores online store. Your account 
    - **Productos**: searches every store. Each product lists the stores that carry it, with price and stock, and a **Ver tienda** button.
 4. Tapping a store takes you straight to its catalog. The store's detail page (`/marketplace/stores/{subdomain}/detail`) shows **Contacto** (phone and email, if the store added them) and an **Explorar productos** button.
 
-> Each store has its own cart, and each order is from one store only. TODO: the homepage says "Elegí productos de varias tiendas en un solo carrito" (pick products from several stores in one cart), but today the cart is kept per store. Confirm with product and fix the copy.
+> **One cart per store.** Each store has its own cart, and each order is from one store only. To buy from two stores, you check out twice, each with its own **Finalizar compra**. The homepage says "Elegí productos de varias tiendas en un solo carrito" (pick products from several stores in one cart); that text is being fixed.
 
 ## 2. Fill your cart (`/storefront/{subdomain}`)
 1. In the catalog, search with **Buscar productos...** and filter by category (**Todas** or a category).
