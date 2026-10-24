@@ -62,6 +62,7 @@
 - Cómo facturar mientras tanto con las herramientas de ARCA
 
 ## Anexos
+- Referencia de la API HTTP (para integraciones): [referencia-api](../referencia-api/indice.md)
 - Glosario
 - Roles y permisos (tabla)
 - Contacto y soporte: [SUPPORT.md](../../../SUPPORT.md) (canales TODO) y [playbook de soporte](../soporte/playbook-soporte.md)

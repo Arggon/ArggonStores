@@ -13,3 +13,5 @@
 | 7. Mercado Pago | [mercado-pago.md](mercado-pago.md) | `07-mercado-pago.md` |
 
 Support: [SUPPORT.md](../../../SUPPORT.md) (channels TODO) and the [support playbook](../support/playbook.md).
+
+API reference (for integrations): [api-reference](../api-reference/README.md).
