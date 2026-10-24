@@ -8,7 +8,7 @@
 3. ✏️ Productos y categorías: alta desde el catálogo, edición, baja, código de barras (`/inventory/products`, §2)
 4. ✏️ Stock y precios por tienda (§3). TODO: historial de precios (no hay pantalla)
 5. ✏️ Clientes: alta, edición, historial de compras (`/inventory/customers`, §4)
-6. ✏️ Pedidos online: estados, acciones y pedidos que necesitan atención (`/inventory/orders`, §5)
+6. ✏️ Pedidos online: estados, acciones, pedidos que necesitan atención y reembolsos o contracargos (`/inventory/orders`, §5)
 7. ✏️ Historial de ventas y anulaciones (`/inventory/sales-history`, §6)
 8. ✏️ Datos de la tienda, menú **Mi tienda** (`/inventory/store-details`, §7)
 9. ✏️ Configuración de la tienda (`/inventory/store-settings`, §8): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
@@ -56,6 +56,10 @@
 - Mi tienda online solo ofrece retiro
 - Uso letra grande y el menú se esconde: es a propósito
 - TODO: completar con consultas reales de soporte
+
+## Parte 8: El ticket no es una factura ([capítulo 5](05-ticket-y-factura.md))
+- Qué es el ticket del POS y la leyenda DOCUMENTO NO VÁLIDO COMO FACTURA
+- Cómo facturar mientras tanto con las herramientas de ARCA
 
 ## Anexos
 - Glosario

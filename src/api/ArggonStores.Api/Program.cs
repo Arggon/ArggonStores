@@ -189,8 +189,9 @@ if (!builder.Environment.IsEnvironment("Testing"))
 }
 
 builder.Services.AddHealthChecks()
-    .AddCheck<PostgreSqlHealthCheck>("PostgreSQL")
-    .AddCheck<MercadoPagoHealthCheck>("mercado_pago")
+    // Framework timeout as a backstop; the checks also bound themselves (HealthCheckTimeout).
+    .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: TimeSpan.FromSeconds(4))
+    .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: TimeSpan.FromSeconds(4))
     .AddCheck<PaymentIndexesHealthCheck>("payment_indexes", failureStatus: HealthStatus.Degraded)
     .AddCheck("api", () => HealthCheckResult.Healthy("API is running"))
     .AddAsyncCheck("pos", async ct =>
@@ -597,8 +598,9 @@ if (app.Environment.IsDevelopment())
 
 // Issue #791: liveness vs readiness.
 // - /health/live: the process is up (no dependencies), so a DB outage doesn't restart the container.
-// - /health/ready: PostgreSQL + MercadoPago; /health: those plus api, pos, payment_indexes.
-//   Unhealthy (e.g. DB unreachable) is 503 on both.
+// - /health/ready: PostgreSQL + MercadoPago, each bounded to ~3s; /health: those plus api,
+//   pos, payment_indexes. Unhealthy (e.g. DB unreachable) is 503 on both, so an unreachable
+//   POS URL also makes /health (not /health/ready) return 503.
 // All three are anonymous, so the writer only emits each check's status and a generic
 // description; check details go to the server log (WriteSanitizedResponse).
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
