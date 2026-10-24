@@ -443,28 +443,21 @@
     private bool Validate()
     {
         Errors.Clear();
-        if (string.IsNullOrWhiteSpace(Form.Name))
-            Errors[nameof(Form.Name)] = "El nombre es requerido";
-
-        // #854: the same shared catalog rules the API enforces (lengths, defined unit). The
+        // #854: the same shared catalog rules the API enforces (required name, lengths, defined
+        // unit), shown with the validator's own copy so there is one source for the text. The
         // tax rate is checked below as a percentage, so the fraction rule is skipped here.
         foreach (var error in ProductValidator.Validate(Form.Name, Form.Description, Form.Barcode, Form.UnitType, 0m))
         {
-            switch (error.Field)
+            var key = error.Field switch
             {
-                case ProductField.Name when error.Code == ProductValidationCode.TooLong:
-                    Errors[nameof(Form.Name)] = $"El nombre puede tener hasta {ProductValidator.NameMaxLength} caracteres. Acortalo";
-                    break;
-                case ProductField.Description:
-                    Errors[nameof(Form.Description)] = $"La descripción puede tener hasta {ProductValidator.DescriptionMaxLength} caracteres. Acortala";
-                    break;
-                case ProductField.Barcode:
-                    Errors[nameof(Form.Barcode)] = $"El código de barras puede tener hasta {ProductValidator.BarcodeMaxLength} caracteres. Revisá que esté bien copiado";
-                    break;
-                case ProductField.UnitType:
-                    Errors[nameof(Form.UnitType)] = "Elegí Unidad o Peso";
-                    break;
-            }
+                ProductField.Name => nameof(Form.Name),
+                ProductField.Description => nameof(Form.Description),
+                ProductField.Barcode => nameof(Form.Barcode),
+                ProductField.UnitType => nameof(Form.UnitType),
+                _ => null,
+            };
+            if (key is not null)
+                Errors.TryAdd(key, error.Message);
         }
 
         // Invariant parse of the number inputs' DOM values: a culture-sensitive parse reads

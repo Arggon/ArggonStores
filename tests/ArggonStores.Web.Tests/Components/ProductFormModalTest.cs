@@ -155,7 +155,7 @@ public class ProductFormModalTest : BunitContext
         Cut.Find("#pfm-barcode").Change(new string('1', 51));
         Submit();
 
-        Assert.Equal("El código de barras puede tener hasta 50 caracteres. Revisá que esté bien copiado", Cut.Find("#pfm-barcode-error").TextContent);
+        Assert.Equal("El código de barras puede tener hasta 50 caracteres. Revisá que esté bien copiado.", Cut.Find("#pfm-barcode-error").TextContent);
         _productService.Verify(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -206,7 +206,7 @@ public class ProductFormModalTest : BunitContext
         Cut.Find("[data-testid='inventory-description-modal-save']").Click();
         Submit();
 
-        Assert.Equal("La descripción puede tener hasta 1000 caracteres. Acortala", Cut.Find("#pfm-description-error").TextContent);
+        Assert.Equal("La descripción puede tener hasta 1000 caracteres. Acortala.", Cut.Find("#pfm-description-error").TextContent);
         var button = Cut.Find("#pfm-description");
         Assert.Equal("true", button.GetAttribute("aria-invalid"));
         Assert.Equal("pfm-description-error", button.GetAttribute("aria-describedby"));
@@ -221,7 +221,7 @@ public class ProductFormModalTest : BunitContext
         Cut.Find("#pfm-unit-type").Change("Box");
         Submit();
 
-        Assert.Equal("Elegí Unidad o Peso", Cut.Find("#pfm-unit-type-error").TextContent);
+        Assert.Equal("Elegí Unidad o Peso.", Cut.Find("#pfm-unit-type-error").TextContent);
         var select = Cut.Find("#pfm-unit-type");
         Assert.Equal("true", select.GetAttribute("aria-invalid"));
         Assert.Equal("pfm-unit-type-error", select.GetAttribute("aria-describedby"));

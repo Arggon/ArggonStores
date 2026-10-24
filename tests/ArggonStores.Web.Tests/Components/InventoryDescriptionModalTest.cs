@@ -73,6 +73,34 @@ public class InventoryDescriptionModalTest : BunitContext
         Assert.Equal("10/1000", cut.Find("[data-testid='inventory-description-modal-counter']").TextContent.Trim());
     }
 
+    // #854 review: the counter is not a live region; only the near/at-limit status announces,
+    // and its text stays the same across keystrokes within a band.
+    [Fact]
+    public void LiveRegion_AnnouncesOnlyNearAndAtTheLimit()
+    {
+        var cut = Render<InventoryDescriptionModal>(p => p
+            .Add(c => c.IsOpen, true));
+
+        var counter = cut.Find("[data-testid='inventory-description-modal-counter']");
+        Assert.Null(counter.GetAttribute("aria-live"));
+        string Status() => cut.Find("[data-testid='inventory-description-modal-limit-status']").TextContent.Trim();
+        Assert.Equal("polite", cut.Find("[data-testid='inventory-description-modal-limit-status']").GetAttribute("aria-live"));
+
+        cut.Find("textarea").Input(new string('a', 10));
+        Assert.Equal("", Status());
+        cut.Find("textarea").Input(new string('a', 949));
+        Assert.Equal("", Status());
+
+        cut.Find("textarea").Input(new string('a', 950));
+        var near = Status();
+        Assert.Equal("Te quedan menos de 51 caracteres.", near);
+        cut.Find("textarea").Input(new string('a', 990));
+        Assert.Equal(near, Status());
+
+        cut.Find("textarea").Input(new string('a', 1000));
+        Assert.Equal("Llegaste al límite de 1000 caracteres.", Status());
+    }
+
     [Fact]
     public void ClickingCancel_FiresOnClose()
     {
