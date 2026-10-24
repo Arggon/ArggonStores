@@ -18,7 +18,7 @@ The migration runs in one transaction and holds `ACCESS EXCLUSIVE` on `Products`
 `dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; take the password from Key Vault and never paste it into notes or chat:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0'
+export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
 dotnet ef database update \
   --project src/api/ArggonStores.Infrastructure \
   --startup-project src/api/ArggonStores.Api \
@@ -26,7 +26,7 @@ dotnet ef database update \
 unset ConnectionStrings__DefaultConnection
 ```
 
-`Command Timeout=0` means no client-side timeout. `lock_timeout` still guards against lock queueing.
+`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated deploy uses 900s and 5s by default; see [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts) for the `MIGRATION_COMMAND_TIMEOUT=0` override.
 
 ## Ownership rules applied by the backfill
 

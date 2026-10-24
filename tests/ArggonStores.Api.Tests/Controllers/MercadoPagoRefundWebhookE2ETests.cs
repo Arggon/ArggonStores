@@ -1,0 +1,344 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ArggonStores.Application.Orders;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Tests.Controllers;
+
+/// <summary>
+/// #823 (QA P1): MercadoPago reports a refund / chargeback as a NEW notification for the
+/// SAME payment id. End to end on real Postgres: signed webhook -> controller -> inbox ->
+/// processor (re-reads the stubbed MP payment truth) -> order service.
+/// </summary>
+public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoRefundWebhookE2ETests>>, IAsyncLifetime
+{
+    private const string WebhookSecret = "e2e_refund_webhook_secret";
+    private const string AccessToken = "TEST_ACCESS_TOKEN_E2E";
+    private const string CollectorId = "246813579";
+    private const string PaymentId = "823001";
+
+    private static readonly Guid OrderId = Guid.Parse("82300000-0000-0000-0000-000000000001");
+    private static readonly Guid StoreId = Guid.Parse("82300000-0000-0000-0000-000000000002");
+    private static readonly Guid ProductId = Guid.Parse("82300000-0000-0000-0000-000000000003");
+    private static readonly Guid CategoryId = Guid.Parse("82300000-0000-0000-0000-000000000004");
+
+    private readonly PostgreSqlDatabaseFixture<MercadoPagoRefundWebhookE2ETests> _fixture;
+    private readonly PaymentTruth _truth = new();
+    private readonly E2EFactory _factory;
+    private HttpClient _client = null!;
+    private int _notificationId = 1000;
+
+    public MercadoPagoRefundWebhookE2ETests(PostgreSqlDatabaseFixture<MercadoPagoRefundWebhookE2ETests> fixture)
+    {
+        _fixture = fixture;
+        _factory = new E2EFactory(fixture.ConnectionString, _truth);
+    }
+
+    public async Task InitializeAsync()
+    {
+        _client = _factory.CreateClient();
+        await _fixture.ResetDatabaseAsync();
+        await SeedAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ApproveThenRefund_SamePaymentId_RefundsOrderAndRestoresStockOnce_ReplayIsNoOp()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var (paid, _) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Paid, paid.Status);
+        Assert.Equal(99m, await StockAsync());
+
+        var refundBody = await DeliverAndDrainAsync("refunded", 55m);
+
+        var (order, rows) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Refunded, order.Status);
+        Assert.NotNull(order.StockRestoredAt);
+        Assert.True(order.NeedsAttention);
+        Assert.Equal(OrderAttentionReason.Refunded, order.AttentionReason);
+        Assert.NotNull(order.AttentionRaisedAt);
+        var row = Assert.Single(rows, r => r.ProviderPaymentId == PaymentId);
+        Assert.Equal(PaymentStatus.Refunded, row.Status);
+        Assert.Equal(55m, row.RefundedAmount);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+        var raisedAt = order.AttentionRaisedAt;
+
+        // A true replay (identical notification) stays deduped: the stored event is not
+        // requeued and nothing changes.
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(refundBody)).StatusCode);
+        var stored = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        await DrainAsync();
+
+        var (replayed, _) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Refunded, replayed.Status);
+        Assert.Equal(raisedAt, replayed.AttentionRaisedAt);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+    }
+
+    [Fact]
+    public async Task ChargebackAfterRefund_SamePaymentId_EscalatesFlagWithoutSecondRestore()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        await DeliverAndDrainAsync("refunded", 55m);
+        await DeliverAndDrainAsync("charged_back", 55m);
+
+        var (order, rows) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Refunded, order.Status);
+        Assert.Equal(OrderAttentionReason.ChargedBack, order.AttentionReason);
+        Assert.Equal("charged_back", Assert.Single(rows, r => r.ProviderPaymentId == PaymentId).ProviderStatus);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+        Assert.Equal(WebhookEventStatus.Processed, (await SingleEventAsync()).Status);
+    }
+
+    [Fact]
+    public async Task NewDelivery_WhileEventIsProcessing_RequeuesIt()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
+        Guid eventId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var claimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5));
+            eventId = Assert.Single(claimed).Id;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(eventId, stored.Id);
+        Assert.Equal(WebhookEventStatus.Pending, stored.Status);
+        Assert.Null(stored.LockedUntil);
+    }
+
+    [Fact]
+    public async Task NewDelivery_ForFailedEvent_LeavesItFailed()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.WebhookEvents
+                .Where(e => e.ProviderReference == PaymentId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.Status, WebhookEventStatus.Failed)
+                    .SetProperty(e => e.LastError, "dead-lettered"));
+        }
+
+        var failed = await SingleEventAsync();
+        var newBody = NextBody();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var delivery = new WebhookEvent(Guid.NewGuid(), failed.Provider, PaymentId, newBody, DateTime.UtcNow, failed.StoreId);
+            Assert.False(await repository.RequeueOnNewDeliveryAsync(delivery));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(failed.Id, stored.Id);
+        Assert.Equal(WebhookEventStatus.Failed, stored.Status);
+        Assert.Equal(failed.RawPayload, stored.RawPayload);
+        Assert.Equal("dead-lettered", stored.LastError);
+    }
+
+    [Fact]
+    public async Task RequeueOnNewDelivery_IdenticalPayload_IsNotRequeued()
+    {
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        var processed = await SingleEventAsync();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var replay = new WebhookEvent(Guid.NewGuid(), processed.Provider, PaymentId, processed.RawPayload, DateTime.UtcNow, processed.StoreId);
+            Assert.False(await repository.RequeueOnNewDeliveryAsync(replay));
+        }
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Processed, stored.Status);
+        Assert.Equal(processed.ProcessedAt, stored.ProcessedAt);
+    }
+
+    private async Task<string> DeliverAndDrainAsync(string status, decimal refunded, string action = "payment.updated")
+    {
+        _truth.Status = status;
+        _truth.Refunded = refunded;
+        var body = NextBody(action);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(body)).StatusCode);
+        Assert.Equal(WebhookEventStatus.Pending, (await SingleEventAsync()).Status);
+        await DrainAsync();
+        Assert.Equal(WebhookEventStatus.Processed, (await SingleEventAsync()).Status);
+        return body;
+    }
+
+    // The hosted worker also runs in the test host; drain cooperatively until no event
+    // is Pending or Processing.
+    private async Task DrainAsync()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+                var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
+                foreach (var claimed in await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)))
+                {
+                    var result = await processor.ProcessAsync(claimed);
+                    Assert.True(result.Succeeded, claimed.LastError);
+                }
+            }
+
+            var stored = await SingleEventAsync();
+            if (stored.Status is WebhookEventStatus.Processed or WebhookEventStatus.Failed)
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("Webhook event was not processed.");
+    }
+
+    private string NextBody(string action = "payment.updated")
+    {
+        var id = Interlocked.Increment(ref _notificationId);
+        return $"{{\"id\":{id},\"topic\":\"payment\",\"action\":\"{action}\",\"data\":{{\"id\":\"{PaymentId}\"}}}}";
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string body)
+    {
+        var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var manifest = $"id:{PaymentId};request-id:req-e2e;ts:{ts};";
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(WebhookSecret));
+        var signature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(manifest))).ToLowerInvariant();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={PaymentId}&cliente={StoreId}")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
+        request.Headers.Add("x-request-id", "req-e2e");
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<WebhookEvent> SingleEventAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        return await context.WebhookEvents.AsNoTracking().SingleAsync(e => e.ProviderReference == PaymentId);
+    }
+
+    private async Task<(EcommerceOrder Order, List<PaymentTransaction> Rows)> LoadAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == OrderId);
+        var rows = await context.PaymentTransactions.AsNoTracking().Where(t => t.EcommerceOrderId == OrderId).ToListAsync();
+        return (order, rows);
+    }
+
+    private async Task<decimal> StockAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        return await context.StoreInventories.AsNoTracking()
+            .Where(i => i.StoreId == StoreId && i.ProductId == ProductId).Select(i => i.Stock).SingleAsync();
+    }
+
+    private async Task<List<StockMovement>> RestoreMovementsAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        return await context.StockMovements.AsNoTracking()
+            .Where(m => m.EcommerceOrderId == OrderId && m.Reason == StockMovementReason.OrderStockRestore)
+            .ToListAsync();
+    }
+
+    private async Task SeedAsync()
+    {
+        var now = DateTime.UtcNow;
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+
+        context.Stores.Add(new Store(StoreId, "Refund E2E Store", "823 Refund Ave", null, null, null, null, null, null, "refund-e2e", now));
+        context.Categories.Add(new Category { Id = CategoryId, Name = "Refund E2E Category" });
+        context.Products.Add(new Product(ProductId, "REFUNDE2E001", "Refund E2E Product", null, UnitType.Unit, 0.10m, CategoryId, now, true));
+        context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 1, now));
+        context.StoreProductPrices.Add(new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = ProductId, Price = 50m, UpdatedAt = now });
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: await protector.EncryptAsync(AccessToken),
+            publicKey: "TEST_PUBLIC_KEY_E2E",
+            webhookSecretEncrypted: await protector.EncryptAsync(WebhookSecret),
+            mode: "sandbox",
+            collectorId: CollectorId,
+            userId: CollectorId,
+            refreshTokenEncrypted: null);
+        context.StoreSettings.Add(settings);
+
+        context.EcommerceOrders.Add(new EcommerceOrder(OrderId, StoreId, Guid.Empty, null!, "Refund E2E Customer", "refund-e2e@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        {
+            Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Refund E2E Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)],
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    private sealed class PaymentTruth
+    {
+        public volatile string Status = "approved";
+        public decimal Refunded;
+    }
+
+    private sealed class TruthHttpClient(PaymentTruth truth) : MercadoPago.Http.IHttpClient
+    {
+        public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
+            MercadoPago.Http.MercadoPagoRequest request,
+            MercadoPago.Http.IRetryStrategy retryStrategy,
+            CancellationToken cancellationToken)
+        {
+            var body = JsonSerializer.Serialize(new
+            {
+                id = long.Parse(PaymentId),
+                external_reference = OrderId.ToString(),
+                status = truth.Status,
+                transaction_amount = 55m,
+                transaction_amount_refunded = truth.Refunded,
+                currency_id = "ARS",
+                collector_id = long.Parse(CollectorId),
+            });
+            return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(200, new Dictionary<string, string>(), body));
+        }
+    }
+
+    private sealed class E2EFactory(string connectionString, PaymentTruth truth) : IntegrationTestFactory(connectionString)
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureServices(services =>
+                services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(new TruthHttpClient(truth))));
+        }
+    }
+}

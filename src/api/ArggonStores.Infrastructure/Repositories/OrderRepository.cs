@@ -27,6 +27,26 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         _context.PaymentTransactions.Add(paymentTransaction);
     }
 
+    public void AddAttentionHistory(OrderAttentionHistory entry)
+    {
+        _context.OrderAttentionHistory.Add(entry);
+    }
+
+    public async Task<List<(OrderAttentionHistory Entry, string? ResolvedByName)>> GetAttentionHistoryAsync(Guid orderId, Guid storeId, int limit, CancellationToken cancellationToken = default)
+    {
+        var rows = await (
+            from h in _context.OrderAttentionHistory.AsNoTracking()
+            where h.OrderId == orderId && h.StoreId == storeId
+            join u in _context.Users on h.ResolvedBy equals (Guid?)u.Id into users
+            from u in users.DefaultIfEmpty()
+            orderby h.CreatedAt descending, h.Event descending
+            select new { Entry = h, Name = u == null ? null : u.FullName })
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r => (r.Entry, (string?)r.Name)).ToList();
+    }
+
     public async Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default)
     {
         var affected = await _context.EcommerceOrders

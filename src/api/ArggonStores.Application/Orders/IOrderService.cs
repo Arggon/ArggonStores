@@ -23,8 +23,26 @@ public interface IOrderService
     /// </summary>
     Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerPaymentId, string paymentStatus, string? providerStatus, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// #749: a refund, chargeback, mediation or partial refund reported by MercadoPago for
+    /// <paramref name="providerPaymentId"/>, under the order's FOR UPDATE lock. A full refund
+    /// or chargeback of the payment that paid a Paid order moves it to Refunded and restores
+    /// its stock exactly once; mediation and partial refunds only raise the attention flag.
+    /// A replay of the same provider status, an unknown payment id or an order that is not
+    /// Paid/Refunded is a logged no-op. Returns the order (unchanged when ignored).
+    /// </summary>
+    Task<EcommerceOrderDto> ApplyPaymentReversalAsync(Guid orderId, string providerPaymentId, PaymentReversal reversal, string? providerStatus, decimal? refundedAmount, CancellationToken cancellationToken = default);
+
     /// <summary>Orders with an active attention flag, scoped to the store (#758).</summary>
     Task<PaginatedResponse<EcommerceOrderDto>> GetNeedsAttentionOrdersAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The order's attention history, newest first, capped at the latest
+    /// OrderService.AttentionHistoryLimit (200) rows (#783). Null when the order is not in
+    /// <paramref name="storeId"/>. ResolvedBy and the MercadoPago payment id are filled only
+    /// when <paramref name="includeAdminFields"/> (store admins, i.e. Managers).
+    /// </summary>
+    Task<List<OrderAttentionHistoryDto>?> GetAttentionHistoryAsync(Guid orderId, Guid storeId, bool includeAdminFields, CancellationToken cancellationToken = default);
 
     /// <summary>How many orders have an active attention flag, scoped to the store (#758).</summary>
     Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default);

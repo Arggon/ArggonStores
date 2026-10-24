@@ -49,7 +49,7 @@ Para **reimprimir**:
 
 No se puede enviar el recibo por email ni por WhatsApp.
 
-> **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA).
+> **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA). Cómo facturar mientras tanto: [capítulo 5](05-ticket-y-factura.md).
 
 No hay una lista de impresoras compatibles. Si el navegador no soporta la impresión USB, vas a ver **WebUSB no soportado**. Si no encuentra una impresora, vas a ver **No se encontró una impresora térmica compatible**. Un consejo práctico (no es una garantía): usá Chrome o Edge en una computadora.
 

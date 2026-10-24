@@ -1,3 +1,4 @@
+using ArggonStores.Domain.ValueObjects;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -90,8 +91,24 @@ public class StoresRegisterErrorSanitizationTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal(
-            "Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).",
+            StoreSubdomain.InvalidFormatMessage,
             body);
+    }
+
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("  WWW  ")]
+    public async Task Register_WhenSubdomainReserved_Returns400WithReservedMessage(string subdomain)
+    {
+        await _fixture.ResetDatabaseAsync();
+
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(StoreSubdomain.ReservedMessage, await response.Content.ReadAsStringAsync());
     }
 
     private static CreateStoreDto ValidRequest(string subdomain) => new()

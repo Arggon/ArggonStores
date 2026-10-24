@@ -38,6 +38,16 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     /// <summary>Tracks a new PaymentTransaction row for insert (#759: one row per MP payment id).</summary>
     void AddPaymentTransaction(PaymentTransaction paymentTransaction);
 
+    /// <summary>Tracks a new append-only attention history row for insert (#783). There is no update or delete.</summary>
+    void AddAttentionHistory(OrderAttentionHistory entry);
+
+    /// <summary>
+    /// The order's attention history, newest first and capped at <paramref name="limit"/> rows,
+    /// with the resolver's full name, scoped to <paramref name="storeId"/> (#783). Uses
+    /// IX_OrderAttentionHistory_OrderId_CreatedAt.
+    /// </summary>
+    Task<List<(OrderAttentionHistory Entry, string? ResolvedByName)>> GetAttentionHistoryAsync(Guid orderId, Guid storeId, int limit, CancellationToken cancellationToken = default);
+
     Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default);
 
     /// <summary>

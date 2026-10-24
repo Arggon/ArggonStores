@@ -1049,6 +1049,11 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             throw new InvalidOperationException("Simulated database failure.");
         }
 
+        public Task<bool> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
             int batchSize,
             DateTime now,
