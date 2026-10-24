@@ -373,6 +373,49 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.False(string.IsNullOrWhiteSpace(OrderAttentionDisplay.GetBannerMessage(reason)));
     }
 
+    [Theory]
+    [InlineData("Refunded", "Refunded", "El pedido quedó como Reembolsado.")]
+    [InlineData("ChargedBack", "Refunded", "El pedido quedó como Reembolsado.")]
+    [InlineData("Refunded", "Paid", "El pedido sigue como Pagada")]
+    [InlineData("ChargedBack", "Paid", "El pedido sigue como Pagada")]
+    [InlineData("Refunded", "Fulfilled", "El pedido ya estaba Completada")]
+    [InlineData("ChargedBack", "Fulfilled", "El pedido ya estaba Completada")]
+    public void BannerMessage_RefundCopy_DependsOnOrderStatus(string reason, string status, string expected)
+    {
+        var message = OrderAttentionDisplay.GetBannerMessage(reason, status);
+
+        Assert.Contains(expected, message);
+        if (status != "Refunded")
+        {
+            Assert.DoesNotContain("quedó como Reembolsado", message);
+        }
+    }
+
+    [Fact]
+    public void Detail_PaidOrderWithRefundedDuplicate_BannerSaysStillPaid()
+    {
+        var paid = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente Duplicado",
+            Status = "Paid",
+            PaymentStatus = "Paid",
+            Total = 1500m,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AttentionReason = "Refunded",
+            NeedsAttention = true,
+        };
+        SetupList(paid);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Duplicado", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        var message = cut.Find("#order-attention-message").TextContent;
+        Assert.Contains("sigue como Pagada", message);
+        Assert.DoesNotContain("quedó como Reembolsado", message);
+    }
+
     [Fact]
     public void ResolvedFlag_ShowsNoBadge()
     {

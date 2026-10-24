@@ -161,6 +161,55 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     }
 
     [Fact]
+    public async Task RefundAfterApprovalEventDeadLettered_DoesNotReviveIt_UntilManualRequeue()
+    {
+        // #864: the approval's inbox event is dead-lettered (Failed). A later refund
+        // notification for the same payment id leaves it Failed and the order unchanged;
+        // only the operator's manual requeue (runbook) processes it.
+        await DeliverAndDrainAsync("approved", 0m, "payment.created");
+        Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.WebhookEvents
+                .Where(e => e.ProviderReference == PaymentId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.Status, WebhookEventStatus.Failed)
+                    .SetProperty(e => e.LastError, "dead-lettered"));
+        }
+
+        _truth.Status = "refunded";
+        _truth.Refunded = 55m;
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
+        await DrainAsync();
+
+        var stored = await SingleEventAsync();
+        Assert.Equal(WebhookEventStatus.Failed, stored.Status);
+        Assert.Equal("dead-lettered", stored.LastError);
+        var (order, _) = await LoadAsync();
+        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+        Assert.Null(order.StockRestoredAt);
+        Assert.Equal(99m, await StockAsync());
+        Assert.Empty(await RestoreMovementsAsync());
+
+        // Manual requeue (what POST api/webhooks/events/{id}/requeue does): the event
+        // re-reads the MP truth and the refund is applied once.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+            var failed = await repository.GetByIdAsync(stored.Id);
+            Assert.NotNull(failed);
+            failed.Requeue();
+            await repository.SaveAsync();
+        }
+
+        await DrainAsync();
+        Assert.Equal(WebhookEventStatus.Processed, (await SingleEventAsync()).Status);
+        Assert.Equal(EcommerceOrderStatus.Refunded, (await LoadAsync()).Order.Status);
+        Assert.Equal(100m, await StockAsync());
+        Assert.Single(await RestoreMovementsAsync());
+    }
+
+    [Fact]
     public async Task RequeueOnNewDelivery_IdenticalPayload_IsNotRequeued()
     {
         await DeliverAndDrainAsync("approved", 0m, "payment.created");

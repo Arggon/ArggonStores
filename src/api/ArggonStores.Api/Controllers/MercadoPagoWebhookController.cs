@@ -170,8 +170,10 @@ public class MercadoPagoWebhookController : ControllerBase
         }
         else
         {
-            _logger.LogDebug(
-                "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId}.",
+            // #864: one Warning line, no stack trace (a Failed event is left for the
+            // operator's manual requeue, see docs/runbooks/requeue-failed-webhook-event.md).
+            _logger.LogWarning(
+                "Duplicate MercadoPago webhook delivery for {ProviderReference} of store {StoreId}: the stored event was not requeued (identical payload or event Failed).",
                 notification.PaymentId,
                 storeId);
         }

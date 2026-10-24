@@ -76,8 +76,30 @@ public static class OrderAttentionDisplay
         _ => "Necesita atención"
     };
 
-    /// <summary>Banner headline telling the Manager what happened and what to do.</summary>
-    public static string GetBannerMessage(string? reason) => reason?.Trim().ToLowerInvariant() switch
+    /// <summary>
+    /// Banner headline telling the Manager what happened and what to do. Refund and
+    /// chargeback copy depends on the order status (#864): only a Refunded order "quedó
+    /// como Reembolsado"; a Paid order (the extra charge of a double payment was reversed)
+    /// and a Fulfilled order (no automatic status or stock change) get their own copy.
+    /// </summary>
+    public static string GetBannerMessage(string? reason, string? status = null)
+    {
+        var normalizedReason = reason?.Trim().ToLowerInvariant();
+        var normalizedStatus = status?.Trim().ToLowerInvariant();
+        if (normalizedReason is "refunded" or "chargedback" && normalizedStatus is "paid" or "fulfilled")
+        {
+            var what = normalizedReason == "refunded"
+                ? "Pago reembolsado en Mercado Pago."
+                : "Contracargo: el cliente desconoció un pago en Mercado Pago.";
+            return normalizedStatus == "paid"
+                ? $"{what} El pedido sigue como Pagada porque otro pago lo cubre; el stock no cambió."
+                : $"{what} El pedido ya estaba Completada: no cambió de estado ni se repuso stock. Revisalo a mano.";
+        }
+
+        return GetDefaultBannerMessage(normalizedReason);
+    }
+
+    private static string GetDefaultBannerMessage(string? reason) => reason switch
     {
         "refundrequired" => "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.",
         "doublecharge" => "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago.",
