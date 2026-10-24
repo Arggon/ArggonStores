@@ -24,9 +24,9 @@ public interface IWebhookEventRepository
     /// </summary>
     Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default);
 
-    Task<WebhookEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default);
 
     Task<int> DeleteProcessedOlderThanAsync(DateTime cutoff, CancellationToken cancellationToken = default);
 }

@@ -22,6 +22,13 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
 
     private HttpClient _managerClient = null!;
     private HttpClient _anonymousClient = null!;
+    private HttpClient _managerBClient = null!;
+    private HttpClient _managerNoStoreClient = null!;
+
+    private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-0730-0000-0000-00000000000a");
+    private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-0730-0000-0000-00000000000b");
+    private static readonly Guid StoreBFailedEventId = Guid.Parse("bbbbbbbb-0730-0000-0000-0000000000e1");
+    private static readonly Guid StorelessFailedEventId = Guid.Parse("cccccccc-0730-0000-0000-0000000000e2");
 
     private static readonly Guid FailedEventId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid ProcessingEventId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
@@ -37,9 +44,15 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
     {
         _managerClient = _factory.CreateClient();
         _anonymousClient = _factory.CreateClient();
+        _managerBClient = _factory.CreateClient();
+        _managerNoStoreClient = _factory.CreateClient();
 
         _managerClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreAId));
+        _managerBClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreBId));
+        _managerNoStoreClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", null));
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -49,6 +62,8 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
     {
         _managerClient.Dispose();
         _anonymousClient.Dispose();
+        _managerBClient.Dispose();
+        _managerNoStoreClient.Dispose();
         await _factory.DisposeAsync();
     }
 
@@ -127,7 +142,74 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    private static string GenerateTestToken(string role)
+    [Fact]
+    public async Task ListFailed_TwoStores_EachManagerSeesOnlyOwnStoreEvents_AndStorelessIsHidden()
+    {
+        var idsA = await GetFailedIdsAsync(_managerClient);
+        var idsB = await GetFailedIdsAsync(_managerBClient);
+
+        Assert.Equal([FailedEventId], idsA);
+        Assert.Equal([StoreBFailedEventId], idsB);
+        Assert.DoesNotContain(StorelessFailedEventId, idsA);
+        Assert.DoesNotContain(StorelessFailedEventId, idsB);
+    }
+
+    [Fact]
+    public async Task Requeue_OtherStoresEvent_Returns404_AndLeavesEventUntouched()
+    {
+        var response = await _managerBClient.PostAsync($"/api/webhooks/events/{FailedEventId}/requeue", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ArggonStores.Infrastructure.Data.PosDbContext>();
+        var webhookEvent = await context.WebhookEvents.SingleAsync(we => we.Id == FailedEventId);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.Equal("Provider API unavailable.", webhookEvent.LastError);
+    }
+
+    [Fact]
+    public async Task Requeue_StorelessEvent_Returns404ForStoreManagers()
+    {
+        var responseA = await _managerClient.PostAsync($"/api/webhooks/events/{StorelessFailedEventId}/requeue", null);
+        var responseB = await _managerBClient.PostAsync($"/api/webhooks/events/{StorelessFailedEventId}/requeue", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, responseA.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, responseB.StatusCode);
+    }
+
+    [Fact]
+    public async Task Requeue_OwnStoreEvent_KeepsLastErrorHistory()
+    {
+        var response = await _managerClient.PostAsync($"/api/webhooks/events/{FailedEventId}/requeue", null);
+        Assert.True(response.IsSuccessStatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ArggonStores.Infrastructure.Data.PosDbContext>();
+        var webhookEvent = await context.WebhookEvents.SingleAsync(we => we.Id == FailedEventId);
+        Assert.Equal(WebhookEventStatus.Pending, webhookEvent.Status);
+        Assert.Equal("Provider API unavailable.", webhookEvent.LastError);
+    }
+
+    [Fact]
+    public async Task Endpoints_ManagerWithoutStoreClaim_Return403()
+    {
+        var list = await _managerNoStoreClient.GetAsync("/api/webhooks/events/failed");
+        var requeue = await _managerNoStoreClient.PostAsync($"/api/webhooks/events/{StorelessFailedEventId}/requeue", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, requeue.StatusCode);
+    }
+
+    private static async Task<List<Guid>> GetFailedIdsAsync(HttpClient client)
+    {
+        var response = await client.GetAsync("/api/webhooks/events/failed?take=200");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetGuid()).ToList();
+    }
+
+    private static string GenerateTestToken(string role, Guid? storeId)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
@@ -144,6 +226,11 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
             new(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId is Guid sid)
+        {
+            claims.Add(new Claim("StoreId", sid.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -164,7 +251,8 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
             "MercadoPago",
             "12345",
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"12345\"}}",
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            StoreAId);
         failedEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
         failedEvent.MarkFailed("Provider API unavailable.");
         await context.WebhookEvents.AddAsync(failedEvent);
@@ -174,7 +262,8 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
             "MercadoPago",
             "22222",
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"22222\"}}",
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            StoreAId);
         processingEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
         await context.WebhookEvents.AddAsync(processingEvent);
 
@@ -183,10 +272,32 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
             "MercadoPago",
             "33333",
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"33333\"}}",
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            StoreAId);
         processedEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
         processedEvent.MarkProcessed();
         await context.WebhookEvents.AddAsync(processedEvent);
+
+        var storeBEvent = new WebhookEvent(
+            StoreBFailedEventId,
+            "MercadoPago",
+            "44444",
+            "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"44444\"}}",
+            DateTime.UtcNow,
+            StoreBId);
+        storeBEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+        storeBEvent.MarkFailed("Store B failure.");
+        await context.WebhookEvents.AddAsync(storeBEvent);
+
+        var storelessEvent = new WebhookEvent(
+            StorelessFailedEventId,
+            "MercadoPago",
+            "55555",
+            "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"55555\"}}",
+            DateTime.UtcNow);
+        storelessEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
+        storelessEvent.MarkFailed("Store-less failure.");
+        await context.WebhookEvents.AddAsync(storelessEvent);
 
         await context.SaveChangesAsync();
     }
