@@ -100,12 +100,17 @@ The app learns about refunds, chargebacks and mediations from Mercado Pago's not
 |---|---|
 | Full refund or chargeback of a **Pagada** order | The order becomes **Reembolsado**, stock is restored **automatically, once**, and the **Reembolsado** or **Contracargo** alert appears. If the order had a recorded sale, that sale is voided. |
 | Full refund or chargeback of a **Completada** order | Only the alert appears and the refunded amount is recorded. Status and stock don't change: you decide what to do with returned goods. |
-| Order paid twice (**Cobro duplicado**) and one payment is refunded | Only the alert appears. The order stays **Pagada** because the other payment covers it, and stock doesn't change. |
+| Order paid twice (**Cobro duplicado**) and one payment is refunded | The **Reembolsado** alert replaces **Cobro duplicado**, so the "Cobro duplicado" label is no longer shown. The order stays **Pagada** because the other payment covers it, and stock doesn't change. |
 | **Anulada** order with **Reembolso pendiente**, then refunded | The app records the refund on the payment and the **Reembolso pendiente** alert resolves itself. Stock doesn't change (it was restored on cancel). |
 | **Reembolso parcial** (partial refund) | Alert only, for manual review. Status and stock don't change on their own. TODO: update if the partial-refund decision changes. |
 | **En mediación** (in mediation) | Alert only. Status and stock don't change. |
 
-A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**). If you see "El stock de este pedido no se repuso", the stock wasn't restored automatically: check it by hand. Restored stock shows as an inbound movement in the Panel's **Movimientos recientes**. TODO: the movement note (refund or chargeback, plus the Mercado Pago payment number) is saved, but the app doesn't show it today.
+> **Watch the alert text:** the **Reembolsado** and **Contracargo** alerts currently always say "El pedido quedó como Reembolsado." ("The order is now Refunded"), even for **Completada** and double-charge orders, which don't become **Reembolsado**. This is a known copy bug in #823. Check the order's **Estado**: if it's still **Pagada** or **Completada**, ignore that sentence.
+
+A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**) and one of these texts:
+
+- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario)." (stock restored automatically): the stock came back on its own as an inbound movement in **Inventario**. Nothing to do.
+- "El stock de este pedido no se repuso." (stock wasn't restored): check and fix it by hand in **Inventario**. TODO: the movement note (refund or chargeback, plus the Mercado Pago payment number) is saved, but the app doesn't show it today.
 
 To clear any of these alerts, review the case and tap **Marcar como resuelto**.
 
