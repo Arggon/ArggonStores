@@ -85,7 +85,9 @@ public class MercadoPagoHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy($"MercadoPago health check failed: {ex.Message}");
+            // Issue #791: no raw exception or provider text in the description; the exception
+            // is attached and logged server-side by the health response writer.
+            return HealthCheckResult.Unhealthy("MercadoPago health check failed", ex);
         }
     }
 
