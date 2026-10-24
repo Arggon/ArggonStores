@@ -12,7 +12,7 @@
 #
 # Usage: scripts/ci/playwright-chromium-ready.sh BROWSERS_JSON BROWSERS_PATH
 set -uo pipefail
-LDD="${PW_READY_LDD:-ldd}"   # overridable for hermetic tests
+LDD="${PW_READY_LDD:-ldd}"   # test-only override (hermetic harness)
 json="${1:-}"; dir="${2:-}"
 no() { echo "ready=false"; [ -n "${1:-}" ] && echo "reason: $1" >&2; exit 0; }
 [ -f "$json" ] || no "browsers.json not found: $json"
@@ -36,16 +36,28 @@ done <<<"$revs"
 shell_dir="$(grep '^chromium_headless_shell-' <<<"$revs")"
 # Binary location by architecture (#809): Playwright ships chrome-headless-shell-linux64 on
 # x64 and chrome-headless-shell-linux-arm64 on arm64. If the expected folder is absent
-# (layout change), accept exactly one chrome-headless-shell-*/chrome-headless-shell.
-case "${PW_READY_ARCH:-$(uname -m)}" in
-  x86_64|amd64) sub=chrome-headless-shell-linux64 ;;
-  aarch64|arm64) sub=chrome-headless-shell-linux-arm64 ;;
-  *) sub="" ;;
+# (layout change), accept exactly one chrome-headless-shell-*/chrome-headless-shell for the
+# agent's OWN arch (x64: names without "arm64"; arm64: names with "arm64"). Unknown arch: no
+# fallback, so ready=false and the caller does a full install.
+# PW_READY_ARCH and PW_READY_LDD are test-only overrides (hermetic harness); CI never sets them.
+# `uname -m` aliases are normalized: x86_64/amd64 -> x64, aarch64/arm64 -> arm64.
+raw="${PW_READY_ARCH:-$(uname -m 2>/dev/null)}"
+case "$raw" in
+  x86_64|amd64) arch=x64; sub=chrome-headless-shell-linux64 ;;
+  aarch64|arm64) arch=arm64; sub=chrome-headless-shell-linux-arm64 ;;
+  *) no "unsupported architecture: ${raw:-unknown}" ;;
 esac
 bin="$dir/$shell_dir/$sub/chrome-headless-shell"
-if [ -z "$sub" ] || [ ! -x "$bin" ]; then
-  shopt -s nullglob; found=("$dir/$shell_dir"/chrome-headless-shell-*/chrome-headless-shell); shopt -u nullglob
-  [ "${#found[@]}" -eq 1 ] || no "headless shell binary not found under $dir/$shell_dir (${#found[@]} candidates)"
+if [ ! -x "$bin" ]; then
+  shopt -s nullglob; found=()
+  for c in "$dir/$shell_dir"/chrome-headless-shell-*/chrome-headless-shell; do
+    case "$sub:${c#"$dir/$shell_dir/"}" in
+      *arm64:*arm64*/*) found+=("$c") ;;
+      *linux64:*arm64*/*) ;;
+      *linux64:*) found+=("$c") ;;
+    esac
+  done; shopt -u nullglob
+  [ "${#found[@]}" -eq 1 ] || no "headless shell binary for $arch not found under $dir/$shell_dir (${#found[@]} candidates)"
   bin="${found[0]}"
 fi
 [ -x "$bin" ] || no "headless shell binary not executable: $bin"
