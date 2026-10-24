@@ -40,6 +40,50 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         Assert.True(overflow <= 0, $"Pedidos scrolls sideways by {overflow}px at {width}px with 200% text.");
     }
 
+    // #824 QA P2: the order modal's header pushed the close button past the dialog's
+    // right edge at 360px with 200% text, and the dialog scrolled sideways.
+    [Theory]
+    [InlineData(360)]
+    [InlineData(412)]
+    public async Task OrderModal_With200PercentText_HasNoHorizontalOverflowAndCloseButtonInView(int width)
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SeedOrderViaApiAsync();
+
+        await Page.SetViewportSizeAsync(width, 800);
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var card = Page.Locator("[data-testid^='order-card-']").First;
+        await Expect(card).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
+        await card.ClickAsync();
+
+        var dialog = Page.GetByRole(AriaRole.Dialog);
+        await Expect(dialog.GetByRole(AriaRole.Heading, new() { Name = "Detalles del pedido" }))
+            .ToBeVisibleAsync(new() { Timeout = timeout });
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+
+        var dialogOverflow = await dialog.EvaluateAsync<int>("d => d.scrollWidth - d.clientWidth");
+        Assert.True(dialogOverflow <= 0, $"The order modal scrolls sideways by {dialogOverflow}px at {width}px with 200% text.");
+
+        var pageOverflow = await Page.EvaluateAsync<int>(
+            "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+        Assert.True(pageOverflow <= 0, $"Pedidos scrolls sideways by {pageOverflow}px with the modal open at {width}px.");
+
+        // The close button must sit fully inside the viewport and the dialog, and stay a 44px target.
+        var close = dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar", Exact = true });
+        await Expect(close).ToBeVisibleAsync(new() { Timeout = timeout });
+        var box = await close.EvaluateAsync<double[]>(
+            "b => { const r = b.getBoundingClientRect(); const d = b.closest('[role=dialog]').getBoundingClientRect();" +
+            " return [r.left, r.right, document.documentElement.clientWidth, d.left, d.right, r.width, r.height]; }");
+        Assert.True(
+            box[0] >= 0 && box[1] <= box[2] && box[0] >= box[3] && box[1] <= box[4] + 0.5,
+            $"Close button [{box[0]:0}, {box[1]:0}] is outside the viewport (0..{box[2]:0}) or the dialog ({box[3]:0}..{box[4]:0}) at {width}px.");
+        Assert.True(box[5] >= 44 && box[6] >= 44, $"Close button is {box[5]:0}x{box[6]:0}, under 44x44.");
+    }
+
     [Fact]
     public async Task Orders_MarkPaidButtonAndPagadaPill_PassColorContrast()
     {
@@ -61,15 +105,47 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             .ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
-        var results = await table.RunAxe(new AxeRunOptions
-        {
-            RunOnly = new RunOnlyOptions { Type = "rule", Values = ["color-contrast"] },
-        });
+        AssertNoContrastViolations(await table.RunAxe(ContrastOnly), "the orders table");
+    }
 
+    // Phone layout: the card actions ("Marcar como Pagado" on a pending order,
+    // "Completar" on a paid one) must pass color-contrast too.
+    [Fact]
+    public async Task Orders_PhoneMarkPaidAndCompletarButtons_PassColorContrast()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SeedOrderViaApiAsync();
+        await SeedOrderViaApiAsync();
+
+        await Page.SetViewportSizeAsync(360, 800);
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var actions = Page.Locator("[data-testid^='order-actions-']");
+        var markPaid = actions.GetByRole(AriaRole.Button, new() { Name = "Marcar como Pagado" });
+        await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        await markPaid.First.ClickAsync();
+        await Expect(actions.GetByRole(AriaRole.Button, new() { Name = "Completar" }).First)
+            .ToBeVisibleAsync(new() { Timeout = timeout });
+        await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        // Scan the card list (the parent of the order items), not the page shell.
+        var list = Page.Locator("[data-testid^='order-item-']").First.Locator("xpath=..");
+        AssertNoContrastViolations(await list.RunAxe(ContrastOnly), "the phone order cards");
+    }
+
+    private static readonly AxeRunOptions ContrastOnly = new()
+    {
+        RunOnly = new RunOnlyOptions { Type = "rule", Values = ["color-contrast"] },
+    };
+
+    private static void AssertNoContrastViolations(AxeResult results, string where)
+    {
         var offenders = results.Violations.Where(v => v.Id == "color-contrast").ToArray();
         Assert.True(
             offenders.Length == 0,
-            "color-contrast on the orders table:" + Environment.NewLine + string.Join(
+            $"color-contrast on {where}:" + Environment.NewLine + string.Join(
                 Environment.NewLine,
                 offenders.SelectMany(v => v.Nodes).Select(n => $"  {n.Html}")));
     }

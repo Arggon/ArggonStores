@@ -246,9 +246,8 @@
                         <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
                     </button>
 
-                    @* Same stopPropagation contract as the desktop actions cell:
-                       the status buttons must not bubble clicks OR keydowns up to
-                       the card's open-details handlers. *@
+                    @* The status buttons are siblings of the open-details button
+                       (#804), not inside it, so no stopPropagation is needed here. *@
                     <div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-outline-variant/20" data-testid="@($"order-actions-{order.Id}")">
                         @if (order.Status == "PendingPayment")
                         {
@@ -347,13 +346,16 @@
                      DescribedBy="@(selectedOrder.NeedsAttention ? "order-attention-banner" : null)"
                      Class="glass-modal rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseOrderDetails">
-            <div class="flex justify-between items-start mb-6">
-                <div>
-                    <h2 id="@orderDetailTitleId" tabindex="-1" @ref="orderDetailHeading" class="text-xl font-bold text-on-surface focus:outline-none">Detalles del pedido</h2>
-                    <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
+            @* #824 QA P2: at 360px with 200% text the title + token pushed the X past the
+               dialog edge. The title column shrinks and wraps (min-w-0 flex-1); the X is a
+               44px target pinned top-right (shrink-0). *@
+            <div class="flex items-start gap-2 mb-6" data-testid="order-detail-header">
+                <div class="min-w-0 flex-1">
+                    <h2 id="@orderDetailTitleId" tabindex="-1" @ref="orderDetailHeading" lang="es" class="text-xl font-bold text-on-surface focus:outline-none [overflow-wrap:break-word] hyphens-auto">Detalles del pedido</h2>
+                    <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="order-detail-token">@selectedOrder.OrderToken</p>
                 </div>
-                <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                <button type="button" @onclick="CloseOrderDetails" aria-label="Cerrar" data-testid="order-detail-close" class="shrink-0 -mr-2 -mt-2 inline-flex items-center justify-center min-h-11 min-w-11 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
+                    <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">close</span>
                 </button>
             </div>
 
@@ -383,8 +385,9 @@
                             <span class="hidden sm:inline-flex shrink-0" data-testid="order-attention-icon" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">error</span></span>
                         }
                         @* #804: break-word only breaks a word that can't fit on its own line
-                           ("Reembolsado." at 360px/200% text); the mono ids keep anywhere. *@
-                        <div class="min-w-0 flex-1 [overflow-wrap:break-word]">
+                           ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
+                           break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
+                        <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
                             <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
@@ -424,7 +427,7 @@
 
             @if (selectedOrder.Status == "Refunded")
             {
-                <div data-testid="order-refunded-info" class="mb-6 min-w-0 [overflow-wrap:break-word] rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
+                <div data-testid="order-refunded-info" lang="es" class="mb-6 min-w-0 [overflow-wrap:break-word] hyphens-auto rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass("Refunded")">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</span>
                     <span class="ml-2">Motivo: @OrderAttentionDisplay.GetRefundedReasonLabel(selectedOrder.AttentionReason)</span>
                     @if (selectedOrder.StockRestoredAt is { } restoredAt)

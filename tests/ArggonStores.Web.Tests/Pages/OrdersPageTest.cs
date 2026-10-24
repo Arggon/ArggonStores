@@ -275,6 +275,32 @@ public class OrdersPageTest : BunitContext
         Assert.Contains("Detalles del pedido", cut.Markup);
     }
 
+    // #824 QA P2/P3: the modal header wraps (title column min-w-0 flex-1) and the
+    // close button is a named 44px target that never shrinks; long Spanish words in
+    // the header hyphenate (lang="es" + hyphens-auto).
+    [Fact]
+    public void DetailModal_Header_Wraps_AndCloseButtonIsNamed44pxTarget()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+        cut.InvokeAsync(() => MobileCard(cut).Click());
+
+        var header = cut.Find("[data-testid=order-detail-header]");
+        var title = header.FirstElementChild!;
+        Assert.Contains("min-w-0", title.ClassList);
+        Assert.Contains("flex-1", title.ClassList);
+        Assert.Equal("es", cut.Find("h2").GetAttribute("lang"));
+        Assert.Contains("hyphens-auto", cut.Find("h2").ClassList);
+
+        var close = cut.Find("[data-testid=order-detail-close]");
+        Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
+        Assert.Equal("button", close.GetAttribute("type"));
+        foreach (var cls in new[] { "shrink-0", "min-h-11", "min-w-11" })
+        {
+            Assert.Contains(cls, close.ClassList);
+        }
+    }
+
     [Fact]
     public void MobileCard_StatusButtons_AreNotNestedInsideTheOpenDetailsButton()
     {
