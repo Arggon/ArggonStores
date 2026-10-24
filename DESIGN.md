@@ -163,7 +163,16 @@ Used for floating search bars, modals, and the scrolled public header. Always co
 /* Light glass (search, modals) */
 .glass-modal {
   backdrop-filter: blur(20px);
-  background: rgba(247, 249, 251, 0.85);
+  background: rgba(247, 249, 251, 0.94);
+}
+
+/* Engines/renderers without backdrop-filter (Pedidos QA P3) showed the table
+   behind a modal sharply: fall back to an opaque surface so the panel never
+   becomes see-through. Same rule ships in Styles/app.css. */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-modal {
+    background: rgb(247, 249, 251);
+  }
 }
 
 /* Dark glass (header on dark chrome) */
@@ -180,6 +189,8 @@ Used for floating search bars, modals, and the scrolled public header. Always co
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 ```
+
+Modal glass is deliberately near-opaque (0.94): at 20px blur a lighter panel still let busy tables read through and the modal stopped being a focus surface. The `@supports not (backdrop-filter)` branch is mandatory whenever this class is used — a renderer without backdrop-filter must get an opaque panel, never the translucent 0.94 alone.
 
 ---
 

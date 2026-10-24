@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Deque.AxeCore.Commons;
 using Deque.AxeCore.Playwright;
 using Microsoft.Playwright;
@@ -38,6 +40,103 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         var overflow = await Page.EvaluateAsync<int>(
             "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(overflow <= 0, $"Pedidos scrolls sideways by {overflow}px at {width}px with 200% text.");
+
+        // #843: documentElement alone hides overflow that the manager shell contains:
+        // `main` is the scroll container (overflow-auto), so a pill wider than the card
+        // only scrolls `main` sideways. Measure that internal overflow too.
+        var mainOverflow = await Page.EvaluateAsync<int>(
+            "() => { const main = document.querySelector('main'); return main ? main.scrollWidth - main.clientWidth : 0; }");
+        Assert.True(mainOverflow <= 0, $"Pedidos' main scroll container overflows sideways by {mainOverflow}px at {width}px with 200% text.");
+    }
+
+    // #843 designer gate: the reflow check above seeds a plain order, so the "Reembolso
+    // pendiente" attention pill (the widest single item in the phone card) never rendered
+    // and its 52px overflow past the card only scrolled `main` internally. Seed an
+    // attention order (see SeedAttentionOrderAsync) and assert the badge really renders,
+    // stays inside its card and leaves both scroll containers clean at 200% text.
+    [Theory]
+    [InlineData(360)]
+    [InlineData(412)]
+    public async Task Orders_AttentionOrder_With200PercentText_HasNoInternalOverflow(int width)
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SeedAttentionOrderAsync();
+
+        await Page.SetViewportSizeAsync(width, 800);
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        await Expect(Page.Locator("[data-testid^='order-card-']").First)
+            .ToBeVisibleAsync(new() { Timeout = timeout });
+        var badge = Page.Locator("[data-testid^='order-attention-badge-mobile-']").First;
+        await Expect(badge).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+
+        var overflow = await Page.EvaluateAsync<int[]>(
+            """
+            () => {
+              const badge = document.querySelector("[data-testid^='order-attention-badge-mobile-']");
+              const card = badge.closest("[data-testid^='order-item-']");
+              const main = document.querySelector('main');
+              return [
+                main ? main.scrollWidth - main.clientWidth : 0,
+                document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                Math.ceil(badge.getBoundingClientRect().right - card.getBoundingClientRect().right),
+              ];
+            }
+            """);
+        Assert.True(overflow[0] <= 0, $"Pedidos' main scroll container overflows sideways by {overflow[0]}px at {width}px with 200% text.");
+        Assert.True(overflow[1] <= 0, $"Pedidos scrolls sideways by {overflow[1]}px at {width}px with 200% text.");
+        Assert.True(overflow[2] <= 0, $"The attention badge paints {overflow[2]}px past its order card at {width}px with 200% text.");
+    }
+
+    // #843 designer gate: the desktop table keeps one-line pills, so the Estado column has
+    // to be wide enough for the 124px status pill and the 142px attention badge (w-[10rem]
+    // = 136px of content). At w-[7rem]/88px they painted 42px past the cell border into the
+    // Pago and Total columns. Measure the real rects at lg and xl, with 100% and 200% text.
+    [Theory]
+    [InlineData(1024, 100)]
+    [InlineData(1024, 200)]
+    [InlineData(1280, 100)]
+    [InlineData(1280, 200)]
+    public async Task Orders_AttentionPills_StayInsideTheirEstadoCell(int width, int textScalePercent)
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SeedAttentionOrderAsync();
+
+        await Page.SetViewportSizeAsync(width, 900);
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var table = Page.Locator("table[data-testid='orders-table-desktop']");
+        await Expect(table).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Expect(table.Locator("[data-testid^='order-attention-badge-desktop-']").First)
+            .ToBeVisibleAsync(new() { Timeout = timeout });
+
+        if (textScalePercent != 100)
+        {
+            await Page.AddStyleTagAsync(new() { Content = $"html{{font-size:{textScalePercent}% !important}}" });
+            await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        }
+
+        var worst = await Page.EvaluateAsync<double>(
+            """
+            () => {
+              const table = document.querySelector("table[data-testid='orders-table-desktop']");
+              let worst = -Infinity;
+              for (const row of table.querySelectorAll('tbody tr')) {
+                const cell = row.children[2];
+                const cellRight = cell.getBoundingClientRect().right;
+                for (const pill of cell.querySelectorAll('span')) {
+                  worst = Math.max(worst, pill.getBoundingClientRect().right - cellRight);
+                }
+              }
+              return Number.isFinite(worst) ? worst : -1;
+            }
+            """);
+        Assert.True(worst <= 0, $"A Pedidos status/attention pill paints {worst}px past its Estado cell at {width}px with {textScalePercent}% text.");
     }
 
     // #824 QA P2: the order modal's header pushed the close button past the dialog's
@@ -150,7 +249,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
                 offenders.SelectMany(v => v.Nodes).Select(n => $"  {n.Html}")));
     }
 
-    private async Task SeedOrderViaApiAsync()
+    private async Task<Guid> SeedOrderViaApiAsync()
     {
         var accessToken = await LoginForAccessTokenAsync();
 
@@ -176,6 +275,60 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             new { cartId = cart.Id, customerName = "Cliente E2E", customerEmail = "e2e-orders-reflow@example.com", fulfillmentMethod = "Pickup" },
             JsonWeb);
         await EnsureSuccessAsync(orderResponse, "POST /api/storefront/orders");
+
+        var created = await orderResponse.Content.ReadFromJsonAsync<JsonElement>(JsonWeb);
+        if (!created.TryGetProperty("id", out var idElement) || !Guid.TryParse(idElement.GetString(), out var orderId))
+        {
+            throw new InvalidOperationException("POST /api/storefront/orders returned no order id.");
+        }
+
+        return orderId;
+    }
+
+    // Only the staff list request carries page/pageSize: not /attention-count and not
+    // /orders/{id}, so the regex matches exactly the payload the badge reads.
+    private static readonly Regex OrdersListUrl = new(@"/api/storefront/orders\?page=\d+", RegexOptions.Compiled);
+
+    // #843 designer gate: the reflow tests need a real attention order on screen, but
+    // attention is only raised by the MercadoPago reversal webhook — no staff/customer API
+    // can seed it. So: seed a normal order, fetch the real staff-list payload from the API,
+    // flag that order RefundRequired, and serve the modified DTO to the WASM app through
+    // the same route-interception seam this suite uses for failure injection
+    // (PlaywrightPageTestBase.ArmRouteAbortAsync). The card renders the real
+    // OrderAttentionDisplay badge from the real DTO shape, so only the state injection is
+    // synthetic — never the markup or the CSS under test.
+    private async Task SeedAttentionOrderAsync()
+    {
+        var orderId = await SeedOrderViaApiAsync();
+
+        var accessToken = await LoginForAccessTokenAsync();
+        using var listRequest = new HttpRequestMessage(
+            HttpMethod.Get, "/api/storefront/orders?page=1&pageSize=20");
+        listRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var listResponse = await Fixture.ApiClient.SendAsync(listRequest);
+        await EnsureSuccessAsync(listResponse, "GET /api/storefront/orders");
+
+        var root = JsonNode.Parse(await listResponse.Content.ReadAsStringAsync())
+            ?? throw new InvalidOperationException("GET /api/storefront/orders returned no JSON.");
+        var items = root["items"]?.AsArray()
+            ?? throw new InvalidOperationException("GET /api/storefront/orders returned no items array.");
+        var target = items.FirstOrDefault(item =>
+                item is not null
+                && Guid.TryParse(item["id"]?.GetValue<string>(), out var id)
+                && id == orderId)
+            ?? throw new InvalidOperationException($"The seeded order {orderId} is missing from the staff orders page.");
+
+        target["attentionReason"] = "RefundRequired";
+        target["needsAttention"] = true;
+        target["attentionRaisedAt"] = DateTimeOffset.UtcNow;
+
+        var payload = root.ToJsonString();
+        await Page.RouteAsync(OrdersListUrl, route => route.FulfillAsync(new()
+        {
+            Status = 200,
+            ContentType = "application/json",
+            Body = payload,
+        }));
     }
 
     // Per-call X-Forwarded-For partition plus 429 retry, same as KeyboardEnterActivationTests.
