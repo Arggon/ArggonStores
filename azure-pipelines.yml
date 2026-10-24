@@ -53,7 +53,8 @@ variables:
   # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
   # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
-  # self-hosted agents that is their persistent work dir (arggon-box: volume ado-agent-arggon-data).
+  # self-hosted agents that must be a persistent work dir (arggon-box: volume ado-agent-arggon-data;
+  # any containerized agent needs /azp/_work on a volume, see docs/runbooks/azure-pipelines.md, #778).
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
