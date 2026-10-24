@@ -1073,12 +1073,12 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             throw new NotSupportedException();
         }
 
-        public Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public Task<WebhookEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        public Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

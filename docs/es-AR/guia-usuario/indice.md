@@ -8,7 +8,7 @@
 3. ✏️ Productos y categorías: alta desde el catálogo, edición, baja, código de barras (`/inventory/products`, §2)
 4. ✏️ Stock y precios por tienda (§3). TODO: historial de precios (no hay pantalla)
 5. ✏️ Clientes: alta, edición, historial de compras (`/inventory/customers`, §4)
-6. ✏️ Pedidos online: estados, acciones, pedidos que necesitan atención y reembolsos o contracargos (`/inventory/orders`, §5)
+6. ✏️ Pedidos online: estados, acciones, pedidos que necesitan atención, historial de alertas y reembolsos o contracargos (`/inventory/orders`, §5)
 7. ✏️ Historial de ventas y anulaciones (`/inventory/sales-history`, §6)
 8. ✏️ Datos de la tienda, menú **Mi tienda** (`/inventory/store-details`, §7)
 9. ✏️ Configuración de la tienda (`/inventory/store-settings`, §8): aprobador independiente, envío a domicilio, zona horaria, Mercado Pago
@@ -23,11 +23,11 @@
 6. Pedidos online pendientes desde el POS
 7. Cerrar el turno
 
-## Parte 3: Cliente de la tienda online
-1. Encontrar una tienda o un producto en el marketplace (`/marketplace`)
-2. Comprar en la tienda (`/storefront/{subdominio}`): carrito y checkout
-3. Envío a domicilio o retiro en tienda
-4. Pagar con Mercado Pago
+## Parte 3: Cliente de la tienda online — ✏️ `06-guia-cliente-compras.md` (ítems 1-4)
+1. ✏️ Encontrar una tienda o un producto en el marketplace (`/marketplace`)
+2. ✏️ Comprar en la tienda (`/storefront/{subdominio}`): carrito y checkout
+3. ✏️ Envío a domicilio o retiro en tienda
+4. ✏️ Pagar con Mercado Pago
 5. Tu cuenta: registro, perfil, direcciones, mis pedidos (`/account/...`)
 
 ## Parte 4: Mercado Pago

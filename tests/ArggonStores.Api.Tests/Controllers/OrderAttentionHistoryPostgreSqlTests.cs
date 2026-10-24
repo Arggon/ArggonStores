@@ -1,3 +1,4 @@
+using ArggonStores.Shared.Products;
 using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -128,6 +129,36 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         Assert.All(staff, e => Assert.Null(e.PaymentId));
 
         Assert.Null(await service.GetAttentionHistoryAsync(orderId, OtherStoreId, includeAdminFields: true));
+    }
+
+    [Fact]
+    public async Task Read_MoreThanLimitRows_ReturnsLatestLimit_NewestFirst()
+    {
+        // #851 (Reviewer note): 205 rows, one second apart; the read returns the newest 200.
+        var orderId = await SeedOrderAsync(StoreId);
+        var total = OrderService.AttentionHistoryLimit + 5;
+        var start = DateTime.UtcNow.AddHours(-1);
+        await using (var context = _fixture.CreateContext())
+        {
+            var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+            for (var i = 0; i < total; i++)
+            {
+                context.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(order, OrderAttentionReason.DoubleCharge, $"p{i}", start.AddSeconds(i)));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<IOrderService>()
+            .GetAttentionHistoryAsync(orderId, StoreId, includeAdminFields: true);
+
+        Assert.NotNull(rows);
+        Assert.Equal(OrderAttentionHistoryDto.Limit, rows.Count);
+        Assert.Equal(
+            Enumerable.Range(0, OrderService.AttentionHistoryLimit).Select(i => $"p{total - 1 - i}"),
+            rows.Select(r => r.PaymentId));
+        Assert.True(rows.Zip(rows.Skip(1)).All(p => p.First.At > p.Second.At));
     }
 
     [Fact]
