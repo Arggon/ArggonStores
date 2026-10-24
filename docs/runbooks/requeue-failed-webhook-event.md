@@ -8,7 +8,7 @@ Symptoms: the Manager sees a refund in Mercado Pago but the order in ArggonStore
 
 ## Steps
 
-You need a Manager token for the store.
+You need a Manager token for **the store that owns the event** (since #837 the admin endpoints are store-scoped).
 
 1. List failed events and find the one whose `providerReference` is the payment id:
 
@@ -24,7 +24,7 @@ You need a Manager token for the store.
    curl -sS -X POST -H "Authorization: Bearer $TOKEN" "https://<api-host>/api/webhooks/events/<event id>/requeue"
    ```
 
-   `200` means it's Pending again. `409` means it isn't Failed anymore (nothing to do). `404` means a wrong id.
+   `200` means it's Pending again. `409` means it isn't Failed anymore (nothing to do). `404` means a wrong id, or (since #837) the event belongs to another store or has no store: use that store's Manager token.
 
 3. The worker picks it up within seconds. It re-reads the payment from Mercado Pago, so it applies the **current** state (for example, approved then refunded ends as Refunded with stock restored once). Check the order in the Orders page.
 

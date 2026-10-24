@@ -196,7 +196,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         using (var scope = _factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
-            var failed = await repository.GetByIdAsync(stored.Id);
+            var failed = await repository.GetByIdForStoreAsync(stored.Id, StoreId);
             Assert.NotNull(failed);
             failed.Requeue();
             await repository.SaveAsync();
