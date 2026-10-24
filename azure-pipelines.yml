@@ -122,6 +122,8 @@ stages:
           displayName: Run the changed-path classifier harness (hermetic; bash only)
         - bash: ./scripts/tests/playwright-chromium-ready.test.sh
           displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
+        - bash: ./scripts/tests/ci-agent-scripts.test.sh
+          displayName: Run the arggon-box agent recovery scripts harness (hermetic; bash + jq, #778)
         - bash: ./scripts/tests/ci-diff-step.test.sh
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
