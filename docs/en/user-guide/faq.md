@@ -26,5 +26,8 @@ If you turn it on without a linked account, you'll see "Para cobrar con tarjeta,
 ### I use large text and the menu hides: is that a bug?
 No, it's on purpose. On small screens or with large text, the side menu hides to make room for the content. Open it with the **Menú de navegación** button. It closes when you pick an option, tap the dark backdrop behind it, or press Escape.
 
+### Does the POS receipt count as an invoice?
+No. It carries the legend **DOCUMENTO NO VÁLIDO COMO FACTURA**, and the app doesn't issue electronic invoices yet. See [chapter 5](receipt-not-invoice.md).
+
 ### Other questions
 TODO: add real support questions once there's data. Meanwhile, see the [support playbook](../support/playbook.md) and [SUPPORT.md](../../../SUPPORT.md).
