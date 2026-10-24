@@ -126,4 +126,77 @@ public class ReceiptPrintEscPosEncodingTest
 
         Assert.Equal(new byte[] { (byte)'a', 0xFF, (byte)'b' }, bytes);
     }
+
+    [Fact]
+    public void ItemLine_WithEllipsisFallbackNearLimit_StaysWithinPaperWidthAndAligned()
+    {
+        // "1 " + 34-char name ending in '…' + "$1234.50" is 44 characters before
+        // encoding (fits the old check) but 46 bytes after '…' -> "...". The
+        // line must be padded on the encoded text: exactly 48 bytes, total right-aligned.
+        const string name = "Galletitas surtidas edición espec…";
+        Assert.Equal(34, name.Length);
+        var bytes = RunModule(
+            "m.buildReceiptCommands({ items: [{ name: '" + name + "', quantity: 1, lineTotal: '1234.50' }] })");
+
+        var lines = SplitLines(bytes);
+        var item = lines.Single(l => l.Length > 2 && l[0] == (byte)'1' && l[1] == (byte)' ');
+        Assert.Equal(48, item.Length);
+        Assert.Equal("$1234.50"u8.ToArray(), item[^8..]);
+        Assert.Equal("..."u8.ToArray(), item[35..38]);
+        Assert.Equal(0xA2, item[27]); // ó in PC858
+        Assert.All(lines, l => Assert.True(StripLeadingEscapes(l).Length <= 48, $"line is {l.Length} bytes"));
+    }
+
+    [Fact]
+    public void ItemLine_LongNameWithEllipses_IsTruncatedToPaperWidth()
+    {
+        var bytes = RunModule(
+            "m.buildReceiptCommands({ items: [{ name: 'Galletitas surtidas premium edición…………', quantity: 2, lineTotal: '1234.50' }] })");
+
+        var item = SplitLines(bytes).Single(l => l.Length > 2 && l[0] == (byte)'2' && l[1] == (byte)' ');
+        Assert.Equal(48, item.Length);
+        Assert.Equal("$1234.50"u8.ToArray(), item[^8..]);
+    }
+
+    [Fact]
+    public void EmojiWithSkinTone_And_ZwjFamily_EachBecomeOneQuestionMark()
+    {
+        // 👍🏽 (thumbs up + medium skin tone) and 👨‍👩‍👧‍👦 (ZWJ family) are one visible character each.
+        var bytes = RunModule("m.encodeCp858('a\\u{1F44D}\\u{1F3FD}b\\u{1F468}\\u200D\\u{1F469}\\u200D\\u{1F467}\\u200D\\u{1F466}c')");
+
+        Assert.Equal("a?b?c"u8.ToArray(), bytes);
+    }
+
+    private static List<byte[]> SplitLines(byte[] bytes)
+    {
+        var lines = new List<byte[]>();
+        var start = 0;
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'\n')
+            {
+                lines.Add(bytes[start..i]);
+                start = i + 1;
+            }
+        }
+
+        return lines.Select(StripLeadingEscapes).ToList();
+    }
+
+    /// <summary>Drops ESC/GS commands (ESC a n, ESC E n, GS ! n, ESC @, ESC t n, ESC p ...) before the text.</summary>
+    private static byte[] StripLeadingEscapes(byte[] line)
+    {
+        var i = 0;
+        while (i < line.Length && (line[i] == 0x1B || line[i] == 0x1D))
+        {
+            i += line[i + 1] switch
+            {
+                0x40 => 2,
+                0x70 => 5,
+                _ => 3,
+            };
+        }
+
+        return line[i..];
+    }
 }

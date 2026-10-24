@@ -32,18 +32,61 @@ const ASCII_FALLBACKS = new Map([
   ['\u2013', '-'], ['\u2014', '-'], ['\u2026', '...'],
 ]);
 
-function encodeChar(ch, out) {
+/** Map one code point to printable text whose characters are all one byte in PC858. */
+function mapChar(ch) {
   const cp = ch.codePointAt(0);
-  if (cp < 0x80) { out.push(cp); return; }
-  const b = PC858_ENCODE.get(ch);
-  if (b !== undefined) { out.push(b); return; }
+  if (cp < 0x80 || PC858_ENCODE.has(ch)) return ch;
   const mapped = ASCII_FALLBACKS.get(ch);
-  if (mapped !== undefined) { for (const c of mapped) out.push(c.charCodeAt(0)); return; }
+  if (mapped !== undefined) return mapped;
   // Strip accents (e.g. "ő" -> "o"); the base letter is retried so a
   // decomposition that lands on a PC858 character still prints it.
   const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (base && base !== ch) { for (const c of base) encodeChar(c, out); return; }
-  out.push(0x3F); // '?': never send raw UTF-8 bytes (mojibake on PC858)
+  if (base && base !== ch) return Array.from(base, mapChar).join('');
+  return '?'; // never send raw UTF-8 bytes (mojibake on PC858)
+}
+
+const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+/**
+ * Split text into user-visible characters. Fallback for engines without
+ * Intl.Segmenter: a base code point absorbs following marks, variation
+ * selectors, skin-tone modifiers, tags, keycaps and ZWJ-joined code points.
+ */
+function graphemes(text) {
+  if (graphemeSegmenter) return Array.from(graphemeSegmenter.segment(text), (s) => s.segment);
+  const out = [];
+  let joinNext = false;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    const extend = /\p{M}/u.test(ch) || (cp >= 0xFE00 && cp <= 0xFE0F)
+      || (cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0xE0020 && cp <= 0xE007F) || cp === 0x200D;
+    if (out.length && (extend || joinNext)) out[out.length - 1] += ch;
+    else out.push(ch);
+    joinNext = cp === 0x200D;
+  }
+  return out;
+}
+
+/**
+ * Apply the PC858 fallback mapping and return text in which every UTF-16
+ * unit is exactly one printed byte, so `.length` is the printed width.
+ * An emoji sequence (skin tone, ZWJ family, flag) becomes a single '?'.
+ * @param {string} text
+ * @returns {string}
+ */
+export function toPrintable(text) {
+  let out = '';
+  for (const g of graphemes(String(text).normalize('NFC'))) {
+    if (/^[\x00-\x7F]+$/.test(g)) { out += g; continue; } // ASCII, incl. "\r\n"
+    const cps = Array.from(g);
+    if (cps.length === 1) { out += mapChar(g); continue; }
+    // Base letter plus combining marks NFC could not compose: strip the marks.
+    const base = Array.from(g.normalize('NFD').replace(/\p{M}/gu, ''));
+    out += base.length === 1 && !/\p{Extended_Pictographic}/u.test(base[0]) ? mapChar(base[0]) : '?';
+  }
+  return out;
 }
 
 /**
@@ -53,9 +96,10 @@ function encodeChar(ch, out) {
  * @returns {Uint8Array}
  */
 export function encodeCp858(text) {
-  const out = [];
-  for (const ch of String(text).normalize('NFC')) encodeChar(ch, out);
-  return Uint8Array.from(out);
+  return Uint8Array.from(toPrintable(text), (ch) => {
+    const cp = ch.charCodeAt(0);
+    return cp < 0x80 ? cp : PC858_ENCODE.get(ch);
+  });
 }
 
 function textEncoder() {
@@ -114,15 +158,22 @@ function buildBarcode(code) {
   return buf;
 }
 
+// Layout works on toPrintable() text, so lengths are printed bytes (#852).
 function formatLine(left, right, width = 48) {
-  const l = String(left).trim();
-  const r = String(right).trim();
+  const r = toPrintable(String(right).trim());
+  let l = toPrintable(String(left).trim());
   const dots = width - l.length - r.length;
-  if (dots <= 0) return l + ' ' + r;
+  if (dots <= 0) {
+    l = l.substring(0, Math.max(0, width - r.length - 1));
+    return (l + ' ' + r).substring(0, width);
+  }
   return l + '.'.repeat(dots) + r;
 }
 
 function formatItemLine(name, qty, total, width = 48) {
+  name = toPrintable(name);
+  qty = toPrintable(qty);
+  total = toPrintable(total);
   const left = `${qty} ${name}`;
   const right = `$${total}`;
   if ((left + right).length <= width - 2) {
@@ -131,7 +182,8 @@ function formatItemLine(name, qty, total, width = 48) {
   // Truncate name
   const avail = width - right.length - qty.toString().length - 3;
   const truncated = name.length > avail ? name.substring(0, avail) + '..' : name;
-  return `${qty} ${truncated}` + ' '.repeat(Math.max(0, width - `${qty} ${truncated}`.length - right.length)) + right;
+  const line = `${qty} ${truncated}` + ' '.repeat(Math.max(0, width - `${qty} ${truncated}`.length - right.length)) + right;
+  return line.substring(0, width);
 }
 
 function formatQty(value) {
