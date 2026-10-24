@@ -489,7 +489,33 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "No se pudo cargar el historial de alertas.",
             cut.Find("[data-testid='order-attention-history-error']").TextContent));
-        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+        // #897: the error keeps the section heading for context.
+        Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
+    }
+
+    [Fact]
+    public void Detail_HistoryLoadFails_RetryReloadsHistory()
+    {
+        // #897: "Reintentar" re-runs the same history load.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+        _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"))
+            .ReturnsAsync([new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-error']")));
+
+        var retry = cut.Find("[data-testid='order-attention-history-retry']");
+        Assert.Equal("Reintentar", retry.TextContent.Trim());
+        Assert.Contains("min-h-11", retry.ClassName);
+        retry.Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-history-retry']"));
     }
 
     private IRenderedComponent<Orders> OpenFlaggedWithHistory(EcommerceOrderDto flagged, List<OrderAttentionHistoryDto> history)
@@ -536,7 +562,7 @@ public class OrdersAttentionPageTest : BunitContext
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow, ResolvedByUserId = Guid.NewGuid() }]);
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "por usuario eliminado",
+            "por un usuario eliminado",
             cut.Find("[data-testid='order-attention-history-resolved-by']").TextContent));
     }
 
@@ -558,9 +584,11 @@ public class OrdersAttentionPageTest : BunitContext
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), []);
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "el historial se registra desde que se habilitó esta función",
+            "Esta alerta es anterior al historial, así que no tiene entradas.",
             cut.Find("[data-testid='order-attention-history-empty']").TextContent));
-        Assert.Empty(cut.FindAll("[data-testid='order-attention-history']"));
+        // #897: the empty state sits inside the section, under its heading.
+        Assert.NotNull(cut.Find("[data-testid='order-attention-history'] [data-testid='order-attention-history-empty']"));
+        Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
 
     [Fact]
