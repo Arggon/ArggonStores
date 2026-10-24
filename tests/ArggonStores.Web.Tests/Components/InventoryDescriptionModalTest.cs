@@ -49,10 +49,56 @@ public class InventoryDescriptionModalTest : BunitContext
             .Add(c => c.Description, "Original")
             .Add(c => c.OnDescriptionSaved, EventCallback.Factory.Create<string>(this, t => savedText = t)));
 
-        cut.Find("textarea").Change("Updated description");
+        cut.Find("textarea").Input("Updated description");
         cut.Find("[data-testid='inventory-description-modal-save']").Click();
 
         Assert.Equal("Updated description", savedText);
+    }
+
+    // #854 P2-2: the limit is visible while typing (maxlength + live counter).
+    [Fact]
+    public void Textarea_HasMaxLength_AndLiveCounter()
+    {
+        var cut = Render<InventoryDescriptionModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Description, "Hola"));
+
+        var textarea = cut.Find("textarea");
+        Assert.Equal("1000", textarea.GetAttribute("maxlength"));
+        var counter = cut.Find("[data-testid='inventory-description-modal-counter']");
+        Assert.Equal("4/1000", counter.TextContent.Trim());
+        Assert.Equal(counter.Id, textarea.GetAttribute("aria-describedby"));
+
+        textarea.Input("Hola mundo");
+        Assert.Equal("10/1000", cut.Find("[data-testid='inventory-description-modal-counter']").TextContent.Trim());
+    }
+
+    // #854 review: the counter is not a live region; only the near/at-limit status announces,
+    // and its text stays the same across keystrokes within a band.
+    [Fact]
+    public void LiveRegion_AnnouncesOnlyNearAndAtTheLimit()
+    {
+        var cut = Render<InventoryDescriptionModal>(p => p
+            .Add(c => c.IsOpen, true));
+
+        var counter = cut.Find("[data-testid='inventory-description-modal-counter']");
+        Assert.Null(counter.GetAttribute("aria-live"));
+        string Status() => cut.Find("[data-testid='inventory-description-modal-limit-status']").TextContent.Trim();
+        Assert.Equal("polite", cut.Find("[data-testid='inventory-description-modal-limit-status']").GetAttribute("aria-live"));
+
+        cut.Find("textarea").Input(new string('a', 10));
+        Assert.Equal("", Status());
+        cut.Find("textarea").Input(new string('a', 949));
+        Assert.Equal("", Status());
+
+        cut.Find("textarea").Input(new string('a', 950));
+        var near = Status();
+        Assert.Equal("Te quedan menos de 51 caracteres.", near);
+        cut.Find("textarea").Input(new string('a', 990));
+        Assert.Equal(near, Status());
+
+        cut.Find("textarea").Input(new string('a', 1000));
+        Assert.Equal("Llegaste al límite de 1000 caracteres.", Status());
     }
 
     [Fact]

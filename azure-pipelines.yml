@@ -53,7 +53,8 @@ variables:
   # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
   # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
-  # self-hosted agents that is their persistent work dir (arggon-box: volume ado-agent-arggon-data).
+  # self-hosted agents that must be a persistent work dir (arggon-box: volume ado-agent-arggon-data;
+  # any containerized agent needs /azp/_work on a volume, see docs/runbooks/azure-pipelines.md, #778).
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -122,6 +123,8 @@ stages:
           displayName: Run the changed-path classifier harness (hermetic; bash only)
         - bash: ./scripts/tests/playwright-chromium-ready.test.sh
           displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
+        - bash: ./scripts/tests/ci-agent-scripts.test.sh
+          displayName: Run the arggon-box agent recovery scripts harness (hermetic; bash + jq, #778)
         - bash: ./scripts/tests/ci-diff-step.test.sh
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
@@ -367,7 +370,8 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        - bash: dotnet build
+        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
+        - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: |
@@ -422,12 +426,28 @@ stages:
             # Start each attempt from a clean slate so the coverage gate only
             # ever aggregates reports from the successful attempt.
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
+            # #912: TRX per project in the agent temp dir (cleared per attempt, so a retry publishes
+            # only its own run). An absolute LogFileName keeps coverage in tests/*/TestResults.
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
+        - task: PublishTestResults@2
+          displayName: Publish Api + Web test results (TRX)
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
+          continueOnError: true
+          timeoutInMinutes: 5
+          inputs:
+            testResultsFormat: VSTest
+            testResultsFiles: '*.trx'
+            searchFolder: $(Agent.TempDirectory)/trx
+            mergeTestResults: true
+            failTaskOnFailedTests: false
+            testRunTitle: 'Api + Web tests, build $(Build.BuildNumber) ($(Agent.Name))'
         - bash: |
             set -euo pipefail
             python3 - <<'PY'
@@ -542,7 +562,8 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        - bash: dotnet build
+        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
+        - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,
@@ -575,6 +596,11 @@ stages:
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['PW_HAVE'], 'true'))
+        # Fail fast (##vso logissue) if the headless shell's shared libs still don't resolve
+        # after the install, e.g. libglib-2.0.so.0 on an agent image without the apt deps.
+        - bash: ./scripts/ci/playwright-chromium-ready.sh --verify-libs tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)"
+          displayName: Chromium shared libraries resolve?
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
@@ -599,11 +625,25 @@ stages:
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.E2E.Tests --no-build
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
+            dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
+        - task: PublishTestResults@2
+          displayName: Publish E2E test results (TRX)
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
+          continueOnError: true
+          timeoutInMinutes: 5
+          inputs:
+            testResultsFormat: VSTest
+            testResultsFiles: 'e2e.trx'
+            searchFolder: $(Agent.TempDirectory)/trx
+            mergeTestResults: true
+            failTaskOnFailedTests: false
+            testRunTitle: 'E2E tests, build $(Build.BuildNumber) ($(Agent.Name))'
         - bash: scripts/ci/e2e-infra-monitor.sh stop "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: e2e infra summary (container kills, OOM, free memory)
           condition: and(always(), ne(variables['diff.tests'], 'false'))

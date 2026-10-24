@@ -67,6 +67,7 @@ public class MarketplaceHomepageTest : BunitContext
         var cut = RenderLoadedHomepage();
 
         Assert.Contains("Cada tienda tiene su propio carrito y su propio pedido.", cut.Markup);
+        Assert.Contains(cut.FindAll("h3"), h => h.TextContent.Trim() == "Elegí en cada tienda");
         Assert.DoesNotContain("un solo carrito", cut.Markup);
     }
 
