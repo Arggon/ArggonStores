@@ -25,6 +25,10 @@ cpus="${LOAD_GUARD_CPUS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev
 case "$cpus" in (''|*[!0-9]*|0) cpus=1;; esac
 case "$timeout" in (''|*[!0-9]*) timeout=600;; esac
 case "$interval" in (''|*[!0-9]*|0) interval=15;; esac
+if ! printf '%s' "$max" | grep -qE '^[0-9]+(\.[0-9]+)?$' || awk -v m="$max" 'BEGIN{exit !(m <= 0)}'; then
+  echo "##vso[task.logissue type=warning]load guard: invalid LOAD_GUARD_MAX_PER_CPU='$max'; using 3.0 (#806)"
+  max=3.0
+fi
 
 waited=0
 while :; do
@@ -41,6 +45,8 @@ while :; do
     echo "##vso[task.logissue type=warning]load guard: load per CPU still $per (>= $max) after ${timeout}s; starting tests anyway (#806)"
     exit 0
   fi
-  "$sleep_cmd" "$interval"
-  waited=$((waited + interval))
+  # Never overshoot the timeout: the last sleep is only the remaining time.
+  step=$((timeout - waited)); [ "$step" -gt "$interval" ] && step="$interval"
+  "$sleep_cmd" "$step"
+  waited=$((waited + step))
 done

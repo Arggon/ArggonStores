@@ -571,8 +571,13 @@ stages:
         # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
-          timeoutInMinutes: 12
+          # e2e budget: the job is 55 min and Run E2E tests is 2 x 20 min, so this guard is capped
+          # at 5 min (step 7 min) to keep guard + tests + setup inside 55 (#833 review L1).
+          env:
+            LOAD_GUARD_TIMEOUT_SEC: '300'
+          timeoutInMinutes: 7
           continueOnError: true
+          # TODO(#831): switch RUN_TESTS to diff.tests when #831 (which renames it) merges.
           condition: and(succeeded(), ne(variables['RUN_TESTS'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |

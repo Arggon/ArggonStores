@@ -63,5 +63,17 @@ check "non-numeric loadavg never blocks or fails" '[ $rc = 0 ] && grep -q "canno
 out="$(LOAD_GUARD_TIMEOUT_SEC=0 LOAD_GUARD_MAX_PER_CPU=1000000 bash "$guard" 2>&1)"; rc=$?
 check "real /proc/loadavg smoke" '[ $rc = 0 ] && grep -q "load guard: load1=" <<<"$out"'
 
+run 400 "" LOAD_GUARD_MAX_PER_CPU=abc
+check "non-numeric threshold warns and falls back to 3.0" '[ $rc = 0 ] && grep -q "warning\]load guard: invalid LOAD_GUARD_MAX_PER_CPU=.abc.; using 3.0" <<<"$out" && grep -q "threshold=3.0 " <<<"$out"'
+
+run 4 "" LOAD_GUARD_MAX_PER_CPU=0
+check "zero threshold warns and falls back to 3.0" '[ $rc = 0 ] && [ $sleeps = 0 ] && grep -q "invalid LOAD_GUARD_MAX_PER_CPU=.0." <<<"$out" && grep -q "threshold=3.0 .*-> ok" <<<"$out"'
+
+run 4 "" LOAD_GUARD_MAX_PER_CPU=-1
+check "negative threshold warns and falls back to 3.0" '[ $rc = 0 ] && grep -q "invalid LOAD_GUARD_MAX_PER_CPU=.-1." <<<"$out" && grep -q "threshold=3.0 " <<<"$out"'
+
+run 580 "$(yes 580 | head -n 100 | tr '\n' ' ')" LOAD_GUARD_TIMEOUT_SEC=40
+check "no overshoot: last sleep is the remainder, elapsed logged exactly" '[ $rc = 0 ] && [ "$(tr "\n" " " < "$tmp/sleeps")" = "15 15 10 " ] && grep -q "waited=40s -> high" <<<"$out" && grep -q "after 40s" <<<"$out" && ! grep -q "waited=45s" <<<"$out"'
+
 echo "wait-for-load: $pass passed, $fail failed"
 [ "$fail" = 0 ]
