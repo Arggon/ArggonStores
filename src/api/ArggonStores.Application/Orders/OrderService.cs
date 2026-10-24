@@ -1002,7 +1002,7 @@ public class OrderService : IOrderService
     /// (null when applied); <paramref name="refunded"/> is true when the order just moved
     /// Paid → Refunded and its stock must be restored.
     /// </summary>
-    private static string? ApplyPaymentReversalUnderLock(
+    private string? ApplyPaymentReversalUnderLock(
         EcommerceOrder order,
         EcommerceOrderStatus committed,
         string paymentId,
