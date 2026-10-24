@@ -1,0 +1,69 @@
+using System.Text.Json;
+using Microsoft.Playwright;
+
+namespace ArggonStores.E2E.Tests;
+
+// Regression coverage for #825: a long error toast at 360/412px with 200% text grew
+// taller than the viewport and its end could not be reached. The toast must stay
+// inside the viewport, scroll inside itself, and keep its 44px close button in view.
+// The save failure is forced by fulfilling the settings PUT with a 500 whose problem
+// body carries ~330 characters of Spanish text (the QA repro on #802).
+[Trait("Category", "E2E")]
+public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
+{
+    private const string LongDetail =
+        "No se pudo guardar la configuración de la tienda porque el servidor de pagos devolvió un error inesperado " +
+        "durante la verificación de las credenciales de Mercado Pago. Revisá que el token de acceso y la clave pública " +
+        "correspondan a la misma cuenta, que la cuenta esté habilitada para cobrar y volvé a intentarlo en unos minutos " +
+        "antes de contactar a soporte técnico.";
+
+    [Theory]
+    [InlineData(360)]
+    [InlineData(412)]
+    public async Task LongErrorToast_With200PercentText_FitsViewportScrollsAndKeepsCloseInView(int width)
+    {
+        await Page.SetViewportSizeAsync(width, 800);
+        await ConfigureApiBaseUrlAsync();
+        await HardLoadAuthenticatedPageAsync("/inventory/store-settings");
+
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
+        var save = Page.Locator("[data-testid=store-settings-save]");
+        await Expect(save).ToBeVisibleAsync(new() { Timeout = timeout });
+
+        var problem = JsonSerializer.Serialize(new { title = LongDetail, detail = LongDetail, status = 500 });
+        await Page.RouteAsync("**/api/stores/*/settings", route =>
+            route.Request.Method == "PUT"
+                ? route.FulfillAsync(new() { Status = 500, ContentType = "application/problem+json", Body = problem })
+                : route.FallbackAsync());
+
+        await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
+        await save.ClickAsync();
+
+        var toast = Page.Locator(".toast-placement");
+        await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+
+        // [top, bottom, viewportHeight, scrollHeight, clientHeight]
+        var box = await toast.EvaluateAsync<double[]>(
+            "t => { const r = t.getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight, t.scrollHeight, t.clientHeight]; }");
+        Assert.True(box[0] >= 0 && box[1] <= box[2] + 0.5,
+            $"Toast spans {box[0]:0}..{box[1]:0}px, outside the {box[2]:0}px viewport at {width}px with 200% text.");
+        Assert.True(box[1] - box[0] < box[2], $"Toast covers the whole {box[2]:0}px viewport at {width}px.");
+
+        if (box[3] > box[4] + 1)
+        {
+            // Overflowing content must be reachable by scrolling inside the toast.
+            var reached = await toast.EvaluateAsync<bool>(
+                "t => { t.scrollTop = t.scrollHeight; return Math.abs(t.scrollTop + t.clientHeight - t.scrollHeight) <= 1; }");
+            Assert.True(reached, $"The end of the toast cannot be scrolled into view at {width}px.");
+        }
+
+        var close = toast.GetByRole(AriaRole.Button, new() { Name = "Cerrar", Exact = true });
+        await Expect(close).ToBeInViewportAsync(new() { Ratio = 1, Timeout = timeout });
+        var size = await close.EvaluateAsync<double[]>("b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }");
+        Assert.True(size[0] >= 44 && size[1] >= 44, $"Toast close button is {size[0]:0}x{size[1]:0}, under 44x44.");
+
+        await close.ClickAsync();
+        await Expect(toast).ToHaveCountAsync(0, new() { Timeout = timeout });
+    }
+}
