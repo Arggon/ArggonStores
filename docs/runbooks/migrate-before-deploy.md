@@ -60,6 +60,14 @@ cause when the bundle fails on either timeout.
   Re-run from a new process.
 - **lock_timeout failure:** find the blocker (`pg_stat_activity`, `pg_locks`), wait for it or
   end it, then re-run. Don't raise the lock timeout to get past a busy table.
+- **Lock modes to plan for.** `ALTER TABLE … ADD COLUMN` takes `ACCESS EXCLUSIVE` on the table
+  until commit (it blocks reads too, so it's the lock most likely to hit `lock_timeout` on a busy
+  table). `ADD CONSTRAINT … FOREIGN KEY` takes `SHARE ROW EXCLUSIVE` on the table **and on the
+  referenced table**, so writers to either one block it. Unless the constraint is added
+  `NOT VALID`, FK validation scans the whole table inside that lock, and the scan counts against
+  the 900s command timeout. For large tables, add the FK `NOT VALID`, then run
+  `VALIDATE CONSTRAINT` in a separate transaction (it only takes `SHARE UPDATE EXCLUSIVE`, so
+  reads and writes continue). The same applies to `CHECK` constraints.
 - **Known-long migration** (big backfill, large CONCURRENTLY build): apply it by hand with
   `MIGRATIONS_APPLIED=yes` per the runbook, or run the script with
   `MIGRATION_COMMAND_TIMEOUT=0` (keep the lock timeout). The Entra token lasts about an hour

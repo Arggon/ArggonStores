@@ -110,9 +110,12 @@ ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTN
 echo "== Apply EF migrations bundle to prod"
 prod_connection
 # Output is teed to a file only to name the failure; the bundle never prints the connection.
+# Its text can carry DB-controlled strings (exception messages), so ADO logging prefixes
+# (##vso[ and ##[) are broken up as #~# before they reach the step log: no line it prints can
+# become a logging command (e.g. task.setvariable MIGRATIONS_APPLIED).
 blog="$dir/bundle.log"
 set +e
-"$bundle" --no-color 2>&1 | tee "$blog"
+"$bundle" --no-color 2>&1 | sed -u 's/##vso/#~#vso/g; s/##\[/#~#[/g' | tee "$blog"
 rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" -ne 0 ]; then
