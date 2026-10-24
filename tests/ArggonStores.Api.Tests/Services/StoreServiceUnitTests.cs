@@ -1,3 +1,4 @@
+using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
@@ -114,7 +115,7 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).", result.FirstError.Description);
+        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
     }
 
     [Fact]
@@ -324,6 +325,117 @@ public class StoreServiceUnitTests
     }
 
     // ── Lookup & lifecycle ───────────────────────────────────────────
+
+    // ── Subdomain rule (#766) ────────────────────────────────────────
+
+    [Theory]
+    [InlineData("ab")]
+    [InlineData("a")]
+    [InlineData("a--b")]
+    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsInvalidFormat(string subdomain)
+    {
+        var service = CreateService(out _, out _, out _, out _, out _);
+
+        var result = await service.RegisterAsync(BuildRequest(subdomain: subdomain));
+
+        Assert.True(result.IsError);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("ADMIN")]
+    [InlineData(" Www ")]
+    public async Task Register_ReservedSubdomain_ReturnsReservedError(string subdomain)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var result = await service.RegisterAsync(BuildRequest(subdomain: subdomain));
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(StoreSubdomain.ReservedMessage, result.FirstError.Description);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("API", StoreSubdomain.ReservedMessage)]
+    [InlineData("x", StoreSubdomain.InvalidFormatMessage)]
+    public async Task Create_InvalidOrReservedSubdomain_ReturnsValidationError(string subdomain, string message)
+    {
+        var service = CreateService(out _, out _, out _, out _, out _);
+
+        var result = await service.CreateAsync(BuildRequest(subdomain: subdomain, username: null, password: null));
+
+        Assert.True(result.IsError);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(message, result.FirstError.Description);
+    }
+
+    [Fact]
+    public async Task Create_ValidSubdomain_IsNormalized()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        Store? added = null;
+        storeRepository
+            .Setup(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()))
+            .Callback<Store, CancellationToken>((s, _) => added = s)
+            .Returns(Task.CompletedTask);
+
+        var result = await service.CreateAsync(BuildRequest(subdomain: "  Mi-Tienda  ", username: null, password: null));
+
+        Assert.False(result.IsError);
+        Assert.Equal("mi-tienda", added!.Subdomain);
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("A")]
+    public async Task Update_GrandfatheredSubdomainUnchanged_StillSaves(string requested)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "Legacy", "1 St", null, null, null, null, null, null, "a", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+        storeRepository.Setup(r => r.GetBySubdomainAsync("a", It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Legacy Renamed", Subdomain = requested });
+
+        Assert.False(result.IsError);
+        Assert.Equal("a", result.Value.Subdomain);
+        Assert.Equal("Legacy Renamed", result.Value.Name);
+    }
+
+    [Theory]
+    [InlineData("Dashboard", StoreSubdomain.ReservedMessage)]
+    [InlineData("ab", StoreSubdomain.InvalidFormatMessage)]
+    public async Task Update_ChangedSubdomain_MustFollowRule(string requested, string message)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "My Store", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Subdomain = requested });
+
+        Assert.True(result.IsError);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(message, result.FirstError.Description);
+        Assert.Equal("mystore", store.Subdomain);
+    }
+
+    [Fact]
+    public async Task Update_ChangedValidSubdomain_IsNormalized()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "My Store", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Subdomain = " New-Store " });
+
+        Assert.False(result.IsError);
+        Assert.Equal("new-store", result.Value.Subdomain);
+    }
 
     // ── UpdateAsync: FooterMessage ───────────────────────────────────
 
