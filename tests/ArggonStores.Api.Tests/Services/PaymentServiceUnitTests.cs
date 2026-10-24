@@ -506,4 +506,69 @@ public class PaymentServiceUnitTests
     {
         public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
     }
+
+    // ── Security P2 on #907: MP preference expiration ─────────────────
+
+    [Fact]
+    public async Task CreatePaymentPreference_StorefrontAndAccount_SendCreatedAtPlusWindowAsExpiration()
+    {
+        var service = CreateRetryService(out _, out _, out var gateway);
+        var createdAt = RetryNow.AddMinutes(-20);
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, createdAt);
+        var requests = new List<MercadoPagoPreferenceRequest>();
+        gateway
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, MercadoPagoPreferenceRequest, CancellationToken>((_, r, _) => requests.Add(r))
+            .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
+
+        await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
+        await service.CreateAccountPaymentPreferenceAsync(OrderId, order);
+
+        var expected = new DateTimeOffset(createdAt.AddMinutes(60), TimeSpan.Zero);
+        Assert.Equal(2, requests.Count);
+        Assert.All(requests, r => Assert.Equal(expected, r.ExpiresAt));
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_FailedRetry_KeepsOriginalCreatedAtDeadline()
+    {
+        var createdAt = RetryNow.AddMinutes(-50);
+        var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, createdAt);
+        var requests = new List<MercadoPagoPreferenceRequest>();
+
+        // First attempt early, retry 45 minutes later: the deadline never moves.
+        foreach (var now in new[] { createdAt.AddMinutes(1), RetryNow })
+        {
+            CreateService(out var transactionRepository, out var userRepository, out var unitOfWork, out var gateway);
+            gateway
+                .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
+                .Callback<Guid, MercadoPagoPreferenceRequest, CancellationToken>((_, r, _) => requests.Add(r))
+                .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
+            var service = new PaymentService(
+                transactionRepository.Object, userRepository.Object, unitOfWork.Object, gateway.Object,
+                new PaymentRetryPolicy(TimeSpan.FromMinutes(60)), new FixedTimeProvider(now));
+
+            await service.CreateAccountPaymentPreferenceAsync(OrderId, order);
+        }
+
+        var expected = new DateTimeOffset(createdAt.AddMinutes(60), TimeSpan.Zero);
+        Assert.Equal(2, requests.Count);
+        Assert.All(requests, r => Assert.Equal(expected, r.ExpiresAt));
+    }
+
+    [Fact]
+    public async Task CreatePosPaymentPreference_SendsNoExpiration()
+    {
+        var service = CreateRetryService(out _, out _, out var gateway);
+        MercadoPagoPreferenceRequest? captured = null;
+        gateway
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, MercadoPagoPreferenceRequest, CancellationToken>((_, r, _) => captured = r)
+            .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
+
+        await service.CreatePosPaymentPreferenceAsync(StoreId, 10m, "pos-ref", Guid.NewGuid());
+
+        Assert.NotNull(captured);
+        Assert.Null(captured!.ExpiresAt);
+    }
 }

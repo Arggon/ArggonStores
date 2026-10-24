@@ -28,6 +28,12 @@ public class MercadoPagoPreferenceRequest
     /// <see cref="StorefrontReturn"/> is set.
     /// </summary>
     public Guid? AccountReturnOrderId { get; init; }
+
+    /// <summary>
+    /// When set, the preference is sent with expires=true and expiration_date_to at this
+    /// instant (order preferences, #885). Null (POS) sends no expiration.
+    /// </summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
 }
 
 /// <param name="StoreSubdomain">Subdomain of the store that owns the order.</param>

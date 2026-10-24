@@ -110,7 +110,11 @@ public class PaymentService : IPaymentService
             ExternalReference = orderId.ToString(),
             Items = items,
             StorefrontReturn = storefrontReturn,
-            AccountReturnOrderId = accountReturnOrderId
+            AccountReturnOrderId = accountReturnOrderId,
+            // Security P2 (#907): MP stops accepting payments on this preference at the
+            // same CreatedAt-based deadline EnsureRetryable enforces, so a retry never
+            // extends it and a saved init_point cannot be paid late.
+            ExpiresAt = _retryPolicy.DeadlineFor(order.CreatedAt)
         }, cancellationToken);
 
         var transaction = existingTransaction ?? new PaymentTransaction(
@@ -151,8 +155,7 @@ public class PaymentService : IPaymentService
 
         if (order.Status == EcommerceOrderStatus.Failed && order.PaymentStatus == PaymentStatus.Failed)
         {
-            var now = _timeProvider.GetUtcNow().UtcDateTime;
-            if (now - order.CreatedAt > _retryPolicy.Window)
+            if (_timeProvider.GetUtcNow() > _retryPolicy.DeadlineFor(order.CreatedAt))
             {
                 throw new DomainValidationException(PaymentRetryPolicy.ExpiredMessage);
             }

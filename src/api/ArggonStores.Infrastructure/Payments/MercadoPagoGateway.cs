@@ -79,6 +79,13 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             NotificationUrl = BuildWebhookUrl(storeId)
         };
         ApplyBackUrls(paymentRequest, request);
+        if (request.ExpiresAt is { } expiresAt)
+        {
+            // The SDK serializes DateTime as yyyy-MM-dd'T'HH:mm:ss.fffK; a UTC kind
+            // gives the explicit "Z" offset MP accepts.
+            paymentRequest.Expires = true;
+            paymentRequest.ExpirationDateTo = expiresAt.UtcDateTime;
+        }
 
         Preference preferenceResponse;
 
