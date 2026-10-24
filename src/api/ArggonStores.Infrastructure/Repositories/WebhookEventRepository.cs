@@ -31,6 +31,39 @@ public class WebhookEventRepository : IWebhookEventRepository
         }
     }
 
+    public async Task<bool> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+    {
+        // Single guarded UPDATE: no schema change. Moving a Processing row back to Pending
+        // makes the in-flight worker's conditional SaveOutcomeAsync match 0 rows (logged as
+        // a lost lease); the event is then re-claimed and re-reads the MP truth. Every
+        // order transition behind it is idempotent under the order row lock.
+        var now = DateTime.UtcNow;
+        var provider = webhookEvent.Provider;
+        var storeId = webhookEvent.StoreId;
+        var reference = webhookEvent.ProviderReference;
+        var payload = webhookEvent.RawPayload;
+
+        var affected = await _context.WebhookEvents
+            .Where(we => we.Provider == provider
+                && we.StoreId == storeId
+                && we.ProviderReference == reference
+                && (we.Status == WebhookEventStatus.Processed || we.Status == WebhookEventStatus.Processing)
+                && we.RawPayload != payload)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(we => we.Status, WebhookEventStatus.Pending)
+                    .SetProperty(we => we.RawPayload, payload)
+                    .SetProperty(we => we.RetryCount, 0)
+                    .SetProperty(we => we.NextRetryAt, (DateTime?)null)
+                    .SetProperty(we => we.LockedUntil, (DateTime?)null)
+                    .SetProperty(we => we.LastError, (string?)null)
+                    .SetProperty(we => we.ProcessedAt, (DateTime?)null)
+                    .SetProperty(we => we.UpdatedAt, now),
+                cancellationToken);
+
+        return affected > 0;
+    }
+
     public async Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
         int batchSize,
         DateTime now,

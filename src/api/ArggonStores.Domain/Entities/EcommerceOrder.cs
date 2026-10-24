@@ -182,6 +182,24 @@ public class EcommerceOrder
         return true;
     }
 
+    /// <summary>
+    /// #749 (PM call 3): the system resolves an active flag on its own (no Manager), e.g. a
+    /// RefundRequired order whose payment was refunded in MercadoPago. Only when
+    /// <paramref name="expected"/> is the active reason. ResolvedBy stays null.
+    /// </summary>
+    public bool AutoResolveAttention(OrderAttentionReason expected, DateTime now)
+    {
+        if (!NeedsAttention || AttentionReason != expected)
+        {
+            return false;
+        }
+
+        AttentionResolvedAt = now;
+        AttentionResolvedBy = null;
+        UpdatedAt = now;
+        return true;
+    }
+
     public void MarkStockReserved()
     {
         StockReserved = true;
@@ -241,6 +259,29 @@ public class EcommerceOrder
             Status = mapped;
             UpdatedAt = DateTime.UtcNow;
         }
+    }
+
+    /// <summary>
+    /// #749: a Paid order fully refunded or charged back in MercadoPago. Only from Paid
+    /// (an already Refunded order is an idempotent no-op); never through the manual status
+    /// endpoint. Stock is restored by OrderService under the same row lock.
+    /// </summary>
+    public bool MarkRefunded(DateTime now)
+    {
+        if (Status == EcommerceOrderStatus.Refunded)
+        {
+            return false;
+        }
+
+        if (Status != EcommerceOrderStatus.Paid)
+        {
+            throw new DomainValidationException($"Only paid orders can be marked as refunded (order is {Status}).");
+        }
+
+        Status = EcommerceOrderStatus.Refunded;
+        PaymentStatus = PaymentStatus.Refunded;
+        UpdatedAt = now;
+        return true;
     }
 
     public void SetProcessedBy(string? processedBy)
@@ -436,6 +477,15 @@ public class PaymentTransaction
         ProviderStatus = string.IsNullOrWhiteSpace(providerStatus) ? status.ToString() : providerStatus.Trim();
         ProviderStatusAt = now;
         CompletedAt = status == PaymentStatus.Pending ? null : now;
+    }
+
+    /// <summary>
+    /// #749: amount MercadoPago reports as refunded on this payment, clamped to
+    /// [0, Amount] (CK_PaymentTransactions_RefundedAmount).
+    /// </summary>
+    public void RecordRefundedAmount(decimal refundedAmount)
+    {
+        RefundedAmount = Math.Clamp(refundedAmount, 0m, Amount);
     }
 
     public void SetProviderReference(string providerReference)

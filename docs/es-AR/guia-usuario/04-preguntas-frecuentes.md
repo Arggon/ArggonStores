@@ -24,7 +24,7 @@ Si querés activarla sin cuenta vinculada, vas a ver "Para cobrar con tarjeta, p
 Tenés desactivado **Ventas con envío a domicilio** en **Configuración**. Con eso desactivado, la tienda online solo ofrece **Retiro en tienda**. Activalo y tocá **Guardar**.
 
 ### Uso letra grande y el menú se esconde: ¿es un error?
-No, es a propósito. Cuando la pantalla es chica o usás letra grande, el menú lateral se esconde para dejar lugar al contenido. Abrilo con el botón **Menú de navegación**. Se cierra solo al elegir una opción o con la tecla Escape.
+No, es a propósito. Cuando la pantalla es chica o usás letra grande, el menú lateral se esconde para dejar lugar al contenido. Abrilo con el botón **Menú de navegación**. Se cierra solo al elegir una opción, al tocar el fondo oscuro detrás del menú o con la tecla Escape.
 
 ### Otras consultas
 TODO: completar con consultas reales de soporte cuando haya datos. Mientras tanto, mirá el [playbook de soporte](../soporte/playbook-soporte.md) y [SUPPORT.md](../../../SUPPORT.md).

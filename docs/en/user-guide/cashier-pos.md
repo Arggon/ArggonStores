@@ -47,7 +47,7 @@ Both are recorded in the shift and counted at closing.
 The **Pedidos online** panel lists pending online orders and updates live. The connection status reads:
 - **En vivo**: live;
 - **Reconectando**: retrying on its own, updates may be delayed;
-- **Sin conexión**: live updates are paused; reload the page.
+- **Sin conexión**: live updates are paused; reload the page. If it persists, tell your manager so they can report it to support.
 
 **Ver detalle** shows the customer, email, total, status and products. The buttons follow the payment status:
 - **Pagar** when payment is pending;
@@ -76,5 +76,5 @@ Every action asks for confirmation.
 | No **Tarjeta (Mercado Pago)** option | The Manager must link Mercado Pago and enable card payments. |
 | **WebUSB no soportado** | Use desktop Chrome or Edge, or **Descargar PDF**. |
 | **No se encontró una impresora térmica compatible** or print fails | Check the USB connection, tap **Reintentar**, or use **Descargar PDF**. |
-| Orders show **Sin conexión** | Live order updates are paused. Reload the page. |
+| Orders show **Sin conexión** | Live order updates are paused. Reload the page. If it persists, tell your manager so they can report it to support. |
 | "Escaneo omitido" | Rescan the item. |
