@@ -109,7 +109,7 @@ La app se entera de los reembolsos, contracargos y mediaciones por los avisos de
 
 En un pedido **Reembolsado** ves el **Motivo** (**Reembolso** o **Contracargo**) y uno de estos textos:
 
-- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario).": el stock ya volvió solo, como movimiento de entrada en **Inventario**. No tenés que hacer nada.
+- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario).": el stock ya volvió solo, como movimiento de entrada. El movimiento aparece en **Panel → Movimientos recientes**. No tenés que hacer nada.
 - "El stock de este pedido no se repuso.": el stock no volvió solo. Revisalo y corregilo a mano en **Inventario**. TODO: la nota del movimiento (reembolso o contracargo y el número de pago de Mercado Pago) se guarda, pero hoy la app no la muestra.
 
 Para cerrar cualquiera de estas alertas, revisá el caso y tocá **Marcar como resuelto**.

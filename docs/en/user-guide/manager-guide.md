@@ -109,7 +109,7 @@ The app learns about refunds, chargebacks and mediations from Mercado Pago's not
 
 A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**) and one of these texts:
 
-- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario)." (stock restored automatically): the stock came back on its own as an inbound movement in **Inventario**. Nothing to do.
+- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario)." (stock restored automatically): the stock came back on its own as an inbound movement. The movement shows in **Panel → Movimientos recientes**. Nothing to do.
 - "El stock de este pedido no se repuso." (stock wasn't restored): check and fix it by hand in **Inventario**. TODO: the movement note (refund or chargeback, plus the Mercado Pago payment number) is saved, but the app doesn't show it today.
 
 To clear any of these alerts, review the case and tap **Marcar como resuelto**.
