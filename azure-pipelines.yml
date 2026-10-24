@@ -367,7 +367,8 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        - bash: dotnet build
+        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
+        - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: |
@@ -422,8 +423,8 @@ stages:
             # Start each attempt from a clean slate so the coverage gate only
             # ever aggregates reports from the successful attempt.
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
@@ -542,7 +543,8 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        - bash: dotnet build
+        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
+        - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,

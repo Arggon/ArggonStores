@@ -32,6 +32,13 @@ ok "busy agent: refuses (rc 3), no docker rm" '[ $rc = 3 ] && ! grep -q "^rm" "$
 reset; api null; bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1; rc=$?
 ok "idle agent: recreates on quoted image" '[ $rc = 0 ] && grep -q "^rm -f ado-agent-arggon" "$t/docker.log" && grep -q "ado-agent-arggon:1$" "$t/docker.log"'
 ok "docker run gets --shm-size=1g by default" 'grep -q -- "--shm-size=1g" "$t/docker.log"'
+ok "docker run caps MSBuild memory (node reuse off, no build server/shared compiler, -m:2 via ARGGON_MSBUILD_MAXCPU)" 'grep -q -- "-e MSBUILDDISABLENODEREUSE=1 " "$t/docker.log" && grep -q -- "-e DOTNET_CLI_USE_MSBUILD_SERVER=0 " "$t/docker.log" && grep -q -- "-e UseSharedCompilation=false " "$t/docker.log" && grep -q -- "-e ARGGON_MSBUILD_MAXCPU=2 " "$t/docker.log"'
+reset; api null; MSBUILD_MAXCPU=4 bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1
+ok "MSBUILD_MAXCPU overrides the node cap" 'grep -q -- "-e ARGGON_MSBUILD_MAXCPU=4 " "$t/docker.log"'
+# Pipeline: -m only when ARGGON_MSBUILD_MAXCPU is set, so other agents keep the default.
+m='${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}'
+ok "pipeline: build and ci tests pass the cap" '[ "$(grep -cF -- "$m" "$root/azure-pipelines.yml")" -ge 4 ]'
+ok "cap expands to nothing when unset, -m:2 when set" '[ -z "$(unset ARGGON_MSBUILD_MAXCPU; eval echo "$m")" ] && [ "$(ARGGON_MSBUILD_MAXCPU=2; eval echo "$m")" = -m:2 ]'
 reset; touch "$t/api.fail"; out="$(bash "$t/run-agent-tmpsock.sh" 2>&1)"; rc=$?
 ok "API failure: refuses with clear error" '[ $rc = 3 ] && grep -q "ERROR: ADO API request failed" <<<"$out" && ! grep -q "^rm" "$t/docker.log"'
 reset; api '{"requestId":42}'; bash "$t/run-agent-tmpsock.sh" --force >/dev/null 2>&1; rc=$?
