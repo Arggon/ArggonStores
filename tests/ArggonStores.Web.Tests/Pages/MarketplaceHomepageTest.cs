@@ -59,6 +59,17 @@ public class MarketplaceHomepageTest : BunitContext
             _marketplaceService.Verify(s => s.GetPublicStoresAsync(It.IsAny<CancellationToken>()), Times.Once));
     }
 
+    // Issue #881: carts are per store (StorefrontCartState), so the "how it works"
+    // copy must not promise one cart across stores.
+    [Fact]
+    public void Render_HowItWorks_DescribesOneCartPerStore()
+    {
+        var cut = RenderLoadedHomepage();
+
+        Assert.Contains("Cada tienda tiene su propio carrito y su propio pedido.", cut.Markup);
+        Assert.DoesNotContain("un solo carrito", cut.Markup);
+    }
+
     [Fact]
     public void Click_ExplorarTiendas_WithSearchQuery_NavigatesToStoreSearch()
     {

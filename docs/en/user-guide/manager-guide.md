@@ -112,6 +112,17 @@ A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**) 
 
 To clear any of these alerts, review the case and tap **Marcar como resuelto**.
 
+### Alert history
+An order that had alerts shows a **Historial de alertas** section in its details: each time an alert was raised or resolved, in order. Each line shows:
+
+- **Alerta:** (raised) or **Resuelta:** (resolved), the alert label (for example **Cobro duplicado**) and the date and time;
+- **· Pago N.º …**: the Mercado Pago payment number, when the alert has one;
+- **· por …**: who marked it resolved. If it resolved on its own (for example, when a cancelled order's refund is recorded), no name appears.
+
+Only the **Manager** role sees the payment number and who resolved it; other staff see the line without them. Up to the latest 200 entries are shown. If the section fails to load you see "No se pudo cargar el historial de alertas."; refresh the order.
+
+> The history uses the same labels as the table above, so the note on the **Reembolsado**/**Contracargo** text applies here too (#864).
+
 ## 6. Sales history and voids
 **Ventas** (`/inventory/sales-history`) lists POS sales.
 - Filter with **Desde:** and **Hasta:**, and search by receipt or cashier.
