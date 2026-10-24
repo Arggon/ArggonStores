@@ -30,6 +30,7 @@ public class WebhookEventsAdminController : ControllerBase
     [HttpGet("failed")]
     public async Task<IActionResult> ListFailed([FromQuery] int take = DefaultTake)
     {
+        // Second guard behind [RequireStore]: it already returns 403 without a StoreId claim.
         if (User.GetStoreId() is not Guid storeId)
         {
             return Forbid();
@@ -60,6 +61,7 @@ public class WebhookEventsAdminController : ControllerBase
     [HttpPost("{id:guid}/requeue")]
     public async Task<IActionResult> Requeue(Guid id)
     {
+        // Second guard behind [RequireStore]: it already returns 403 without a StoreId claim.
         if (User.GetStoreId() is not Guid storeId)
         {
             return Forbid();
