@@ -33,7 +33,7 @@ public class MercadoPagoWebhookBodyLimitTests
         var status = Assert.IsType<StatusCodeResult>(result);
         Assert.Equal((int)HttpStatusCode.RequestEntityTooLarge, status.StatusCode);
         Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
-        Assert.Contains(LogLevel.Warning, logger.Levels);
+        Assert.Single(logger.Levels, l => l == LogLevel.Warning);
     }
 
     private sealed class TooLargeBodyStream : Stream
