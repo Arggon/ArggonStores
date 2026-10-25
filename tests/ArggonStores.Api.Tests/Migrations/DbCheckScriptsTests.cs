@@ -82,6 +82,83 @@ public class DbCheckScriptsTests
         }
     }
 
+    [Fact]
+    public async Task D3OwnerChecks_Strict_PassesForALeastPrivilegeApiLogin()
+    {
+        var db = await CreateDatabaseAsync("d3strict", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN;");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1");
+            Assert.True(exit == 0, output);
+            Assert.Contains("D3 owner checks: ALL PASS (migrator postgres, strict 1)", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP OWNED BY {api}; DROP ROLE {api};");
+        }
+    }
+
+    /// <summary>
+    /// #949: each least-privilege violation of the API login is INFO by default (exit 0, the API is
+    /// still an Entra admin before PR-B) and FAIL with <c>-v strict=1</c> (exit 3). {api} and {db}
+    /// are replaced with the test role and database.
+    /// </summary>
+    [Theory]
+    [InlineData("DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'azure_pg_admin') THEN CREATE ROLE azure_pg_admin NOLOGIN; END IF; END$$; GRANT azure_pg_admin TO {api};", "D13")]
+    [InlineData("GRANT pg_read_all_data TO {api};", "S01")]
+    [InlineData("ALTER ROLE {api} CREATEDB;", "S02")]
+    [InlineData("ALTER ROLE {api} CREATEROLE;", "S02")]
+    [InlineData("ALTER ROLE {api} BYPASSRLS;", "S02")]
+    [InlineData("ALTER ROLE {api} REPLICATION;", "S02")]
+    [InlineData("GRANT CREATE ON DATABASE {db} TO {api};", "S03")]
+    [InlineData("GRANT CREATE ON SCHEMA public TO {api};", "S03")]
+    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "S04")]
+    [InlineData("CREATE SCHEMA d3_api_owned AUTHORIZATION {api};", "S05")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT SELECT ON TABLES TO PUBLIC;", "S06")]
+    public async Task D3OwnerChecks_ApiLoginViolation_InfoByDefault_FailsInStrictMode(string violation, string check)
+    {
+        var db = await CreateDatabaseAsync("d3viol", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN;");
+        try
+        {
+            await ExecAsync(db, violation.Replace("{api}", api).Replace("{db}", db));
+            var vars = $"-v migrator=postgres -v api_login={api}";
+
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars);
+            Assert.True(exit == 0, output);
+            Assert.Matches(check + @" [^|]*\| INFO \|", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars + " -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(check + @" [^|]*\| FAIL \|", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE SELECT ON TABLES FROM PUBLIC; DROP FUNCTION IF EXISTS public.d3_secdef(); DROP OWNED BY {api}; DROP ROLE {api};");
+        }
+    }
+
+    [Fact]
+    public async Task D3OwnerChecks_Strict_SecurityDefinerAllowlistPasses()
+    {
+        var db = await CreateDatabaseAsync("d3sdallow", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; CREATE FUNCTION public.d3_secdef(int) RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1 -v secdef_allow='public.d3_secdef(integer)'");
+            Assert.True(exit == 0, output);
+            Assert.Contains("S04 ", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP FUNCTION public.d3_secdef(int); DROP ROLE {api};");
+        }
+    }
+
     [Theory]
     [InlineData("d1-prechecks.sql")]
     [InlineData("d3-owner-checks.sql")]
