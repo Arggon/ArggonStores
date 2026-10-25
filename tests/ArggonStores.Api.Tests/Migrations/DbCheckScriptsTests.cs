@@ -74,11 +74,39 @@ public class DbCheckScriptsTests
         {
             var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
             Assert.True(exit == 3, output);
-            Assert.Matches(@"D11 [^|]*\| FAIL \|[^\n]*" + dbOwner, output);
+            Assert.Matches(@"D11b [^|]*\| FAIL \|[^\n]*owns: database=" + dbOwner, output);
         }
         finally
         {
             await ExecAsync(db, $"ALTER DATABASE {db} OWNER TO postgres; DROP ROLE {api}; DROP ROLE {dbOwner};");
+        }
+    }
+
+    /// <summary>Creates azure_pg_admin (Azure Flexible Server's admin role) once, race-safe across parallel tests.</summary>
+    internal const string EnsureAzurePgAdmin =
+        "DO $$BEGIN CREATE ROLE azure_pg_admin NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END$$;";
+
+    [Fact]
+    public async Task D3OwnerChecks_SchemaAndDbOwnedByAzurePgAdmin_IsInfoButPublicObjectsStillFail()
+    {
+        var db = await CreateDatabaseAsync("d3azure", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"{EnsureAzurePgAdmin} CREATE ROLE {api} LOGIN; GRANT azure_pg_admin TO {api}; ALTER DATABASE {db} OWNER TO azure_pg_admin; ALTER SCHEMA public OWNER TO azure_pg_admin;");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
+            Assert.True(exit == 0, output);
+            Assert.Matches(@"D11b [^|]*\| INFO \|[^\n]*only via azure_pg_admin", output);
+            Assert.Contains("D3 owner checks: ALL PASS", output);
+
+            await ExecAsync(db, $"CREATE TABLE planted_d3az (id int); ALTER TABLE planted_d3az OWNER TO azure_pg_admin;");
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D11 [^|]*\| FAIL \|[^\n]*azure_pg_admin", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP TABLE IF EXISTS planted_d3az; ALTER SCHEMA public OWNER TO pg_database_owner; ALTER DATABASE {db} OWNER TO postgres; DROP ROLE {api};");
         }
     }
 
