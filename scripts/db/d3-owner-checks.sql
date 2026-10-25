@@ -86,7 +86,10 @@ BEGIN
     IF i = 4 THEN
       SELECT count(*), string_agg(p.oid::regprocedure||'('||pg_get_userbyid(p.proowner)||')', ', ') INTO v_cnt, v_txt
         FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND pg_get_userbyid(p.proowner) <> mig
-         AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype IN ('e','i')); -- 'i': range/multirange constructors (owned by the bootstrap superuser)
+         AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
+         -- skip ONLY range/multirange constructors: internal dependency on a pg_range rngtypid/rngmultitypid type
+         AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_range r ON d.refobjid IN (r.rngtypid, r.rngmultitypid)
+                          WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.refclassid='pg_type'::regclass AND d.deptype='i');
     ELSIF i = 5 THEN
       SELECT count(*), string_agg(t.typname||'('||pg_get_userbyid(t.typowner)||')', ', ') INTO v_cnt, v_txt
         FROM pg_type t WHERE t.typnamespace='public'::regnamespace AND (t.typtype IN ('e','d','r') OR (t.typtype='c' AND (SELECT relkind FROM pg_class WHERE oid=t.typrelid)='c'))
