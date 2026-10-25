@@ -65,8 +65,6 @@ public static class QueryKeys
     public static string SalesStats(Guid? storeId = null)
         => storeId.HasValue ? $"sales:stats:{storeId}" : "sales:stats";
 
-    public static string Stores() => "stores";
-
     public static string Store(Guid id) => $"store:{id}";
 
     public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{Esc(subdomain)}";

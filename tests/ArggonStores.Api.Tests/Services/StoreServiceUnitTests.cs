@@ -635,19 +635,19 @@ public class StoreServiceUnitTests
     // ── Summary projections: FooterMessage ───────────────────────────
 
     [Fact]
-    public async Task GetAll_PopulatesFooterMessage()
+    public async Task GetSummaryById_PopulatesFooterMessage()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         SetFooterMessage(store, "Gracias por su compra");
         storeRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([store]);
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
 
-        var result = await service.GetAllAsync();
+        var summary = await service.GetSummaryByIdAsync(store.Id);
 
-        var summary = Assert.Single(result);
+        Assert.NotNull(summary);
         Assert.Equal("Gracias por su compra", summary.FooterMessage);
     }
 
