@@ -60,12 +60,39 @@ public class StoresController : ControllerBase
         _logger = logger;
     }
 
+    /// <summary>
+    /// Lists the caller's own store only (Security #913). It used to return every tenant,
+    /// inactive stores included, to any Manager.
+    /// </summary>
+    /// <returns>
+    /// A list with exactly one item, the caller's store. The list shape is kept for client
+    /// compatibility; it never holds more than one store. A caller without a store claim
+    /// gets 403. A token whose store no longer exists or is inactive is rejected with 401 by the
+    /// token validation (#934) before this action runs.
+    /// </returns>
+    /// <response code="200">A one-item list with the caller's store.</response>
+    /// <response code="401">Missing or invalid token, or the caller's store is missing or inactive.</response>
+    /// <response code="403">The caller is not a Manager or has no store claim.</response>
+    /// <response code="404">Defensive only: the store was not found after the token check passed.</response>
     [HttpGet]
     [Authorize(Roles = "Manager")]
+    [ProducesResponseType(typeof(List<StoreSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
-        var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
-        return Ok(stores);
+        if (User.GetStoreId() is not { } storeId)
+        {
+            return Forbid();
+        }
+
+        var store = await _storeService.GetSummaryByIdAsync(storeId, HttpContext.RequestAborted);
+        if (store is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(new List<StoreSummaryDto> { store });
     }
 
     [HttpGet("{id:guid}")]

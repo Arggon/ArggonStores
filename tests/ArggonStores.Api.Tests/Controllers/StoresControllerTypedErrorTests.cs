@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -132,7 +133,7 @@ public class StoresControllerTypedErrorTests
             await context.SaveChangesAsync();
         });
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = CreateFactoryIgnoringStoreActivity();
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -238,7 +239,7 @@ public class StoresControllerTypedErrorTests
             await context.SaveChangesAsync();
         });
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = CreateFactoryIgnoringStoreActivity();
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -247,6 +248,21 @@ public class StoresControllerTypedErrorTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal("Store not found.", body);
+    }
+
+    // The "store vanished" tests exercise the controller's error mapping when the
+    // caller's own store row is gone. Since #928 such a token fails authentication
+    // (401) before reaching the controller, so these tests stub the store-activity
+    // gate open; InactiveStoreAuthTests covers the gate itself.
+    private WebApplicationFactory<Program> CreateFactoryIgnoringStoreActivity() =>
+        new IntegrationTestFactory(_fixture.ConnectionString).WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddScoped<IStoreActivityChecker, AlwaysActiveStoreChecker>()));
+
+    private sealed class AlwaysActiveStoreChecker : IStoreActivityChecker
+    {
+        public Task<bool> IsActiveAsync(Guid storeId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public void Invalidate(Guid storeId) { }
     }
 
     private async Task SeedAsync(Func<PosDbContext, Task> seed)
