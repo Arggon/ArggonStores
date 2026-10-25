@@ -32,7 +32,7 @@ echo "dotnet $*" >> "$LOG"
 echo "ENV_CONN[$1 $2 $3]=$ConnectionStrings__DefaultConnection" >> "$LOG"
 case "$1 $2 $3" in
   "tool restore "*) exit 0 ;;
-  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
+  "ef migrations list") if [ -n "${LIST_STDOUT:-}" ]; then printf '%s\n' "$LIST_STDOUT"; else echo "20260101_Init (Applied)"; echo "20261020_New"; fi; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
@@ -143,11 +143,30 @@ done
 (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" TMPDIR="$T/tmp" AZURE_RESOURCE_GROUP=rg scripts/deploy/apply-migrations.sh apply >/dev/null 2>&1)
 [ -z "$(ls -A "$T/tmp")" ] && ok "apply: mktemp bundle dir removed on exit" || ko "bundle dir left behind"
 
+# verify (smoke gap): last applied migration in prod = this commit's newest migration file.
+LAST="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 1)"
+PREV="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 2 | head -n 1)"
+MODE=verify MUST="Migration history check passed" MUSTNOT='migrations bundle|^bundle ' case_am "verify: last applied = newest migration file passes, read-only" 0 "LIST_STDOUT=20260101000000_Init
+$PREV
+$LAST"
+no_leak "verify"
+MODE=verify MUST="Expected last migration \(this commit\): $LAST" case_am "verify: names the expected migration" 0 "LIST_STDOUT=$LAST"
+MODE=verify MUST='1 migration\(s\) still pending' case_am "verify: a pending migration fails" 1 "LIST_STDOUT=$PREV
+$LAST (Pending)"
+MODE=verify MUST='does not match' case_am "verify: prod ahead/behind (different last) fails" 1 "LIST_STDOUT=$PREV
+29991231000000_FromAnotherBranch"
+MODE=verify MUST='Could not read applied migrations' case_am "verify: EF could not connect (no status) fails" 1 "LIST_STDOUT=$LAST
+Unable to connect to the database"
+MODE=verify MUST='Could not read applied migrations' case_am "verify: list failure fails" 1 LIST_EXIT=4
+MODE=verify MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "verify: token failure exits 3" 3 AZ_TOKEN_EXIT=1
+MODE=verify MUST='Migration history check passed' case_am "verify: EF '(Applied)' suffix tolerated" 0 "LIST_STDOUT=$PREV (Applied)
+$LAST (Applied)"
+
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
-  "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+  "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: bundle ok -> gate passes on its own, aspire reached" 42 "$rc" 'EF migrations applied' 'MIGRATIONS_APPLIED is not'
 no_leak "deploy"
 check "deploy: prod aspire deploy gets db_automigrate=false (#734)" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=(true|True|TRUE)'
@@ -156,10 +175,12 @@ check "deploy: production environment, non-interactive" 42 "$rc" '^ASPIRE_DEPLOY
 rc=$(dp MIGRATIONS_APPLIED=no Parameters__db_automigrate=true); check "deploy: an inherited db_automigrate=true is overridden to false" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=true'
 rc=$(dp 'MIGRATIONS_APPLIED=$(MIGRATIONS_APPLIED)'); check "deploy: ADO literal ack -> auto path, aspire reached" 42 "$rc" 'EF migrations applied'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "deploy: output variable set for later steps" 42 "$rc" 'setvariable variable=MIGRATIONS_APPLIED;isOutput=true\]yes'
+rc=$(dp MIGRATIONS_APPLIED=no "LIST_STDOUT=$LAST (Pending)"); check "deploy: migration history mismatch after apply -> stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no BUNDLE_EXIT=1); check "deploy: bundle fails -> stops before aspire" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no AZ_TOKEN_EXIT=1); check "deploy: token fails -> stops before aspire" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=no ADMIN_NAME=None); check "deploy: not an Entra admin -> stops before aspire" 3 "$rc" 'not a Microsoft Entra admin' 'ASPIRE_DEPLOY'
-rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, aspire reached" 42 "$rc" 'manual MIGRATIONS_APPLIED=yes ack' 'get-access-token|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, still verifies, aspire reached" 42 "$rc" 'Migration history check passed' '^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes "LIST_STDOUT=$LAST (Pending)"); check "deploy: manual ack with pending migrations -> verify stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes skips (YES runs the bundle)" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
