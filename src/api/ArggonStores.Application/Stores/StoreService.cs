@@ -21,8 +21,13 @@ public class StoreService : IStoreService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IStoreActivityChecker _storeActivityChecker;
+
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
     {
+        _refreshTokenRepository = refreshTokenRepository;
+        _storeActivityChecker = storeActivityChecker;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -309,7 +314,11 @@ public class StoreService : IStoreService
         store.Deactivate();
 
         _storeRepository.Update(store);
+        // #928: sign the store's staff out everywhere in the same save, and drop the
+        // cached "active" answer so their access tokens stop working right away.
+        await _refreshTokenRepository.RevokeAllForStoreUsersAsync(id, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        _storeActivityChecker.Invalidate(id);
         return true;
     }
 

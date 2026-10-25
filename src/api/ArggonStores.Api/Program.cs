@@ -325,7 +325,8 @@ if (builder.Environment.IsEnvironment("Testing"))
                         context.Token = accessToken;
                     }
                     return Task.CompletedTask;
-                }
+                },
+                OnTokenValidated = ArggonStores.Api.Auth.InactiveStoreTokenValidation.OnTokenValidated
             };
         });
 }
@@ -360,7 +361,8 @@ else
                         context.Token = accessToken;
                     }
                     return Task.CompletedTask;
-                }
+                },
+                OnTokenValidated = ArggonStores.Api.Auth.InactiveStoreTokenValidation.OnTokenValidated
             };
         });
 }
@@ -427,6 +429,7 @@ builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
 
 // Application services
+builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();

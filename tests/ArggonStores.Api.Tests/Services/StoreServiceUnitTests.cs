@@ -12,6 +12,9 @@ namespace ArggonStores.Tests.Services;
 
 public class StoreServiceUnitTests
 {
+    private static Mock<IRefreshTokenRepository> _lastRefreshTokens = null!;
+    private static Mock<IStoreActivityChecker> _lastActivityChecker = null!;
+
     private static StoreService CreateService(
         out Mock<IStoreRepository> storeRepository,
         out Mock<IUserRepository> userRepository,
@@ -32,7 +35,9 @@ public class StoreServiceUnitTests
             userRepository.Object,
             settingsRepository.Object,
             unitOfWork.Object,
-            passwordHasher.Object);
+            passwordHasher.Object,
+            (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
+            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -602,6 +607,9 @@ public class StoreServiceUnitTests
         Assert.False(store.IsActive);
         storeRepository.Verify(r => r.Update(store), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // #928: the store's staff are signed out and the cached "active" answer dropped.
+        _lastRefreshTokens.Verify(r => r.RevokeAllForStoreUsersAsync(store.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _lastActivityChecker.Verify(c => c.Invalidate(store.Id), Times.Once);
     }
 
     [Fact]

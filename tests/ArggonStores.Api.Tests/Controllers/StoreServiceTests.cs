@@ -21,7 +21,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     }
 
     private static StoreService CreateService(PosDbContext context)
-        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
+        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher(),
+            new RefreshTokenRepository(context), new StoreActivityChecker(new StoreRepository(context), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
 
     [Fact]
     public async Task GetSummaryById_ReturnsNull_WhenStoreDoesNotExist()
