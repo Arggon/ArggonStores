@@ -97,6 +97,10 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
     }
 
+    // Store B is inactive. Today a Manager of an inactive store still gets their own store
+    // here. PR #934 (#928, still open) blocks staff of deactivated stores at auth; once it
+    // lands this request is rejected with 401 before the action runs and this test must
+    // be updated to expect that.
     [Fact]
     public async Task GetAll_WithManagerOfStoreB_ReturnsOnlyStoreB()
     {
@@ -122,7 +126,24 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var response = await client.GetAsync("/api/stores");
 
+        // End to end, a claim-less token is stopped by the controller-level [RequireStore]
+        // filter before the action runs; the action's own Forbid() is pinned directly in
+        // StoresControllerGetAllUnitTests.
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAll_WithClaimForMissingStore_Returns404()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", Guid.NewGuid()));
+
+        var response = await client.GetAsync("/api/stores");
+
+        // A valid claim for a deleted or missing store is refused, not answered with an
+        // empty list (Security P3 on #948).
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
