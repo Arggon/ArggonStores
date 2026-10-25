@@ -523,6 +523,12 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
+      # e2e needs arggon-box: the AppHost containers are only reachable through its host
+      # networking. On arggon-pc-2 the fixture times out after 5 min (builds 557, 563).
+      pool:
+        name: Default
+        demands:
+        - Agent.Name -equals arggon-box
       dependsOn: [ci, pr_result]
       # Runs only after ci passed (so NOT when ci's path detection failed: the
       # fail-safe makes ci red), never after a cancel (a custom condition ignores
