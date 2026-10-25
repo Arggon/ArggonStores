@@ -135,19 +135,18 @@ No `[RequireStore]`. TODO: confirm whether categories are global or per store (`
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anonymous (uses ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anonymous | PublicRead | :196-199 |
 | GET | /api/stores/subdomain/{subdomain} | staff | — | :264-265 |
-| POST | /api/stores | Manager | — | :274-276 |
-| POST | /api/stores/register | anonymous (store sign-up) | Register | :292-295 |
-| PUT | /api/stores/{id} | Manager, `id` = your store | — | :312-315 |
-| DELETE | /api/stores/{id} | Manager, `id` = your store | — | :327-330 |
-| GET | /api/stores/{storeId}/version | staff, your store | — | :339-340 |
-| GET | /api/stores/{storeId}/products | staff, your store | — | :346-347 |
-| POST | /api/stores/{storeId}/products | Manager, your store | — | :359-361 |
-| DELETE | /api/stores/{storeId}/products/{productId} | Manager, your store | — | :373-375 |
-| GET | /api/stores/{storeId}/inventory | staff, your store | — | :384-385 |
-| GET | /api/stores/{storeId}/inventory/{productId} | staff, your store | — | :391-392 |
-| PUT | /api/stores/{storeId}/inventory/{productId} | Manager, your store | — | :401-403 |
-| PUT | /api/stores/{storeId}/products/{productId}/price | Manager, your store | — | :415-417 |
-| GET | /api/stores/{storeId}/products/{productId}/price-history | Manager, your store | — | :439-441 |
+| POST | /api/stores/register | anonymous (store sign-up) | Register | :274-277 |
+| PUT | /api/stores/{id} | Manager, `id` = your store | — | :294-297 |
+| DELETE | /api/stores/{id} | Manager, `id` = your store | — | :309-312 |
+| GET | /api/stores/{storeId}/version | staff, your store | — | :321-322 |
+| GET | /api/stores/{storeId}/products | staff, your store | — | :328-329 |
+| POST | /api/stores/{storeId}/products | Manager, your store | — | :341-343 |
+| DELETE | /api/stores/{storeId}/products/{productId} | Manager, your store | — | :355-357 |
+| GET | /api/stores/{storeId}/inventory | staff, your store | — | :366-367 |
+| GET | /api/stores/{storeId}/inventory/{productId} | staff, your store | — | :373-374 |
+| PUT | /api/stores/{storeId}/inventory/{productId} | Manager, your store | — | :383-385 |
+| PUT | /api/stores/{storeId}/products/{productId}/price | Manager, your store | — | :397-399 |
+| GET | /api/stores/{storeId}/products/{productId}/price-history | Manager, your store | — | :421-423 |
 
 ## Online storefront — `StorefrontController` (`src/api/ArggonStores.Api/Controllers/StorefrontController.cs`)
 

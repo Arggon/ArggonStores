@@ -16,9 +16,9 @@ TODO (#729, Gonzalo): definir el rol de administrador de plataforma, quién lo t
 
 ## 2. Alta de tiendas
 
-- **No hay aprobación.** Cualquiera registra una tienda desde la web con `POST /api/stores/register`, sin login (`StoresController.cs:292-310`). La tienda queda activa al crearse (`Store.cs:38`).
+- **No hay aprobación.** Cualquiera registra una tienda desde la web con `POST /api/stores/register`, sin login (`StoresController.cs:301-319`). La tienda queda activa al crearse (`Store.cs:38`).
 - El registro tiene límite de intentos: 10 cada 15 minutos (`RateLimiterPolicyExtensions.cs:56-57`).
-- También existe `POST /api/stores` para un Manager logueado (`StoresController.cs:274-290`).
+- Las tiendas solo se crean con `/register`. `POST /api/stores` se eliminó (#931), así que un Manager logueado no puede crear otras tiendas.
 - El paso a paso para el dueño está en la guía de usuario (capítulo 1 y la guía de alta de tienda).
 
 TODO (Gonzalo): ¿hace falta revisar o aprobar tiendas nuevas antes de que vendan?

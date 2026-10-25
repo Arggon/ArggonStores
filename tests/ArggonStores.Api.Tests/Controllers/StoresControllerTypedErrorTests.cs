@@ -28,14 +28,12 @@ namespace ArggonStores.Tests.Controllers;
 /// echo ex.Message now surface only typed result errors mapped by ErrorHttpMapper,
 /// keeping the previous status codes and business copy. No endpoint in this controller
 /// echoes exception detail any more: an unexpected exception behind them falls to the
-/// global exception handler's generic 500.
+/// global exception handler's generic 500. POST /api/stores itself was removed (#931).
 /// </summary>
 public class StoresControllerTypedErrorTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerTypedErrorTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StoresControllerTypedErrorTests> _fixture;
-
-    private const string InternalDetail = "INTERNAL-CREATE-DETAIL-do-not-leak";
 
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-bbbb-bbbb-bbbb-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-cccc-cccc-cccc-bbbbbbbbbbbb");
@@ -53,16 +51,64 @@ public class StoresControllerTypedErrorTests
         _fixture = fixture;
     }
 
+    // #931: POST /api/stores (Manager store creation) was removed. Managers must not
+    // create stores; self-serve sign-up stays on the anonymous POST /api/stores/register.
     [Fact]
-    public async Task Create_WhenDuplicateSubdomain_KeepsBusiness400Message()
+    public async Task PostStores_AsManager_IsGone()
     {
-        await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-dup"));
+        await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-gone"));
 
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
         var response = await client.PostAsJsonAsync("/api/stores", new CreateStoreDto
+        {
+            Name = "Another Store",
+            Address = "2 Other St",
+            Subdomain = "typederr-new",
+            OwnerUsername = "typederr-owner",
+            OwnerPassword = "TypedErrPass123!"
+        }, JsonOptions);
+
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+
+        await using var verifyContext = _fixture.CreateContext();
+        Assert.False(await verifyContext.Stores.AnyAsync(s => s.Subdomain == "typederr-new"));
+    }
+
+    [Fact]
+    public async Task Register_StillCreatesStore_Returns201()
+    {
+        await _fixture.ResetDatabaseAsync();
+
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto
+        {
+            Name = "Registered Store",
+            Address = "4 Register St",
+            Subdomain = "typederr-register",
+            OwnerUsername = "typederr-registrant",
+            OwnerPassword = "TypedErrPass123!"
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<RegisterStoreResponseDto>(JsonOptions);
+        Assert.NotNull(body);
+        Assert.NotEqual(Guid.Empty, body.StoreId);
+    }
+
+    [Fact]
+    public async Task Register_WhenDuplicateSubdomain_KeepsBusiness400Message()
+    {
+        await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-dup"));
+
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto
         {
             Name = "Another Store",
             Address = "2 Other St",
@@ -74,39 +120,6 @@ public class StoresControllerTypedErrorTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal("A store with this subdomain already exists.", body);
-    }
-
-    [Fact]
-    public async Task Create_WhenServiceThrowsUnexpectedly_ReturnsGeneric500WithoutInternalDetail()
-    {
-        // #928: the caller's store must exist and be active for its token to authenticate.
-        await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-thrower-home"));
-
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
-            .WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureServices(services =>
-                {
-                    services.AddScoped<IStoreService>(_ => new ThrowingStoreService());
-                });
-            });
-        using var client = factory.CreateClient();
-        SetAuthorization(client, StoreAId);
-
-        var response = await client.PostAsJsonAsync("/api/stores", new CreateStoreDto
-        {
-            Name = "Throwing Store",
-            Address = "3 Throwing St",
-            Subdomain = "typederr-throwing",
-            OwnerUsername = "typederr-thrower",
-            OwnerPassword = "TypedErrPass123!"
-        }, JsonOptions);
-
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Internal Server Error", body);
-        Assert.DoesNotContain(InternalDetail, body);
-        Assert.DoesNotContain("DomainValidation", body);
     }
 
     [Fact]
@@ -314,37 +327,5 @@ public class StoresControllerTypedErrorTests
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    /// <summary>
-    /// Replaces IStoreService with a stub whose CreateAsync throws an
-    /// internal-looking message, simulating a future uncurated throw behind the
-    /// endpoint — the controller must not echo it.
-    /// </summary>
-    private sealed class ThrowingStoreService : IStoreService
-    {
-        public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<StoreDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-            => throw new DomainValidationException(InternalDetail);
-
-        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
     }
 }

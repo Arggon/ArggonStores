@@ -92,71 +92,6 @@ public class StoreService : IStoreService
         return MapToDto(store);
     }
 
-    // Manager-only store creation carries typed result errors like RegisterAsync
-    // (task-migrate-storescontroller-to-typed-result-errors): every known failure is
-    // a coded Error whose description is curated business copy, so the controller
-    // maps them through ErrorHttpMapper instead of catching and echoing exception
-    // messages. Anything unexpected still throws and is contained by the global
-    // exception handler's generic 500.
-    public async Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return Error.Validation("Store.Name", "Store name is required.");
-
-        if (string.IsNullOrWhiteSpace(request.Address))
-            return Error.Validation("Store.Address", "Store address is required.");
-
-        if (string.IsNullOrWhiteSpace(request.Subdomain))
-            return Error.Validation("Store.Subdomain", "Store subdomain is required.");
-
-        request.Subdomain = StoreSubdomain.Normalize(request.Subdomain);
-        if (StoreSubdomain.Validate(request.Subdomain) is { } createSubdomainError)
-            return Error.Validation("Store.Subdomain", createSubdomainError);
-
-        var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
-        if (existingStore is not null)
-            return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
-
-        var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
-            || !string.IsNullOrWhiteSpace(request.OwnerPassword);
-
-        if (shouldCreateOwner)
-        {
-            if (ValidateOwnerCredentials(request) is { } ownerError)
-                return ownerError;
-
-            var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!, cancellationToken);
-            if (existingUser is not null)
-                return Error.Validation("Store.OwnerUsername", "A user with this username already exists.");
-        }
-
-        var store = new Store(
-            Guid.NewGuid(),
-            request.Name,
-            request.Address,
-            request.Phone,
-            request.Email,
-            request.Hours,
-            request.LogoUrl,
-            request.Latitude,
-            request.Longitude,
-            request.Subdomain,
-            DateTime.UtcNow);
-
-        await _storeRepository.AddAsync(store, cancellationToken);
-
-        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
-
-        if (shouldCreateOwner)
-        {
-            await _userRepository.AddAsync(CreateOwnerUser(request, store.Id), cancellationToken);
-        }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return MapToDto(store);
-    }
-
     // Anonymous self-serve store registration is hardened with typed Result errors
     // (task-api-endurecer-register-con-errores-tipados): every known failure is a
     // coded Error whose description is client-safe curated copy, so the controller
@@ -346,7 +281,7 @@ public class StoreService : IStoreService
     };
 
     // Single home of the owner-credential validation copy, returned as a coded
-    // Error by both CreateAsync and RegisterAsync.
+    // Error by RegisterAsync.
     private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))
