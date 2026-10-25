@@ -121,7 +121,14 @@ echo "== Deploy to Azure (aspire deploy)"
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
-  env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
+  # PR-B (#945): the api-prev-revision traffic pin is only for the one-off PR-B rollout
+  # (docs/runbooks/app-db-role.md). A normal deploy must never inherit it, or the new
+  # revision would land at 0% with traffic pinned to an old revision.
+  if env | grep -qE '^Parameters__api[-_]prev[-_]revision='; then
+    echo "WARNING: Parameters__api-prev-revision is set; ignoring it for this normal deploy (PR-B pin is runbook-only)" >&2
+  fi
+  env -u "Parameters__api-prev-revision" -u Parameters__api_prev_revision \
+    "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" \
     aspire deploy --environment production --non-interactive
