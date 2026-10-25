@@ -33,6 +33,13 @@ public class RefreshTokenRepository : Repository<RefreshToken>, IRefreshTokenRep
         await RevokeAllActiveAsync(rt => rt.UserId == userId, ct);
     }
 
+    public async Task RevokeAllForStoreUsersAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await RevokeAllActiveAsync(
+            rt => rt.UserId != null && _context.Set<User>().Any(u => u.Id == rt.UserId && u.StoreId == storeId),
+            ct);
+    }
+
     public async Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken ct = default)
     {
         await RevokeAllActiveAsync(rt => rt.CustomerId == customerId, ct);
