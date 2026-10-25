@@ -203,7 +203,7 @@
           }
         },
         {
-          "name": "Get All Stores",
+          "name": "Get My Store",
           "request": {
             "method": "GET",
             "header": [],
@@ -217,7 +217,7 @@
                 "stores"
               ]
             },
-            "description": "Lista todas las tiendas (`List<StoreSummaryDto>`: id, name, subdomain, logoUrl, address, isActive). Requiere autenticación."
+            "description": "Devuelve solo tu propia tienda, como lista de un elemento (`List<StoreSummaryDto>`: id, name, subdomain, logoUrl, address, isActive), tomada del claim `StoreId` de tu token. Requiere rol `Manager`. Sin claim `StoreId` → `403`; si tu tienda está inactiva o ya no existe → `401`."
           }
         },
         {
