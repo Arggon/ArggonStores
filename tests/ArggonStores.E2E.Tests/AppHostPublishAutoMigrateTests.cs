@@ -19,24 +19,61 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
     private readonly string _outputPath =
         Path.Combine(Path.GetTempPath(), "arggon-apphost-automigrate-" + Guid.NewGuid().ToString("N"));
 
-    // The same parameter keys deploy-prod.sh exports, as configuration keys
-    // (env Parameters__x_y -> config Parameters:x_y). Values are dummies except the DB flags.
-    private static readonly string[] ProdDeployParameters =
-    [
-        "Parameters:jwt_secret=x",
-        "Parameters:seed_default_username=x",
-        "Parameters:seed_default_password=x",
-        "Parameters:seed_default_role=x",
-        "Parameters:db_automigrate=false",
-        "Parameters:db_seeddata=false",
-        "Parameters:mercadopago_client_id=x",
-        "Parameters:mercadopago_client_secret=x",
-        "Parameters:mercadopago_redirect_uri=x",
-        "Parameters:mercadopago_platform_access_token=x",
-        "Parameters:mercadopago_global_fallback=false",
-        "Parameters:mercadopago_webhook_secret=x",
-        "Parameters:pos_origin=pos.example.test",
-    ];
+    // The Parameters__ keys scripts/deploy/deploy-prod.sh hands to `aspire deploy`, parsed from
+    // the script itself so this list can't drift from it (env Parameters__x_y -> config
+    // Parameters:x_y). Literal values (db_automigrate=false, db_seeddata=false, ...) are kept as
+    // written; values taken from secrets/env ($VAR) become dummies. The echo/tax_param lines are
+    // optional, computed parameters and are skipped.
+    private static readonly Regex ParameterAssignment =
+        new(@"(?:^|[\s""])Parameters__(?<key>[A-Za-z0-9_-]+)=(?:""(?<val>[^""]*)""|(?<val>[^\s""]+))");
+
+    // Declared after ParameterAssignment: static initializers run in textual order.
+    private static readonly string[] ProdDeployParameters = ParseDeployProdParameters();
+
+    private static string FindDeployProdScript()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "scripts", "deploy", "deploy-prod.sh");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+        throw new FileNotFoundException("scripts/deploy/deploy-prod.sh not found above " + AppContext.BaseDirectory);
+    }
+
+    private static string[] ParseDeployProdParameters()
+    {
+        var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(FindDeployProdScript()))
+        {
+            var code = line.TrimStart();
+            if (code.StartsWith('#') || code.Contains("echo ") || code.Contains("tax_param"))
+            {
+                continue;
+            }
+            foreach (Match m in ParameterAssignment.Matches(line))
+            {
+                var value = m.Groups["val"].Value;
+                if (value.Contains('$'))
+                {
+                    value = m.Groups["key"].Value == "pos_origin" ? "pos.example.test" : "x";
+                }
+                // Later assignments win, matching the inline `env ... aspire deploy` override.
+                parameters[m.Groups["key"].Value] = value;
+            }
+        }
+        return parameters.Select(kv => $"Parameters:{kv.Key}={kv.Value}").ToArray();
+    }
+
+    [Fact]
+    public void DeployProdScript_PassesDbFlagsAsFalse()
+    {
+        // Guards the parser: these keys must be found in deploy-prod.sh at all.
+        Assert.Contains("Parameters:db_automigrate=false", ProdDeployParameters);
+        Assert.Contains("Parameters:db_seeddata=false", ProdDeployParameters);
+    }
 
     [Fact]
     public async Task ProdDeployParameters_ResolveDbAutoMigrateToFalse()
