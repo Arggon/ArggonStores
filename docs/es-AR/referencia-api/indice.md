@@ -128,7 +128,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 | Método | Ruta | Rol / alcance | Límite | Línea |
 |---|---|---|---|---|
-| GET | /api/stores | Manager | — | :63-69 |
+| GET | /api/stores | Manager; devuelve solo tu propia tienda (lista de un elemento). 403 si tu token no tiene tienda, 401 si tu tienda está inactiva o ya no existe | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = tu tienda | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = tu tienda | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = tu tienda | — | :95-98 |

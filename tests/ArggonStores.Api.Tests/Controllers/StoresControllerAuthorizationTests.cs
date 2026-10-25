@@ -97,12 +97,10 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
     }
 
-    // Store B is inactive. Today a Manager of an inactive store still gets their own store
-    // here. PR #934 (#928, still open) blocks staff of deactivated stores at auth; once it
-    // lands this request is rejected with 401 before the action runs and this test must
-    // be updated to expect that.
+    // Store B is inactive. Staff of a deactivated store are rejected at token validation
+    // (#928), so the request never reaches the action and store B's data is not returned.
     [Fact]
-    public async Task GetAll_WithManagerOfStoreB_ReturnsOnlyStoreB()
+    public async Task GetAll_WithManagerOfInactiveStoreB_Returns401()
     {
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
@@ -110,11 +108,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var response = await client.GetAsync("/api/stores");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var stores = await response.Content.ReadFromJsonAsync<List<StoreSummaryDto>>(JsonOptions);
-        Assert.NotNull(stores);
-        var store = Assert.Single(stores);
-        Assert.Equal(_inactiveStoreId, store.Id);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -133,7 +127,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     }
 
     [Fact]
-    public async Task GetAll_WithClaimForMissingStore_Returns404()
+    public async Task GetAll_WithClaimForMissingStore_Returns401()
     {
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
@@ -142,8 +136,10 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         var response = await client.GetAsync("/api/stores");
 
         // A valid claim for a deleted or missing store is refused, not answered with an
-        // empty list (Security P3 on #948).
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // empty list (Security P3 on #948). The token hook (#928) treats a missing store as
+        // inactive and rejects with 401 before the action runs; the action's own NotFound
+        // is pinned directly in StoresControllerGetAllUnitTests.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
