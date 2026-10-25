@@ -60,8 +60,34 @@ while read -r d; do
   [ "$VERIFY" = 1 ] || [ -f "$dir/$d/INSTALLATION_COMPLETE" ] || no "missing or incomplete: $dir/$d"
 done <<<"$revs"
 shell_dir="$(grep '^chromium_headless_shell-' <<<"$revs")"
-bin="$dir/$shell_dir/chrome-headless-shell-linux64/chrome-headless-shell"
-[ -x "$bin" ] || no "headless shell binary not found: $bin"
+# Binary location by architecture (#809): Playwright ships chrome-headless-shell-linux64 on
+# x64 and chrome-headless-shell-linux-arm64 on arm64. If the expected folder is absent
+# (layout change), accept exactly one chrome-headless-shell-*/chrome-headless-shell for the
+# agent's OWN arch (x64: names without "arm64"; arm64: names with "arm64"). Unknown arch: no
+# fallback, so ready=false and the caller does a full install.
+# PW_READY_ARCH and PW_READY_LDD are test-only overrides (hermetic harness); CI never sets them.
+# `uname -m` aliases are normalized: x86_64/amd64 -> x64, aarch64/arm64 -> arm64.
+raw="${PW_READY_ARCH:-$(uname -m 2>/dev/null)}"
+case "$raw" in
+  x86_64|amd64) arch=x64; sub=chrome-headless-shell-linux64 ;;
+  aarch64|arm64) arch=arm64; sub=chrome-headless-shell-linux-arm64 ;;
+  *) no "unsupported architecture: ${raw:-unknown}" ;;
+esac
+bin="$dir/$shell_dir/$sub/chrome-headless-shell"
+if [ ! -x "$bin" ]; then
+  shopt -s nullglob; found=()
+  for c in "$dir/$shell_dir"/chrome-headless-shell-*/chrome-headless-shell; do
+    case "$sub:${c#"$dir/$shell_dir/"}" in
+      *arm64:*arm64*/*) found+=("$c") ;;
+      *linux64:*arm64*/*) ;;
+      *linux64:*) found+=("$c") ;;
+    esac
+  done; shopt -u nullglob
+  [ "${#found[@]}" -eq 1 ] || no "headless shell binary for $arch not found under $dir/$shell_dir (${#found[@]} candidates)"
+  bin="${found[0]}"
+fi
+[ -x "$bin" ] || no "headless shell binary not executable: $bin"
+command -v "$LDD" >/dev/null 2>&1 || no "ldd not available: $LDD"
 libs="$("$LDD" "$bin" 2>&1)" || no "ldd failed on $bin"
 missing="$(grep 'not found' <<<"$libs")" && no "missing shared libraries: $(awk '{print $1}' <<<"$missing" | paste -sd, - | sed 's/,/, /g')" libs
 if [ "$VERIFY" = 1 ]; then echo "chromium shared libraries: all resolve"; else echo "ready=true"; fi

@@ -196,7 +196,15 @@ public class MercadoPagoWebhookController : ControllerBase
                         notification.PaymentId,
                         storeId);
                     break;
-                default:
+                case WebhookRequeueResult.NotEligible:
+                    // #864: one Warning line, no stack trace (a Failed event is left for the
+                    // operator's manual requeue, see docs/runbooks/requeue-failed-webhook-event.md).
+                    _logger.LogWarning(
+                        "Duplicate MercadoPago webhook delivery for {ProviderReference} of store {StoreId}: the stored event is Failed (or missing) and was not requeued (see docs/runbooks/requeue-failed-webhook-event.md).",
+                        notification.PaymentId,
+                        storeId);
+                    break;
+                default: // Duplicate, Coalesced (requeue already pending): routine MP redelivery.
                     _logger.LogDebug(
                         "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId} ({Result}).",
                         notification.PaymentId,
@@ -338,14 +346,23 @@ public class MercadoPagoWebhookController : ControllerBase
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
         int read;
-        while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
+        try
         {
-            if (buffer.Length + read > maxBytes)
+            while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
             {
-                return null;
-            }
+                if (buffer.Length + read > maxBytes)
+                {
+                    return null;
+                }
 
-            buffer.Write(chunk, 0, read);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            // #914: a chunked body (no Content-Length) trips the server's MaxRequestBodySize
+            // mid-read; treat it like the bounded-read overflow so the caller answers 413.
+            return null;
         }
 
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
