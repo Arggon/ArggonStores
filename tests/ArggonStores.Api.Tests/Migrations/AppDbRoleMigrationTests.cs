@@ -164,6 +164,10 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("oad", "GRANT DELETE ON \"OrderAttentionHistory\" TO {0};", "", "has DELETE on append-only OrderAttentionHistory")]
     [InlineData("efi", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("efd", "GRANT DELETE ON \"__EFMigrationsHistory\" TO {0};", "", "has DELETE on append-only __EFMigrationsHistory")]
+    [InlineData("nup", "REVOKE UPDATE ON \"Stores\" FROM arggon_app;", "GRANT UPDATE ON \"Stores\" TO arggon_app;", "lacks UPDATE on Stores")]
+    [InlineData("ndl", "REVOKE DELETE ON \"Stores\" FROM arggon_app;", "GRANT DELETE ON \"Stores\" TO arggon_app;", "lacks DELETE on Stores")]
+    [InlineData("drs", "ALTER ROLE {0} SET arggon.local_test_no_entra = 'on';", "ALTER ROLE {0} RESET arggon.local_test_no_entra;", "persisted in pg_db_role_setting")]
+    [InlineData("azr", "CREATE ROLE azure_pg_admin NOLOGIN;", "DROP ROLE IF EXISTS azure_pg_admin;", "is set on an Azure server")]
     public async Task ApiLoginLeastPrivilegeCheck_PassesForAppMember_FailsOnElevation(string tag, string setup, string cleanup, string expected)
     {
         await EnsureAppLoginAsync();
@@ -176,7 +180,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; DROP ROLE IF EXISTS {login}_mgr; CREATE ROLE {login}_mgr NOLOGIN; CREATE ROLE {login} LOGIN IN ROLE arggon_app;");
         try
         {
-            await ExecAsync(owner, $"SET arggon.api_login = '{login}'; SET arggon.migrator = '{login}_mgr'; SET arggon.local_test_no_entra = 'on';");
+            await ExecAsync(owner, $"SET arggon.api_login = '{login}'; SET arggon.migrator = '{login}_mgr'; SET arggon.local_test_no_entra = 'on'; SET arggon.select_insert_only_tables = 'later_table_853';");
             await ExecAsync(owner, script);
             if (setup.Length == 0)
             {

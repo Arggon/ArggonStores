@@ -21,6 +21,7 @@ cat > "$T/bin/az" <<SH
 echo "az \$*" >> "\$LOG"
 case "\$*" in
   "account get-access-token"*) [ "\${AZ_TOKEN_EXIT:-0}" = 0 ] || exit "\$AZ_TOKEN_EXIT"; [ -n "\${AZ_TOKEN_EMPTY:-}" ] || echo "$TOKEN"; exit 0 ;;
+  "containerapp revision list"*) echo "\${AZ_TOP_REV-}"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*)
     case "\$*" in *"$OID"*) echo "\${ADMIN_NAME-arggonstores-prod-deploy}" ;; *) echo "None" ;; esac; exit 0 ;;
 esac
@@ -41,7 +42,7 @@ esac
 exit 0
 SH
 for t in curl npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY" >> "$LOG"\nenv | grep -E "^Parameters__" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -119,6 +120,9 @@ MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespa
 LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
 MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
 MODE=list MUST='EF migrations list failed' MUSTNOT='##\[error\]fake' case_am "list: failure exit preserved through the filter" 1 LIST_EXIT=3 "LIST_OUT=$LOUT"; NOVSO "list: failure"
+# EF exits 0 without a DB connection and says "Pending status not shown": list must fail (#945).
+MODE=list MUST='could not read the database' case_am "list: 'Pending status not shown' fails closed" 1 "LIST_OUT=Unable to connect to database: connection refused. Pending status not shown."
+MODE=list MUST='could not read the database' case_am "list: connection failure text fails closed" 1 "LIST_OUT=An error occurred while accessing the database. Continuing without the information provided by the database."
 # Empty timeouts (ADO passes unset variables as "") mean the defaults, not exit 2.
 MODE=apply MUST='lock_timeout=5s, command timeout 900s' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_LOCK_TIMEOUT uses 5s" 0 MIGRATION_LOCK_TIMEOUT=
 MODE=apply MUST='Command Timeout=900;' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_COMMAND_TIMEOUT uses 900" 0 MIGRATION_COMMAND_TIMEOUT=
@@ -159,6 +163,18 @@ rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'
+
+# PR-B opt-in (#945): same params as a normal deploy, plus the pin only when opted in.
+rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: normal deploy has no api-prev-revision, automigrate false" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__api[-_]prev[-_]revision='
+rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: normal deploy keeps forwarded-headers" 42 "$rc" '^ASPIRE_ENV Parameters__forwarded-headers-known-networks=10.0.0.0/8$'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old AZ_TOP_REV=api--old); check "deploy: PRB opt-in adds the pin" 42 "$rc" '^ASPIRE_ENV Parameters__api-prev-revision=api--old$'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old AZ_TOP_REV=api--old); check "deploy: PRB opt-in keeps forwarded-headers" 42 "$rc" '^ASPIRE_ENV Parameters__forwarded-headers-known-networks=10.0.0.0/8$'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old AZ_TOP_REV=api--old); check "deploy: PRB opt-in passes seeddata false" 42 "$rc" '^ASPIRE_ENV Parameters__db_seeddata=false$'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old AZ_TOP_REV=api--old Parameters__db_automigrate=true); check "deploy: PRB opt-in still forces db_automigrate=false" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=true'
+rc=$(dp MIGRATIONS_APPLIED=yes TAXES_ENABLED=False PRB_PREV_REVISION=api--old AZ_TOP_REV=api--old); check "deploy: PRB opt-in keeps the taxes kill-switch" 42 "$rc" '^ASPIRE_ENV Parameters__taxes-enabled=false$'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old AZ_TOP_REV=api--new); check "deploy: PRB opt-in aborts when OLD_REV isn't at 100%" 1 "$rc" 'not the revision at 100% traffic' 'ASPIRE_DEPLOY'
+rc=$(dp MIGRATIONS_APPLIED=yes PRB_PREV_REVISION=api--old); check "deploy: PRB opt-in aborts when no revision is at 100%" 1 "$rc" 'not the revision at 100% traffic' 'ASPIRE_DEPLOY'
+rc=$(dp MIGRATIONS_APPLIED=yes 'Parameters__api-prev-revision=api--stray' Parameters__api_prev_revision=api--stray); check "deploy: stray api-prev-revision warned and stripped" 42 "$rc" 'WARNING: Parameters__api-prev-revision' '^ASPIRE_ENV Parameters__api[-_]prev[-_]revision='
 
 echo "apply-migrations harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

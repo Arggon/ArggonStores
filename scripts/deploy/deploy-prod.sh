@@ -35,6 +35,22 @@ host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostnam
 POS_ORIGIN="https://${host}"
 echo "POS_ORIGIN=$POS_ORIGIN"
 
+# PR-B (#945) one-off rollout opt-in: PRB_PREV_REVISION=<OLD_REV> deploys the API's new
+# revision at 0% (label prb) with 100% pinned to OLD_REV (docs/runbooks/app-db-role.md).
+# Guard: it must be the revision that holds 100% of traffic right now. Every other
+# parameter stays exactly as for a normal deploy, so the two can't diverge.
+PRB_PREV_REVISION="${PRB_PREV_REVISION:-}"
+prb_param=()
+if [ -n "$PRB_PREV_REVISION" ]; then
+  top_rev="$(az containerapp revision list -g "$RG" -n api --query "[?properties.active && properties.trafficWeight==\`100\`].name | [0]" -o tsv)"
+  if [ "$top_rev" != "$PRB_PREV_REVISION" ]; then
+    echo "PRB_PREV_REVISION=$PRB_PREV_REVISION is not the revision at 100% traffic (got '${top_rev}'); aborting" >&2
+    exit 1
+  fi
+  prb_param=("Parameters__api-prev-revision=$PRB_PREV_REVISION")
+  echo "PR-B rollout: new api revision at 0% (label prb), 100% pinned to $PRB_PREV_REVISION"
+fi
+
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
@@ -121,16 +137,16 @@ echo "== Deploy to Azure (aspire deploy)"
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
-  # PR-B (#945): the api-prev-revision traffic pin is only for the one-off PR-B rollout
-  # (docs/runbooks/app-db-role.md). A normal deploy must never inherit it, or the new
-  # revision would land at 0% with traffic pinned to an old revision.
+  # PR-B (#945): the api-prev-revision traffic pin comes only from the PRB_PREV_REVISION
+  # opt-in above. A stray inherited Parameters__api-prev-revision is warned about and
+  # stripped, or the new revision would land at 0% pinned to an old revision.
   if env | grep -qE '^Parameters__api[-_]prev[-_]revision='; then
-    echo "WARNING: Parameters__api-prev-revision is set; ignoring it for this normal deploy (PR-B pin is runbook-only)" >&2
+    echo "WARNING: Parameters__api-prev-revision is set; ignoring it (use PRB_PREV_REVISION for the PR-B rollout)" >&2
   fi
   env -u "Parameters__api-prev-revision" -u Parameters__api_prev_revision \
     "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" \
+    "${tax_param[@]}" ${prb_param[@]+"${prb_param[@]}"} \
     aspire deploy --environment production --non-interactive
 )
 

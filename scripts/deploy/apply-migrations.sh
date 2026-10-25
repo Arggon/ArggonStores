@@ -102,11 +102,20 @@ prod_connection() {
 if [ "$mode" = "list" ]; then
   prod_connection
   echo "== Migrations against prod (read-only; pending = no '(Applied)')"
+  list_out="$(mktemp)"
   set +e
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize | tee "$list_out"
   rc=${PIPESTATUS[0]}
   set -e
-  [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
+  [ "$rc" -eq 0 ] || { rm -f "$list_out"; echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
+  # EF exits 0 when it can't reach the database and prints "Pending status not shown"
+  # (PR-B #945, Security/Data): without the applied status the list proves nothing.
+  if grep -qiE 'Pending status not shown|Unable to connect to (the )?database|An error occurred while accessing the database' "$list_out"; then
+    rm -f "$list_out"
+    echo "##vso[task.logissue type=error]EF migrations list could not read the database (pending status not shown); deploy stopped." >&2
+    exit 1
+  fi
+  rm -f "$list_out"
   exit 0
 fi
 

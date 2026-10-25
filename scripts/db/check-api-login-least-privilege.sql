@@ -34,7 +34,11 @@ DECLARE
     login text := nullif(current_setting('arggon.api_login', true), '');
     migrator text := nullif(current_setting('arggon.migrator', true), '');
     principal_id text := nullif(current_setting('arggon.api_principal_id', true), '');
-    no_entra_ok boolean := coalesce(nullif(current_setting('arggon.local_test_no_entra', true), ''), 'off') = 'on';
+    no_entra_raw text := nullif(current_setting('arggon.local_test_no_entra', true), '');
+    no_entra_ok boolean := coalesce(no_entra_raw, 'off') = 'on';
+    on_azure boolean;
+    si_only text[] := ARRAY['OrderAttentionHistory']
+        || coalesce(string_to_array(nullif(current_setting('arggon.select_insert_only_tables', true), ''), ','), ARRAY[]::text[]);
     lid oid;
     r pg_roles%ROWTYPE;
     problems text[] := ARRAY[]::text[];
@@ -47,6 +51,18 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = migrator) THEN
         RAISE EXCEPTION 'api login check failed: migrator role % does not exist', migrator;
+    END IF;
+    -- The no-Entra override is for local test containers only. On Azure (azure_pg_admin or
+    -- any pgaadauth label present) it must be empty from every source, including a
+    -- per-role/per-database setting in pg_db_role_setting (Security P3).
+    on_azure := EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'azure_pg_admin')
+             OR EXISTS (SELECT 1 FROM pg_shseclabel WHERE provider = 'pgaadauth');
+    IF on_azure AND no_entra_raw IS NOT NULL THEN
+        RAISE EXCEPTION 'api login check failed: arggon.local_test_no_entra is set on an Azure server (must be empty)';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_db_role_setting d, unnest(d.setconfig) AS c(cfg)
+               WHERE c.cfg ILIKE 'arggon.local_test_no_entra=%') THEN
+        RAISE EXCEPTION 'api login check failed: arggon.local_test_no_entra is persisted in pg_db_role_setting (pass it only per session in tests)';
     END IF;
     IF NOT no_entra_ok THEN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'azure_pg_admin') THEN
@@ -72,20 +88,32 @@ BEGIN
         IF principal_id IS NULL THEN
             RAISE EXCEPTION 'api login check failed: set arggon.api_principal_id (az identity show --query principalId)';
         END IF;
+        IF principal_id !~ '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' THEN
+            RAISE EXCEPTION 'api login check failed: arggon.api_principal_id is not a UUID';
+        END IF;
         IF NOT EXISTS (SELECT 1 FROM pg_shseclabel s
                        WHERE s.provider = 'pgaadauth' AND s.classoid = 'pg_authid'::regclass AND s.objoid = lid
-                         AND s.label ILIKE '%oid=' || principal_id || '%') THEN
+                         AND lower(substring(s.label FROM 'oid=([0-9a-fA-F-]{36})')) = lower(principal_id)) THEN
             problems := problems || format('%I Entra object id does not match principalId %s', login, principal_id);
         END IF;
     END IF;
 
-    -- N1: table privileges, one privilege at a time. Every public table needs SELECT and
-    -- INSERT (via arggon_app), __EFMigrationsHistory SELECT only; sequences need USAGE.
+    -- Expected tables must exist, or the append-only checks below would pass vacuously (D2).
+    problems := problems || ARRAY(
+        SELECT format('expected table public.%I is missing', t)
+        FROM unnest(ARRAY['OrderAttentionHistory', '__EFMigrationsHistory']) AS t
+        WHERE to_regclass(format('public.%I', t)) IS NULL);
+
+    -- N1/D1: table privileges, one privilege at a time. Every public table needs SELECT,
+    -- INSERT, UPDATE and DELETE (via arggon_app), except append-only tables (SELECT, INSERT;
+    -- arggon.select_insert_only_tables adds comma-separated names, e.g. a newer table not yet
+    -- granted) and __EFMigrationsHistory (SELECT only); sequences need USAGE.
     problems := problems || ARRAY(
         SELECT format('%I lacks %s on %s', login, priv, c.relname)
-        FROM pg_class c CROSS JOIN unnest(ARRAY['SELECT', 'INSERT']) AS priv
+        FROM pg_class c CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS priv
         WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-          AND NOT (c.relname = '__EFMigrationsHistory' AND priv = 'INSERT')
+          AND NOT (c.relname = '__EFMigrationsHistory' AND priv <> 'SELECT')
+          AND NOT (c.relname = ANY (si_only) AND priv IN ('UPDATE', 'DELETE'))
           AND NOT has_table_privilege(lid, c.oid, priv)
         ORDER BY 1);
     problems := problems || ARRAY(
@@ -102,7 +130,6 @@ BEGIN
     problems := problems || ARRAY(
         SELECT format('%I has %s on append-only %s', login, x.priv, x.rel)
         FROM (VALUES ('OrderAttentionHistory', 'UPDATE'), ('OrderAttentionHistory', 'DELETE'),
-                     ('StoreProductOverrideHistory', 'UPDATE'), ('StoreProductOverrideHistory', 'DELETE'),
                      ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
                      ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)
         WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
