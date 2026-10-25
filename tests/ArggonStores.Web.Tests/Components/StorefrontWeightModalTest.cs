@@ -235,4 +235,32 @@ public class StorefrontWeightModalTest : BunitContext
 
         Assert.DoesNotContain("storefront-weight-modal", cut.Markup);
     }
+
+    [Fact]
+    public void Footer_WrapsInsteadOfFixedColumns_AndKeepsTabOrder()
+    {
+        // #921: at 200% text on 360/412px the fixed two-column footer and the nowrap
+        // subtotal row overflowed. Both rows must be wrapping flex rows with intrinsic
+        // (rem) sizing, buttons keep a 44px minimum height, Confirmar is shown first
+        // when stacked (wrap-reverse) and the DOM/tab order stays Cancelar -> Confirmar.
+        var cut = RenderModal();
+
+        var row = cut.Find("[data-testid='storefront-weight-modal-subtotal-row']");
+        Assert.Contains("flex-wrap", row.ClassList);
+        Assert.All(row.Children, c => Assert.Contains("min-w-0", c.ClassList));
+
+        var actions = cut.Find("[data-testid='storefront-weight-modal-actions']");
+        Assert.Contains("flex-wrap-reverse", actions.ClassList);
+        Assert.DoesNotContain("grid-cols-2", actions.ClassList);
+        var buttons = actions.QuerySelectorAll("button");
+        Assert.Equal(2, buttons.Length);
+        Assert.Equal("Cancelar", buttons[0].TextContent.Trim());
+        Assert.Equal("storefront-weight-modal-confirm", buttons[1].GetAttribute("data-testid"));
+        Assert.All(buttons, b =>
+        {
+            Assert.Contains("min-h-11", b.ClassList);
+            Assert.Contains("grow", b.ClassList);
+            Assert.Contains("basis-32", b.ClassList);
+        });
+    }
 }

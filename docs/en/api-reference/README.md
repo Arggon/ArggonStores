@@ -127,7 +127,7 @@ No `[RequireStore]`. TODO: confirm whether categories are global or per store (`
 
 | Method | Route | Role / scope | Limit | Line |
 |---|---|---|---|---|
-| GET | /api/stores | Manager | — | :63-69 |
+| GET | /api/stores | Manager; returns only your own store (one-item list). 403 without a store claim, 401 if your store is inactive or no longer exists | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = your store | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = your store | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = your store | — | :95-98 |

@@ -18,12 +18,17 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
 
     private static readonly Guid StoreId = Guid.Parse("77777777-7777-7777-7777-777777777777");
 
+    private readonly PostgreSqlDatabaseFixture<OrdersHubTests> _fixture;
+
     public OrdersHubTests(PostgreSqlDatabaseFixture<OrdersHubTests> fixture)
     {
+        _fixture = fixture;
         _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    // #928: staff tokens are only honoured while their store exists and is active.
+    public Task InitializeAsync() =>
+        new TestDataBuilder().WithStore(StoreId, "Hub Store", "Addr", "orders-hub-store").SaveAsync(_fixture.ConnectionString);
 
     public async Task DisposeAsync()
     {

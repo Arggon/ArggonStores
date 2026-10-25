@@ -21,8 +21,13 @@ public class StoreService : IStoreService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IStoreActivityChecker _storeActivityChecker;
+
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
     {
+        _refreshTokenRepository = refreshTokenRepository;
+        _storeActivityChecker = storeActivityChecker;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -30,22 +35,22 @@ public class StoreService : IStoreService
         _passwordHasher = passwordHasher;
     }
 
-    public async Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var stores = await _storeRepository.GetAllAsync(cancellationToken);
-        return stores
-            .OrderBy(s => s.Name)
-            .Select(s => new StoreSummaryDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                LogoUrl = s.LogoUrl,
-                FooterMessage = s.FooterMessage,
-                Address = s.Address,
-                Subdomain = s.Subdomain,
-                IsActive = s.IsActive
-            })
-            .ToList();
+        var store = await _storeRepository.GetByIdAsync(id, cancellationToken);
+        if (store is null)
+            return null;
+
+        return new StoreSummaryDto
+        {
+            Id = store.Id,
+            Name = store.Name,
+            LogoUrl = store.LogoUrl,
+            FooterMessage = store.FooterMessage,
+            Address = store.Address,
+            Subdomain = store.Subdomain,
+            IsActive = store.IsActive
+        };
     }
 
     public async Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -309,7 +314,11 @@ public class StoreService : IStoreService
         store.Deactivate();
 
         _storeRepository.Update(store);
+        // #928: sign the store's staff out everywhere in the same save, and drop the
+        // cached "active" answer so their access tokens stop working right away.
+        await _refreshTokenRepository.RevokeAllForStoreUsersAsync(id, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        _storeActivityChecker.Invalidate(id);
         return true;
     }
 

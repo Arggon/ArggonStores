@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7f6c3e1e-8a2b-4c1d-9e3f-5a6b7c8d9e0f",
     "name": "ArggonStores API — Producción",
-    "description": "Colección para la API de ArggonStores en producción.\n\nBase URL: {{baseUrl}}\n\n## Endpoints incluidos\n\n- Auth: login y refresh de token.\n- Stores:\n  - **Crear tienda** (`POST /api/stores`) — requiere rol `Manager` y que el usuario tenga un claim `StoreId` (el filtro `RequireStore` del controlador devuelve 403 si el Manager no pertenece a una tienda).\n  - **Registrar tienda** (`POST /api/stores/register`) — público, con rate limiting (`RegisterPolicy`, por defecto 10 intentos cada 15 min).\n  - Consultas auxiliares: listar, obtener por ID y por subdominio.\n\n## Uso\n\n1. Ejecutar **Login** con credenciales válidas de producción. El script de tests guarda automáticamente el `accessToken` en la variable de colección (la autorización Bearer se aplica a toda la colección).\n2. Ejecutar **Create Store (Manager)** o **Register Store (Público)**. El body ya trae datos de ejemplo. El `storeId` y `subdomain` de la tienda creada se guardan en variables para los endpoints de consulta.\n\n## Notas\n\n- Las credenciales del usuario seed salen de las variables de entorno `SEED_DEFAULT_USERNAME` / `SEED_DEFAULT_PASSWORD` (en dev el login documentado es `admin` / `admin123`). En producción usa un usuario `Manager` existente.\n- `POST /api/stores` valida menos que `POST /api/stores/register`: por ejemplo, no normaliza el subdominio a minúsculas ni valida formato de email/teléfono. Si se envían `ownerUsername`/`ownerPassword`, debe ir ambos y el username debe ser único.\n- Respuestas de error de dominio: `400 Bad Request` con el mensaje de validación. Rate limit excedido: `429` con header `Retry-After`.\n- Endpoints de rid eligibles: `/health`, `/health/ready`.",
+    "description": "Colección para la API de ArggonStores en producción.\n\nBase URL: {{baseUrl}}\n\n## Endpoints incluidos\n\n- Auth: login y refresh de token.\n- Stores:\n  - **Crear tienda** (`POST /api/stores`) — requiere rol `Manager` y que el usuario tenga un claim `StoreId` (el filtro `RequireStore` del controlador devuelve 403 si el Manager no pertenece a una tienda).\n  - **Registrar tienda** (`POST /api/stores/register`) — público, con rate limiting (`RegisterPolicy`, por defecto 10 intentos cada 15 min).\n  - Consultas auxiliares: tu propia tienda (`GET /api/stores`), obtener por ID y por subdominio.\n\n## Uso\n\n1. Ejecutar **Login** con credenciales válidas de producción. El script de tests guarda automáticamente el `accessToken` en la variable de colección (la autorización Bearer se aplica a toda la colección).\n2. Ejecutar **Create Store (Manager)** o **Register Store (Público)**. El body ya trae datos de ejemplo. El `storeId` y `subdomain` de la tienda creada se guardan en variables para los endpoints de consulta.\n\n## Notas\n\n- Las credenciales del usuario seed salen de las variables de entorno `SEED_DEFAULT_USERNAME` / `SEED_DEFAULT_PASSWORD` (en dev el login documentado es `admin` / `admin123`). En producción usa un usuario `Manager` existente.\n- `POST /api/stores` valida menos que `POST /api/stores/register`: por ejemplo, no normaliza el subdominio a minúsculas ni valida formato de email/teléfono. Si se envían `ownerUsername`/`ownerPassword`, debe ir ambos y el username debe ser único.\n- Respuestas de error de dominio: `400 Bad Request` con el mensaje de validación. Rate limit excedido: `429` con header `Retry-After`.\n- Endpoints de rid eligibles: `/health`, `/health/ready`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -251,7 +251,7 @@
           }
         },
         {
-          "name": "Get All Stores",
+          "name": "Get My Store",
           "request": {
             "method": "GET",
             "header": [],
@@ -265,7 +265,7 @@
                 "stores"
               ]
             },
-            "description": "Lista todas las tiendas (`List<StoreSummaryDto>`: id, name, subdomain, logoUrl, address, isActive). Requiere autenticación."
+            "description": "Devuelve solo tu propia tienda, como lista de un elemento (`List<StoreSummaryDto>`: id, name, subdomain, logoUrl, address, isActive), tomada del claim `StoreId` de tu token. Requiere rol `Manager`. Sin claim `StoreId` → `403`; si tu tienda está inactiva o ya no existe → `401`."
           }
         },
         {

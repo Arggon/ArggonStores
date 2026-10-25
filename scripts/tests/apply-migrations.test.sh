@@ -41,7 +41,8 @@ esac
 exit 0
 SH
 for t in curl npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+# Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__db_(automigrate|seeddata)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -166,6 +167,10 @@ dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/l
   "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: bundle ok -> gate passes on its own, aspire reached" 42 "$rc" 'EF migrations applied' 'MIGRATIONS_APPLIED is not'
 no_leak "deploy"
+check "deploy: prod aspire deploy gets db_automigrate=false (#734)" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=(true|True|TRUE)'
+check "deploy: prod aspire deploy gets db_seeddata=false" 42 "$rc" '^ASPIRE_ENV Parameters__db_seeddata=false$'
+check "deploy: production environment, non-interactive" 42 "$rc" '^ASPIRE_DEPLOY deploy --environment production --non-interactive$'
+rc=$(dp MIGRATIONS_APPLIED=no Parameters__db_automigrate=true); check "deploy: an inherited db_automigrate=true is overridden to false" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=true'
 rc=$(dp 'MIGRATIONS_APPLIED=$(MIGRATIONS_APPLIED)'); check "deploy: ADO literal ack -> auto path, aspire reached" 42 "$rc" 'EF migrations applied'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "deploy: output variable set for later steps" 42 "$rc" 'setvariable variable=MIGRATIONS_APPLIED;isOutput=true\]yes'
 rc=$(dp MIGRATIONS_APPLIED=no BUNDLE_EXIT=1); check "deploy: bundle fails -> stops before aspire" 1 "$rc" '' 'ASPIRE_DEPLOY'
