@@ -68,6 +68,9 @@ if [ "${MIGRATIONS_APPLIED:-}" != "yes" ]; then
   exit 1
 fi
 echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
+# Smoke gap: on both paths (auto apply or manual MIGRATIONS_APPLIED=yes ack), prod's last applied
+# migration must be this commit's newest one, with none pending, before aspire deploy.
+scripts/deploy/apply-migrations.sh verify
 
 echo "== Deploy to Azure (aspire deploy)"
 (
@@ -128,7 +131,8 @@ echo "== Deploy to Azure (aspire deploy)"
 )
 
 echo "== Run post-deploy database scripts"
-az containerapp job start --name db-scripts --resource-group "$RG" --output json
+db_exec="$(az containerapp job start --name db-scripts --resource-group "$RG" --query name -o tsv)"
+echo "db-scripts execution: $db_exec"
 
 echo "== Resolve API FQDN"
 API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv)"
@@ -137,6 +141,9 @@ API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuratio
 echo "== Verify API health / database readiness"
 curl -sf --max-time 15 "https://${API_FQDN}/health/ready"; echo
 curl -sf --max-time 15 "https://${API_FQDN}/health/live"; echo
+
+echo "== Verify the new api revision is active and healthy"
+scripts/deploy/post-deploy-smoke.sh revision
 
 echo "== Verify CORS preflight"
 headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
@@ -155,6 +162,16 @@ body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,
 response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/auth/login")"
 echo "$response" | grep -q '"accessToken"' || { echo "Login failed" >&2; exit 1; }
 echo "Login smoke test passed"
+
+echo "== Logged-in read smoke test"
+# The token goes to the helper on stdin only (never argv).
+jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-read "$API_FQDN"
+
+echo "== Unauthenticated API read is rejected (401, not the SPA fallback)"
+scripts/deploy/post-deploy-smoke.sh anon-api "$API_FQDN"
+
+echo "== Wait for the db-scripts job result"
+scripts/deploy/post-deploy-smoke.sh db-scripts "$db_exec"
 
 echo "== Publish WASM POS"
 dotnet publish src/blazor/ArggonStores.Web -c Release -o bin/publish/pos

@@ -140,6 +140,8 @@ stages:
           displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
         - bash: ./scripts/tests/deploy-gates-yaml.test.sh
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
+        - bash: ./scripts/tests/post-deploy-smoke.test.sh
+          displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh

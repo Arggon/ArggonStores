@@ -9,6 +9,9 @@
 #                               Fails (exit 1) when EF can't read the history ("Pending status
 #                               not shown") and, when an expected list is set, on any mismatch
 #                               of the pending IDs (in order) or the last applied ID.
+#   apply-migrations.sh verify  read-only, after apply: the last migration applied to prod must be
+#                               the newest migration in this commit (the bundle's expected last one)
+#                               and nothing may be pending. Prints both names; exit 1 on a mismatch.
 #
 # Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
 # runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
@@ -37,7 +40,7 @@ set -euo pipefail
 set +x
 
 mode="${1:-}"
-case "$mode" in apply|list) ;; *) echo "usage: $0 apply|list" >&2; exit 2 ;; esac
+case "$mode" in apply|list|verify) ;; *) echo "usage: $0 apply|list|verify" >&2; exit 2 ;; esac
 
 DOTNET="${DOTNET:-dotnet}"
 EF_PROJECT="src/api/ArggonStores.Infrastructure"
@@ -100,7 +103,42 @@ prod_connection() {
   export ConnectionStrings__DefaultConnection="$conn"
 }
 
+# Newest migration id in this commit (= the last one the bundle applies). Designer and
+# snapshot files are not migrations.
+expected_last_migration() {
+  find "$EF_PROJECT/Migrations" -maxdepth 1 -name '[0-9]*_*.cs' ! -name '*.Designer.cs' -printf '%f\n' 2>/dev/null \
+    | sed 's/\.cs$//' | grep -E '^[0-9]{14}_[A-Za-z0-9_]+$' | sort | tail -n 1
+}
+
 "$DOTNET" tool restore >/dev/null
+
+if [ "$mode" = "verify" ]; then
+  expected="$(expected_last_migration)"
+  [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
+  prod_connection
+  out="$(mktemp)"
+  set +e
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
+  rc=$?
+  set -e
+  # Without a DB connection EF still lists the files (no status); that must not pass.
+  if [ "$rc" -ne 0 ] || grep -qiE 'unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
+    rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
+  fi
+  ids="$(grep -oE '^[0-9]{14}_[A-Za-z0-9_]+( \((Pending|Applied)\))?' "$out" || true)"; rm -f "$out"
+  pending="$(grep -c '(Pending)' <<<"$ids" || true)"
+  last_applied="$(grep -v '(Pending)' <<<"$ids" | sed 's/ (Applied)$//' | grep -E '^[0-9]{14}_' | sort | tail -n 1 || true)"
+  echo "Expected last migration (this commit): $expected"
+  echo "Last applied migration (prod):         ${last_applied:-none}"
+  if [ "$pending" != "0" ]; then
+    echo "##vso[task.logissue type=error]$pending migration(s) still pending in prod after apply." >&2; exit 1
+  fi
+  if [ "$last_applied" != "$expected" ]; then
+    echo "##vso[task.logissue type=error]Last applied migration in prod does not match this commit's newest migration." >&2; exit 1
+  fi
+  echo "Migration history check passed"
+  exit 0
+fi
 
 if [ "$mode" = "list" ]; then
   # Expected list (optional, #939 Data M1): EXPECTED_PENDING (space-separated IDs, in order)
