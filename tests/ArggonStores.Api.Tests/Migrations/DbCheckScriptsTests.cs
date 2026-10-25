@@ -62,6 +62,37 @@ public class DbCheckScriptsTests
     }
 
     [Fact]
+    public async Task D3OwnerChecks_D11FailsWhenApiLoginIsAMemberOfTheDatabaseOwner()
+    {
+        var db = await CreateDatabaseAsync("d3dbown", target: null);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var api = "d3api_" + suffix;
+        var dbOwner = "d3dbown_" + suffix;
+        // NOINHERIT: MEMBER (not USAGE) must still catch it, since the login can SET ROLE.
+        await ExecAsync(db, $"CREATE ROLE {dbOwner} NOLOGIN; CREATE ROLE {api} LOGIN NOINHERIT; GRANT {dbOwner} TO {api}; ALTER DATABASE {db} OWNER TO {dbOwner};");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D11 [^|]*\| FAIL \|[^\n]*" + dbOwner, output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"ALTER DATABASE {db} OWNER TO postgres; DROP ROLE {api}; DROP ROLE {dbOwner};");
+        }
+    }
+
+    [Theory]
+    [InlineData("d1-prechecks.sql")]
+    [InlineData("d3-owner-checks.sql")]
+    [InlineData("restore-verify.sql")]
+    public async Task Scripts_SetA2sLockTimeout(string script)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", script));
+        Assert.Contains("SET LOCAL lock_timeout = '2s';", text);
+    }
+
+    [Fact]
     public async Task D1Prechecks_InvalidPhase_FailsWithExit3()
     {
         var db = await CreateDatabaseAsync("d1bad", LastBeforeD1);

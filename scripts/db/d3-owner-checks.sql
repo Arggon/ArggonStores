@@ -17,6 +17,7 @@ DO $$BEGIN RAISE EXCEPTION 'missing -v api_login'; END$$;
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
+SET LOCAL lock_timeout = '2s';
 SELECT set_config('d3.migrator', :'migrator', true), set_config('d3.api', :'api_login', true);
 
 -- Detail listing (only non-migrator owners; expected: 0 rows)
@@ -94,9 +95,11 @@ BEGIN
     SELECT count(*), string_agg(DISTINCT owner, ', ') INTO v_cnt, v_txt FROM (
       SELECT pg_get_userbyid(relowner) owner FROM pg_class WHERE relnamespace='public'::regnamespace
       UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='public'::regnamespace
-      UNION ALL SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') o
+      UNION ALL SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public'
+      -- the database owner effectively owns schema public (pg_database_owner), so it counts too
+      UNION ALL SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) o
      WHERE owner <> 'pg_database_owner' AND pg_has_role(api, owner, 'MEMBER');
-    res := res || ARRAY[['D11 api login owns nothing in public (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
+    res := res || ARRAY[['D11 api login owns nothing in public nor the database (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
       coalesce('inherits/owns via: '||v_txt, 'none'), '0']];
     SELECT pg_has_role(api, mig, 'MEMBER') INTO v_bool;
     res := res || ARRAY[['D12 api login not a member of the migrator', CASE WHEN NOT v_bool THEN 'PASS' ELSE 'FAIL' END, v_bool::text, 'false']];

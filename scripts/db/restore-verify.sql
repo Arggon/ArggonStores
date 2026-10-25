@@ -11,6 +11,7 @@ DO $$BEGIN RAISE EXCEPTION 'missing -v cutoff'; END$$;
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '600s';
+SET LOCAL lock_timeout = '2s';
 -- Pin text rendering so source and copy hash the same bytes whatever the client/server defaults.
 SET LOCAL TimeZone = 'UTC';
 SET LOCAL DateStyle = 'ISO, YMD';
