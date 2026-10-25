@@ -49,6 +49,37 @@ public class DbCheckScriptsTests
         }
     }
 
+    [Fact]
+    public async Task D1Prechecks_C17_FailsOnIdleInAbortedTransactionInSameDatabase()
+    {
+        var db = await CreateDatabaseAsync("d1c17a", LastBeforeD1);
+
+        await using var conn = await OpenIdleInTransactionAsync(db);
+        await using (var cmd = new NpgsqlCommand("SELECT 1/0;", conn))
+        {
+            await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        }
+
+        await using (var check = await OpenAsync(db))
+        await using (var cmd = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction (aborted)' AND datname = current_database();", check))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+        Assert.True(exit == 3, output);
+        Assert.Contains("C17 idle in transaction sessions | FAIL | 1", output);
+    }
+
+    private static async Task<NpgsqlConnection> OpenAsync(string db)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(SharedPostgreSqlContainer.GetConnectionString(db)) { Pooling = false }.ConnectionString;
+        var conn = new NpgsqlConnection(cs);
+        await conn.OpenAsync();
+        return conn;
+    }
+
     private static async Task<NpgsqlConnection> OpenIdleInTransactionAsync(string db)
     {
         var cs = new NpgsqlConnectionStringBuilder(SharedPostgreSqlContainer.GetConnectionString(db)) { Pooling = false }.ConnectionString;
