@@ -683,6 +683,14 @@ stages:
       # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
       - name: ASPIRE_CLI_VERSION
         value: '13.5.0'
+      # Prod migration command timeout (#844 bound, catalog-ownership follow-up to #910):
+      # default 900s (unset or empty also resolves to 900). Set MIGRATION_COMMAND_TIMEOUT=0 in
+      # group arggonstores-prod ONLY for the D2 release (AddCatalogOwnership: ANALYZE, then the
+      # Products/Categories backfill UPDATEs and non-concurrent index builds while holding
+      # ACCESS EXCLUSIVE on those tables), then delete it. See
+      # docs/runbooks/migrate-before-deploy.md#timeouts. lock_timeout keeps its 5s default.
+      - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
+        value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
       - deployment: deploy
         displayName: deploy
@@ -739,6 +747,8 @@ stages:
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
                     DRY_RUN: $(DEPLOY_DRY_RUN)
                     ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
+                    # Read by apply-migrations.sh (validated: whole seconds, 0 = none; default 900).
+                    MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
