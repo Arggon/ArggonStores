@@ -1,6 +1,9 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.Expressions;
+using Azure.Provisioning.PostgreSql;
+using Azure.Provisioning.Resources;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -113,6 +116,41 @@ postgres.ClearDefaultRoleAssignments();
 // arggon_app (see the PR-B body / docs/runbooks/app-db-role.md).
 var apiDbIdentity = builder.AddAzureUserAssignedIdentity("api-db-identity");
 
+// Rollback safety (PR-B, DevOps review on #945): keep the API's previous identity
+// (prod: api_identity-<uniqueString>, the Aspire-generated "api-identity") attached to the
+// container app next to api-db-identity. Managed identities are attached per app, not per
+// revision, so a previous revision whose connection string still names the old login can
+// only sign in while this identity stays attached. Same resource name => same deterministic
+// ARM name, so this re-declares the existing identity instead of creating a new one. It gets
+// NO role assignment here; its existing Entra admin entry is removed later in a separate,
+// approved step (follow-up issue), after D3 moves table ownership to the migrator.
+var apiLegacyIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
+
+// PR-B soak (approved DevOps rollout, #945): the old identity keeps its Postgres Entra admin
+// entry until the follow-up removes it (after D3 moves table ownership to the migrator).
+// Emitted explicitly because ClearDefaultRoleAssignments() above dropped api-roles-postgres;
+// ARM incremental mode would leave the entry anyway, but declaring it keeps it intentional.
+postgres.ConfigureInfrastructure(infra =>
+{
+    var server = infra.GetProvisionableResources().OfType<PostgreSqlFlexibleServer>().Single();
+    var legacyPrincipalId = apiLegacyIdentity.Resource.PrincipalId.AsProvisioningParameter(infra);
+    var legacyPrincipalName = apiLegacyIdentity.Resource.PrincipalName.AsProvisioningParameter(infra);
+    infra.Add(new PostgreSqlFlexibleServerActiveDirectoryAdministrator("api_identity_pg_admin_soak")
+    {
+        Parent = server,
+        Name = legacyPrincipalId,
+        PrincipalType = PostgreSqlFlexibleServerPrincipalType.ServicePrincipal,
+        PrincipalName = legacyPrincipalName,
+        TenantId = BicepFunction.GetSubscription().TenantId,
+    });
+});
+
+// Recorded name of the revision serving prod before the PR-B deploy (OLD_REV in
+// docs/runbooks/app-db-role.md). Ingress pins 100% to it; the new revision lands at 0%
+// under the label 'prb' for smoke tests, then traffic is shifted by az commands.
+// Publish-only so local `aspire run` never asks for it.
+var apiPrevRevision = builder.ExecutionContext.IsPublishMode ? builder.AddParameter("api-prev-revision") : null;
+
 // ═══════════════════════════════════════════
 // .NET API
 // ═══════════════════════════════════════════
@@ -122,8 +160,30 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WaitFor(storesDb)
     .WithAzureUserAssignedIdentity(apiDbIdentity)
     .WithHttpHealthCheck("/health/ready")
-    .PublishAsAzureContainerApp((_, containerApp) =>
+    .PublishAsAzureContainerApp((infra, containerApp) =>
     {
+        // Keep the legacy identity attached (see apiLegacyIdentity above).
+        var legacyIdentityId = apiLegacyIdentity.Resource.Id.AsProvisioningParameter(infra);
+        containerApp.Identity.UserAssignedIdentities[
+            BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
+
+        // PR-B soak: Multiple revision mode, traffic pinned to the previous revision, and
+        // the new (latest) revision at 0% under label 'prb'. AZURE_CLIENT_ID (api-db-identity)
+        // is set only in the new revision's template; the old revision keeps its own env.
+        containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
+        containerApp.Configuration.Ingress.Traffic.Clear();
+        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+        {
+            RevisionName = apiPrevRevision!.AsProvisioningParameter(infra),
+            Weight = 100,
+        });
+        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+        {
+            IsLatestRevision = true,
+            Weight = 0,
+            Label = "prb",
+        });
+
         // Cost optimization: scale-to-zero on the Consumption plan stops
         // vCPU/memory billing when there is no HTTP traffic (the platform
         // applies a default HTTP scale rule; cold-start latency is a trade-off).
@@ -245,6 +305,10 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
     });
 // db-scripts keeps its Entra admin on the server (unchanged from before PR-B): with the
 // defaults cleared above, re-add the server's (empty-role) default assignment for it only.
+// Version note: RoleAssignmentAnnotation / ClearDefaultRoleAssignments behaviour verified
+// against Aspire.Hosting.Azure.PostgreSQL 13.5.0 (Directory.Packages.props). On an Aspire
+// upgrade, re-run AppHostPublishDbIdentityTests: if the default-assignment semantics change,
+// it fails when an admin assignment appears for anything other than db-scripts.
 dbScripts.WithAnnotation(new RoleAssignmentAnnotation(postgres.Resource, new HashSet<RoleDefinition>()));
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
