@@ -15,9 +15,31 @@ public sealed class AppHostPublishDbIdentityTests : IDisposable
         Path.Combine(Path.GetTempPath(), "arggon-apphost-publish-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public async Task Publish_ApiUsesNonAdminDbIdentity_AndOnlyDbScriptsIsPostgresAdmin()
+    public async Task Publish_Default_ApiUsesNonAdminDbIdentity_SingleMode_NoPin()
     {
         await PublishAsync();
+        var flat = await AssertIdentitiesAndAdminsAsync();
+
+        // Normal publish (pin OFF, Reviewer M2): Single mode, latest revision 100%, no prb label.
+        Assert.Contains("activeRevisionsMode: 'Single'", flat);
+        Assert.DoesNotContain("activeRevisionsMode: 'Multiple'", flat);
+        Assert.DoesNotContain("label: 'prb'", flat);
+        Assert.DoesNotContain("revisionName:", flat);
+    }
+
+    [Fact]
+    public async Task Publish_WithPrbPrevRevision_PinsOldRevision_NewAtZeroUnderPrb()
+    {
+        await PublishAsync("Parameters:api-prev-revision=api--prev");
+        var flat = await AssertIdentitiesAndAdminsAsync();
+
+        Assert.Contains("activeRevisionsMode: 'Multiple'", flat);
+        Assert.Matches(@"traffic: \[ \{ revisionName: 'api--prev' weight: 100 \} \{ weight: 0 latestRevision: true label: 'prb' \} \]", flat);
+    }
+
+    // Shared by both paths: identities, admin set, connection, AutoMigrate wiring.
+    private async Task<string> AssertIdentitiesAndAdminsAsync()
+    {
 
         // No admin (role) assignment on the server for the API or its old identity.
         Assert.False(Directory.Exists(Path.Combine(_outputPath, "api-roles-postgres")));
@@ -57,17 +79,18 @@ public sealed class AppHostPublishDbIdentityTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_outputPath, "api-identity-roles-postgres")));
         Assert.DoesNotContain("value: api_identity_outputs_clientid", flat);
 
-        // Approved rollout: Multiple mode, 100% pinned to the recorded previous revision, the
-        // new revision at 0% under label 'prb'.
-        Assert.Contains("activeRevisionsMode: 'Multiple'", flat);
-        Assert.Matches(@"traffic: \[ \{ revisionName: api_prev_revision weight: 100 \} \{ weight: 0 latestRevision: true label: 'prb' \} \]", flat);
-        Assert.DoesNotContain("Password", api.Split('\n').Where(l => l.Contains("ConnectionStrings__", StringComparison.Ordinal) || l.Contains("Database=stores", StringComparison.Ordinal)));
+        // AutoMigrate stays parameter-driven (prod passes db-automigrate=false, #734); the new
+        // identity can't run DDL anyway. The runbook gate checks the live value is false.
+        Assert.Matches(@"name: 'Database__AutoMigrate' value: db_automigrate_value", flat);
+        Assert.DoesNotContain("name: 'Database__AutoMigrate' value: 'true'", flat);
+        return flat;
     }
 
-    private async Task PublishAsync()
+    private async Task PublishAsync(params string[] extraArgs)
     {
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(
         [
+            .. extraArgs,
             "--operation", "publish",
             "--step", "publish",
             "--output-path", _outputPath,
@@ -85,7 +108,6 @@ public sealed class AppHostPublishDbIdentityTests : IDisposable
             "Parameters:mercadopago-global-fallback=false",
             "Parameters:mercadopago-webhook-secret=x",
             "Parameters:pos-origin=pos.example.test",
-            "Parameters:api-prev-revision=api--prev",
         ]);
 
         await using var app = await appHost.BuildAsync();

@@ -145,11 +145,14 @@ postgres.ConfigureInfrastructure(infra =>
     });
 });
 
-// Recorded name of the revision serving prod before the PR-B deploy (OLD_REV in
-// docs/runbooks/app-db-role.md). Ingress pins 100% to it; the new revision lands at 0%
-// under the label 'prb' for smoke tests, then traffic is shifted by az commands.
-// Publish-only so local `aspire run` never asks for it.
-var apiPrevRevision = builder.ExecutionContext.IsPublishMode ? builder.AddParameter("api-prev-revision") : null;
+// PR-B one-off rollout pin (OFF by default; Reviewer M2 / Data P1 on #945). Only when the
+// operator sets env "Parameters__api-prev-revision=$OLD_REV" for the PR-B deploy does the API publish in
+// Multiple mode with 100% pinned to that revision and the new revision at 0% under label
+// 'prb' (docs/runbooks/app-db-role.md). A normal publish leaves it unset and emits Single
+// mode with the latest revision at 100%, so routine deploys are unaffected. #954 removes it.
+var prbPrevRevision = builder.ExecutionContext.IsPublishMode
+    ? builder.Configuration["Parameters:api-prev-revision"]
+    : null;
 
 // ═══════════════════════════════════════════
 // .NET API
@@ -167,22 +170,29 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
         containerApp.Identity.UserAssignedIdentities[
             BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
 
-        // PR-B soak: Multiple revision mode, traffic pinned to the previous revision, and
-        // the new (latest) revision at 0% under label 'prb'. AZURE_CLIENT_ID (api-db-identity)
-        // is set only in the new revision's template; the old revision keeps its own env.
-        containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
-        containerApp.Configuration.Ingress.Traffic.Clear();
-        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+        // PR-B rollout pin, only when Parameters:api-prev-revision is set (see prbPrevRevision).
+        // AZURE_CLIENT_ID (api-db-identity) is set only in the new revision's template; an old
+        // revision keeps its own env.
+        if (!string.IsNullOrWhiteSpace(prbPrevRevision))
         {
-            RevisionName = apiPrevRevision!.AsProvisioningParameter(infra),
-            Weight = 100,
-        });
-        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
+            containerApp.Configuration.Ingress.Traffic.Clear();
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                RevisionName = prbPrevRevision,
+                Weight = 100,
+            });
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                IsLatestRevision = true,
+                Weight = 0,
+                Label = "prb",
+            });
+        }
+        else
         {
-            IsLatestRevision = true,
-            Weight = 0,
-            Label = "prb",
-        });
+            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Single;
+        }
 
         // Cost optimization: scale-to-zero on the Consumption plan stops
         // vCPU/memory billing when there is no HTTP traffic (the platform

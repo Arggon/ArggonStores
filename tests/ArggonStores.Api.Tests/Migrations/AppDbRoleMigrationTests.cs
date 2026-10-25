@@ -129,6 +129,61 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         }
     }
 
+    // PR-B (#945, Security P2-2): scripts/db/check-api-login-least-privilege.sql passes for a
+    // login that is only a member of arggon_app and fails (raises) on each elevation.
+    [Theory]
+    [InlineData("ok", "", "", "")]
+    [InlineData("crr", "ALTER ROLE {0} CREATEROLE;", "", "has an elevated attribute")]
+    [InlineData("cdb", "ALTER ROLE {0} CREATEDB;", "", "has an elevated attribute")]
+    [InlineData("brl", "ALTER ROLE {0} BYPASSRLS;", "", "has an elevated attribute")]
+    [InlineData("pgm", "GRANT pg_read_all_stats TO {0};", "", "is a member of predefined role pg_read_all_stats")]
+    [InlineData("pgi", "CREATE ROLE {0}_mid NOLOGIN IN ROLE pg_monitor; GRANT {0}_mid TO {0};", "DROP ROLE IF EXISTS {0}_mid;", "is a member of predefined role pg_monitor")]
+    [InlineData("crt", "GRANT CREATE ON SCHEMA public TO {0};", "REVOKE CREATE ON SCHEMA public FROM {0};", "has CREATE on schema public")]
+    [InlineData("sdo", "CREATE SCHEMA IF NOT EXISTS lp945_{0} AUTHORIZATION {0}; CREATE FUNCTION lp945_{0}.f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'; ALTER FUNCTION lp945_{0}.f() OWNER TO {0};", "DROP SCHEMA IF EXISTS lp945_{0} CASCADE;", "owns SECURITY DEFINER function")]
+    [InlineData("sdx", "CREATE SCHEMA IF NOT EXISTS lp945_{0}; GRANT USAGE ON SCHEMA lp945_{0} TO {0}; CREATE FUNCTION lp945_{0}.f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "DROP SCHEMA IF EXISTS lp945_{0} CASCADE;", "can EXECUTE SECURITY DEFINER function")]
+    [InlineData("dbo", "CREATE DATABASE lp945_{0} OWNER {0};", "DROP DATABASE IF EXISTS lp945_{0};", "owner of database lp945_")]
+    [InlineData("own", "GRANT \"{1}\" TO {0};", "", "is a member of")]
+    [InlineData("mig", "CREATE ROLE \"github-actions-arggonstores\" NOLOGIN; GRANT \"github-actions-arggonstores\" TO {0};", "DROP ROLE IF EXISTS \"github-actions-arggonstores\";", "is a member of \"github-actions-arggonstores\"")]
+    public async Task ApiLoginLeastPrivilegeCheck_PassesForAppMember_FailsOnElevation(string tag, string setup, string cleanup, string expected)
+    {
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-api-login-least-privilege.sql"));
+        var login = "lp_" + tag + "_945";
+
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        var tableOwner = await ScalarAsync<string>(owner, "SELECT pg_get_userbyid(relowner)::text FROM pg_class WHERE relname = 'Stores';");
+        await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN IN ROLE arggon_app;");
+        try
+        {
+            // Without the setting the gate fails closed.
+            var missing = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, "RESET arggon.api_login;" + script));
+            Assert.Contains("set arggon.api_login", missing.MessageText);
+
+            await ExecAsync(owner, $"SET arggon.api_login = '{login}';");
+            await ExecAsync(owner, script);
+            if (setup.Length == 0)
+            {
+                return;
+            }
+
+            await ExecAsync(owner, string.Format(setup, login, tableOwner));
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("api login check failed", ex.MessageText);
+            Assert.Contains(expected, ex.MessageText);
+        }
+        finally
+        {
+            if (cleanup.Length > 0)
+            {
+                await ExecAsync(owner, string.Format(cleanup, login));
+            }
+
+            await ExecAsync(owner, $"DROP OWNED BY {login}; DROP ROLE {login};");
+            await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}_mid;");
+        }
+    }
+
     [Fact]
     public async Task AppLogin_RunsEfQueries()
     {
