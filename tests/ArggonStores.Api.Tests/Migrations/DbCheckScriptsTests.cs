@@ -74,7 +74,7 @@ public class DbCheckScriptsTests
         {
             var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
             Assert.True(exit == 3, output);
-            Assert.Matches(@"D11 [^|]*\| FAIL \|[^\n]*" + dbOwner, output);
+            Assert.Matches(@"D11b [^|]*\| FAIL \|[^\n]*owns: database=" + dbOwner, output);
         }
         finally
         {
@@ -87,11 +87,12 @@ public class DbCheckScriptsTests
     {
         var db = await CreateDatabaseAsync("d3strict", target: null);
         var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
-        await ExecAsync(db, $"CREATE ROLE {api} LOGIN;");
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)}");
         try
         {
             var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1");
             Assert.True(exit == 0, output);
+            Assert.Contains("d3-owner-checks: strict 1", output);
             Assert.Contains("D3 owner checks: ALL PASS (migrator postgres, strict 1)", output);
         }
         finally
@@ -106,22 +107,27 @@ public class DbCheckScriptsTests
     /// are replaced with the test role and database.
     /// </summary>
     [Theory]
-    [InlineData("DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'azure_pg_admin') THEN CREATE ROLE azure_pg_admin NOLOGIN; END IF; END$$; GRANT azure_pg_admin TO {api};", "D13")]
-    [InlineData("GRANT pg_read_all_data TO {api};", "S01")]
-    [InlineData("ALTER ROLE {api} CREATEDB;", "S02")]
-    [InlineData("ALTER ROLE {api} CREATEROLE;", "S02")]
-    [InlineData("ALTER ROLE {api} BYPASSRLS;", "S02")]
-    [InlineData("ALTER ROLE {api} REPLICATION;", "S02")]
-    [InlineData("GRANT CREATE ON DATABASE {db} TO {api};", "S03")]
-    [InlineData("GRANT CREATE ON SCHEMA public TO {api};", "S03")]
-    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "S04")]
-    [InlineData("CREATE SCHEMA d3_api_owned AUTHORIZATION {api};", "S05")]
-    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT SELECT ON TABLES TO PUBLIC;", "S06")]
-    public async Task D3OwnerChecks_ApiLoginViolation_InfoByDefault_FailsInStrictMode(string violation, string check)
+    [InlineData(EnsureAzurePgAdmin + " GRANT azure_pg_admin TO {api};", "D13", "")]
+    [InlineData("GRANT pg_read_all_data TO {api};", "S01", "")]
+    [InlineData("CREATE ROLE {api}_l1 NOLOGIN; GRANT pg_read_all_data TO {api}_l1; GRANT {api}_l1 TO {api};", "S01", "DROP ROLE {api}_l1;")]
+    [InlineData("ALTER ROLE {api} CREATEDB;", "S02", "")]
+    [InlineData("ALTER ROLE {api} CREATEROLE;", "S02", "")]
+    [InlineData("ALTER ROLE {api} BYPASSRLS;", "S02", "")]
+    [InlineData("ALTER ROLE {api} REPLICATION;", "S02", "")]
+    [InlineData("CREATE ROLE {api}_l2 NOLOGIN CREATEDB; CREATE ROLE {api}_l1 NOLOGIN; GRANT {api}_l2 TO {api}_l1; GRANT {api}_l1 TO {api};", "S02", "DROP ROLE {api}_l1; DROP ROLE {api}_l2;")]
+    [InlineData("GRANT CREATE ON DATABASE {db} TO {api};", "S03", "")]
+    [InlineData("GRANT TEMPORARY ON DATABASE {db} TO {api};", "S03", "")]
+    [InlineData("GRANT CREATE ON SCHEMA public TO {api};", "S03", "")]
+    [InlineData("CREATE SCHEMA d3_other; GRANT CREATE ON SCHEMA d3_other TO {api};", "S03", "DROP SCHEMA d3_other;")]
+    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "S04", "DROP FUNCTION public.d3_secdef();")]
+    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'; ALTER EXTENSION plpgsql ADD FUNCTION public.d3_secdef();", "S04", "ALTER EXTENSION plpgsql DROP FUNCTION public.d3_secdef(); DROP FUNCTION public.d3_secdef();")]
+    [InlineData("CREATE SCHEMA d3_api_owned AUTHORIZATION {api};", "S05", "")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT SELECT ON TABLES TO PUBLIC;", "S06", "ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE SELECT ON TABLES FROM PUBLIC;")]
+    public async Task D3OwnerChecks_ApiLoginViolation_InfoByDefault_FailsInStrictMode(string violation, string check, string cleanup)
     {
         var db = await CreateDatabaseAsync("d3viol", target: null);
         var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
-        await ExecAsync(db, $"CREATE ROLE {api} LOGIN;");
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)}");
         try
         {
             await ExecAsync(db, violation.Replace("{api}", api).Replace("{db}", db));
@@ -137,7 +143,7 @@ public class DbCheckScriptsTests
         }
         finally
         {
-            await ExecAsync(db, $"ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE SELECT ON TABLES FROM PUBLIC; DROP FUNCTION IF EXISTS public.d3_secdef(); DROP OWNED BY {api}; DROP ROLE {api};");
+            await ExecAsync(db, cleanup.Replace("{api}", api) + $" DROP OWNED BY {api}; DROP ROLE {api};");
         }
     }
 
@@ -146,16 +152,102 @@ public class DbCheckScriptsTests
     {
         var db = await CreateDatabaseAsync("d3sdallow", target: null);
         var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
-        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; CREATE FUNCTION public.d3_secdef(int) RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';");
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)} CREATE FUNCTION public.d3_secdef(a int, b varchar) RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';");
         try
         {
-            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1 -v secdef_allow='public.d3_secdef(integer)'");
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1 -v secdef_allow=' public.d3_secdef(integer,  character varying), other_fn(text, int)'");
             Assert.True(exit == 0, output);
             Assert.Contains("S04 ", output);
         }
         finally
         {
-            await ExecAsync(db, $"DROP FUNCTION public.d3_secdef(int); DROP ROLE {api};");
+            await ExecAsync(db, $"DROP FUNCTION public.d3_secdef(int, varchar); DROP ROLE {api};");
+        }
+    }
+
+    [Fact]
+    public async Task D3OwnerChecks_PublicCreateOnSchemaPublic_FailsInBothModes()
+    {
+        var db = await CreateDatabaseAsync("d3pubcr", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)} GRANT CREATE ON SCHEMA public TO PUBLIC;");
+        try
+        {
+            var vars = $"-v migrator=postgres -v api_login={api}";
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars);
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D07 [^|]*\| FAIL \|", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars + " -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"S03 [^|]*\| FAIL \|[^\n]*CREATE on schema public", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"REVOKE CREATE ON SCHEMA public FROM PUBLIC; DROP ROLE {api};");
+        }
+    }
+
+    [Theory]
+    [InlineData("1", "1")]
+    [InlineData("TRUE", "1")]
+    [InlineData("On", "1")]
+    [InlineData("0", "0")]
+    [InlineData("False", "0")]
+    [InlineData("OFF", "0")]
+    public async Task D3OwnerChecks_StrictValue_IsParsedAndPrinted(string value, string expected)
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "d3-owner-checks.sql", $"-v migrator=postgres -v api_login=postgres -v strict={value}");
+        Assert.Contains($"d3-owner-checks: strict {expected}", output);
+        Assert.DoesNotContain("invalid -v strict", output);
+        Assert.NotEqual(-1, exit);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("tru")]
+    [InlineData("2")]
+    [InlineData("''")]
+    public async Task D3OwnerChecks_InvalidStrictValue_FailsWithExit3(string value)
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "d3-owner-checks.sql", $"-v migrator=postgres -v api_login=postgres -v strict={value}");
+        Assert.True(exit == 3, output);
+        Assert.Contains("invalid -v strict", output);
+        Assert.DoesNotContain("d3-owner-checks: strict", output);
+    }
+
+    /// <summary>PUBLIC has TEMP on every new database; strict mode requires it revoked (S03).</summary>
+    private static string RevokePublicTemp(string db) => $"REVOKE TEMPORARY ON DATABASE {db} FROM PUBLIC;";
+
+    /// <summary>Creates azure_pg_admin (Azure Flexible Server's admin role) once, race-safe across parallel tests.</summary>
+    internal const string EnsureAzurePgAdmin =
+        "DO $$BEGIN CREATE ROLE azure_pg_admin NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END$$;";
+
+    [Fact]
+    public async Task D3OwnerChecks_SchemaAndDbOwnedByAzurePgAdmin_IsInfoButPublicObjectsStillFail()
+    {
+        var db = await CreateDatabaseAsync("d3azure", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"{EnsureAzurePgAdmin} CREATE ROLE {api} LOGIN; GRANT azure_pg_admin TO {api}; ALTER DATABASE {db} OWNER TO azure_pg_admin; ALTER SCHEMA public OWNER TO azure_pg_admin;");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
+            Assert.True(exit == 0, output);
+            Assert.Matches(@"D11b [^|]*\| INFO \|[^\n]*only via azure_pg_admin", output);
+            Assert.Contains("D3 owner checks: ALL PASS", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D11b [^|]*\| FAIL \|[^\n]*only via azure_pg_admin", output);
+
+            await ExecAsync(db, $"CREATE TABLE planted_d3az (id int); ALTER TABLE planted_d3az OWNER TO azure_pg_admin;");
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D11 [^|]*\| FAIL \|[^\n]*azure_pg_admin", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP TABLE IF EXISTS planted_d3az; ALTER SCHEMA public OWNER TO pg_database_owner; ALTER DATABASE {db} OWNER TO postgres; DROP ROLE {api};");
         }
     }
 

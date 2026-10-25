@@ -4,8 +4,9 @@
 --        -v api_login=api_identity-zte5gyclyjcfe -f d3-owner-checks.sql
 -- Each check prints 'Dnn <check> | PASS/FAIL/INFO | detail | expected: ...'. Any FAIL raises an
 -- exception at the end, so psql exits 3 (gate: fail on non-zero). Extension-owned objects are skipped.
--- Optional: -v strict=1 after PR-B (#945) turns D13 and S01-S06 (API login least privilege, #949)
--- from INFO into FAIL; -v secdef_allow=fn(args),... allowlists SECURITY DEFINER functions for S04.
+-- Optional: -v strict=1 after PR-B (#945) turns D11b, D13 and S01-S06 (API login least privilege, #949)
+-- from INFO into FAIL (strict accepts 0/1/true/false/on/off, else exit 3; the header prints "strict 0/1").
+-- -v secdef_allow='public.f(integer, text),g()' allowlists SECURITY DEFINER functions for S04.
 \set ON_ERROR_STOP on
 \if :{?migrator}
 \else
@@ -21,6 +22,20 @@ DO $$BEGIN RAISE EXCEPTION 'missing -v api_login'; END$$;
 \else
 \set strict 0
 \endif
+-- strict accepts only 0/1/true/false/on/off (any case); anything else, including empty, is an error (exit 3).
+SELECT lower(:'strict') IN ('0','1','true','false','on','off') AS d3_strict_ok,
+       lower(:'strict') IN ('1','true','on') AS d3_strict_on \gset
+\if :d3_strict_ok
+\else
+\echo 'invalid -v strict (use 0/1/true/false/on/off):' :'strict'
+DO $$BEGIN RAISE EXCEPTION 'invalid -v strict'; END$$;
+\endif
+\if :d3_strict_on
+\set strict_n 1
+\else
+\set strict_n 0
+\endif
+\echo 'd3-owner-checks: strict' :strict_n
 \if :{?secdef_allow}
 \else
 \set secdef_allow ''
@@ -29,7 +44,7 @@ BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
 SELECT set_config('d3.migrator', :'migrator', true), set_config('d3.api', :'api_login', true),
-       set_config('d3.strict', CASE WHEN :'strict' IN ('1','true','on') THEN '1' ELSE '0' END, true),
+       set_config('d3.strict', :'strict_n', true),
        set_config('d3.secdef_allow', :'secdef_allow', true);
 
 -- Detail listing (only non-migrator owners; expected: 0 rows)
@@ -51,7 +66,10 @@ SELECT k AS kind, obj, owner FROM (
 DO $$
 DECLARE
   mig text := current_setting('d3.migrator'); api text := current_setting('d3.api');
-  res text[] := '{}'; is_strict bool; sev text; i int; fails text; v_cnt bigint; v_txt text; v_bool bool; schema_owner text; db_owner text;
+  res text[] := '{}'; i int; fails text; v_cnt bigint; v_txt text; v_txt2 text; v_bool bool; schema_owner text; db_owner text;
+  is_strict bool := current_setting('d3.strict') = '1';
+  sev text := CASE WHEN current_setting('d3.strict') = '1' THEN 'FAIL' ELSE 'INFO' END;
+  owner_sev text := sev; -- D11b: ownership only via azure_pg_admin (INFO before PR-B, FAIL in strict)
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=mig) THEN
     RAISE EXCEPTION 'migrator role % does not exist', mig;
@@ -68,13 +86,14 @@ BEGIN
     IF i = 4 THEN
       SELECT count(*), string_agg(p.oid::regprocedure||'('||pg_get_userbyid(p.proowner)||')', ', ') INTO v_cnt, v_txt
         FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND pg_get_userbyid(p.proowner) <> mig
-         AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e');
+         AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype IN ('e','i')); -- 'i': range/multirange constructors (owned by the bootstrap superuser)
     ELSIF i = 5 THEN
       SELECT count(*), string_agg(t.typname||'('||pg_get_userbyid(t.typowner)||')', ', ') INTO v_cnt, v_txt
-        FROM pg_type t WHERE t.typnamespace='public'::regnamespace AND t.typtype IN ('e','d') AND pg_get_userbyid(t.typowner) <> mig
+        FROM pg_type t WHERE t.typnamespace='public'::regnamespace AND (t.typtype IN ('e','d','r') OR (t.typtype='c' AND (SELECT relkind FROM pg_class WHERE oid=t.typrelid)='c'))
+         AND pg_get_userbyid(t.typowner) <> mig
          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_type'::regclass AND d.objid=t.oid AND d.deptype='e');
     END IF;
-    res := res || ARRAY[[ (ARRAY['D01 table owners','D02 sequence owners','D03 view owners','D04 function/procedure owners','D05 enum/domain owners'])[i],
+    res := res || ARRAY[[ (ARRAY['D01 table owners','D02 sequence owners','D03 view owners','D04 function/procedure owners','D05 enum/domain/range/composite type owners'])[i],
       CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, coalesce(left(v_txt,400), 'all owned by '||mig), '0 not owned by migrator']];
   END LOOP;
 
@@ -82,12 +101,20 @@ BEGIN
   SELECT pg_get_userbyid(relowner) INTO v_txt FROM pg_class WHERE oid = to_regclass('public."__EFMigrationsHistory"');
   res := res || ARRAY[['D06 __EFMigrationsHistory owner', CASE WHEN v_txt=mig THEN 'PASS' ELSE 'FAIL' END, coalesce(v_txt,'missing'), mig]];
 
-  -- D07 schema public owner. PG15+ default owner is pg_database_owner: accepted only if the migrator owns the DB.
+  -- D07 public schema privileges. The migrator needs USAGE+CREATE on public, not ownership (Architect: keep
+  -- ALTER SCHEMA public OWNER out). FAIL if the migrator lacks it, or PUBLIC / arggon_app have CREATE.
+  -- The api login's own CREATE is shown here but gated by D13/strict mode (it's an admin until PR-B).
   SELECT pg_get_userbyid(nspowner) INTO schema_owner FROM pg_namespace WHERE nspname='public';
   SELECT pg_get_userbyid(datdba) INTO db_owner FROM pg_database WHERE datname=current_database();
-  res := res || ARRAY[['D07 schema public owner',
-    CASE WHEN schema_owner=mig OR (schema_owner='pg_database_owner' AND db_owner=mig) THEN 'PASS' ELSE 'FAIL' END,
-    schema_owner||' (database owner: '||db_owner||')', mig||', or pg_database_owner with the DB owned by '||mig]];
+  v_bool := has_schema_privilege(mig,'public','USAGE') AND has_schema_privilege(mig,'public','CREATE')
+        AND NOT EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+                         WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='CREATE')
+        AND NOT coalesce((SELECT has_schema_privilege(r.oid,'public','CREATE') FROM pg_roles r WHERE r.rolname='arggon_app'), false);
+  res := res || ARRAY[['D07 public schema: migrator USAGE+CREATE; PUBLIC and arggon_app no CREATE',
+    CASE WHEN v_bool THEN 'PASS' ELSE 'FAIL' END,
+    'owner '||schema_owner||', db owner '||db_owner||', migrator CREATE='||has_schema_privilege(mig,'public','CREATE')
+      ||', api CREATE='||coalesce((SELECT has_schema_privilege(r.oid,'public','CREATE')::text FROM pg_roles r WHERE r.rolname=api),'n/a'),
+    'migrator CREATE=true; no CREATE for PUBLIC/arggon_app']];
 
   -- D08 migrator can CREATE ROLE arggon_app, or it already exists
   SELECT rolcreaterole OR rolsuper INTO v_bool FROM pg_roles WHERE rolname=mig;
@@ -104,22 +131,37 @@ BEGIN
     res := res || ARRAY[['D10 api login exists', 'FAIL', api||' not found', 'the API role name as it appears in pg_roles']];
   ELSE
     res := res || ARRAY[['D10 api login is not the migrator', CASE WHEN api<>mig THEN 'PASS' ELSE 'FAIL' END, api, '<> '||mig]];
+    -- D11: any object in public owned by the api login or a role it is a MEMBER of: always FAIL.
     SELECT count(*), string_agg(DISTINCT owner, ', ') INTO v_cnt, v_txt FROM (
       SELECT pg_get_userbyid(relowner) owner FROM pg_class WHERE relnamespace='public'::regnamespace
       UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='public'::regnamespace
-      UNION ALL SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public'
-      -- the database owner effectively owns schema public (pg_database_owner), so it counts too
-      UNION ALL SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) o
-     WHERE owner <> 'pg_database_owner' AND pg_has_role(api, owner, 'MEMBER');
-    res := res || ARRAY[['D11 api login owns nothing in public nor the database (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
+      UNION ALL SELECT pg_get_userbyid(typowner) FROM pg_type WHERE typnamespace='public'::regnamespace) o
+     WHERE pg_has_role(api, owner, 'MEMBER');
+    res := res || ARRAY[['D11 api login owns no object in public (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
       coalesce('inherits/owns via: '||v_txt, 'none'), '0']];
+    -- D11b: owners of schema public and of the database. On Azure Flexible Server these are typically
+    -- azure_pg_admin, which the old api login is a member of until PR-B: ownership reached ONLY through
+    -- azure_pg_admin is INFO here (FAIL in strict mode, #949). Reached any other way (directly, another
+    -- role, superuser): FAIL.
+    WITH RECURSIVE reach(r) AS (
+        SELECT oid FROM pg_roles WHERE rolname=api
+        UNION SELECT am.roleid FROM pg_auth_members am JOIN reach ON am.member=reach.r
+         WHERE am.roleid IS DISTINCT FROM (SELECT oid FROM pg_roles WHERE rolname='azure_pg_admin')),
+      o(what, owner) AS (
+        SELECT 'schema public', nspowner FROM pg_namespace WHERE nspname='public'
+        UNION ALL SELECT 'database', datdba FROM pg_database WHERE datname=current_database())
+    SELECT string_agg(o.what||'='||pg_get_userbyid(o.owner), ', ') FILTER (WHERE o.owner IN (SELECT r FROM reach) OR (SELECT rolsuper FROM pg_roles WHERE rolname=api)),
+           string_agg(o.what||'='||pg_get_userbyid(o.owner), ', ') FILTER (WHERE NOT (o.owner IN (SELECT r FROM reach) OR (SELECT rolsuper FROM pg_roles WHERE rolname=api)) AND pg_has_role(api, o.owner, 'MEMBER'))
+      INTO v_txt, v_txt2 FROM o WHERE pg_get_userbyid(o.owner) <> 'pg_database_owner';
+    res := res || ARRAY[['D11b api login does not own schema public or the database (incl. via membership)',
+      CASE WHEN v_txt IS NOT NULL THEN 'FAIL' WHEN v_txt2 IS NOT NULL THEN owner_sev ELSE 'PASS' END,
+      concat_ws('; ', 'owns: '||v_txt, 'only via azure_pg_admin: '||v_txt2, CASE WHEN v_txt IS NULL AND v_txt2 IS NULL THEN 'none' END),
+      'none (only-via-azure_pg_admin is INFO before PR-B, FAIL with strict)']];
     SELECT pg_has_role(api, mig, 'MEMBER') INTO v_bool;
     res := res || ARRAY[['D12 api login not a member of the migrator', CASE WHEN NOT v_bool THEN 'PASS' ELSE 'FAIL' END, v_bool::text, 'false']];
     -- D13 and S01..S06: the API login's least-privilege surface (#949, gate for #945 / PR-B).
     -- Default mode: violations are INFO (the API is still an Entra admin before PR-B).
     -- -v strict=1 (post-PR-B): every violation is FAIL.
-    is_strict := current_setting('d3.strict') = '1';
-    sev := CASE WHEN is_strict THEN 'FAIL' ELSE 'INFO' END;
     SELECT rolsuper INTO v_bool FROM pg_roles WHERE rolname=api;
     v_bool := v_bool OR coalesce((SELECT pg_has_role(api, r.oid, 'MEMBER') FROM pg_roles r WHERE r.rolname='azure_pg_admin'), false);
     res := res || ARRAY[['D13 api login not superuser/azure_pg_admin', CASE WHEN v_bool THEN sev ELSE 'PASS' END,
@@ -129,21 +171,33 @@ BEGIN
      WHERE r.rolname LIKE 'pg\_%' AND r.rolname <> 'pg_database_owner' AND pg_has_role(api, r.oid, 'MEMBER');
     res := res || ARRAY[['S01 api login in no pg_* predefined role', CASE WHEN v_cnt=0 THEN 'PASS' ELSE sev END, coalesce(v_txt,'none'), 'none (MEMBER, recursive)']];
 
-    SELECT concat_ws(', ', CASE WHEN rolcreaterole THEN 'CREATEROLE' END, CASE WHEN rolcreatedb THEN 'CREATEDB' END,
-                     CASE WHEN rolbypassrls THEN 'BYPASSRLS' END, CASE WHEN rolreplication THEN 'REPLICATION' END)
-      INTO v_txt FROM pg_roles WHERE rolname=api;
-    res := res || ARRAY[['S02 api login has no CREATEROLE/CREATEDB/BYPASSRLS/REPLICATION', CASE WHEN v_txt='' THEN 'PASS' ELSE sev END, coalesce(nullif(v_txt,''),'none'), 'none']];
+    -- the login itself and every role it can SET ROLE to (MEMBER, recursive)
+    SELECT coalesce(string_agg(r.rolname||': '||concat_ws('/', CASE WHEN r.rolsuper AND r.rolname<>api THEN 'SUPERUSER' END,
+                     CASE WHEN r.rolcreaterole THEN 'CREATEROLE' END, CASE WHEN r.rolcreatedb THEN 'CREATEDB' END,
+                     CASE WHEN r.rolbypassrls THEN 'BYPASSRLS' END, CASE WHEN r.rolreplication THEN 'REPLICATION' END), ', ' ORDER BY r.rolname), '')
+      INTO v_txt FROM pg_roles r
+     WHERE (r.rolname=api OR pg_has_role(api, r.oid, 'MEMBER'))
+       AND ((r.rolsuper AND r.rolname<>api) OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls OR r.rolreplication);
+    res := res || ARRAY[['S02 api login (and roles it can SET ROLE to) has no CREATEROLE/CREATEDB/BYPASSRLS/REPLICATION/SUPERUSER', CASE WHEN v_txt='' THEN 'PASS' ELSE sev END, coalesce(nullif(v_txt,''),'none'), 'none']];
 
     v_txt := concat_ws(', ',
       CASE WHEN has_database_privilege(api, current_database(), 'CREATE') THEN 'CREATE on database' END,
-      CASE WHEN has_schema_privilege(api, 'public', 'CREATE') THEN 'CREATE on schema public' END);
-    res := res || ARRAY[['S03 api login has no CREATE on the database or schema public', CASE WHEN v_txt='' THEN 'PASS' ELSE sev END, coalesce(nullif(v_txt,''),'none'), 'none']];
+      CASE WHEN has_database_privilege(api, current_database(), 'TEMP') THEN 'TEMP on database' END,
+      (SELECT string_agg('CREATE on schema '||quote_ident(n.nspname), ', ' ORDER BY n.nspname) FROM pg_namespace n
+        WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\_%'
+          AND has_schema_privilege(api, n.oid, 'CREATE')));
+    res := res || ARRAY[['S03 api login has no CREATE on the database or any schema, no TEMP on the database', CASE WHEN v_txt='' THEN 'PASS' ELSE sev END, coalesce(nullif(v_txt,''),'none'), 'none']];
 
-    SELECT count(*), string_agg((p.pronamespace::regnamespace::text||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')'), ', ') INTO v_cnt, v_txt FROM pg_proc p
-     WHERE p.pronamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
-       AND p.prosecdef AND has_function_privilege(api, p.oid, 'EXECUTE')
-       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
-       AND NOT ((p.pronamespace::regnamespace::text||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')') = ANY (coalesce(string_to_array(nullif(replace(current_setting('d3.secdef_allow'),' ',''),''), ','), '{}')));
+    -- includes functions that belong to extensions. Allowlist matching: whitespace ignored, 'public.' optional,
+    -- commas inside (...) kept, the same as d3-ownership-transfer.sql.
+    SELECT count(*), string_agg(f.sig, ', ') INTO v_cnt, v_txt FROM (
+      SELECT regexp_replace(regexp_replace(p.pronamespace::regnamespace::text||'.'||p.proname||'('||oidvectortypes(p.proargtypes)||')',
+                            '[[:space:]]+', '', 'g'), '^public[.]', '') AS sig
+        FROM pg_proc p
+       WHERE p.pronamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+         AND p.prosecdef AND has_function_privilege(api, p.oid, 'EXECUTE')) f
+     WHERE NOT (f.sig = ANY (coalesce(array(SELECT regexp_replace(a, '^public[.]', '')
+              FROM unnest(regexp_split_to_array(nullif(regexp_replace(current_setting('d3.secdef_allow'), '[[:space:]]+', '', 'g'), ''), ',(?![^()]*[)])')) a), '{}')));
     res := res || ARRAY[['S04 api login can execute no SECURITY DEFINER function (outside -v secdef_allow)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE sev END, coalesce(left(v_txt,400),'none'), 'none']];
 
     SELECT count(*), string_agg(DISTINCT owner, ', ') INTO v_cnt, v_txt FROM (
