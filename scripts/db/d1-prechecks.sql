@@ -129,9 +129,10 @@ BEGIN
   -- C16 long transactions (> 1 min, other sessions). CONCURRENTLY waits for every older txn.
   SELECT count(*), string_agg(pid||':'||coalesce(usename,'?')||':'||state||':'||date_trunc('second', now()-xact_start), '; ')
     INTO v_cnt, v_txt FROM pg_stat_activity
-   WHERE xact_start < now() - interval '1 minute' AND pid <> pg_backend_pid() AND backend_type='client backend';
+   WHERE xact_start < now() - interval '1 minute' AND datname = current_database() AND pid <> pg_backend_pid() AND backend_type='client backend';
   res := res || ARRAY[['C16 txns older than 1 min', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, coalesce(v_txt,'none'), '0 (judge by hand right before the window)']];
-  SELECT count(*) INTO v_cnt FROM pg_stat_activity WHERE state='idle in transaction' AND pid <> pg_backend_pid();
+  -- C17 scoped to this database (CONCURRENTLY only waits on same-DB snapshots); excludes this session.
+  SELECT count(*) INTO v_cnt FROM pg_stat_activity WHERE state IN ('idle in transaction','idle in transaction (aborted)') AND datname = current_database() AND pid <> pg_backend_pid();
   res := res || ARRAY[['C17 idle in transaction sessions', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, v_cnt::text, '0']];
 
   -- C18 locks held/waited by other sessions on D1 tables

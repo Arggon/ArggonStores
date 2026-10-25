@@ -29,6 +29,40 @@ public class DbCheckScriptsTests
     }
 
     [Fact]
+    public async Task D1Prechecks_C17_IgnoresIdleTxnInOtherDatabase_FailsOnSameDatabase()
+    {
+        var db = await CreateDatabaseAsync("d1c17", LastBeforeD1);
+        var other = await CreateDatabaseAsync("d1c17o", target: null);
+
+        await using (var otherConn = await OpenIdleInTransactionAsync(other))
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 0, output);
+            Assert.Contains("C17 idle in transaction sessions | PASS | 0", output);
+        }
+
+        await using (var sameConn = await OpenIdleInTransactionAsync(db))
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 3, output);
+            Assert.Contains("C17 idle in transaction sessions | FAIL | 1", output);
+        }
+    }
+
+    private static async Task<NpgsqlConnection> OpenIdleInTransactionAsync(string db)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(SharedPostgreSqlContainer.GetConnectionString(db)) { Pooling = false }.ConnectionString;
+        var conn = new NpgsqlConnection(cs);
+        await conn.OpenAsync();
+        await using (var cmd = new NpgsqlCommand("BEGIN; SELECT 1;", conn))
+        {
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        return conn;
+    }
+
+    [Fact]
     public async Task D1Prechecks_PostOnPreD1Schema_FailsWithExit3()
     {
         var db = await CreateDatabaseAsync("d1post", LastBeforeD1);
