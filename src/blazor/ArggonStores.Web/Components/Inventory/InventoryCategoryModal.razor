@@ -7,10 +7,10 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleClose">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in p-6 w-full max-w-md max-h-[90vh] flex flex-col"
                      OnClose="HandleClose">
             <div class="flex items-center justify-between mb-4">
                 <h2 id="@titleId" class="text-xl font-bold text-on-surface">Gestionar categorías</h2>
@@ -21,7 +21,7 @@
 
             <div class="grid gap-2 mb-4">
                 <input type="text" @bind="newCategoryName" data-testid="category-modal-name" placeholder="Nueva categoría..." class="rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
-                <button @onclick="CreateCategory" data-testid="category-modal-add" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
+                <button @onclick="CreateCategory" data-testid="category-modal-add" class="px-4 py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors">Agregar</button>
             </div>
 
             @if (!string.IsNullOrEmpty(categoryError))

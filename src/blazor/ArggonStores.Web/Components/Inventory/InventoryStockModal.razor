@@ -8,20 +8,20 @@
 
 @if (IsOpen && Product != null)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleClose">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-sm p-6"
                      OnClose="HandleClose">
-            <h3 id="@titleId" class="text-lg font-bold mb-4">Editar stock: @Product.Name</h3>
+            <h3 id="@titleId" class="text-lg font-bold text-on-surface mb-4">Editar stock: @Product.Name</h3>
             <input type="number" min="0" step="@FormatQuantityValue(CartItem.QuantityGridFor(Product.UnitType))" @bind="modalStockInput" @bind:event="oninput" @ref="stockModalInputRef" @onkeydown="HandleStockModalKeyDown" aria-invalid="@(stockError != null ? "true" : null)" aria-describedby="@(stockError != null ? "stock-modal-error" : null)" class="w-full px-3 py-2 bg-surface-container rounded-lg border @(stockError != null ? "border-error" : "border-outline-variant/30") text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
             @if (stockError != null)
             {
                 <p id="stock-modal-error" data-testid="stock-modal-error" role="alert" class="text-sm text-error -mt-2 mb-4">@stockError</p>
             }
             <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
-                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
+                <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high">Cancelar</button>
+                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-xl hover:bg-primary-container disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
             </div>
         </ModalDialog>
     </div>

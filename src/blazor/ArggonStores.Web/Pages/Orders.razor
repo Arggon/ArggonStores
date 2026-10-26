@@ -340,11 +340,11 @@
        Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
        primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
        click-to-close and CloseOrderDetails is idempotent. *@
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="CloseOrderDetails">
         <ModalDialog Open="true"
                      LabelledBy="@orderDetailTitleId"
                      DescribedBy="@(selectedOrder.NeedsAttention ? "order-attention-banner" : null)"
-                     Class="glass-modal rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseOrderDetails">
             @* #824 QA P2: at 360px with 200% text the title + token pushed the X past the
                dialog edge. The title column shrinks and wraps (min-w-0 flex-1); the X is a
