@@ -121,8 +121,10 @@ if [ "$mode" = "verify" ]; then
   "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
   rc=$?
   set -e
-  # Without a DB connection EF still lists the files (no status); that must not pass.
-  if [ "$rc" -ne 0 ] || grep -qiE 'unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
+  # Without a DB connection EF still lists the files (no status); that must not pass. EF always
+  # prints 'Pending status not shown' then, whatever the error wording (#962). Applied rows carry
+  # no suffix, so a per-line status can't be required.
+  if [ "$rc" -ne 0 ] || grep -qiE 'Pending status not shown|unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
     rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
   fi
   ids="$(grep -oE '^[0-9]{14}_[A-Za-z0-9_]+( \((Pending|Applied)\))?' "$out" || true)"; rm -f "$out"

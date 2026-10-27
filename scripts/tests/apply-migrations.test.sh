@@ -176,11 +176,20 @@ MODE=verify MUST='does not match' case_am "verify: prod ahead/behind (different 
 MODE=verify MUST='Could not read applied migrations' case_am "verify: EF could not connect (no status) fails" 1 "LIST_STDOUT=$LAST
 Unable to connect to the database"
 MODE=verify MUST='Could not read applied migrations' case_am "verify: list failure fails" 1 LIST_EXIT=4
+MODE=verify MUST='Could not read applied migrations' case_am "verify: no status + unfamiliar error wording fails (#962)" 1 "LIST_STDOUT=Connection refused (some new wording)
+$PREV
+$LAST
+Pending status not shown."
+MODE=verify MUST='Could not read applied migrations' case_am "verify: 'Pending status not shown' fails (#962)" 1 LIST_UNREACHABLE=1
+MODE=verify MUST='does not match' case_am "verify: no migration lines with a clean EF exit fails (#962)" 1 "LIST_STDOUT=Build started...
+Done."
 MODE=verify MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "verify: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=verify MUST='Migration history check passed' case_am "verify: EF '(Applied)' suffix tolerated" 0 "LIST_STDOUT=$PREV (Applied)
 $LAST (Applied)"
 
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
+# dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
+# the fake's default '(Pending)' output; the `list` cases above cover it (#962).
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
