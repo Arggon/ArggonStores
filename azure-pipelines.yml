@@ -25,6 +25,13 @@ parameters:
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
     type: boolean
     default: false
+  # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
+  # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
+  # stops: nothing is applied or deployed. Still needs the checks 13/14/15 approvals.
+  - name: migrationDryRun
+    displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
+    type: boolean
+    default: false
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -126,6 +133,10 @@ stages:
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
+        - bash: ./scripts/tests/check-table-owners.test.sh
+          displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/deploy-gates-yaml.test.sh
+          displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
 
@@ -639,6 +650,39 @@ stages:
                     versionSpec: 22.x
                 - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
+                # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
+                # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
+                # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
+                # if any public table isn't owned by the migrator (ALTERs would fail halfway).
+                - task: AzureCLI@2
+                  name: pendingMigrations
+                  displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/deploy/apply-migrations.sh
+                    arguments: list
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    # Optional (#939 Data M1): the release's expected pending IDs, in order
+                    # (space-separated), and the last applied ID. Without them the gate still
+                    # fails closed on an unreachable DB; release/expected-pending.txt is used
+                    # when committed. Any mismatch fails the deploy.
+                    EXPECTED_PENDING: $(EXPECTED_PENDING)
+                    EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
+                - task: AzureCLI@2
+                  name: tableOwners
+                  displayName: 'Gate: prod table owners = migrator (read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                      scripts/deploy/check-table-owners.sh
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                 - task: AzureCLI@2
                   name: deployProd
                   displayName: Deploy, smoke-test and publish the POS
@@ -660,7 +704,10 @@ stages:
                     MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
                     ADMIN_USERNAME: $(ADMIN_USERNAME)
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
-                    DRY_RUN: $(DEPLOY_DRY_RUN)
+                    ${{ if eq(parameters.migrationDryRun, true) }}:
+                      DRY_RUN: '1'
+                    ${{ else }}:
+                      DRY_RUN: $(DEPLOY_DRY_RUN)
                     ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
