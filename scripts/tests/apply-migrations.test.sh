@@ -85,7 +85,9 @@ MODE=apply MUST="task.setsecret\]Host=.*Options=-c lock_timeout=5s\$" case_am "a
 no_leak "apply under ADO"
 MODE=list MUST='migrations list' MUSTNOT='bundle' case_am "list: read-only, no bundle built or run" 0
 MODE=list MUST='^dotnet restore src/api/ArggonStores\.Api' case_am "list: restores startup project before ef (build 636 NETSDK1004)" 0
+if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migrations list/{e=NR} END{exit !(r && e && r<e)}' "$T/log"; then ok "list: restore runs before ef migrations list"; else ko "list: restore runs before ef migrations list"; fi
 MODE=apply MUST='^dotnet restore src/api/ArggonStores\.Api' case_am "apply: restores startup project before bundle" 0
+if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migrations bundle/{e=NR} END{exit !(r && e && r<e)}' "$T/log"; then ok "apply: restore runs before ef migrations bundle"; else ko "apply: restore runs before ef migrations bundle"; fi
 no_leak "list"
 # #939 Data M1: fail closed on an unreachable DB; compare pending IDs (in order) + last applied.
 MODE=list MUST='could not read the prod migration history' case_am "list: unreachable DB (EF exits 0, 'Pending status not shown') fails" 1 LIST_UNREACHABLE=1
