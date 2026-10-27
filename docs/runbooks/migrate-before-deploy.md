@@ -10,7 +10,7 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 `yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
 hand. There are two ways to satisfy it.
 
-### Automated (default for master deploys, #820)
+### Automated (default for manual master deploys, #820)
 
 The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
