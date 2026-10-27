@@ -575,7 +575,13 @@ stages:
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             # arggon-pc-2 is a bridge-networked container: run in a host-network sibling so the
             # AppHost reaches DCP's 127.0.0.1-published container ports (no-op elsewhere).
-            scripts/ci/run-host-network.sh dotnet test tests/ArggonStores.E2E.Tests --no-build
+            # A fresh sibling lacks the apt deps the install step put in the agent container's
+            # FS, so install them there when the headless shell's libs don't resolve.
+            pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+            scripts/ci/run-host-network.sh bash -c '
+              scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
+                || pwsh "$1/playwright.ps1" install-deps chromium
+              exec dotnet test tests/ArggonStores.E2E.Tests --no-build' _ "$pw"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
