@@ -12,11 +12,11 @@ using Microsoft.IdentityModel.Tokens;
 namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
-/// GET /api/stores (StoresController.GetAll) is a management enumeration that lists
-/// every store, active or not, so it is gated to the Manager role — the same
-/// authorization the controller's other management actions already carry
-/// (task-gate-get-api-stores-for-cashiers). The public marketplace listing remains
-/// anonymous via /api/public/stores; single-store reads stay on GET /api/stores/{id}.
+/// GET /api/stores (StoresController.GetAll) is gated to the Manager role
+/// (task-gate-get-api-stores-for-cashiers) and returns only the caller's own store
+/// (Security #913): it used to list every tenant, inactive ones included. A caller
+/// without a store claim gets 403. The public marketplace listing remains anonymous
+/// via /api/public/stores; single-store reads stay on GET /api/stores/{id}.
 /// </summary>
 public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerAuthorizationTests>>, IAsyncLifetime
 {
@@ -83,7 +83,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     }
 
     [Fact]
-    public async Task GetAll_WithManagerToken_Returns200WithAllStoresIncludingInactive()
+    public async Task GetAll_WithManagerOfStoreA_ReturnsOnlyStoreA()
     {
         var response = await _managerClient.GetAsync("/api/stores");
 
@@ -91,10 +91,55 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var stores = await response.Content.ReadFromJsonAsync<List<StoreSummaryDto>>(JsonOptions);
         Assert.NotNull(stores);
-        Assert.Equal(2, stores.Count);
-        Assert.Contains(stores, s => s.Id == _activeStoreId && s.IsActive);
-        // The management view enumerates inactive stores too (unlike the public listing).
-        Assert.Contains(stores, s => s.Id == _inactiveStoreId && !s.IsActive);
+        var store = Assert.Single(stores);
+        Assert.Equal(_activeStoreId, store.Id);
+        // Another tenant (here the inactive one) must not leak (Security #913).
+        Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
+    }
+
+    // Store B is inactive. Staff of a deactivated store are rejected at token validation
+    // (#928), so the request never reaches the action and store B's data is not returned.
+    [Fact]
+    public async Task GetAll_WithManagerOfInactiveStoreB_Returns401()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", _inactiveStoreId));
+
+        var response = await client.GetAsync("/api/stores");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAll_WithManagerTokenWithoutStoreClaim_Returns403()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
+
+        var response = await client.GetAsync("/api/stores");
+
+        // End to end, a claim-less token is stopped by the controller-level [RequireStore]
+        // filter before the action runs; the action's own Forbid() is pinned directly in
+        // StoresControllerGetAllUnitTests.
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAll_WithClaimForMissingStore_Returns401()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", Guid.NewGuid()));
+
+        var response = await client.GetAsync("/api/stores");
+
+        // A valid claim for a deleted or missing store is refused, not answered with an
+        // empty list (Security P3 on #948). The token hook (#928) treats a missing store as
+        // inactive and rejects with 401 before the action runs; the action's own NotFound
+        // is pinned directly in StoresControllerGetAllUnitTests.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)

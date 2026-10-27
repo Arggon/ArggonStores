@@ -26,7 +26,11 @@ dotnet ef database update \
 unset ConnectionStrings__DefaultConnection
 ```
 
-`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated deploy uses 900s and 5s by default; see [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts) for the `MIGRATION_COMMAND_TIMEOUT=0` override.
+`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated prod deploy uses a 900s command timeout and 5s lock timeout by default.
+
+### REQUIRED for the automated D2 deploy
+
+This migration ships in the D2 release. Before the D2 deploy, Gonzalo sets `MIGRATION_COMMAND_TIMEOUT=0` in variable group `arggonstores-prod`, verifies it, and deletes it right after D2 (back to 900). Follow the set / verify / delete / verify steps in [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts). If the migration hangs, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run (same section, "If a migration is stuck").
 
 ## Ownership rules applied by the backfill
 
