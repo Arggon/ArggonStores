@@ -2,8 +2,14 @@ namespace ArggonStores.Application.Payments;
 
 public sealed class MercadoPagoPaymentDetails
 {
+    /// <summary>MercadoPago payment id as returned by the provider (not the notification's claim).</summary>
+    public string? Id { get; init; }
     public string Status { get; init; } = string.Empty;
     public string? ExternalReference { get; init; }
+    public decimal? TransactionAmount { get; init; }
+    public string? CurrencyId { get; init; }
+    /// <summary>MercadoPago account that received the funds (payment.collector_id).</summary>
+    public string? CollectorId { get; init; }
 }
 
 public interface IMercadoPagoPaymentReader

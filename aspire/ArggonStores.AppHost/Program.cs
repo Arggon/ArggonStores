@@ -67,7 +67,8 @@ var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: 
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
 // appsettings.json ships AutoMigrate/SeedData=false; ACA runs as Production,
-// so they must be supplied at deploy time for the schema to exist
+// so they must be supplied at deploy time. Prod passes db-automigrate=false (#734;
+// see docs/runbooks/migrate-before-deploy.md); dev/staging/E2E may still pass true.
 var dbAutoMigrate = builder.AddParameter("db-automigrate");
 var dbSeedData = builder.AddParameter("db-seeddata");
 // The Blazor WASM POS is hosted on Azure Static Web Apps (see design doc);
@@ -166,6 +167,15 @@ if (dataProtectionKeyVaultKeyId is not null)
 if (forwardedHeadersKnownNetwork is not null)
 {
     api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
+}
+
+// Production currency: the deployed stores sell in Argentine pesos. Pin it on the
+// ACA `api` env so prod never depends on whatever the PosSettings.CurrencyCode
+// code default happens to be. Publish mode only, so local
+// dev and the E2E AppHost keep the appsettings/code default.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    api.WithEnvironment("PosSettings__CurrencyCode", "ARS");
 }
 
 // ═══════════════════════════════════════════

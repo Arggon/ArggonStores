@@ -48,6 +48,20 @@ public partial class StorefrontToastHost : IDisposable
         }
     }
 
+    // The service owns the timer for Duration="0" toasts, so hover/focus pausing
+    // is forwarded to it (task-toast-responsive-placement).
+    private void HandlePausedChanged(bool paused)
+    {
+        if (paused)
+        {
+            ToastService.PauseAutoDismiss();
+        }
+        else
+        {
+            ToastService.ResumeAutoDismiss();
+        }
+    }
+
     public void Dispose()
     {
         ToastService.OnChange -= HandleToastChanged;

@@ -21,5 +21,10 @@ public interface ISaleService
     Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default);
     Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default);
-    Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default);
+    /// <param name="stockMovementAlreadyRecorded">
+    /// True when the Paid transition consumed a placement reservation: the outbound
+    /// StockMovement was written when the stock was reserved, so the sale must not
+    /// write a second one (#757). False for legacy/released orders that deduct now.
+    /// </param>
+    Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default);
 }

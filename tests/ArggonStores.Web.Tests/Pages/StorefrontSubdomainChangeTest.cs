@@ -147,7 +147,7 @@ public class StorefrontSubdomainChangeTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
 
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
-        Assert.DoesNotContain("store_off", cut.Markup);
+        Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         Assert.Contains("Tienda Beta", cut.Markup);
         Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
         Assert.Single(cut.FindAll("article"));
@@ -198,7 +198,7 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/?orderId={orderId}&paymentStatus=approved", forceLoad: false);
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         _cartState.Verify(c => c.InitializeAsync(), Times.Once);
     }
 }

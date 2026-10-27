@@ -22,7 +22,7 @@
                      OnClose="HandleClose">
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
                 <h2 id="@titleId" class="text-lg font-bold text-on-surface font-headline">
-                    @(Mode == FormMode.Add ? "Agregar Producto" : "Editar Producto")
+                    @(Mode == FormMode.Add ? "Agregar producto" : "Editar producto")
                 </h2>
                 <button type="button" @onclick="HandleClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
                     <span class="material-symbols-outlined text-[20px]">close</span>
@@ -38,7 +38,7 @@
 
             <form @onsubmit="HandleSubmit" class="px-6 py-4 flex flex-col gap-4">
                 <div>
-                    <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de Barras</label>
+                    <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de barras</label>
                     <input id="pfm-barcode" type="text" @bind="Form.Barcode" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" placeholder="Ej.: 7891234567890" />
                 </div>
 
@@ -71,7 +71,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="pfm-price" class="block text-sm font-medium text-on-surface-variant mb-1">
-                            @( StoreId.HasValue && Mode == FormMode.Edit ? "Precio Base (catálogo)" : "Precio") <span class="text-error">*</span>
+                            @( StoreId.HasValue && Mode == FormMode.Edit ? "Precio base (catálogo)" : "Precio") <span class="text-error">*</span>
                         </label>
                         <input id="pfm-price"
                                type="number"
@@ -90,7 +90,7 @@
                         }
                         @if ( StoreId.HasValue && Mode == FormMode.Edit)
                         {
-                            <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
+                            <p class="text-xs text-on-surface-variant mt-1">Usá el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
                     </div>
                     @if (FeatureFlags.AreTaxesEnabled)
@@ -99,7 +99,7 @@
                            off the field hides — creates send rate 0, edits keep the loaded
                            rate untouched (Validate skips the tax block when hidden). *@
                         <div>
-                            <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
+                            <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de impuesto (%)</label>
                             <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
                                    aria-invalid="@(HasError(nameof(Form.TaxRate)) ? "true" : null)"
                                    aria-describedby="@(HasError(nameof(Form.TaxRate)) ? "pfm-tax-rate-error" : null)"
@@ -122,7 +122,7 @@
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label for="pfm-unit-type" class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de Unidad <span class="text-error">*</span></label>
+                        <label for="pfm-unit-type" class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de unidad <span class="text-error">*</span></label>
                         <select id="pfm-unit-type" @bind="Form.UnitType"
                                 class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
                             <option value="Unit">Unidad</option>
@@ -176,7 +176,7 @@
                 {
                     <button type="button" @onclick="HandleDelete"
                             class="w-full px-4 py-2 bg-error text-white rounded-lg font-medium text-sm hover:bg-error/90 transition-colors">
-                        Eliminar Producto
+                        Eliminar producto
                     </button>
                 }
 
@@ -187,7 +187,7 @@
                     </button>
                     <button type="submit" disabled="@IsSubmitting"
                             class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                        @(IsSubmitting ? "Guardando..." : (Mode == FormMode.Add ? "Agregar Producto" : "Guardar Cambios"))
+                        @(IsSubmitting ? "Guardando..." : (Mode == FormMode.Add ? "Agregar producto" : "Guardar cambios"))
                     </button>
                 </div>
             </form>
@@ -355,8 +355,8 @@
                     : ex.Message,
                 404 => "Producto no encontrado",
                 409 => "Ya existe un producto con esos datos",
-                422 => "Datos inválidos. Verifica los campos.",
-                500 => "Error del servidor. Intenta de nuevo más tarde.",
+                422 => "Datos inválidos. Verificá los campos.",
+                500 => "Error del servidor. Intentá de nuevo más tarde.",
                 _ => ex.TryGetProblemDetails(out var pd) && !string.IsNullOrEmpty(pd?.Detail)
                     ? pd.Detail
                     : ex.Message
@@ -364,7 +364,7 @@
         }
         catch (Exception)
         {
-            ApiErrorMessage = "Error al guardar el producto. Intenta de nuevo.";
+            ApiErrorMessage = "Error al guardar el producto. Intentá de nuevo.";
         }
         finally
         {

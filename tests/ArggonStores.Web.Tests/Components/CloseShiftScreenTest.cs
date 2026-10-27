@@ -150,13 +150,13 @@ public class CloseShiftScreenTest : BunitContext
     public async Task Escape_ClosesVisibleScreen()
     {
         var cut = await RenderAndShowAsync();
-        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de turno", cut.Markup));
         Assert.True(_canExecute!());
 
         await cut.InvokeAsync(
             () => _registeredHandler!(new KeyboardEventArgs { Key = "Escape" }));
 
-        Assert.DoesNotContain("Cierre de Turno", cut.Markup);
+        Assert.DoesNotContain("Cierre de turno", cut.Markup);
         Assert.False(_canExecute());
     }
 
@@ -174,14 +174,14 @@ public class CloseShiftScreenTest : BunitContext
     public async Task Shown_RendersDialogSemantics_NamedByTheHeading()
     {
         var cut = await RenderAndShowAsync();
-        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de turno", cut.Markup));
 
         var dialog = cut.Find("[role='dialog']");
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         Assert.Equal("-1", dialog.GetAttribute("tabindex"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Cierre de Turno", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Cierre de turno", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class CloseShiftScreenTest : BunitContext
         var module = JSInterop.SetupModule("./js/modalDialog.js");
 
         var cut = await RenderAndShowAsync();
-        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de turno", cut.Markup));
         cut.WaitForAssertion(() => module.VerifyInvoke("activateDialog", 1));
         JSInterop.VerifyNotInvoke("deactivateDialog");
 
@@ -198,7 +198,7 @@ public class CloseShiftScreenTest : BunitContext
             () => _registeredHandler!(new KeyboardEventArgs { Key = "Escape" }));
 
         cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
-        Assert.DoesNotContain("Cierre de Turno", cut.Markup);
+        Assert.DoesNotContain("Cierre de turno", cut.Markup);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class CloseShiftScreenTest : BunitContext
         // rejection, the input is flagged and linked via aria-describedby, and the
         // end-shift POST never fires.
         cut.Find("input[type='number']").Input("1,5");
-        cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar Cierre")).Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar cierre")).Click();
 
         _api.Verify(
             c => c.PostAsync<CashShiftResponse>("/api/cash/end-shift", It.IsAny<object>(), It.IsAny<CancellationToken>()),

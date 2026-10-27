@@ -8,7 +8,7 @@ using ArggonStores.Shared.Products;
 namespace ArggonStores.Web.Components.Inventory;
 
 /// <summary>
-/// The inventory page's "Gestionar Categorías" modal — the category manager a manager
+/// The inventory page's "Gestionar categorías" modal — the category manager a manager
 /// actually reaches in the running app. Its writes go through the same API rules as the
 /// dedicated category screen, so a refusal must be shown, not swallowed: the copy comes
 /// from the shared <see cref="CategoryFailureMessage"/> (spec category-manager-142), and

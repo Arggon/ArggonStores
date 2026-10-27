@@ -35,7 +35,7 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-        Assert.Contains("Editar Stock: Manzanas", cut.Markup);
+        Assert.Contains("Editar stock: Manzanas", cut.Markup);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class InventoryStockModalTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
-        Assert.Equal("Editar Stock: Manzanas", cut.Find($"#{labelledBy}").TextContent.Trim());
+        Assert.Equal("Editar stock: Manzanas", cut.Find($"#{labelledBy}").TextContent.Trim());
     }
 
     [Fact]

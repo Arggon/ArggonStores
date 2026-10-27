@@ -110,7 +110,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
 
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
-        Assert.Contains("Ver Ecommerce", link.TextContent);
+        Assert.Contains("Ver tienda online", link.TextContent);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
 
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
-        Assert.DoesNotContain("Ver Ecommerce", cut.Markup);
+        Assert.DoesNotContain("Ver tienda online", cut.Markup);
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
@@ -203,7 +203,7 @@ public class ManagerLayoutTest : BunitContext
         // Retry re-invokes the same load path and recovers: chip gone, link shown.
         Assert.Empty(cut.FindAll("[data-testid='store-subdomain-retry']"));
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
-        Assert.Contains("Ver Ecommerce", link.TextContent);
+        Assert.Contains("Ver tienda online", link.TextContent);
         store.Verify(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -259,7 +259,7 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal(10, _escapePriority);
         Assert.False(_escapeCanExecute!());
 
-        cut.Find("header button.md\\:hidden").Click();
+        cut.Find(DrawerToggle).Click();
         Assert.True(_escapeCanExecute!());
         Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
 
@@ -277,6 +277,42 @@ public class ManagerLayoutTest : BunitContext
     // drives activate/deactivate directly instead of via the ModalDialog
     // component.
     private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
+
+    // bug #717: the drawer/static switch is a container query on #layout-manager
+    // (@3xl = 48rem, resolved against the live root font size), not the md media
+    // query, so at 200% text the 15rem sidebar collapses into the drawer at 768px.
+    [Fact]
+    public void Sidebar_StaticSwitch_IsContainerQuery_NotViewportMediaQuery()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Contains("@container", cut.Find("#layout-manager").ClassList);
+        var aside = cut.Find("#manager-mobile-nav").ClassList;
+        Assert.Contains("@3xl:static", aside);
+        Assert.Contains("@3xl:translate-x-0", aside);
+        Assert.Contains("@3xl:top-0", aside);
+        Assert.Contains("fixed", aside);
+        Assert.DoesNotContain(aside, c => c.StartsWith("md:"));
+        var toggle = cut.Find(DrawerToggle).ClassList;
+        Assert.Contains("@3xl:hidden", toggle);
+        Assert.DoesNotContain("md:hidden", toggle);
+    }
+
+    // #718 round 2 P2: w-60 (15rem) is 480px at 200% text and overflowed a 360px
+    // viewport; the drawer is capped at 85vw.
+    [Fact]
+    public void Drawer_Width_IsCappedToViewport()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        var aside = cut.Find("#manager-mobile-nav").ClassList;
+        Assert.Contains("w-[min(15rem,85vw)]", aside);
+        Assert.DoesNotContain("w-60", aside);
+    }
 
     [Fact]
     public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()
@@ -434,7 +470,7 @@ public class ManagerLayoutTest : BunitContext
         _auth.Setup(a => a.Logout()).Returns(Task.CompletedTask);
 
         _authIsAuthenticated = false;
-        await cut.InvokeAsync(() => cut.Find("button[title='Cerrar Sesión']").Click());
+        await cut.InvokeAsync(() => cut.Find("button[title='Cerrar sesión']").Click());
 
         var nav = Services.GetRequiredService<BunitNavigationManager>();
         var navigation = Assert.Single(nav.History);

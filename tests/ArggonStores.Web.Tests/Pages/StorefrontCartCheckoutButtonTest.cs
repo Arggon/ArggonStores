@@ -6,7 +6,7 @@ using ArggonStores.Web.Tests.Common;
 namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
-/// Storefront cart "Finalizar Compra" button disabled state (OpenSpec
+/// Storefront cart "Finalizar compra" button disabled state (OpenSpec
 /// remove-storefront-cart-clear-server-cart-id, task 2.1): the aside trigger
 /// carries the disabled attribute when the cart is empty and does not when
 /// the cart has items.

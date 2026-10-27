@@ -547,7 +547,7 @@ public class SaleServiceReceiptNumberUnitTests
             new Mock<IDbExceptionInspector>().Object,
             EnabledTaxPolicyStub.Instance);
 
-        var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null);
+        var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null, stockMovementAlreadyRecorded: false);
 
         var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney")!;
         var expectedLocalSegment = TimeZoneInfo.ConvertTimeFromUtc(storedSale!.CreatedAt, timeZone).ToString("yyyyMMdd");

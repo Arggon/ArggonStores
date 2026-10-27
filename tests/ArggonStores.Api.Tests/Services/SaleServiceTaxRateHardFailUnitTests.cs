@@ -95,7 +95,7 @@ public class SaleServiceTaxRateHardFailUnitTests
         // webhook both land here (OrderService.UpdateOrderStatusAsync /
         // UpdatePaymentStatusAsync), so the same refusal must apply.
         var exception = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.CreateSaleFromOrderAsync(order, processedByUserId: null));
+            service.CreateSaleFromOrderAsync(order, processedByUserId: null, stockMovementAlreadyRecorded: false));
 
         // Actionable, worded identically to the POS refusal.
         Assert.Contains(product.Name, exception.Message);
@@ -116,7 +116,7 @@ public class SaleServiceTaxRateHardFailUnitTests
         var (service, saleRepository, _, _) = MakeSaleService();
         var order = MakeOrder(boundaryRate);
 
-        var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null);
+        var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null, stockMovementAlreadyRecorded: false);
 
         var line = Assert.Single(response.Items);
         Assert.Equal(ProductId, line.ProductId);

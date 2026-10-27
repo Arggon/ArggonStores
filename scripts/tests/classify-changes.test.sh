@@ -13,10 +13,14 @@ root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 classify="$root/scripts/ci/classify-changes.sh"
 pass=0; fail=0
 
-# expect NAME REASON EXPECTED(web,gate,tests) < paths
+# expect NAME REASON EXPECTED(web,gate,tests) [PR_SHA HEAD_PARENTS] < paths
+# Defaults model a real PR build: HEAD = refs/pull/N/merge, HEAD^2 = the PR head.
+BASE=1111111111111111111111111111111111111111
+PRH=2222222222222222222222222222222222222222
+OTHER=3333333333333333333333333333333333333333
 expect() {
-  local name="$1" reason="$2" want="$3" got
-  got="$(bash "$classify" "$reason" | tr '\n' ' ' | sed 's/ $//')"
+  local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
+  got="$(bash "$classify" "$reason" "$sha" "$parents" | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
   else fail=$((fail + 1)); echo "FAIL $name: want '$want', got '$got'"; fi
 }
@@ -28,6 +32,13 @@ R=PullRequest
 expect "empty diff runs tests"                    $R "web=false gate=false tests=true" </dev/null
 expect "board-only PR skips tests"                $R "web=false gate=false tests=false" < <(board 3)
 expect "docs/**/*.md-only PR skips tests"         $R "web=false gate=false tests=false" < <(printf '%s\n' docs/a.md docs/sub/b.md)
+expect "root *.md-only PR skips tests"            $R "web=false gate=false tests=false" < <(printf '%s\n' CHANGELOG.md CONTRIBUTING.md)
+expect "root AGENTS.md runs tests"                $R "web=false gate=false tests=true" < <(echo AGENTS.md)
+expect "root CLAUDE.md runs tests"                $R "web=false gate=false tests=true" < <(echo CLAUDE.md)
+expect "CHANGELOG.md + README.md runs tests"      $R "web=false gate=false tests=true" < <(printf '%s\n' CHANGELOG.md README.md)
+expect "issue-template-only PR skips tests"       $R "web=false gate=false tests=false" < <(echo .github/ISSUE_TEMPLATE/bug-report.yml)
+expect "nested non-docs *.md runs tests"          $R "web=false gate=false tests=true" < <(echo src/api/README.md)
+expect "root *.md + workflow runs tests"          $R "web=false gate=false tests=true" < <(printf '%s\n' README.md .github/workflows/arggon.yml)
 expect "5000 board paths skip tests"              $R "web=false gate=false tests=false" < <(board 5000)
 expect "5000 paths, one code file first"          $R "web=false gate=false tests=true" < <({ code 1; board 4999; })
 expect "5000 paths, one code file last"           $R "web=false gate=false tests=true" < <({ board 4999; code 1; })
@@ -41,6 +52,17 @@ expect "rename out of src/ (both sides) runs"     $R "web=false gate=false tests
 expect "scripts/ci change runs harness"           $R "web=false gate=true tests=true" < <(echo scripts/ci/classify-changes.sh)
 expect "manual build of a board-only change"      Manual "web=false gate=false tests=true" < <(board 3)
 expect "master push of a board-only change"       IndividualCI "web=false gate=false tests=true" < <(board 3)
+
+# Merge-commit guard (#688): tracker-only paths skip tests only on the PR's merge commit.
+expect "guard: HEAD is the PR head (1 parent)"    $R "web=false gate=false tests=true" "$PRH" "$BASE" < <(board 3)
+expect "guard: HEAD^2 is not the PR head"         $R "web=false gate=false tests=true" "$PRH" "$BASE $OTHER" < <(board 3)
+expect "guard: PR head is HEAD^1, not HEAD^2"     $R "web=false gate=false tests=true" "$PRH" "$PRH $BASE" < <(board 3)
+expect "guard: octopus merge (3 parents)"         $R "web=false gate=false tests=true" "$PRH" "$BASE $PRH $OTHER" < <(board 3)
+expect "guard: empty PR source sha"               $R "web=false gate=false tests=true" "" "$BASE $PRH" < <(board 3)
+expect "guard: unexpanded ADO macro as sha"       $R "web=false gate=false tests=true" '$(System.PullRequest.SourceCommitId)' "$BASE $PRH" < <(board 3)
+expect "guard: no parents given"                  $R "web=false gate=false tests=true" "$PRH" "" < <(board 3)
+expect "guard: old 1-arg call fails closed"       $R "web=false gate=false tests=true" "" "" < <(board 3)
+expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(echo azure-pipelines.yml)
 
 echo
 echo "classify-changes: $pass passed, $fail failed"

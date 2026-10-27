@@ -365,6 +365,20 @@ namespace ArggonStores.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AttentionRaisedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("AttentionReason")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("AttentionResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AttentionResolvedBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("City")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -438,6 +452,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<bool>("StockReserved")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("StockRestoredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 
@@ -455,6 +472,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AttentionResolvedBy");
+
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("OrderToken")
@@ -465,7 +484,14 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreId");
 
-                    b.ToTable("EcommerceOrders", (string)null);
+                    b.HasIndex("StoreId", "AttentionReason")
+                        .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
+                        .HasFilter("\"AttentionReason\" <> 0");
+
+                    b.ToTable("EcommerceOrders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EcommerceOrders_AttentionResolvedAfterRaised", "\"AttentionResolvedAt\" IS NULL OR \"AttentionResolvedAt\" >= \"AttentionRaisedAt\"");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.EcommerceOrderItem", b =>
@@ -515,6 +541,60 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("EcommerceOrderItems", (string)null);
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MercadoPagoOAuthState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BrowserNonceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StateHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TicketHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("StateHash")
+                        .IsUnique();
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MercadoPagoOAuthStates");
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -541,9 +621,21 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("ProviderInitPoint")
                         .HasColumnType("text");
 
+                    b.Property<string>("ProviderPaymentId")
+                        .HasColumnType("text");
+
                     b.Property<string>("ProviderReference")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProviderStatus")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ProviderStatusAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RefundedAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -552,7 +644,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("EcommerceOrderId");
 
-                    b.ToTable("PaymentTransactions", (string)null);
+                    b.ToTable("PaymentTransactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentTransactions_RefundedAmount", "\"RefundedAmount\" IS NULL OR (\"RefundedAmount\" >= 0 AND \"RefundedAmount\" <= \"Amount\")");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
@@ -725,6 +820,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid>("ExternalId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -758,7 +856,13 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("CashierId");
 
                     b.HasIndex("ExternalId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_Sales_ExternalId");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Sales_OrderId")
+                        .HasFilter("\"OrderId\" IS NOT NULL");
 
                     b.HasIndex("StoreId");
 
@@ -825,6 +929,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("EcommerceOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -834,6 +941,11 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<decimal>("Quantity")
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<int>("Reason")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<Guid?>("StoreId")
                         .HasColumnType("uuid");
@@ -854,6 +966,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("StoreId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("EcommerceOrderId", "ProductId", "Reason")
+                        .IsUnique()
+                        .HasDatabaseName("IX_StockMovements_EcommerceOrderId_ProductId_Reason")
+                        .HasFilter("\"Reason\" = 1");
 
                     b.ToTable("StockMovements", (string)null);
                 });
@@ -1345,6 +1462,11 @@ namespace ArggonStores.Infrastructure.Migrations
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.EcommerceOrder", b =>
                 {
+                    b.HasOne("ArggonStores.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AttentionResolvedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ArggonStores.Domain.Entities.Customer", "Customer")
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -1362,6 +1484,21 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MercadoPagoOAuthState", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>

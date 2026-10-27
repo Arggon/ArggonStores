@@ -4,21 +4,24 @@
    checkout form, and the toast host. The component stays mounted for the whole
    visit; CatalogActive (the orchestrator's view-selection decision) gates the
    rendered markup only, so the background boot on a payment-return deep link
-   and the state retention across "Crear Otro Pedido" are preserved. *@
+   and the state retention across "Crear otro pedido" are preserved. *@
 @if (CatalogActive)
 {
     <div id="page-storefront" class="min-h-screen bg-surface text-on-surface">
         <section class="relative overflow-hidden bg-chrome-dark bg-hero-glow">
-            <div class="mx-auto max-w-7xl px-6 py-16 md:px-8 md:py-20 lg:py-24">
+            <div class="mx-auto max-w-7xl px-4 sm:px-6 py-16 md:px-8 md:py-20 lg:py-24">
                 <div class="relative z-10 max-w-2xl">
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
-                        @(DataPlane.Store?.Name ?? "Productos Frescos")
+                        @(DataPlane.Store?.Name ?? "Productos")
                     </h1>
-                    <p class="mt-4 text-lg text-on-dark/70 max-w-xl">
-                        @(string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage)
-                            ? DefaultHeroTagline
-                            : DataPlane.Store.FooterMessage)
-                    </p>
+                    @* issue #691: no built-in tagline — a store without its own message
+                       shows none (no invented claims), only its configured text. *@
+                    @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage))
+                    {
+                        <p data-testid="storefront-hero-message" class="mt-4 text-lg text-on-dark/70 max-w-xl">
+                            @DataPlane.Store.FooterMessage
+                        </p>
+                    }
                     @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Hours))
                     {
                         <p class="mt-3 flex items-center gap-2 text-sm text-on-dark/60">
@@ -27,13 +30,13 @@
                         </p>
                     }
                     <div class="mt-8 flex items-center gap-3 rounded-full border border-white/15 bg-white/10 px-6 py-4 backdrop-blur-md transition-all duration-300 focus-within:border-primary focus-within:bg-white/15 focus-within:scale-[1.02] max-w-lg">
-                        <span class="material-symbols-outlined text-on-dark/60 text-xl">search</span>
+                        <span class="material-symbols-outlined text-on-dark/60 text-xl shrink-0">search</span>
                         <input
                             type="text"
                             value="@DataPlane.SearchTerm"
                             @oninput="DataPlane.HandleSearchInput"
                             placeholder="Buscar productos..." data-testid="storefront-search"
-                            class="flex-1 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
+                            class="flex-1 min-w-0 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
                         />
                     </div>
                 </div>
@@ -50,7 +53,7 @@
             </div>
         </section>
 
-        <div class="mx-auto max-w-7xl px-6 py-10 md:px-8 lg:py-14">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 py-10 md:px-8 lg:py-14">
             @* Store not-found state (task 4.1, design D4): a 404 from the products or
                categories request means the subdomain does not resolve to an active
                store, so the catalog area (chips, grid, pager, cart) is replaced by the
@@ -115,7 +118,7 @@
                            the store has no products when the request failed — its
                            !ProductsLoadFailed gate stays. *@
                         <EmptyState Icon="error" Title="No se pudieron cargar los productos"
-                                    Description="Ocurrió un problema al cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.">
+                                    Description="Ocurrió un problema al cargar el catálogo. Revisá tu conexión e intentalo de nuevo.">
                             <button type="button" data-testid="storefront-retry-products"
                                     class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
                                     @onclick="DataPlane.LoadProducts">
@@ -147,7 +150,7 @@
                         </EmptyState>
                     }
 
-                    <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                    <div class="grid grid-cols-1 gap-6 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_1.5rem)/2_-_1px))),1fr))] xl:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_3rem)/3_-_1px))),1fr))]">
                         @if (DataPlane.Products != null)
                         {
                             @foreach (var product in DataPlane.Products)
@@ -155,7 +158,12 @@
                                 @* Card → detail navigation (task-issue-20, opción B of #297):
                                    the card itself becomes the anchor; subdomain travels as
                                    ?store= because the detail page's GET-by-id is store-scoped. *@
-                                <ProductCard Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
+                                @* Keyed by product id (bug-flaky-storefront-pagination-back-forward): without
+                                   @key Blazor reuses ProductCard instances by position, so a page swap
+                                   (24 -> 4 cards) was observable as a mixed grid: the first cards already
+                                   showing the new page while the trailing cards of the old page were still
+                                   in the DOM. Keyed cards are replaced by identity, never retargeted. *@
+                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
                             }
                         }
                     </div>

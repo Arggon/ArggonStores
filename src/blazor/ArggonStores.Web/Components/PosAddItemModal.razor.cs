@@ -51,7 +51,7 @@ public partial class PosAddItemModal
 
     private bool isWeight => Product?.UnitType == CartItem.UnitTypeWeight;
     private string unitType => isWeight ? CartItem.UnitTypeWeight : CartItem.UnitTypeUnit;
-    private string stepperLabel => isWeight ? "Seleccionar Peso (kg)" : "Ajustar Cantidad";
+    private string stepperLabel => isWeight ? "Seleccionar peso (kg)" : "Ajustar cantidad";
     private string unitPriceSuffix => isWeight ? "/ kg" : "";
     private string? unitSuffix => isWeight ? "kg" : null;
 

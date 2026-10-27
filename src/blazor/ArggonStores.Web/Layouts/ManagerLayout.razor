@@ -9,7 +9,7 @@
 @inject IJSRuntime JS
 @inject ILogger<ManagerLayout> Logger
 
-<div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
+<div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
             @* Icon-only toggle: the accessible name is static (state comes from
@@ -17,7 +17,7 @@
                rendered as explicit "true"/"false" strings — a bare Blazor bool
                renders empty (PR #541/#550 precedent). aria-controls points at
                the drawer (bug-manager-mobile-drawer-semantics). *@
-            <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
+            <button class="flex @@3xl:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
                     aria-label="Menú de navegación"
                     aria-controls="manager-mobile-nav"
                     aria-expanded="@(mobileSidebarOpen ? "true" : "false")"
@@ -38,7 +38,7 @@
             @if (_storeSubdomain is not null && FeatureFlags.IsMarketplaceEnabled)
             {
                 <a href="/marketplace/stores/@_storeSubdomain" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
-                    Ver Ecommerce
+                    Ver tienda online
                 </a>
             }
             @if (_storeLoadFailed)
@@ -54,9 +54,9 @@
             </a>
             <div class="hidden sm:block text-right">
                 <p class="text-xs font-bold text-white">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
-                <p class="text-[10px] text-white/50">Gerente de Tienda</p>
+                <p class="text-[10px] text-white/50">Gerente de tienda</p>
             </div>
-            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
+            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Cerrar sesión" type="button">
                 <span class="material-symbols-outlined text-[20px]">logout</span>
             </button>
         </div>
@@ -67,14 +67,19 @@
         {
             @* Decorative click-away surface of the modal drawer — out of the
                accessibility tree; the dialog semantics live on the aside. *@
-            <div class="fixed inset-0 z-40 bg-black/50 md:hidden" aria-hidden="true" data-testid="manager-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
+            <div class="fixed inset-0 z-40 bg-black/50 @@3xl:hidden" aria-hidden="true" data-testid="manager-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
 
-        @* One markup tree, two presentations: on <md the drawer overlays the page
+        @* bug #717: the drawer/static switch is a container query on #layout-manager
+           (@3xl = 48rem) instead of the md media query. Media queries resolve rem
+           against the initial 16px, so at 200% text the 15rem (480px) sidebar
+           stayed static at 768px. Container queries use the live root font size:
+           at 100% the breakpoint is still 768px, at 200% it is 1536px. *@
+        @* One markup tree, two presentations: below @3xl the drawer overlays the page
            behind a backdrop, so while open it follows the ARIA APG dialog pattern
            (role=dialog + aria-modal, focus moved in on open, returned to the
            toggle on close) — modal, not disclosure navigation, because the
-           backdrop blocks the rest of the page. On md+ it is the static sidebar
+           backdrop blocks the rest of the page. At @3xl and up it is the static sidebar
            and the dialog semantics are removed (role=null drops the attribute).
            The aside must stay mounted for the desktop presentation, so instead of
            composing the ModalDialog component (which unmounts its panel when
@@ -85,7 +90,7 @@
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
                aria-label="Menú de navegación"
-               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-14 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+               class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") @@3xl:translate-x-0 fixed @@3xl:static z-50 @@3xl:z-auto top-14 @@3xl:top-0 bottom-0 w-[min(15rem,85vw)] bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
             <div class="p-4 border-b border-white/10">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">
@@ -285,7 +290,7 @@ private static bool IsGroupDivider(int index) => index == 4;
         }
     }
 
-    // Non-critical load: the subdomain only feeds the optional "Ver Ecommerce"
+    // Non-critical load: the subdomain only feeds the optional "Ver tienda online"
     // header link, so a thrown error (network/API failure) must degrade to a
     // hidden link plus a retry chip — never crash the whole manager layout
     // (spec-inventory-ecommerce-link-057, bug-managerlayout-crashes-on-getstoreasync-failure).

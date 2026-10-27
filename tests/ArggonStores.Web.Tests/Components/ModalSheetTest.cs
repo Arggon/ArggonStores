@@ -26,7 +26,7 @@ public class ModalSheetTest : BunitContext
         return Render<ArggonStores.Web.Components.UI.ModalSheet>(parameters =>
         {
             parameters
-                .Add(p => p.Title, "Abrir Turno de Caja")
+                .Add(p => p.Title, "Abrir turno de caja")
                 .Add(p => p.OnClose, () => _closeCount++)
                 .AddChildContent("<p>body</p>");
             configure?.Invoke(parameters);
@@ -52,7 +52,7 @@ public class ModalSheetTest : BunitContext
         Assert.Equal("true", dialog.GetAttribute("aria-modal"));
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.Equal(labelledBy, cut.Find("h2").GetAttribute("id"));
-        Assert.Contains("Abrir Turno de Caja", cut.Markup);
+        Assert.Contains("Abrir turno de caja", cut.Markup);
         Assert.Contains("body", cut.Markup);
     }
 

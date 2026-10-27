@@ -12,6 +12,7 @@ public class ProductSearchTest : BunitContext
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IBarcodeScanService> _barcodeScanService;
     private readonly FakeTimeProvider _time = new();
+    private readonly BunitJSModuleInterop _outsidePointer;
 
     public ProductSearchTest()
     {
@@ -33,7 +34,17 @@ public class ProductSearchTest : BunitContext
         // (SearchDebounceScheduler, same seam as Inventory/SalesHistory/Storefront),
         // and tests drive the quiet period with FireDebounce() — no wall clock.
         Services.AddSingleton<TimeProvider>(_time);
+        // Outside-click dismissal (designer P2 fix) registers a document pointerdown
+        // listener through js/outsidePointer.js while the popup is open.
+        _outsidePointer = JSInterop.SetupModule("./js/outsidePointer.js");
+        _outsidePointer.SetupVoid("register", _ => true).SetVoidResult();
+        _outsidePointer.SetupVoid("unregister", _ => true).SetVoidResult();
     }
+
+    /// <summary>Simulates a pointerdown outside #pos-product-search-root: the JS
+    /// listener calls the component's [JSInvokable] OnOutsidePointerDown.</summary>
+    private static Task PointerDownOutsideAsync(IRenderedComponent<ProductSearch> cut)
+        => cut.InvokeAsync(() => cut.Instance.OnOutsidePointerDown());
 
     // The seam known to have been scheduled by the most recent keystroke; tracks
     // delivery across multiple FireDebounceAsync calls within one test.
@@ -557,10 +568,14 @@ public class ProductSearchTest : BunitContext
     // fake clock"). Now it follows the file's delivery idiom: the keystroke's
     // handler is observed through the debounce seam before the clock moves, the
     // fetch is driven to quiescence and asserted on screen, and the Escape
-    // keydown's queued reset render is awaited through the load-tolerant wait
+    // keydown's queued dismissal render is awaited through the load-tolerant wait
     // floor instead of raced.
+    // task-pos-search-suggestions-dismiss: the assertion flipped with the owner
+    // decision (2026-10-19) — Escape no longer clears the search (spec
+    // keyboard-navigation-060, "Escape dismisses search suggestions"); it hides
+    // the popup while the term and the already-fetched results survive.
     [Fact]
-    public async Task KeyboardNavigation_Escape_ClearsSearch()
+    public async Task KeyboardNavigation_Escape_HidesSuggestions_AndKeepsTerm()
     {
         SetupSearchResults(MakeProduct());
 
@@ -576,19 +591,24 @@ public class ProductSearchTest : BunitContext
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         cut.WaitForAssertion(
-            () => Assert.DoesNotContain("Test Product", cut.Markup));
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
-        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
-        Assert.True(
-            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
-            "Escape must clear the search term");
+        // The whole popup surface is gone (listbox and, since the designer P2 fix,
+        // no overlay exists at all), the combobox reports collapsed, and the term — plus the fetched
+        // results in memory — survives for the next focus/keystroke.
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.Equal("test", input.GetAttribute("value"));
     }
 
     // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
-    // must clear the term and hide the results even when the search returned
-    // nothing — the dropdown's "no results" state may not survive Escape.
+    // must hide the dropdown even when the search returned nothing — the
+    // dropdown's "no results" state may not survive Escape. With the dismissal
+    // behavior (task-pos-search-suggestions-dismiss) the TERM survives: only the
+    // popup surface hides, the zero-result copy hides with it.
     [Fact]
-    public async Task KeyboardNavigation_Escape_ZeroResults_ClearsTermAndResults()
+    public async Task KeyboardNavigation_Escape_ZeroResults_HidesSuggestions_AndKeepsTerm()
     {
         var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
         _productService
@@ -607,23 +627,25 @@ public class ProductSearchTest : BunitContext
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         // bug-productsearch-escape-test-flakes-under-full-suite-load: the keydown
-        // handler and its reset render are posted through the renderer's sync
+        // handler and its dismissal render are posted through the renderer's sync
         // context — under load they can land after the test's next statement, so
         // observe the queued render through the wait floor instead of racing it.
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("No se encontraron productos", cut.Markup));
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
-        Assert.True(
-            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
-            "Escape must clear the search term on a zero-result search");
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        // Escape must keep the search term on a zero-result search.
+        Assert.Equal("zzz-no-match", input.GetAttribute("value"));
     }
 
     // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
-    // must also clear a still-loading search, and the in-flight response may
-    // not resurrect the results dropdown afterwards.
+    // must hide a still-loading search's dropdown. task-pos-search-suggestions-
+    // dismiss changed what happens next: dismissal invalidates NOTHING (no
+    // ResetSearch on Esc), so the in-flight response lands and fills the
+    // preserved results — but it must not resurrect the dismissed popup.
     [Fact]
-    public async Task KeyboardNavigation_Escape_WhileLoading_ClearsTermAndIgnoresInFlightResponse()
+    public async Task KeyboardNavigation_Escape_WhileLoading_HidesSuggestions_AndKeepsTerm()
     {
         var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
         _productService
@@ -642,28 +664,440 @@ public class ProductSearchTest : BunitContext
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         // bug-productsearch-escape-test-flakes-under-full-suite-load: same posted-
-        // handler delivery as the other Escape paths — the reset render lands on
+        // handler delivery as the other Escape paths — the dismissal render lands on
         // the renderer's sync context, so observe it through the wait floor before
-        // asserting the cleared surface.
+        // asserting the hidden surface.
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("Buscando", cut.Markup));
-        Assert.True(
-            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
-            "Escape must clear the search term while the search is still loading");
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        // Escape must keep the search term while the search is still loading.
+        Assert.Equal("slow-term", input.GetAttribute("value"));
 
-        // The pending response lands after Escape: the results must stay hidden.
-        // Awaiting the seam (bounded by DebounceSeamAwait) runs the in-flight
-        // continuation to quiescence — the version guard discards the response —
-        // replacing the fixed 500 ms wall-clock wait that under load only proved
-        // the continuation had not run YET (bug-webtests-full-suite-flakes-under-load).
+        // The pending response lands after Escape: unlike the old ResetSearch-on-Esc
+        // path, the version guard does not discard it — the results are preserved in
+        // memory for the re-show. Awaiting the seam (bounded by DebounceSeamAwait)
+        // runs the continuation to quiescence — no wall clock
+        // (bug-webtests-full-suite-flakes-under-load) — and the dismissed popup must
+        // stay hidden despite the now-arrived results.
         tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
             new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
             false, false, null, false));
         await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
-        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
         Assert.DoesNotContain("Test Product", cut.Markup);
         Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.Equal("slow-term", input.GetAttribute("value"));
+    }
+
+    // ---- Suggestions dismissal (task-pos-search-suggestions-dismiss) ---------
+    // spec product-search-084 owns dismissal/re-show: outside click hides the
+    // popup (term + fetched results preserved, no refetch on re-show), refocus
+    // re-shows without a keystroke, typing re-opens through the unchanged
+    // debounced flow, and a dismissed combobox honestly reports collapsed with
+    // the arrow-key highlight reset. The Escape key itself stays specified by
+    // spec keyboard-navigation-060 (covered by the KeyboardNavigation_Escape_*
+    // tests above).
+
+    // Outside click → hidden, term + results kept, refocus → re-shown with NO
+    // second fetch (the results were never dropped).
+    [Fact]
+    public async Task OutsideClick_HidesSuggestions_KeepsTermAndResults_NoRefetchOnRefocus()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+        // Positive control: the outside-pointer listener is registered while open.
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["register"]));
+
+        await PointerDownOutsideAsync(cut);
+
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+                Assert.Single(_outsidePointer.Invocations["unregister"]);
+            });
+        Assert.Equal("test", input.GetAttribute("value"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+
+        // Re-show: refocusing alone brings the preserved results back, no keystroke.
+        input.Focus();
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        // No refetch on re-show — exactly the original debounced search ran.
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Escape-dismissed suggestions re-show on refocus alone — no keystroke, no
+    // refetch (spec product-search-084; the Esc key itself: keyboard-navigation-060).
+    [Fact]
+    public async Task Refocus_ReshowsEscDismissedSuggestions_WithoutKeystrokeOrRefetch()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+
+        input.Focus();
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // A keystroke while dismissed re-opens the popup immediately and runs the
+    // unchanged debounced search through the TimeProvider seam (300 ms quiet
+    // period, version guard — FireDebounceAsync, no wall clock).
+    [Fact]
+    public async Task TypingAfterDismiss_ReopensSuggestions_AndSearchesDebounced()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        await PointerDownOutsideAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // The keystroke re-opens the popup right away (loading surface), before
+        // the debounce fires.
+        input.Input("test2");
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+        Assert.Equal("test2", input.GetAttribute("value"));
+        // One fetch for the original keystroke, one for the post-dismiss keystroke.
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Dismissed = collapsed for ARIA, with a non-empty term, through both dismiss
+    // routes (Esc and outside click); the arrow-key highlight resets on dismiss so
+    // re-showing announces no stale active option.
+    [Fact]
+    public async Task Dismissed_ComboboxReportsCollapsed_WithNonEmptyTerm_AndHighlightResets()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Positive control: expanded with an active descendant.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.WaitForAssertion(
+            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
+
+        // Route 1 — Escape: collapsed, no controls target, highlight gone, term kept.
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Equal("test", input.GetAttribute("value"));
+
+        // Re-show, then route 2 — outside click: same collapsed honesty, and the
+        // restored popup carries no stale highlight.
+        input.Focus();
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+
+        await PointerDownOutsideAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+        Assert.Equal("test", input.GetAttribute("value"));
+    }
+
+    // Review round (task-pos-search-suggestions-dismiss): dismissal preserves the
+    // results in memory, so ↑/↓/Enter must be inert while the popup is closed —
+    // Esc → ArrowDown → Enter used to highlight an invisible row and select it
+    // into the cart through OnProductSelect. Delivery honesty: bUnit posts the
+    // keydown handlers, so the claims are asserted both immediately (surface) and
+    // again after the refocus below — the focus event is queued after the four
+    // keys, and observing the re-show proves they all ran.
+    [Fact]
+    public async Task Dismissed_ArrowKeysAndEnter_AreInert_NoInvisibleSelection()
+    {
+        ProductDto? selectedProduct = null;
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>(p => p
+            .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+
+        // Arrows and Enter while dismissed: no highlight appears, nothing is
+        // selected — the preserved results are unreachable from the keyboard.
+        // Sequence ends on ↓ so the pre-fix index would be 0: without the inert
+        // gate Enter would select the invisible first row (negative control:
+        // reverting the gate makes this test fail on OnProductSelect).
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[aria-selected='True'], [aria-selected='true']"));
+        Assert.Null(selectedProduct);
+
+        // Delivery control + the (b) claim: once the queued refocus re-shows the
+        // popup, the four keys above have provably been processed — and still
+        // nothing was selected, with no stale highlight carried into the re-show.
+        input.Focus();
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+        Assert.Null(selectedProduct);
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+    }
+
+    // A re-shown popup never carries a stale highlight: a highlight set while the
+    // popup was open is dropped by dismissal, so the restored surface highlights
+    // nothing (spec product-search-084; Escape key: keyboard-navigation-060).
+    [Fact]
+    public async Task RefocusReShow_CarriesNoStaleHighlight()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Positive control: the highlight exists while the popup is open.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.WaitForAssertion(
+            () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(
+            () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
+
+        input.Focus();
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+    }
+
+    // Decision recorded on the review round: a category filter change is a
+    // deliberate new query on the search box — it re-shows dismissed suggestions
+    // with the fresh results (spec product-search-084 re-show triggers: refocus,
+    // any keystroke, category filter change), through the unchanged debounce seam.
+    [Fact]
+    public async Task CategoryChange_ReopensDismissedSuggestions_WithNewResults()
+    {
+        var categoryId = Guid.NewGuid();
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success<List<CategoryListDto>>(new List<CategoryListDto>
+            {
+                new() { Id = categoryId, Name = "Lácteos" }
+            }));
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // Dismiss through an outside pointerdown.
+        await PointerDownOutsideAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // The category option must have landed before driving the select.
+        cut.WaitForAssertion(
+            () => Assert.Contains(
+                cut.FindAll("select option"),
+                o => o.TextContent == "Lácteos"));
+
+        // Category change → re-show (loading surface first), then the debounced
+        // fetch for the new category delivers the results again.
+        cut.Find("select").Change(categoryId.ToString());
+        cut.WaitForAssertion(
+            () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
+
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        // The fresh query carried the new category — exactly once (the dismissal
+        // itself never fetched).
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), categoryId.ToString(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Designer P2 fix: the transparent z-40 dismiss overlay swallowed the first
+    // click on cart/header controls. It is gone — no overlay in any state, and the
+    // search box carries no stacking raise (open, closed or dismissed), so it never
+    // paints over the mobile drawer, its backdrop or toasts.
+    [Fact]
+    public async Task NoDismissOverlay_AndNoStackingRaise_InAnyState()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+        Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
+
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
+        Assert.Empty(cut.FindAll(".fixed.inset-0"));
+        Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
+    }
+
+    // The outside-pointer listener follows the popup: registered on the root element
+    // when it opens, unregistered when it closes, re-registered on re-show, and
+    // released on dispose. A pointerdown callback while already closed is a no-op.
+    [Fact]
+    public async Task OutsidePointer_RegistersOnOpen_UnregistersOnClose_AndOnDispose()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // Closed: nothing registered (the module is not even imported).
+        Assert.Empty(_outsidePointer.Invocations["register"]);
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["register"]));
+        Assert.IsType<ElementReference>(_outsidePointer.Invocations["register"][0].Arguments[0]);
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
+
+        // A late callback while closed changes nothing.
+        await PointerDownOutsideAsync(cut);
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.Equal("test", input.GetAttribute("value"));
+
+        input.Focus();
+        cut.WaitForAssertion(() => Assert.Equal(2, _outsidePointer.Invocations["register"].Count));
+
+        await DisposeComponentsAsync();
+        Assert.Equal(2, _outsidePointer.Invocations["unregister"].Count);
+    }
+
+    // Designer P2 fix (Ctrl+K with the mobile drawer open): PosLayout cascades the
+    // drawer state; while it is open the popup never renders — not even when the
+    // user types — and opening the drawer dismisses open suggestions (term kept),
+    // so closing it does not pop them back until refocus or a keystroke.
+    [Fact]
+    public async Task DrawerOpen_SuppressesPopup_EvenWhileTyping_AndDismissesOpenSuggestions()
+    {
+        SetupSearchResults(MakeProduct());
+
+        // Same cascade PosLayout provides around @Body. Every re-render passes all
+        // three parameters (CascadingValue resets unspecified ones).
+        void Params(ComponentParameterCollectionBuilder<CascadingValue<bool>> p, bool open) => p
+            .Add(c => c.Name, "PosDrawerOpen")
+            .Add(c => c.Value, open)
+            .AddChildContent<ProductSearch>();
+
+        var host = Render<CascadingValue<bool>>(p => Params(p, false));
+        var input = host.Find("#pos-product-search");
+        var cut = host.FindComponent<ProductSearch>();
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        host.WaitForAssertion(
+            () => Assert.NotEmpty(host.FindAll("[data-testid^='product-result-']")));
+
+        // Drawer opens: the open popup is dismissed, term kept, listener released.
+        host.Render(p => Params(p, true));
+        host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='listbox']")));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.Equal("test", input.GetAttribute("value"));
+        host.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
+
+        // Ctrl+K + typing while the drawer is open: still no popup.
+        input.Focus();
+        input.Input("test2");
+        await FireDebounceAsync(cut);
+        host.WaitForAssertion(() => Assert.Equal("test2", input.GetAttribute("value")));
+        Assert.Empty(host.FindAll("[role='listbox']"));
+        Assert.Empty(host.FindAll("[data-testid^='product-result-']"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+
+        // Drawer closes: the typed term re-opens the popup (the keystroke above
+        // already cleared the dismissal) with the fresh results.
+        host.Render(p => Params(p, false));
+        host.WaitForAssertion(
+            () => Assert.NotEmpty(host.FindAll("[data-testid^='product-result-']")));
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
     }
 
     [Fact]

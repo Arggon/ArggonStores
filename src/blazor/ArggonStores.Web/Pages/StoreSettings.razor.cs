@@ -34,6 +34,10 @@ public partial class StoreSettings
 
     private StoreSettingsDto? settings;
     private bool saving;
+    // The save button is disabled while saving, which drops focus to <body>;
+    // restore it once the re-enabled button has rendered (Designer P2 on #712).
+    private ArggonStores.Web.Components.UI.Button? saveButton;
+    private bool restoreSaveFocus;
     private bool connectingOAuth;
     private string? toastMessage;
     private ToastType toastType = ToastType.Success;
@@ -46,7 +50,14 @@ public partial class StoreSettings
     private string? manualAccessToken;
     private string? manualPublicKey;
     private string? manualMode;
+    // Field-level error for the card-payment switch (rendered under it and
+    // referenced via aria-describedby / aria-invalid).
     private string? formError;
+    // Card-payment switch value as last loaded from the server; the "not linked" check
+    // only applies to an off-to-on change, mirroring the API.
+    private bool storedMercadoPagoEnabled;
+    private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
+    private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
     private readonly Dictionary<string, string> validationErrors = new();
 
     protected override async Task OnInitializedAsync()
@@ -75,6 +86,7 @@ public partial class StoreSettings
             {
                 settings = result.Data;
                 mercadoPagoEnabled = settings.MercadoPagoEnabled ?? false;
+                storedMercadoPagoEnabled = mercadoPagoEnabled;
                 manualMode = settings.MercadoPagoMode;
                 await InitializeTimezoneSelectionAsync();
                 formError = null;
@@ -177,7 +189,9 @@ public partial class StoreSettings
             var result = await StoreSettingsService.GetMercadoPagoAuthorizationUrlAsync();
             if (!string.IsNullOrEmpty(result.AuthorizationUrl))
             {
-                await JSRuntime.InvokeVoidAsync("window.open", result.AuthorizationUrl, "_blank", "noopener,noreferrer");
+                // Top-level navigation (not a popup or fetch): the API start endpoint sets the
+                // OAuth nonce cookie as a first-party response, then redirects to MercadoPago.
+                await JSRuntime.InvokeVoidAsync("window.location.assign", result.AuthorizationUrl);
             }
             else
             {
@@ -205,7 +219,8 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-            toastMessage = "Corrige los errores antes de guardar.";
+            // The field message is already announced (role=alert); keep the toast generic.
+            toastMessage = formError is null ? "Corregí los errores antes de guardar." : GenericSaveErrorToast;
             toastType = ToastType.Error;
             return;
         }
@@ -224,11 +239,22 @@ public partial class StoreSettings
                 MercadoPagoMode = string.IsNullOrWhiteSpace(manualMode) ? null : manualMode
             };
 
-            await StoreSettingsService.UpdateSettingsAsync(request);
+            var saved = await StoreSettingsService.UpdateSettingsAsync(request);
+            var savedMercadoPagoEnabled = saved?.MercadoPagoEnabled ?? mercadoPagoEnabled;
             toastMessage = "Configuración guardada";
             toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
+            // The saved state is now the baseline for the off-to-on check, even if the
+            // reload fails or returns a stale snapshot.
+            storedMercadoPagoEnabled = savedMercadoPagoEnabled;
+        }
+        catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode
+            && GetProblemCode(ex) == StoreSettingsErrorCodes.MercadoPagoNotLinked)
+        {
+            formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
+            toastMessage = GenericSaveErrorToast;
+            toastType = ToastType.Error;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
@@ -254,6 +280,25 @@ public partial class StoreSettings
         finally
         {
             saving = false;
+            restoreSaveFocus = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!restoreSaveFocus || saving || saveButton is null)
+        {
+            return;
+        }
+
+        restoreSaveFocus = false;
+        try
+        {
+            await saveButton.FocusAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Could not restore focus to the save button");
         }
     }
 
@@ -284,9 +329,9 @@ public partial class StoreSettings
         }
 
         var configuringCredentials = settings!.MercadoPagoConfigured || (hasAccessToken && hasPublicKey);
-        if (mercadoPagoEnabled && !configuringCredentials)
+        if (mercadoPagoEnabled && !storedMercadoPagoEnabled && !configuringCredentials)
         {
-            formError = "Para habilitar Mercado Pago primero conectá una cuenta o ingresá las credenciales manuales.";
+            formError = StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage;
             return false;
         }
 
@@ -296,6 +341,19 @@ public partial class StoreSettings
     private string? GetFieldError(string field)
     {
         return validationErrors.TryGetValue(field, out var error) ? error : null;
+    }
+
+    private static string? GetProblemCode(ApiException ex)
+    {
+        if (ex.TryGetProblemDetails(out var problem)
+            && problem?.Extensions is { } extensions
+            && extensions.TryGetValue("code", out var code)
+            && code.ValueKind == JsonValueKind.String)
+        {
+            return code.GetString();
+        }
+
+        return null;
     }
 
     private static string? ExtractValidationError(ApiException ex, string fieldFragment)

@@ -10,7 +10,7 @@ namespace ArggonStores.Web.Tests.Pages;
 /// Regression test for the checkout payment redirect (OpenSpec refactor-storefront-
 /// checkout-extraction, task 1.2): a successful payment preference carrying an
 /// <c>init_point</c> must trigger a navigation to that URL when the customer presses
-/// "Pagar Ahora". Previously the typed response was boxed as <c>object</c> and the
+/// "Pagar ahora". Previously the typed response was boxed as <c>object</c> and the
 /// cast discarded the valid <c>init_point</c>, crashing the page.
 /// </summary>
 public class StorefrontPaymentRedirectTest : BunitContext
@@ -97,11 +97,11 @@ public class StorefrontPaymentRedirectTest : BunitContext
 
         // Confirm the order → confirmation section with the pay-now action.
         cut.Find("[data-testid='checkout-confirm']").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Pagar Ahora", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
 
-        // Pressing "Pagar Ahora" must navigate to the preference init_point
+        // Pressing "Pagar ahora" must navigate to the preference init_point
         // (force-load, external URL — the regression the smoke test caught).
-        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar Ahora")).Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(InitPoint, Nav.Uri));
     }

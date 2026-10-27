@@ -61,8 +61,45 @@ public abstract class PlaywrightPageTestBase : PageTest
         return $"10.0.0.{octet}";
     }
 
+    // Fail fast when the API's database is gone (#806): once Postgres dies mid-run every
+    // remaining test would otherwise burn its full assertion/login timeout against 500s
+    // until the CI job times out. Each test probes /health/live (the PostgreSQL check);
+    // after the first failed probe the rest of the run fails immediately with this message.
+    private static string? _apiDatabaseDownReason;
+
+    private async Task EnsureApiDatabaseUpAsync()
+    {
+        if (_apiDatabaseDownReason is not null)
+        {
+            throw new InvalidOperationException(_apiDatabaseDownReason);
+        }
+
+        string? failure;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var response = await _fixture.ApiClient
+                .GetAsync(new Uri("/health/live", UriKind.Relative), cts.Token)
+                .ConfigureAwait(false);
+            failure = response.IsSuccessStatusCode ? null : $"HTTP {(int)response.StatusCode}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            failure = ex.GetType().Name;
+        }
+
+        if (failure is not null)
+        {
+            _apiDatabaseDownReason =
+                $"E2E aborted: API /health/live (PostgreSQL) failed ({failure}); " +
+                "the database is down, so the remaining tests fail fast instead of timing out (#806).";
+            throw new InvalidOperationException(_apiDatabaseDownReason);
+        }
+    }
+
     public override async Task InitializeAsync()
     {
+        await EnsureApiDatabaseUpAsync().ConfigureAwait(false);
         await base.InitializeAsync().ConfigureAwait(false);
 
         _rateLimitPartitionIp = NextRateLimitPartitionIp();
@@ -112,7 +149,9 @@ public abstract class PlaywrightPageTestBase : PageTest
             new()
             {
                 State = WaitForSelectorState.Detached,
-                Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+                // WASM runtime boot is environment-bound (cold download in CI):
+                // startup budget, not the assertion budget.
+                Timeout = (float)E2EAppHostFixture.StartupTimeout.TotalMilliseconds,
             });
     }
 
@@ -142,7 +181,7 @@ public abstract class PlaywrightPageTestBase : PageTest
         await Page.WaitForSelectorAsync("#pos-cart", new()
         {
             State = WaitForSelectorState.Visible,
-            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+            Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds,
         });
     }
 
@@ -183,7 +222,7 @@ public abstract class PlaywrightPageTestBase : PageTest
     // backend is unreachable. The WASM query cache swallows the exception and
     // retries with backoff (3 retries, 1s/2s/3s — QueryCacheService) before it
     // surfaces the exhausted fetch as an IsError result, so a failure copy may
-    // take several seconds to render: assert with E2EAppHostFixture.DefaultTimeout.
+    // take several seconds to render: assert with E2EAppHostFixture.AssertionTimeout.
     protected async Task ArmRouteAbortAsync(string urlPattern) =>
         await Page.RouteAsync(urlPattern, route => route.AbortAsync());
 
@@ -222,7 +261,7 @@ public abstract class PlaywrightPageTestBase : PageTest
         var options = new LocatorWaitForOptions
         {
             State = WaitForSelectorState.Visible,
-            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+            Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds,
         };
 
         var dataTask = expected.WaitForAsync(options);
@@ -247,7 +286,7 @@ public abstract class PlaywrightPageTestBase : PageTest
             throw new InvalidOperationException(
                 $"The page rendered its honest failure state ({string.Join(" | ", rendered)}) " +
                 $"instead of the expected element ({selector}); failing fast instead of burning the " +
-                $"{E2EAppHostFixture.DefaultTimeout.TotalSeconds:0}s timeout. Page: {Page.Url}");
+                $"{E2EAppHostFixture.AssertionTimeout.TotalSeconds:0}s timeout. Page: {Page.Url}");
         }
 
         // The data locator won (success — awaited below) or the error wait itself
@@ -270,7 +309,7 @@ public abstract class PlaywrightPageTestBase : PageTest
         var failureState = Page.Locator(selector);
         await Expect(failureState).ToBeVisibleAsync(new()
         {
-            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+            Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds,
         });
         return failureState;
     }
@@ -311,12 +350,16 @@ public abstract class PlaywrightPageTestBase : PageTest
         using var current = new HttpRequestMessage(HttpMethod.Get, "/api/cash/current-shift");
         current.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var currentResponse = await Fixture.ApiClient.SendAsync(current);
-        if (currentResponse.IsSuccessStatusCode)
+        // issue #693: the API answers 204 No Content when no shift is open
+        // (404 accepted too, for an older API build).
+        var noOpenShift = currentResponse.StatusCode is System.Net.HttpStatusCode.NoContent
+            or System.Net.HttpStatusCode.NotFound;
+        if (currentResponse.IsSuccessStatusCode && !noOpenShift)
         {
             return;
         }
 
-        if (currentResponse.StatusCode != System.Net.HttpStatusCode.NotFound)
+        if (!noOpenShift)
         {
             var currentBody = await currentResponse.Content.ReadAsStringAsync();
             throw new InvalidOperationException(

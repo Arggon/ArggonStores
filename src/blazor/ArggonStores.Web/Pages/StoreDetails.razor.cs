@@ -124,7 +124,7 @@ public partial class StoreDetails
 
         if (!Validate())
         {
-            toastMessage = "Corrige los errores antes de guardar.";
+            toastMessage = "Corregí los errores antes de guardar.";
             toastType = ToastType.Error;
             return;
         }

@@ -1,0 +1,142 @@
+# Apply database migrations before a prod deploy (#734, #820)
+
+Prod no longer runs EF migrations at API startup: `scripts/deploy/deploy-prod.sh` passes
+`Parameters__db_automigrate=false`. Several replicas could race on startup, and a long
+migration failed health checks. Dev, staging and E2E may still auto-migrate.
+
+## Gate
+
+`deploy-prod.sh` fails before `aspire deploy` unless `MIGRATIONS_APPLIED=yes`. Only lowercase
+`yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
+hand. There are two ways to satisfy it.
+
+### Automated (default for master deploys, #820)
+
+The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
+accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
+`arggonstores-prod-azure` service connection (AzureCLI@2), whose service principal is a
+Microsoft Entra admin on the server. Before `aspire deploy` it runs
+`scripts/deploy/apply-migrations.sh apply`:
+
+1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`), then
+   `dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api
+   --self-contained -r linux-x64` from the exact commit being deployed. The build uses a
+   placeholder connection string: no token exists yet.
+2. `az account get-access-token --resource-type oss-rdbms` gets an Entra token. The Postgres
+   user name is the admin `principalName` whose `objectId` matches the token's `oid` claim
+   (`az postgres flexible-server microsoft-entra-admin list`), so nothing is configured by hand.
+3. The bundle runs with `ConnectionStrings__DefaultConnection` =
+   `Host=postgres-zte5gyclyjcfe.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s`.
+   See [Timeouts](#timeouts) for both values and how to override them.
+4. Success sets `MIGRATIONS_APPLIED=yes` for the gate (and as output variable
+   `deployProd.MIGRATIONS_APPLIED`). Any failure stops the deploy before `aspire deploy`:
+   no token, the principal not an Entra admin, the build, or a migration.
+
+Secrets: the token and the connection string live only in shell variables and that env var,
+never in argv (no `--connection`; argv shows in `ps` and `/proc/*/cmdline`), never echoed,
+no `set -x`. Both are registered with `##vso[task.setsecret]`. Tokens expire after about an
+hour; one is fetched right before each use. Re-running is safe, because applying an
+already-applied set is a no-op.
+
+## Timeouts
+
+Since #826 (item c), the automated apply bounds both waits (before, it ran with `Command Timeout=0`
+and no lock_timeout, so DDL could queue behind app locks and block every reader behind it):
+
+| Env var | Default | Effect |
+|---|---|---|
+| `MIGRATION_LOCK_TIMEOUT` | `5s` | Session `lock_timeout` from connection start (`Options=-c lock_timeout=...`). DDL that can't get its lock in time fails with `55P03` instead of queueing. Postgres duration: `500ms`, `5s`, `2min`; `0` = none. |
+| `MIGRATION_COMMAND_TIMEOUT` | `900` | Npgsql `Command Timeout` in seconds for each statement; `PosDbContextFactory` honors an explicit value. `0` = none (the pre-#826 behavior). |
+
+An empty value means the default (`5s` / `900`), because ADO passes unset pipeline variables as
+empty strings. Invalid values stop the script with exit 2 before any build or token. The step log names the
+cause when the bundle fails on either timeout.
+
+- Migrations that `SET lock_timeout = 0` before `CREATE INDEX CONCURRENTLY` (#799/#800,
+  `AddAttentionAndRestoreIndexes`) still work: a session `SET` overrides the startup value, and
+  their `RESET lock_timeout` goes back to 5s. Migrations with `SET LOCAL lock_timeout = '5s'`
+  are unchanged.
+- A failed statement rolls back its transaction. For a non-transactional step (CONCURRENTLY),
+  a command timeout can leave an INVALID index; the #800 migrations repair that on re-run.
+  Re-run from a new process.
+- **lock_timeout failure:** find the blocker (`pg_stat_activity`, `pg_locks`), wait for it or
+  end it, then re-run. Don't raise the lock timeout to get past a busy table.
+- **Lock modes to plan for.** `ALTER TABLE … ADD COLUMN` takes `ACCESS EXCLUSIVE` on the table
+  until commit (it blocks reads too, so it's the lock most likely to hit `lock_timeout` on a busy
+  table). `ADD CONSTRAINT … FOREIGN KEY` takes `SHARE ROW EXCLUSIVE` on the table **and on the
+  referenced table**, so writers to either one block it. Unless the constraint is added
+  `NOT VALID`, FK validation scans the whole table inside that lock, and the scan counts against
+  the 900s command timeout. For large tables, add the FK `NOT VALID`, then run
+  `VALIDATE CONSTRAINT` in a separate transaction (it only takes `SHARE UPDATE EXCLUSIVE`, so
+  reads and writes continue). The same applies to `CHECK` constraints.
+- **Known-long migration** (big backfill, large CONCURRENTLY build): apply it by hand with
+  `MIGRATIONS_APPLIED=yes` per the runbook, or run the script with
+  `MIGRATION_COMMAND_TIMEOUT=0` (keep the lock timeout). The Entra token lasts about an hour
+  regardless.
+- Manual runs that put their own `Command Timeout=0` in `ConnectionStrings__DefaultConnection`
+  (backfill-payment-ids.md, catalog-ownership-migration.md) keep it: an explicit value is honored.
+  Add `;Options=-c lock_timeout=5s` to get the same fail-fast lock behavior by hand.
+
+`DRY_RUN=1` never writes: it gets a token and only runs `dotnet ef migrations list`
+(read-only; pending ones have no "(Applied)" marker). It fails if sign-in fails.
+
+**Check by hand (read-only):** from the repo root of a trusted machine with the .NET SDK
+pinned by `global.json` and the repo's tools restored (`dotnet tool restore`; the script also
+runs it), signed in with `az login` as a principal that is an Entra admin on the server, run
+`AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/apply-migrations.sh list`.
+`DEPLOY_DRY_RUN` is fixed at `'0'` in the YAML and can't be set at queue time; a pipeline
+DRY_RUN needs a reviewed one-off change to `'1'`.
+
+### Entra admin for the deploy principal
+
+The `arggonstores-prod-azure` principal was added as a Microsoft Entra admin on the server
+(Gonzalo, Option A). Existing admins `api_identity-zte5gyclyjcfe` and
+`db_scripts_identity-zte5gyclyjcfe` stay. To check it:
+`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-zte5gyclyjcfe`.
+To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-zte5gyclyjcfe -i <objectId>`.
+Without it, every automatic deploy stops at the migrations step, and only a manual run
+with `migrationsApplied` can deploy.
+
+Backups: Azure Flexible Server automated backups give point-in-time restore. For a risky
+migration (large table rewrite, data backfill), take and verify an explicit backup first
+and run the release through the manual path below.
+
+### Manual (runtime parameter)
+
+If the migrations were applied by hand (or the deploy principal can't sign in), run the
+pipeline manually (Run pipeline > master) and tick the runtime parameter
+**`migrationsApplied`** ("Prod migrations already applied by hand"). It defaults to false
+and maps to `MIGRATIONS_APPLIED=yes`, which skips the bundle step; no UI pipeline variable is
+needed. When running `deploy-prod.sh` by hand, only lowercase `yes` skips it.
+
+Manual steps:
+
+1. Check whether the release adds migrations: compare `src/**/Migrations/` between the
+   deployed commit and the release commit, or `dotnet ef migrations list` against prod.
+2. If any are pending, take a backup first, then apply them with the EF bundle from the
+   release commit, with `Command Timeout=0` (no bound; see [Timeouts](#timeouts)), from a fresh process. Re-run from a new process
+   on failure; never retry inside an open session. Worked example: step 2 of
+   [backfill-payment-ids.md](backfill-payment-ids.md).
+3. Verify (no pending migrations, no INVALID indexes:
+   `select indexrelid::regclass from pg_index where not indisvalid;`), then run the
+   pipeline with `migrationsApplied` ticked.
+
+## If the migration step fails
+
+The deploy stops; the running app is untouched. Read the step log (the connection string is
+masked), drop any INVALID index left behind, fix the cause, and re-run the pipeline (a new
+process). Do not tick `migrationsApplied` to skip a failing migration.
+
+## Rollback
+
+EF migrations are applied forward only; the deploy never runs `Down` migrations.
+
+- Roll back the app by redeploying the previous revision: re-run the pipeline for the
+  previous master commit (its bundle is a no-op because the schema is already newer), or
+  in Azure switch the `api` Container App traffic back to the previous revision.
+- This only works because **migrations must stay backward compatible** (additive: new
+  nullable columns/tables/indexes; drop or rename only in a later release once no running
+  version uses them). The old app version also runs against the new schema during every
+  rollout.
+- A destructive schema rollback is a restore from backup (point-in-time restore), needs
+  Gonzalo's explicit OK, and loses writes made after the restore point.

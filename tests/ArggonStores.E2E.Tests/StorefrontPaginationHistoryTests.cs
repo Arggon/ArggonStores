@@ -58,7 +58,7 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
 
         // Initial page-1 grid: the pager only renders once the first load revealed
         // totalPages > 1, so its visibility gates the initial swap.
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Expect(Pager).ToBeVisibleAsync(new() { Timeout = timeout });
         var page1Products = await WaitForProductSetChangedFromAsync([]);
 
@@ -115,7 +115,7 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         await Page.GotoAsync(StoreUrl);
         await WaitForBlazorInteractiveAsync();
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Expect(Pager).ToBeVisibleAsync(new() { Timeout = timeout });
         var page1Products = await WaitForProductSetChangedFromAsync([]);
 
@@ -174,7 +174,7 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         await Page.GotoAsync(StoreUrl + "?page=999");
         await WaitForBlazorInteractiveAsync();
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Page.WaitForURLAsync(url => url.Contains("page=3") && !url.Contains("page=999"), new() { Timeout = timeout });
         await Expect(Pager).ToContainTextAsync($"Mostrando página 3 de {SeededTotalPages}", new() { Timeout = timeout });
 
@@ -242,7 +242,7 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
     private async Task<IReadOnlyList<string>> WaitForProductSetChangedFromAsync(
         IReadOnlyList<string> previous)
     {
-        var deadline = DateTime.UtcNow + E2EAppHostFixture.DefaultTimeout;
+        var deadline = DateTime.UtcNow + E2EAppHostFixture.AssertionTimeout;
         while (DateTime.UtcNow < deadline)
         {
             var current = await CaptureProductIdsAsync();
@@ -256,14 +256,14 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
 
         Assert.Fail(
             $"Grid did not swap from {previous.Count} product(s) to a different set within " +
-            $"{E2EAppHostFixture.DefaultTimeout}; current: {string.Join(",", await CaptureProductIdsAsync())}");
+            $"{E2EAppHostFixture.AssertionTimeout}; current: {string.Join(",", await CaptureProductIdsAsync())}");
         return [];
     }
 
     // Polls until the grid renders exactly `expected` (back/forward restores).
     private async Task WaitForProductSetAsync(IReadOnlyList<string> expected)
     {
-        var deadline = DateTime.UtcNow + E2EAppHostFixture.DefaultTimeout;
+        var deadline = DateTime.UtcNow + E2EAppHostFixture.AssertionTimeout;
         while (DateTime.UtcNow < deadline)
         {
             var current = await CaptureProductIdsAsync();
@@ -277,6 +277,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
 
         Assert.Fail(
             $"Grid did not restore the expected {expected.Count} product(s) within " +
-            $"{E2EAppHostFixture.DefaultTimeout}; current: {string.Join(",", await CaptureProductIdsAsync())}");
+            $"{E2EAppHostFixture.AssertionTimeout}; current: {string.Join(",", await CaptureProductIdsAsync())}");
     }
 }

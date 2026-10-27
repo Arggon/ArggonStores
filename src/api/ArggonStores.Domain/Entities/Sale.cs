@@ -49,8 +49,20 @@ public class Sale
         PaymentMethod = paymentMethod ?? PaymentMethod.Cash;
     }
 
+    /// <summary>Unique filtered index on <see cref="OrderId"/>: one sale per e-commerce order.</summary>
+    public const string OrderIdUniqueIndexName = "IX_Sales_OrderId";
+
+    /// <summary>Unique index on <see cref="ExternalId"/> (order sales use the order id).</summary>
+    public const string ExternalIdUniqueIndexName = "IX_Sales_ExternalId";
+
     public Guid Id { get; private set; }
     public Guid? StoreId { get; private set; }
+
+    /// <summary>
+    /// The e-commerce order this sale was converted from, or null for POS sales.
+    /// Unique, so a paid order can never produce two sales (Security P2-1, #746).
+    /// </summary>
+    public Guid? OrderId { get; private set; }
     public Guid ExternalId { get; private set; }
     public string ReceiptNumber { get; private set; } = string.Empty;
     public Guid? CashierId { get; private set; }
@@ -74,6 +86,11 @@ public class Sale
     public string? CustomerDocument { get; private set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public User? Cashier { get; set; }
+
+    public void LinkToOrder(Guid orderId)
+    {
+        OrderId = orderId;
+    }
 
     public void CalculateTotals()
     {

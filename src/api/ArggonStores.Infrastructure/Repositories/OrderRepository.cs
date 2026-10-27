@@ -22,6 +22,40 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return affected == 1;
     }
 
+    public void AddPaymentTransaction(PaymentTransaction paymentTransaction)
+    {
+        _context.PaymentTransactions.Add(paymentTransaction);
+    }
+
+    public async Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default)
+    {
+        var affected = await _context.EcommerceOrders
+            .Where(o => o.Id == orderId && o.StockRestoredAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(o => o.StockRestoredAt, now), cancellationToken);
+
+        return affected == 1;
+    }
+
+    // Virtual so the real-Postgres race test can commit a cancel just before the lock.
+    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var statuses = await _context.Database
+            .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+
+        return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
+    }
+
+    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
+    {
+        // Tenant predicate inside the FOR UPDATE: another store's row is never locked (#790 P3-1).
+        var statuses = await _context.Database
+            .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} AND \"StoreId\" = {storeId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+
+        return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
+    }
+
     public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders
@@ -56,6 +90,8 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSplitQuery()
             .AsQueryable();
 
         if (storeId.HasValue)
@@ -69,7 +105,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -90,7 +126,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -122,5 +158,50 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return await _context.EcommerceOrders
             .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    }
+
+    public async Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        // Single SQL statement (AsSingleQuery): #758 AC, the order is reloaded with one
+        // query inside the transaction delegate.
+        return await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSingleQuery()
+            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    }
+
+    public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetNeedsAttentionPaginatedAsync(
+        int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
+    {
+        var query = NeedsAttentionQuery(storeId);
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSplitQuery()
+            .OrderByDescending(o => o.AttentionRaisedAt)
+            .ThenByDescending(o => o.CreatedAt)
+            .Skip(Pagination.ToSkip(page, pageSize))
+            .Take(Pagination.Normalize(page, pageSize).PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
+        NeedsAttentionQuery(storeId).CountAsync(cancellationToken);
+
+    private IQueryable<EcommerceOrder> NeedsAttentionQuery(Guid? storeId)
+    {
+        var query = _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.AttentionReason != OrderAttentionReason.None && o.AttentionResolvedAt == null);
+
+        if (storeId.HasValue)
+            query = query.Where(o => o.StoreId == storeId.Value);
+
+        return query;
     }
 }

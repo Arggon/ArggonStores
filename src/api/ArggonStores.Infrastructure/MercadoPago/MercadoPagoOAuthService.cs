@@ -66,6 +66,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 
     public async Task<ErrorOr<MercadoPagoOAuthAuthorizationUrlDto>> GetAuthorizationUrlAsync(
         Guid storeId,
+        string state,
         CancellationToken cancellationToken = default)
     {
         var app = _appSettings.Value;
@@ -102,7 +103,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogError(ex,
                 "Failed to build MercadoPago authorization URL for store {StoreId}. StatusCode: {StatusCode}",
                 storeId, ex.StatusCode);
-            return Error.Failure(description: "No se pudo generar la URL de autorización de MercadoPago.");
+            return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
         if (string.IsNullOrWhiteSpace(authorizationUrl))
@@ -110,14 +111,14 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogWarning(
                 "MercadoPago returned no authorization URL for store {StoreId} (platform access token missing or invalid).",
                 storeId);
-            return Error.Failure(description: "No se pudo generar la URL de autorización de MercadoPago.");
+            return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
-        // The SDK's GetAuthorizationURLAsync does not support a `state` parameter,
-        // but we must not embed the storeId in the static redirect_uri. Append the
-        // storeId as `state` so MercadoPago echoes it back on the callback, letting
-        // us identify which store the authorization code belongs to.
-        authorizationUrl = AppendState(authorizationUrl, storeId);
+        // The SDK's GetAuthorizationURLAsync does not support a `state` parameter.
+        // Append the opaque, single-use state issued by IMercadoPagoOAuthStateStore
+        // (Security #724); MercadoPago echoes it back on the callback, where it is
+        // consumed to recover the store. Never put the raw storeId here.
+        authorizationUrl = AppendState(authorizationUrl, state);
 
         return new MercadoPagoOAuthAuthorizationUrlDto { AuthorizationUrl = authorizationUrl };
     }
@@ -129,13 +130,13 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     {
         if (string.IsNullOrWhiteSpace(authorizationCode))
         {
-            return Error.Validation(description: "Falta el código de autorización de MercadoPago.");
+            return Error.Validation(description: "Falta el código de autorización de Mercado Pago.");
         }
 
         var app = _appSettings.Value;
         if (string.IsNullOrWhiteSpace(app.ClientId) || string.IsNullOrWhiteSpace(app.ClientSecret))
         {
-            return Error.Failure(description: "Las credenciales de la aplicación MercadoPago no están configuradas.");
+            return Error.Failure(description: "Las credenciales de la aplicación de Mercado Pago no están configuradas.");
         }
 
         // Static redirect_uri matching the app's registered Redirect URL (see
@@ -156,20 +157,20 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             _logger.LogError(ex,
                 "MercadoPago OAuth code exchange failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}",
                 storeId, ex.StatusCode, ex.ApiError?.Error);
-            return Error.Failure(description: "El intercambio del código de autorización falló. Vuelva a vincular la cuenta.");
+            return Error.Failure(description: "El intercambio del código de autorización falló. Volvé a vincular la cuenta.");
         }
         catch (OAuthTokenAcquisitionException ex)
         {
             _logger.LogError(ex.InnerException ?? ex,
                 "MercadoPago OAuth code exchange failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}",
                 storeId, ex.StatusCode, ex.ErrorCode);
-            return Error.Failure(description: "El intercambio del código de autorización falló. Vuelva a vincular la cuenta.");
+            return Error.Failure(description: "El intercambio del código de autorización falló. Volvé a vincular la cuenta.");
         }
 
         if (credential is null || string.IsNullOrWhiteSpace(credential.AccessToken))
         {
             _logger.LogWarning("MercadoPago OAuth exchange returned no credential for store {StoreId}.", storeId);
-            return Error.Failure(description: "MercadoPago no devolvió credenciales válidas.");
+            return Error.Failure(description: "Mercado Pago no devolvió credenciales válidas.");
         }
 
         var accessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
@@ -213,7 +214,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         catch (DbUpdateException ex)
         {
             _logger.LogError(ex, "Failed to persist MercadoPago OAuth credentials for store {StoreId}.", storeId);
-            return Error.Failure(description: "No se pudieron guardar las credenciales de MercadoPago para la tienda.");
+            return Error.Failure(description: "No se pudieron guardar las credenciales de Mercado Pago para la tienda.");
         }
 
         _logger.LogInformation(
@@ -319,7 +320,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return new MercadoPagoOAuthRefreshResult(
                 Refreshed: false,
                 RequiresReAuthorization: true,
-                Error: "MercadoPago no devolvió credenciales al refrescar.");
+                Error: "Mercado Pago no devolvió credenciales al refrescar.");
         }
 
         var newAccessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
@@ -542,10 +543,10 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         return null;
     }
 
-    private static string AppendState(string authorizationUrl, Guid storeId)
+    private static string AppendState(string authorizationUrl, string state)
     {
         var separator = authorizationUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
-        return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(storeId.ToString())}";
+        return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(state)}";
     }
 
     /// <summary>Normalized OAuth credential shared by the SDK and REST paths.</summary>

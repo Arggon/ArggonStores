@@ -143,7 +143,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
 
             if (payment is null)
             {
-                return new MercadoPagoCardPaymentResult { ErrorMessage = "No se recibió respuesta de MercadoPago." };
+                return new MercadoPagoCardPaymentResult { ErrorMessage = "No se recibió respuesta de Mercado Pago." };
             }
 
             var isApproved = string.Equals(payment.Status, "approved", StringComparison.OrdinalIgnoreCase);
@@ -165,7 +165,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             _logger.LogError(ex,
                 "MercadoPago API error processing card payment. StatusCode: {StatusCode}, Error: {Error}",
                 ex.StatusCode, ex.Message);
-            return new MercadoPagoCardPaymentResult { ErrorMessage = $"Error de MercadoPago: {ex.StatusCode} {ex.Message}".Trim() };
+            return new MercadoPagoCardPaymentResult { ErrorMessage = $"Error de Mercado Pago: {ex.StatusCode} {ex.Message}".Trim() };
         }
         catch (Exception ex)
         {
@@ -177,7 +177,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
     private string ResolveCurrencyCode()
     {
         return string.IsNullOrWhiteSpace(_posSettings.CurrencyCode)
-            ? "ARS"
+            ? PosSettings.DefaultCurrencyCode
             : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
     }
 

@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Abstractions;
 
@@ -9,12 +10,48 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Tracked order with Items and PaymentTransactions loaded in a single query (#758).</summary>
+    Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Orders with an active attention flag (reason set, not resolved), newest raised first,
+    /// scoped to <paramref name="storeId"/> when given (#758).
+    /// </summary>
+    Task<(List<EcommerceOrder> Items, int TotalCount)> GetNeedsAttentionPaginatedAsync(int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>Count of orders with an active attention flag, scoped like the list (#758).</summary>
+    Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Atomically clears <see cref="EcommerceOrder.StockReserved"/> (guarded UPDATE ... WHERE
     /// StockReserved). Returns true for exactly one caller per reservation; that caller owns
     /// the reserved stock (Paid keeps it, a release restores it).
     /// </summary>
     Task<bool> TryConsumeStockReservationAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Primary stock-restore guard (#759, Data): <c>UPDATE "EcommerceOrders" SET
+    /// "StockRestoredAt" = now WHERE "Id" = @id AND "StockRestoredAt" IS NULL</c>. Returns
+    /// true for exactly one caller per order; only that caller restores stock, in the same
+    /// transaction as the stock writes.
+    /// </summary>
+    /// <summary>Tracks a new PaymentTransaction row for insert (#759: one row per MP payment id).</summary>
+    void AddPaymentTransaction(PaymentTransaction paymentTransaction);
+
+    Task<bool> TryClaimStockRestoreAsync(Guid orderId, DateTime now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks the order row (<c>SELECT … FOR UPDATE</c>) inside the caller's transaction
+    /// and returns its committed status, or null when the order does not exist.
+    /// Serializes concurrent paid transitions (Security P2-1, #746).
+    /// </summary>
+    Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Same FOR UPDATE row lock as <see cref="LockStatusForUpdateAsync"/>, but only when the
+    /// order belongs to <paramref name="storeId"/>; returns null (and locks nothing) otherwise.
+    /// </summary>
+    Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
 
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
     Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);

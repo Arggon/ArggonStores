@@ -88,7 +88,7 @@ public class SaleService : ISaleService
             var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId, cancellationToken);
             if (!hasOpenShift)
             {
-                throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
+                throw new DomainValidationException("No hay turno de caja abierto. Tenés que abrir un turno antes de cobrar en efectivo.");
             }
         }
 
@@ -325,7 +325,7 @@ public class SaleService : ISaleService
             // Retry budget exhausted: the receipt number stayed contested for
             // every attempt. Typed conflict, mapped to HTTP 409 — never a 500.
             throw new ReceiptNumberConflictException(
-                "No se pudo asignar un número de recibo único después de varios intentos. Reintente la venta.", ex);
+                "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la venta.", ex);
         }
 
         var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)
@@ -543,7 +543,7 @@ public class SaleService : ISaleService
         return saleWithItems is null ? null : MapSaleResponse(saleWithItems);
     }
 
-    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default)
     {
         // Same fail-fast as the POS path (task-saleitem-taxrate-hardfail), applied
         // to the tax rate each order item would stamp on its sale line: the
@@ -635,6 +635,7 @@ public class SaleService : ISaleService
             now,
             "Ecommerce",
             order.PaymentMethod);
+        sale.LinkToOrder(order.Id);
         sale.Items = saleItems;
 
         await _saleRepository.AddAsync(sale, cancellationToken);
@@ -648,19 +649,25 @@ public class SaleService : ISaleService
             await _cashShiftService.RecordSaleAsync(cashierId.Value, sale.Id, sale.Total, cancellationToken);
         }
 
-        foreach (var item in order.Items)
+        // #757: a reserved order already wrote its outbound movement at placement
+        // ("Order {token} reserved"); consuming the reservation must not log the
+        // units leaving a second time. Only deduct-now orders record it here.
+        if (!stockMovementAlreadyRecorded)
         {
-            await _stockMovementRepository.AddAsync(new StockMovement
+            foreach (var item in order.Items)
             {
-                Id = Guid.NewGuid(),
-                ProductId = item.ProductId,
-                StoreId = stockMovementStoreId,
-                Quantity = item.Quantity,
-                Type = MovementType.Outbound,
-                CreatedAt = now,
-                UserId = cashierId,
-                Notes = $"Ecommerce Order {order.OrderToken}"
-            }, cancellationToken);
+                await _stockMovementRepository.AddAsync(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = stockMovementStoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = now,
+                    UserId = cashierId,
+                    Notes = $"Ecommerce Order {order.OrderToken}"
+                }, cancellationToken);
+            }
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

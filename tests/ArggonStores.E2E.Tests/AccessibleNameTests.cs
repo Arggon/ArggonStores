@@ -21,7 +21,7 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
 
         var form = Page.Locator("form").First;
         await Expect(form.Locator("[data-testid=login-username]"))
-            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         var results = await form.RunAxe(RuleOptions("label"));
 
@@ -36,7 +36,7 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
 
         var region = Page.Locator("#pos-product-search-root");
         await Expect(region.Locator("select[aria-label='Filtrar por categoría']"))
-            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+            .ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         var results = await region.RunAxe(RuleOptions("select-name"));
 
@@ -51,7 +51,7 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
         var select = Page.Locator("select[aria-label='Filtrar por categoría']");
-        await Expect(select).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds });
+        await Expect(select).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
 
         var results = await select.RunAxe(RuleOptions("select-name"));
 
@@ -64,7 +64,7 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
         await ConfigureApiBaseUrlAsync();
         await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var from = Page.Locator("#sales-history-from");
         var to = Page.Locator("#sales-history-to");
         await Expect(from).ToBeVisibleAsync(new() { Timeout = timeout });

@@ -26,7 +26,7 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         // Put an item in the cart so the checkout flow is in its reachable state
         // (the confirm button is disabled with an empty cart), then reach the checkout
@@ -41,7 +41,7 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
         await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
 
         // The checkout form only renders after clicking the cart drawer's
-        // "Finalizar Compra" trigger, located by its stable data-testid
+        // "Finalizar compra" trigger, located by its stable data-testid
         // (task-issue-62) instead of the fragile role/text selector.
         await Page.GetByTestId("checkout-open").ClickAsync();
 

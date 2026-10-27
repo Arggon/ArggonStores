@@ -23,9 +23,9 @@ public class StorefrontOrderNotFoundTest : BunitContext
             cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
 
         // No payment outcome and no confirmation card in the unresolved state.
-        Assert.DoesNotContain("Orden Pagada", cut.Markup);
-        Assert.DoesNotContain("Pago Fallido", cut.Markup);
-        Assert.DoesNotContain("Pagar Ahora", cut.Markup);
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pago fallido", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
     }
 }

@@ -31,7 +31,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
     private const int BurstAttempts = 3;
     private const float BurstAttemptTimeoutMs = 5_000;
 
-    private static float Timeout => (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+    private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
     [Fact]
     public async Task EnterOnFocusedPosHeaderLink_NavigatesToManager()
@@ -39,14 +39,14 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
 
-        var inventoryLink = Page.GetByLabel("Gestión de Inventario");
+        var inventoryLink = Page.GetByLabel("Gestión de inventario");
         await Expect(inventoryLink).ToBeVisibleAsync();
         await inventoryLink.FocusAsync();
         await Expect(inventoryLink).ToBeFocusedAsync(new() { Timeout = Timeout });
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Panel de Inventario" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Panel de inventario" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -77,14 +77,14 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await ConfigureApiBaseUrlAsync();
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
-        var addProductButton = Page.GetByRole(AriaRole.Button, new() { Name = "Agregar Producto" });
+        var addProductButton = Page.GetByRole(AriaRole.Button, new() { Name = "Agregar producto" });
         await Expect(addProductButton).ToBeVisibleAsync(new() { Timeout = Timeout });
         await addProductButton.FocusAsync();
         await Expect(addProductButton).ToBeFocusedAsync(new() { Timeout = Timeout });
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Catálogo Global de Productos" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Catálogo global de productos" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -147,7 +147,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de Venta" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de venta" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -172,7 +172,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de Venta" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de venta" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -189,7 +189,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Precio") }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar precio") }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -206,7 +206,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync(" ");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Stock") }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar stock") }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -238,7 +238,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del Pedido" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del pedido" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
@@ -264,7 +264,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await Page.Keyboard.PressAsync("Enter");
 
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del Pedido" }))
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del pedido" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 

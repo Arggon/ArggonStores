@@ -53,4 +53,14 @@ public interface IToastService
     /// replacement.
     /// </summary>
     bool IsCurrent(ToastMessage toast);
+    /// <summary>
+    /// Pauses the current toast's auto-dismiss while the user hovers or focuses it
+    /// (task-toast-responsive-placement). No-op when nothing is shown or the toast
+    /// is persistent.
+    /// </summary>
+    void PauseAutoDismiss() { }
+    /// <summary>True while hover/focus holds the current toast; survives replacement by a new Show.</summary>
+    bool IsAutoDismissPaused => false;
+    /// <summary>Resumes a paused auto-dismiss with the remaining time (at least 1 s).</summary>
+    void ResumeAutoDismiss() { }
 }

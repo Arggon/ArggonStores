@@ -144,7 +144,7 @@ public class AccountPagesTest : BunitContext
         // bootstrap could not run (budget exhausted) must say so and offer the retry.
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
         _customerSession.SetupGet(s => s.RestoreStatus).Returns(CustomerSessionRestoreStatus.Failed);
-        _customerSession.SetupGet(s => s.RestoreError).Returns("Demasiados intentos. Intente nuevamente en 60 segundos");
+        _customerSession.SetupGet(s => s.RestoreError).Returns("Demasiados intentos. Intentá nuevamente en 60 segundos");
         _customerSession
             .Setup(s => s.RetryRestoreAsync())
             .Callback(SetupAuthenticated)
@@ -153,7 +153,7 @@ public class AccountPagesTest : BunitContext
         var cut = Render<MyProfile>();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-restore-failed']")));
-        Assert.Contains("Demasiados intentos. Intente nuevamente en 60 segundos", cut.Markup);
+        Assert.Contains("Demasiados intentos. Intentá nuevamente en 60 segundos", cut.Markup);
         // The sign-in panel stays available as the alternative path.
         Assert.NotNull(cut.Find("[data-testid='account-auth-gate']"));
 
@@ -789,7 +789,7 @@ public class AccountPagesTest : BunitContext
 
         _addressService
             .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intente nuevamente en 60 segundos"));
+            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intentá nuevamente en 60 segundos"));
 
         cut.Find("[data-testid='address-label']").Input("Oficina");
         cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
@@ -798,7 +798,7 @@ public class AccountPagesTest : BunitContext
         cut.Find("[data-testid='address-submit']").Click();
 
         cut.WaitForAssertion(() => Assert.Equal(
-            "Demasiados intentos. Intente nuevamente en 60 segundos",
+            "Demasiados intentos. Intentá nuevamente en 60 segundos",
             cut.Find("[data-testid='address-error']").TextContent.Trim()));
         Assert.DoesNotContain("No se pudo guardar la dirección", cut.Markup);
         await Task.CompletedTask;

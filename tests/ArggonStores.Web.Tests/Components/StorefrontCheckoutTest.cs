@@ -132,7 +132,7 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "Los pedidos con delivery requieren dirección, ciudad y provincia.",
+            "Para envío a domicilio necesitamos dirección, ciudad y provincia.",
             cut.Find("[data-testid='checkout-form']").TextContent));
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>()),
@@ -438,7 +438,7 @@ public class StorefrontCheckoutTest : BunitContext
 
         var online = cut.Find("[data-testid='checkout-payment-online']");
         var cash = cut.Find("[data-testid='checkout-payment-cash']");
-        Assert.Contains("Pagar online (MercadoPago)", online.TextContent);
+        Assert.Contains("Pagar online (Mercado Pago)", online.TextContent);
         Assert.Contains("Efectivo al retirar", cash.TextContent);
         // Online MercadoPago is the default choice: its option card carries the
         // selected (primary gradient) styling.

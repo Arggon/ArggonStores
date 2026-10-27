@@ -81,7 +81,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
 
         // The anonymous wire payload must carry the method: the storefront client
         // deserializes THIS response into EcommerceOrderDto, and a missing field
-        // falls back to "Card" — which made the confirmation offer "Pagar Ahora"
+        // falls back to "Card" — which made the confirmation offer "Pagar ahora"
         // for cash orders (bug-cash-confirmation-anonymous-dto).
         Assert.Equal("Cash", order!.PaymentMethod);
 

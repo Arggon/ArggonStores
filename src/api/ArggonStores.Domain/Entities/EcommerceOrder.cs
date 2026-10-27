@@ -121,6 +121,67 @@ public class EcommerceOrder
     /// </summary>
     public bool StockReserved { get; private set; }
 
+    /// <summary>
+    /// Shared needs-attention flag (#759, also used by #749/#758). Only written by
+    /// OrderService under the order's FOR UPDATE row lock.
+    /// </summary>
+    public OrderAttentionReason AttentionReason { get; private set; }
+    public DateTime? AttentionRaisedAt { get; private set; }
+    public DateTime? AttentionResolvedAt { get; private set; }
+    public Guid? AttentionResolvedBy { get; private set; }
+
+    /// <summary>
+    /// Set exactly once, by the guarded UPDATE ... WHERE "StockRestoredAt" IS NULL
+    /// (IOrderRepository.TryClaimStockRestoreAsync), when a paid order's stock is restored.
+    /// </summary>
+    public DateTime? StockRestoredAt { get; private set; }
+
+    /// <summary>
+    /// Raises <paramref name="reason"/> unless an unresolved, equally or more severe reason
+    /// is already set (PM precedence, #759). Returns true when the stored reason changed.
+    /// A resolved flag is replaced by any new reason.
+    /// </summary>
+    public bool RaiseAttention(OrderAttentionReason reason, DateTime now)
+    {
+        if (reason == OrderAttentionReason.None)
+        {
+            throw new DomainValidationException("An attention reason is required.");
+        }
+
+        var active = AttentionReason != OrderAttentionReason.None && AttentionResolvedAt is null;
+        if (active && reason.Severity() <= AttentionReason.Severity())
+        {
+            return false;
+        }
+
+        AttentionReason = reason;
+        AttentionRaisedAt = now;
+        AttentionResolvedAt = null;
+        AttentionResolvedBy = null;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>True while a reason is raised and no Manager has resolved it (#758).</summary>
+    public bool NeedsAttention => AttentionReason != OrderAttentionReason.None && AttentionResolvedAt is null;
+
+    /// <summary>
+    /// A Manager marks the active attention flag as handled (#758). The reason is kept for
+    /// the record; only resolved at/by are set. Returns false when nothing is active.
+    /// </summary>
+    public bool ResolveAttention(Guid resolvedBy, DateTime now)
+    {
+        if (!NeedsAttention)
+        {
+            return false;
+        }
+
+        AttentionResolvedAt = now;
+        AttentionResolvedBy = resolvedBy;
+        UpdatedAt = now;
+        return true;
+    }
+
     public void MarkStockReserved()
     {
         StockReserved = true;
@@ -320,7 +381,23 @@ public class PaymentTransaction
     public Guid Id { get; private set; }
     public Guid EcommerceOrderId { get; private set; }
     public string Provider { get; private set; } = string.Empty;
+    /// <summary>
+    /// Preference id (or, on rows written before #759, the MP payment id). Never
+    /// overwritten by a payment notification since #759.
+    /// </summary>
     public string? ProviderReference { get; private set; }
+
+    /// <summary>MercadoPago payment id; one row per payment id (#759).</summary>
+    public string? ProviderPaymentId { get; private set; }
+    public string? ProviderStatus { get; private set; }
+    public DateTime? ProviderStatusAt { get; private set; }
+    public decimal? RefundedAmount { get; private set; }
+
+    /// <summary>
+    /// Global partial unique index on (Provider, ProviderPaymentId). Created by the
+    /// backfill-payment-ids DbScripts job after the duplicate check, not by a migration.
+    /// </summary>
+    public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
     public string? ProviderInitPoint { get; private set; }
     public decimal Amount { get; private set; }
     public PaymentStatus Status { get; private set; }
@@ -334,6 +411,31 @@ public class PaymentTransaction
         Status = status;
         ProviderReference = string.IsNullOrWhiteSpace(providerReference) ? ProviderReference : providerReference.Trim();
         CompletedAt = status == PaymentStatus.Pending ? null : completedAt;
+    }
+
+    /// <summary>
+    /// Records a MercadoPago payment notification on this row (#759): binds the payment
+    /// id (only when the row has none yet; a different id is a programming error) and
+    /// stores the status, without touching <see cref="ProviderReference"/>.
+    /// </summary>
+    public void RecordProviderPayment(string providerPaymentId, PaymentStatus status, string? providerStatus, DateTime now)
+    {
+        if (string.IsNullOrWhiteSpace(providerPaymentId))
+        {
+            throw new DomainValidationException("Provider payment id is required.");
+        }
+
+        var id = providerPaymentId.Trim();
+        if (ProviderPaymentId is not null && ProviderPaymentId != id)
+        {
+            throw new DomainValidationException("A payment transaction cannot change its provider payment id.");
+        }
+
+        ProviderPaymentId = id;
+        Status = status;
+        ProviderStatus = string.IsNullOrWhiteSpace(providerStatus) ? status.ToString() : providerStatus.Trim();
+        ProviderStatusAt = now;
+        CompletedAt = status == PaymentStatus.Pending ? null : now;
     }
 
     public void SetProviderReference(string providerReference)

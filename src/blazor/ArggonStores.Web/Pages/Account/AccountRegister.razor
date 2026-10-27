@@ -63,8 +63,8 @@
     </form>
 
     <p class="mt-4 text-sm text-on-surface-variant">
-        ¿Ya tienes cuenta?
-        <a href="/login" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Inicia sesión</a>
+        ¿Ya tenés cuenta?
+        <a href="/login" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Iniciá sesión</a>
     </p>
 </div>
 
@@ -98,7 +98,7 @@
         }
         if (string.IsNullOrWhiteSpace(email) || !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
         {
-            error = "Ingresa un email válido.";
+            error = "Ingresá un email válido.";
             return;
         }
         if (!IsPasswordStrongEnough(password))
@@ -131,7 +131,7 @@
         }
         catch (Exception)
         {
-            error = "No se pudo crear la cuenta. Intenta de nuevo.";
+            error = "No se pudo crear la cuenta. Intentá de nuevo.";
         }
         finally
         {

@@ -18,7 +18,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
-    private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Inténtalo de nuevo.";
+    private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Intentalo de nuevo.";
     private const string CartRateLimitedCode = "cart-rate-limited";
 
     // Idempotency marker (design D4, OpenSpec 227): subdomain whose storage this instance
@@ -1126,7 +1126,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             _lineErrors[line.ProductId] = new CartLineError(
                 Code: CartErrorCodes.TooManyLines,
-                DisplayMessage: "El carrito tiene demasiados productos. Elimina algunas líneas e inténtalo de nuevo.",
+                DisplayMessage: "El carrito tiene demasiados productos. Eliminá algunas líneas e intentalo de nuevo.",
                 ServerQuantity: null);
             return;
         }
@@ -1139,7 +1139,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             _lineErrors[line.ProductId] = new CartLineError(
                 Code: CartErrorCodes.QuantityTooLarge,
-                DisplayMessage: "La cantidad solicitada supera el máximo permitido por producto. Reduce la cantidad e inténtalo de nuevo.",
+                DisplayMessage: "La cantidad solicitada supera el máximo permitido por producto. Reducí la cantidad e intentalo de nuevo.",
                 ServerQuantity: null);
             return;
         }
@@ -1158,7 +1158,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 ? available is > 0
                     ? BuildInsufficientStockMessage(available.Value, serverRequestedQuantity)
                     : "No hay suficiente stock disponible para este producto."
-                : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Vuelve a intentarlo.", ex, serverDetail),
+                : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Volvé a intentarlo.", ex, serverDetail),
             ServerQuantity: available is > 0 ? available : null);
     }
 
@@ -1253,7 +1253,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             seconds);
         _cartError = new CartLineError(
             Code: CartRateLimitedCode,
-            DisplayMessage: $"Demasiadas solicitudes. Vuelve a intentarlo en {seconds} segundos.",
+            DisplayMessage: $"Demasiadas solicitudes. Volvé a intentarlo en {seconds} segundos.",
             ServerQuantity: null);
     }
 

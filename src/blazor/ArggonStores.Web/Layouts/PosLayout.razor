@@ -7,6 +7,7 @@
 @inject IPosQuickAddService QuickAdd
 @inject IJSRuntime JS
 @using ArggonStores.Web.Components.ErrorHandling
+@using Microsoft.AspNetCore.Components.Sections
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -41,7 +42,7 @@
             <ShiftBadgePopover @ref="shiftBadge" />
             @if (AuthState.IsManager)
             {
-                <a href="/inventory" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Gestión de Inventario" title="Gestión de Inventario">
+                <a href="/inventory" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Gestión de inventario" title="Gestión de inventario">
                     <span class="material-symbols-outlined text-[20px]">inventory_2</span>
                 </a>
             }
@@ -78,9 +79,10 @@
            the `translate` property (NOT `transform`), so the desktop reset is
            `md:translate-none` (`translate: none`) — `transform-none` cannot
            reset it. It overrides the mobile `translate-x-0`/`-translate-x-full`
-           at md+; the mobile slide-in behavior is unchanged (the accepted
-           caveat: while the mobile drawer is open, its transform still binds
-           modals to the drawer). *@
+           at md+; the mobile slide-in behavior is unchanged. On <md the open
+           drawer's translate would still bind `fixed` descendants, so the
+           sidebar's overlays render through the layout-root SectionOutlet
+           below instead of inside the aside (bug #689). *@
         <aside id="pos-mobile-nav" @ref="_drawerRef" tabindex="-1"
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
@@ -103,7 +105,9 @@
             <div class="flex-1 overflow-y-auto">
                 @if (AuthState.IsAuthenticated)
                 {
-                    <PendingOrdersSidebar />
+                    <CascadingValue Name="PosOverlayOutlet" Value="true" IsFixed="true">
+                        <PendingOrdersSidebar />
+                    </CascadingValue>
                 }
             </div>
 
@@ -127,11 +131,21 @@
                     </div>
                 </ErrorContent>
                 <ChildContent>
-                    @Body
+                    @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
+                       the search popup stays closed while the modal drawer is open. *@
+                    <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
+                        @Body
+                    </CascadingValue>
                 </ChildContent>
             </LoggingErrorBoundary>
         </main>
     </div>
+
+    @* bug #689: layout-root outlet for drawer-hosted overlays (pending-order
+       detail + receipt modals). It sits outside the aside, so the drawer's
+       mobile translate no longer traps their `fixed inset-0` — they center on
+       the viewport even while the drawer is open. *@
+    <SectionOutlet SectionName="@PosOverlaySection.Name" />
 </div>
 
 @code {

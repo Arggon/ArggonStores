@@ -21,7 +21,7 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
     {
         await Page.SetViewportSizeAsync(1280, 800);
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-logout-{Guid.NewGuid():N}@example.com";
 
         await RegisterCustomerAsync(email, timeout);
@@ -55,7 +55,7 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
         // Seeded admin is a Manager (E2EAppHostFixture seed-default-role). POS and
         // manager layouts both call AuthState.Logout; this covers that shared path.
         await ConfigureApiBaseUrlAsync();
-        var timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds;
+        var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
         await SignInViaApiAsync();
 

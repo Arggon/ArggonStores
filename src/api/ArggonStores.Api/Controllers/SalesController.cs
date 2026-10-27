@@ -241,7 +241,7 @@ public class SalesController : ControllerBase
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
 #pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
 
         var storeId = User.GetStoreId();
@@ -261,7 +261,7 @@ public class SalesController : ControllerBase
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
 
         // Validate the POS-selected customer BEFORE charging the card, so a stale or
@@ -370,7 +370,7 @@ public class SalesController : ControllerBase
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
 #pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
 
         var cashierId = User.GetUserId();
@@ -392,7 +392,7 @@ public class SalesController : ControllerBase
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
 
         try

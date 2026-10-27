@@ -10,7 +10,7 @@ namespace ArggonStores.Web.Components.Storefront;
 /// D4): layout container — header with badge, live region
 /// (<see cref="StorefrontCartLiveRegion"/>), cart lines
 /// (<see cref="StorefrontCartLines"/>, extracted by issue #43), totals, and the
-/// "Finalizar Compra" trigger. The component subscribes to the cart state
+/// "Finalizar compra" trigger. The component subscribes to the cart state
 /// container itself so cart events re-render only this subtree instead of the
 /// whole page, and MUST unsubscribe in <see cref="Dispose"/> (classic WASM leak
 /// otherwise). Parent → child state is passed as explicit parameters (design D1,
@@ -57,7 +57,7 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     [Parameter]
     public bool ShowCheckoutForm { get; set; }
 
-    /// <summary>Raised when the shopper clicks "Finalizar Compra"; the page reveals the form.</summary>
+    /// <summary>Raised when the shopper clicks "Finalizar compra"; the page reveals the form.</summary>
     [Parameter]
     public EventCallback OnCheckout { get; set; }
 

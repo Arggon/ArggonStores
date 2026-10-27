@@ -36,14 +36,14 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         var cashInput = Page.Locator("input[placeholder='0.00'][type='text']");
         await Expect(cashInput).ToBeVisibleAsync();
 
-        var totalText = (await Page.Locator("p", new() { HasText = "Monto a Pagar" })
+        var totalText = (await Page.Locator("p", new() { HasText = "Monto a pagar" })
             .Locator("xpath=following-sibling::p[1]")
             .InnerTextAsync()).Trim();
         var total = ParseMoney(totalText);
 
         await cashInput.FillAsync(total.ToString("0.00", CultureInfo.InvariantCulture));
 
-        var completeButton = Page.GetByRole(AriaRole.Button, new() { Name = "Completar Venta" });
+        var completeButton = Page.GetByRole(AriaRole.Button, new() { Name = "Completar venta" });
         await Expect(completeButton).ToBeEnabledAsync();
 
         // Register before the click: the receipt is a PDF rendered on a canvas, so capture the
@@ -109,13 +109,13 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         await Page.GetByRole(AriaRole.Button, new() { Name = "Efectivo" }).ClickAsync();
         var cashInput = Page.Locator("input[placeholder='0.00'][type='text']");
         await Expect(cashInput).ToBeVisibleAsync();
-        var total = ParseMoney((await Page.Locator("p", new() { HasText = "Monto a Pagar" })
+        var total = ParseMoney((await Page.Locator("p", new() { HasText = "Monto a pagar" })
             .Locator("xpath=following-sibling::p[1]").InnerTextAsync()).Trim());
         await cashInput.FillAsync(total.ToString("0.00", CultureInfo.InvariantCulture));
 
         var saleResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "POST" && response.Url.Contains("/api/sales"));
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Completar Venta" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Completar venta" }).ClickAsync();
         await Expect(Page.Locator("#pos-receipt")).ToBeVisibleAsync();
 
         var body = await (await saleResponseTask).JsonAsync();

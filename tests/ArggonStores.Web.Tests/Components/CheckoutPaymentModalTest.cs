@@ -10,7 +10,7 @@ namespace ArggonStores.Web.Tests.Components;
 /// bUnit tests for the POS checkout card gating (spec
 /// pos-mercadopago-availability — "POS UI hides card payment when the store is
 /// disabled"). When the store is disabled the modal offers only Efectivo, never renders
-/// the "Tarjeta (MercadoPago)" option, and therefore never mounts the MercadoPago SDK
+/// the "Tarjeta (Mercado Pago)" option, and therefore never mounts the MercadoPago SDK
 /// brick. When enabled the option is offered and selecting it mounts the brick.
 /// </summary>
 public class CheckoutPaymentModalTest : BunitContext
@@ -73,7 +73,7 @@ public class CheckoutPaymentModalTest : BunitContext
             .Add(c => c.CardPaymentEnabled, false));
 
         Assert.Contains("Efectivo", cut.Markup);
-        Assert.DoesNotContain("Tarjeta (MercadoPago)", cut.Markup);
+        Assert.DoesNotContain("Tarjeta (Mercado Pago)", cut.Markup);
         Assert.DoesNotContain("pos-mercadopago-brick-container", cut.Markup);
     }
 
@@ -86,7 +86,7 @@ public class CheckoutPaymentModalTest : BunitContext
             .Add(c => c.CardPaymentEnabled, true));
 
         Assert.Contains("Efectivo", cut.Markup);
-        Assert.Contains("Tarjeta (MercadoPago)", cut.Markup);
+        Assert.Contains("Tarjeta (Mercado Pago)", cut.Markup);
         Assert.DoesNotContain("pos-mercadopago-brick-container", cut.Markup);
     }
 
@@ -166,7 +166,7 @@ public class CheckoutPaymentModalTest : BunitContext
 
         // Empty cash input: nothing valid tendered, confirm is blocked and the
         // state must be readable as "true".
-        var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar Venta"));
+        var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar venta"));
         Assert.Equal("true", complete.GetAttribute("aria-disabled"));
 
         cut.Find("[data-testid='checkout-cash-input']").Input("100,5");
@@ -174,7 +174,7 @@ public class CheckoutPaymentModalTest : BunitContext
         // A valid amount covering the total unblocks the sale; re-found after the
         // re-render (element wrappers are not stable across renders).
         Assert.Equal("false", cut.FindAll("button")
-            .First(b => b.TextContent.Contains("Completar Venta"))
+            .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
 
@@ -201,7 +201,21 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("monto válido", error.TextContent);
         Assert.Equal(error.GetAttribute("id"), input.GetAttribute("aria-describedby"));
         Assert.Equal("true", cut.FindAll("button")
-            .First(b => b.TextContent.Contains("Completar Venta"))
+            .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
+    }
+
+    // task-layout-200-percent-font: at 390px/200% font the total overflowed the
+    // dialog. The total scales down with the viewport; desktop padding unchanged.
+    [Fact]
+    public void Dialog_TotalAndPadding_AreResponsive()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p.Add(c => c.Show, true).Add(c => c.Total, 834.90m));
+
+        var dialogClass = cut.Find("[role='dialog']").GetAttribute("class");
+        Assert.Contains("min-w-0", dialogClass);
+        Assert.Contains("sm:p-8", dialogClass);
+        var total = cut.FindAll("p").First(p => p.GetAttribute("class")!.Contains("font-extrabold"));
+        Assert.Contains("text-[length:min(2.25rem,11vw)]", total.GetAttribute("class"));
     }
 }

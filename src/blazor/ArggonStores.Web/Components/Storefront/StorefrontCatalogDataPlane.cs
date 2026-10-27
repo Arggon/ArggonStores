@@ -317,7 +317,7 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         {
             // The UI already shows a generic message; log the detail so it reaches diagnostics.
             _logger.LogError(ex, "Error loading products for storefront {Subdomain}", _subdomain());
-            ProductsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
+            ProductsLoadError = "No se pudieron cargar los productos. Intentá de nuevo más tarde.";
         }
         finally
         {

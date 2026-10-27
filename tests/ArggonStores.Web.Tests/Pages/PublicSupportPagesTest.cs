@@ -17,7 +17,7 @@ public class PublicSupportPagesTest : BunitContext
     {
         var cut = Render<Privacy>();
 
-        Assert.Equal("Política de Privacidad", cut.Find("h1").TextContent.Trim());
+        Assert.Equal("Política de privacidad", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Datos que recopilamos", cut.Markup);
         Assert.Contains("Conservación y derechos", cut.Markup);
         // Framework copy is explicitly signaled until Legal reviews it.
@@ -40,7 +40,7 @@ public class PublicSupportPagesTest : BunitContext
     {
         var cut = Render<Terms>();
 
-        Assert.Equal("Términos y Condiciones", cut.Find("h1").TextContent.Trim());
+        Assert.Equal("Términos y condiciones", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Pedidos, precios y pagos", cut.Markup);
         Assert.Contains("Entrega y retiro", cut.Markup);
         Assert.Contains("sujeto a revisión legal", cut.Markup);
@@ -62,7 +62,7 @@ public class PublicSupportPagesTest : BunitContext
     {
         var cut = Render<HelpCenter>();
 
-        Assert.Equal("Centro de Ayuda", cut.Find("h1").TextContent.Trim());
+        Assert.Equal("Centro de ayuda", cut.Find("h1").TextContent.Trim());
 
         // The four grocery-domain topics the page must cover.
         Assert.Contains("Pedidos", cut.Markup);

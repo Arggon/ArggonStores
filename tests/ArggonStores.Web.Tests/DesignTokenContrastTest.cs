@@ -110,7 +110,7 @@ public class DesignTokenContrastTest
     [Fact]
     public void SecondaryOnDark_OnInverseSurface_MeetsAA()
     {
-        // #pos-clear-cart "Vaciar Carrito" on the inverse-surface cart footer,
+        // #pos-clear-cart "Vaciar carrito" on the inverse-surface cart footer,
         // measured 1.96:1 before the fix. --color-secondary must stay dark (it is
         // the filled danger-button background under white text), so dark surfaces
         // use the light companion token instead.
@@ -169,7 +169,7 @@ public class DesignTokenContrastTest
         // 2.85:1 on primary-fixed-dim, 3.73:1 on the hover:bg-primary-fixed stop.
         // Dashboard.razor turnover "up" chip + movement type chips (desktop and
         // mobile variants): 3.73:1 on primary-fixed, 2.85:1 on primary-fixed-dim.
-        // PosAddItemModalLayout.razor "En Stock" badge: 3.73:1 on primary-fixed.
+        // PosAddItemModalLayout.razor "En stock" badge: 3.73:1 on primary-fixed.
         // OrderStatusDisplay.GetPaymentStatusBadgeClass("Paid") ("Pagado" badge
         // on Orders + the pending-orders sidebar): 3.73:1 on primary-fixed.
         var tokens = LoadColorTokens();

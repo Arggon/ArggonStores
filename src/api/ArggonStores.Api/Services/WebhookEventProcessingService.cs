@@ -141,7 +141,7 @@ public class WebhookEventProcessingService : BackgroundService
         if (newRetryCount >= _maxAttempts)
         {
             webhookEvent.MarkFailed($"Exceeded max attempts ({_maxAttempts}): {result.Error}");
-            await repository.SaveAsync(stoppingToken);
+            await repository.SaveOutcomeAsync(webhookEvent, stoppingToken);
             _logger.LogWarning(
                 "Dead-lettered {ProviderReference} after exceeding max attempts ({MaxAttempts})",
                 webhookEvent.ProviderReference,
@@ -152,7 +152,7 @@ public class WebhookEventProcessingService : BackgroundService
         var jitterMilliseconds = ComputeFullJitterMilliseconds(newRetryCount);
         var nextRetryAt = DateTime.UtcNow.AddMilliseconds(Math.Max(jitterMilliseconds, 1));
         webhookEvent.ScheduleRetry(newRetryCount, nextRetryAt, result.Error ?? "Unknown retryable failure.");
-        await repository.SaveAsync(stoppingToken);
+        await repository.SaveOutcomeAsync(webhookEvent, stoppingToken);
         _logger.LogWarning(
             "Retry scheduled for {ProviderReference} attempt {RetryCount} next at {NextRetryAt}",
             webhookEvent.ProviderReference,
