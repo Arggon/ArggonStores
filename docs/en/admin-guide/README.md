@@ -16,9 +16,9 @@ TODO (#729, Gonzalo): define the platform admin role, who holds it and what it c
 
 ## 2. Store sign-up
 
-- **There is no approval.** Anyone can register a store with `POST /api/stores/register`, no sign-in needed (`StoresController.cs:292-310`). The store is active as soon as it's created (`Store.cs:38`).
+- **There is no approval.** Anyone can register a store with `POST /api/stores/register`, no sign-in needed (`StoresController.cs:301-319`). The store is active as soon as it's created (`Store.cs:38`).
 - Sign-up is rate limited to 10 attempts per 15 minutes (`RateLimiterPolicyExtensions.cs:56-57`).
-- A signed-in Manager can also call `POST /api/stores` (`StoresController.cs:274-290`).
+- Store creation only goes through `/register`. `POST /api/stores` was removed (#931), so a signed-in Manager can't create extra stores.
 - The owner's step-by-step lives in the user guide (chapter 1 and the store onboarding guide).
 
 TODO (Gonzalo): should new stores be reviewed or approved before they sell?

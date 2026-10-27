@@ -7,6 +7,8 @@ public interface IRefreshTokenRepository : IRepository<RefreshToken>
     Task<RefreshToken?> GetByHashAsync(string tokenHash, CancellationToken ct = default);
     Task RevokeAsync(string tokenHash, CancellationToken ct = default);
     Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>Revokes every active refresh token of the staff users of a store (#928).</summary>
+    Task RevokeAllForStoreUsersAsync(Guid storeId, CancellationToken ct = default);
     Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken ct = default);
 
     /// <summary>
