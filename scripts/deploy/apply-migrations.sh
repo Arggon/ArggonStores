@@ -4,8 +4,14 @@
 #
 #   apply-migrations.sh apply   build an EF Core migrations bundle from this commit and
 #                               apply it to prod; exit 0 only when every migration applied.
-#   apply-migrations.sh list    read-only: list migrations (pending ones have no "(Applied)").
-#                               Used by DRY_RUN. Never writes to the database.
+#   apply-migrations.sh list    read-only: list migrations (EF marks pending ones "(Pending)").
+#                               Used by DRY_RUN and the pendingMigrations gate. Never writes.
+#                               Fails (exit 1) when EF can't read the history ("Pending status
+#                               not shown") and, when an expected list is set, on any mismatch
+#                               of the pending IDs (in order) or the last applied ID.
+#   apply-migrations.sh verify  read-only, after apply: the last migration applied to prod must be
+#                               the newest migration in this commit (the bundle's expected last one)
+#                               and nothing may be pending. Prints both names; exit 1 on a mismatch.
 #
 # Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
 # runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
@@ -14,20 +20,27 @@
 # claim in the server's Entra admin list (no extra config).
 #   PG_SERVER (default postgres-zte5gyclyjcfe), PG_DATABASE (default stores),
 #   AZURE_RESOURCE_GROUP (required).
-# The connection string (with ";Command Timeout=0", #799 QA INVALID-index finding) is passed
-# ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
+# Timeouts (#826 item c): the bundle session starts with lock_timeout (MIGRATION_LOCK_TIMEOUT,
+# default 5s, via Npgsql "Options=-c lock_timeout=..."), so DDL queued behind app locks fails
+# fast instead of blocking every reader behind it. Migrations that SET lock_timeout = 0 before
+# CREATE INDEX CONCURRENTLY (#799/#800) still win (a session SET overrides the startup value;
+# RESET goes back to it). The client Command Timeout is bounded by MIGRATION_COMMAND_TIMEOUT
+# (seconds, default 900; 0 = none, the pre-#826 behavior). PosDbContextFactory honors an
+# explicit Command Timeout. An empty value means the default (ADO passes unset pipeline
+# variables as empty strings). Both are validated before any token is fetched (exit 2).
+# The connection string is passed ONLY through ConnectionStrings__DefaultConnection: never argv, never logs, no `set -x`.
 # Token and connection string are registered with task.setsecret under Azure Pipelines.
 # The bundle is built with a placeholder connection (no secret during the build); the token
 # is fetched right before it is used.
 #
 # Exit codes: 0 ok, 1 migration/list/build failed, 2 usage, 3 auth failed (token or admin
-# lookup). Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`),
+# lookup). Exit 2 also covers an invalid MIGRATION_*_TIMEOUT. Test seams (scripts/tests/apply-migrations.test.sh): DOTNET (default `dotnet`),
 # AZ (default `az`), EF_BUNDLE_DIR (default a mktemp dir, removed on exit).
 set -euo pipefail
 set +x
 
 mode="${1:-}"
-case "$mode" in apply|list) ;; *) echo "usage: $0 apply|list" >&2; exit 2 ;; esac
+case "$mode" in apply|list|verify) ;; *) echo "usage: $0 apply|list|verify" >&2; exit 2 ;; esac
 
 DOTNET="${DOTNET:-dotnet}"
 EF_PROJECT="src/api/ArggonStores.Infrastructure"
@@ -37,6 +50,32 @@ AZ="${AZ:-az}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
 PG_DATABASE="${PG_DATABASE:-stores}"
+# Env values are never echoed when invalid: a newline in one could start an ADO ##vso logging
+# command (e.g. setting MIGRATIONS_APPLIED). Messages name the variable and the expected format only.
+if ! [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2
+  exit 2
+fi
+if ! [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2
+  exit 2
+fi
+MIGRATION_LOCK_TIMEOUT="${MIGRATION_LOCK_TIMEOUT:-5s}"
+MIGRATION_COMMAND_TIMEOUT="${MIGRATION_COMMAND_TIMEOUT:-900}"
+if ! [[ "$MIGRATION_LOCK_TIMEOUT" =~ ^[0-9]+(ms|s|min)?$ ]]; then
+  echo "##vso[task.logissue type=error]MIGRATION_LOCK_TIMEOUT is invalid: use a Postgres duration like 5s, 500ms or 2min (0 = no lock_timeout)." >&2
+  exit 2
+fi
+if ! [[ "$MIGRATION_COMMAND_TIMEOUT" =~ ^[0-9]+$ ]]; then
+  echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
+  exit 2
+fi
+# ADO parses logging commands per line and matches ##vso[ case-insensitively. Anything that
+# can carry DB- or env-controlled text goes through this before the step log: ##vso (any case)
+# and ##[ become #~#..., so no line can turn into a logging command (e.g. set MIGRATIONS_APPLIED).
+# Bracket classes instead of GNU sed's I flag, for portability.
+neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
+
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
 
 # Sets ConnectionStrings__DefaultConnection from a fresh Entra token. The token only ever
@@ -56,20 +95,110 @@ prod_connection() {
     echo "##vso[task.logissue type=error]The deploy service principal (objectId $oid) is not a Microsoft Entra admin on $PG_SERVER; deploy stopped (docs/runbooks/migrate-before-deploy.md)." >&2
     exit 3
   fi
-  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE"
-  local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=0"
+  echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE (lock_timeout=$MIGRATION_LOCK_TIMEOUT, command timeout ${MIGRATION_COMMAND_TIMEOUT}s; 0 = none)" | neutralize
+  local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=$MIGRATION_COMMAND_TIMEOUT;Options=-c lock_timeout=$MIGRATION_LOCK_TIMEOUT"
   mask "$conn"
   # No --connection anywhere (#821 review): argv is visible in ps and /proc. dotnet ef and
   # the bundle both build the context through PosDbContextFactory, which reads this.
   export ConnectionStrings__DefaultConnection="$conn"
 }
 
+# Newest migration id in this commit (= the last one the bundle applies). Designer and
+# snapshot files are not migrations.
+expected_last_migration() {
+  find "$EF_PROJECT/Migrations" -maxdepth 1 -name '[0-9]*_*.cs' ! -name '*.Designer.cs' -printf '%f\n' 2>/dev/null \
+    | sed 's/\.cs$//' | grep -E '^[0-9]{14}_[A-Za-z0-9_]+$' | sort | tail -n 1
+}
+
 "$DOTNET" tool restore >/dev/null
 
-if [ "$mode" = "list" ]; then
+if [ "$mode" = "verify" ]; then
+  expected="$(expected_last_migration)"
+  [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
   prod_connection
-  echo "== Migrations against prod (read-only; pending = no '(Applied)')"
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color
+  out="$(mktemp)"
+  set +e
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
+  rc=$?
+  set -e
+  # Without a DB connection EF still lists the files (no status); that must not pass. EF always
+  # prints 'Pending status not shown' then, whatever the error wording (#962). Applied rows carry
+  # no suffix, so a per-line status can't be required.
+  if [ "$rc" -ne 0 ] || grep -qiE 'Pending status not shown|unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
+    rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
+  fi
+  ids="$(grep -oE '^[0-9]{14}_[A-Za-z0-9_]+( \((Pending|Applied)\))?' "$out" || true)"; rm -f "$out"
+  pending="$(grep -c '(Pending)' <<<"$ids" || true)"
+  last_applied="$(grep -v '(Pending)' <<<"$ids" | sed 's/ (Applied)$//' | grep -E '^[0-9]{14}_' | sort | tail -n 1 || true)"
+  echo "Expected last migration (this commit): $expected"
+  echo "Last applied migration (prod):         ${last_applied:-none}"
+  if [ "$pending" != "0" ]; then
+    echo "##vso[task.logissue type=error]$pending migration(s) still pending in prod after apply." >&2; exit 1
+  fi
+  if [ "$last_applied" != "$expected" ]; then
+    echo "##vso[task.logissue type=error]Last applied migration in prod does not match this commit's newest migration." >&2; exit 1
+  fi
+  echo "Migration history check passed"
+  exit 0
+fi
+
+if [ "$mode" = "list" ]; then
+  # Expected list (optional, #939 Data M1): EXPECTED_PENDING (space-separated IDs, in order)
+  # wins over EXPECTED_PENDING_FILE (default release/expected-pending.txt when it exists; one ID
+  # per line, '#' comments, plus an optional `applied: <id>` line). EXPECTED_LAST_APPLIED wins
+  # over the file's `applied:` line. IDs are validated before any token is fetched (exit 2).
+  exp_pending=""; exp_applied=""; exp_src=""
+  # An unset ADO variable reaches env as the literal "$(NAME)": treat that as unset.
+  for v in EXPECTED_PENDING EXPECTED_LAST_APPLIED EXPECTED_PENDING_FILE; do
+    case "${!v:-}" in '$('*')') printf -v "$v" '%s' "" ;; esac
+  done
+  EXPECTED_PENDING_FILE="${EXPECTED_PENDING_FILE:-}"
+  [ -n "$EXPECTED_PENDING_FILE" ] || { [ ! -f release/expected-pending.txt ] || EXPECTED_PENDING_FILE=release/expected-pending.txt; }
+  if [ -n "${EXPECTED_PENDING:-}" ]; then
+    exp_pending="$(tr -s ' \t' '\n\n' <<<"$EXPECTED_PENDING" | sed '/^$/d')"; exp_src="EXPECTED_PENDING"
+  elif [ -n "$EXPECTED_PENDING_FILE" ]; then
+    [ -f "$EXPECTED_PENDING_FILE" ] || { echo "##vso[task.logissue type=error]EXPECTED_PENDING_FILE does not exist." >&2; exit 2; }
+    exp_pending="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | grep -v '^applied:' | sed '/^$/d' || true)"
+    exp_applied="$(sed -n 's/^[[:space:]]*applied:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$EXPECTED_PENDING_FILE" | tail -n 1)"
+    exp_src="$EXPECTED_PENDING_FILE"
+  fi
+  [ -z "${EXPECTED_LAST_APPLIED:-}" ] || exp_applied="$EXPECTED_LAST_APPLIED"
+  idre='^[0-9]{14}_[A-Za-z0-9_]+$'
+  for id in $exp_pending $exp_applied; do
+    [[ "$id" =~ $idre ]] || { echo "##vso[task.logissue type=error]Expected migration list is invalid: IDs look like 20261022142715_Name (digits, '_', letters)." >&2; exit 2; }
+  done
+
+  prod_connection
+  echo "== Migrations against prod (read-only; EF marks pending ones '(Pending)')"
+  if [ -n "${EF_BUNDLE_DIR:-}" ]; then ldir="$EF_BUNDLE_DIR"; else ldir="$(mktemp -d)"; trap 'rm -rf "$ldir"' EXIT; fi
+  llog="$ldir/migrations-list.log"
+  set +e
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize | tee "$llog"
+  rc=${PIPESTATUS[0]}
+  set -e
+  [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
+  # Fail closed: EF exits 0 when it can't reach the database and lists every migration with
+  # no status, which would look like a valid list.
+  if grep -qE 'Pending status not shown|An error occurred while accessing the database' "$llog"; then
+    echo "##vso[task.logissue type=error]EF could not read the prod migration history (database unreachable or sign-in failed); the pending list is unknown. Deploy stopped." >&2
+    exit 1
+  fi
+  got_pending="$(sed -nE 's/^([0-9]{14}_[A-Za-z0-9_]+) \(Pending\)$/\1/p' "$llog")"
+  got_applied="$(sed -nE 's/^([0-9]{14}_[A-Za-z0-9_]+)$/\1/p' "$llog" | tail -n 1)"
+  if [ -z "$exp_src" ] && [ -z "$exp_applied" ]; then
+    echo "##vso[task.logissue type=warning]No expected pending list (EXPECTED_PENDING / EXPECTED_PENDING_FILE): the list above was not compared."
+    exit 0
+  fi
+  bad=0
+  if [ -n "$exp_src" ] && [ "$got_pending" != "$exp_pending" ]; then bad=1; fi
+  if [ -n "$exp_applied" ] && [ "$got_applied" != "$exp_applied" ]; then bad=1; fi
+  if [ "$bad" = 1 ]; then
+    { echo "Expected pending (in order):"; printf '  %s\n' $exp_pending; echo "Actual pending (in order):"; printf '  %s\n' $got_pending
+      echo "Expected last applied: ${exp_applied:-(not checked)}"; echo "Actual last applied: ${got_applied:-(none)}"; } | neutralize
+    echo "##vso[task.logissue type=error]Pending prod migrations do not match the release's expected list; deploy stopped." >&2
+    exit 1
+  fi
+  echo "Pending migrations match the expected list ($(wc -w <<<"$exp_pending" | tr -d ' ') pending; last applied ${got_applied:-none})" | neutralize
   exit 0
 fi
 
@@ -83,7 +212,20 @@ ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTN
 
 echo "== Apply EF migrations bundle to prod"
 prod_connection
-if ! "$bundle" --no-color; then
+# Output is teed to a file only to name the failure; the bundle never prints the connection.
+# Its text can carry DB-controlled strings (exception messages), so ADO logging prefixes
+# goes through neutralize (see above) before it reaches the step log.
+blog="$dir/bundle.log"
+set +e
+"$bundle" --no-color 2>&1 | neutralize | tee "$blog"
+rc=${PIPESTATUS[0]}
+set -e
+if [ "$rc" -ne 0 ]; then
+  if grep -qE '55P03' "$blog"; then
+    echo "##vso[task.logissue type=error]A migration hit lock_timeout ($MIGRATION_LOCK_TIMEOUT): another session holds a lock it needs. Nothing past the failing step was applied. Find the blocker in pg_stat_activity, then re-run (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
+  elif grep -qE '57014|System\.TimeoutException' "$blog"; then
+    echo "##vso[task.logissue type=error]A migration exceeded the ${MIGRATION_COMMAND_TIMEOUT}s command timeout (MIGRATION_COMMAND_TIMEOUT). Check for INVALID indexes, then re-run, raising MIGRATION_COMMAND_TIMEOUT (or 0) only for a known-long migration (docs/runbooks/migrate-before-deploy.md#timeouts)." >&2
+  fi
   echo "##vso[task.logissue type=error]EF migrations bundle failed; deploy stopped. Re-run from a new process after checking for INVALID indexes (docs/runbooks/migrate-before-deploy.md)." >&2
   exit 1
 fi

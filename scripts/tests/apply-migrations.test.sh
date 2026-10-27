@@ -32,16 +32,18 @@ echo "dotnet $*" >> "$LOG"
 echo "ENV_CONN[$1 $2 $3]=$ConnectionStrings__DefaultConnection" >> "$LOG"
 case "$1 $2 $3" in
   "tool restore "*) exit 0 ;;
-  "ef migrations list") echo "20260101_Init (Applied)"; echo "20261020_New"; exit "${LIST_EXIT:-0}" ;;
+  "ef migrations list") if [ -n "${LIST_STDOUT:-}" ]; then printf '%s
+' "$LIST_STDOUT"; elif [ -n "${LIST_UNREACHABLE:-}" ]; then echo "An error occurred while accessing the database. Continuing without the information provided by the database."; echo "20260101000000_Init"; echo "20261020000000_New"; echo "Pending status not shown."; else echo "Build started..."; echo "20260101000000_Init"; echo "20261020000000_New (Pending)"; echo "20261021000000_Next (Pending)"; fi; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
+    printf '#!/usr/bin/env bash\necho "bundle $*" >> "$LOG"\necho "ENV_CONN[bundle]=$ConnectionStrings__DefaultConnection" >> "$LOG"\n[ -z "${BUNDLE_OUT:-}" ] || echo "$BUNDLE_OUT"\nexit ${BUNDLE_EXIT:-0}\n' > "$out"; chmod +x "$out"; exit 0 ;;
 esac
 exit 0
 SH
 for t in curl npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+# Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__db_(automigrate|seeddata)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -67,7 +69,7 @@ case_am() { local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; check
 HOSTRE='Host=postgres-zte5gyclyjcfe\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
 MODE=apply MUST='^bundle ' case_am "apply: success" 0
 no_leak "apply"
-MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=0\$" case_am "apply: Entra connection string in env (admin name from token oid, timeout 0)" 0
+MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s\$" case_am "apply: Entra connection string in env (admin name from token oid, #826 default timeouts)" 0
 MODE=apply MUST='ENV_CONN\[ef migrations bundle\]=Host=build\.invalid' case_am "apply: bundle built with a placeholder, no token during the build" 0
 MODE=apply MUST='get-access-token --resource-type oss-rdbms' case_am "apply: token for oss-rdbms" 0
 MODE=apply MUST='-r linux-x64' case_am "apply: self-contained linux-x64 bundle" 0
@@ -78,12 +80,78 @@ MODE=apply MUST='Could not get an Entra token' MUSTNOT='^bundle ' case_am "apply
 MODE=apply MUST='is not a Microsoft Entra admin' MUSTNOT='^bundle ' case_am "apply: principal not an Entra admin exits 3" 3 ADMIN_NAME=None
 no_leak "not-admin path"
 MODE=apply MUST="task.setsecret\]${TOKEN}\$" case_am "apply: token masked under ADO" 0 TF_BUILD=True
-MODE=apply MUST="task.setsecret\]Host=.*Command Timeout=0\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
+MODE=apply MUST="task.setsecret\]Host=.*Options=-c lock_timeout=5s\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
 no_leak "apply under ADO"
 MODE=list MUST='migrations list' MUSTNOT='bundle' case_am "list: read-only, no bundle built or run" 0
 no_leak "list"
+# #939 Data M1: fail closed on an unreachable DB; compare pending IDs (in order) + last applied.
+MODE=list MUST='could not read the prod migration history' case_am "list: unreachable DB (EF exits 0, 'Pending status not shown') fails" 1 LIST_UNREACHABLE=1
+MODE=list MUST='could not read' case_am "list: unreachable DB fails even with an expected list" 1 LIST_UNREACHABLE=1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next"
+MODE=list MUST='was not compared' case_am "list: no expected list warns, exit 0" 0
+MODE=list MUST='was not compared' case_am "list: unset ADO macros (\$(EXPECTED_PENDING)) count as unset" 0 'EXPECTED_PENDING=$(EXPECTED_PENDING)' 'EXPECTED_LAST_APPLIED=$(EXPECTED_LAST_APPLIED)'
+MODE=list MUST='match the expected list \(2 pending; last applied 20260101000000_Init\)' case_am "list: EXPECTED_PENDING + last applied match passes" 0 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next" EXPECTED_LAST_APPLIED=20260101000000_Init
+MODE=list MUST='do not match' case_am "list: wrong order fails" 1 "EXPECTED_PENDING=20261021000000_Next 20261020000000_New"
+MODE=list MUST='do not match' case_am "list: missing pending migration (extra in prod) fails" 1 "EXPECTED_PENDING=20261020000000_New"
+MODE=list MUST='do not match' case_am "list: expected migration not pending fails" 1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next 20261022000000_More"
+MODE=list MUST='Actual last applied: 20260101000000_Init' case_am "list: last applied mismatch fails" 1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next" EXPECTED_LAST_APPLIED=20261016184042_AddSaleCustomer
+printf '# D1\napplied: 20260101000000_Init\n20261020000000_New\n20261021000000_Next\n' > "$T/exp-ok.txt"
+printf 'applied: 20260101000000_Init\n20261021000000_Next\n' > "$T/exp-bad.txt"
+MODE=list MUST='match the expected list' case_am "list: EXPECTED_PENDING_FILE match passes" 0 EXPECTED_PENDING_FILE="$T/exp-ok.txt"
+MODE=list MUST='do not match' case_am "list: EXPECTED_PENDING_FILE mismatch fails" 1 EXPECTED_PENDING_FILE="$T/exp-bad.txt"
+MODE=list MUST='EXPECTED_PENDING_FILE does not exist' MUSTNOT='get-access-token' case_am "list: missing expected file exits 2 before any token" 2 EXPECTED_PENDING_FILE="$T/nope.txt"
+MODE=list MUST='Expected migration list is invalid' MUSTNOT='get-access-token|##vso\[task.setvariable' case_am "list: invalid expected ID exits 2, not echoed" 2 'EXPECTED_PENDING=##vso[task.setvariable]x'
+
 MODE=list MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "list: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=bogus case_am "usage error exits 2" 2
+# #826 (c): bounded command timeout + session lock_timeout, overridable, validated first.
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=0$' case_am "apply: MIGRATION_*_TIMEOUT=0 override restores no timeouts" 0 MIGRATION_COMMAND_TIMEOUT=0 MIGRATION_LOCK_TIMEOUT=0
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=3600;Options=-c lock_timeout=750ms$' case_am "apply: custom timeouts passed through" 0 MIGRATION_COMMAND_TIMEOUT=3600 MIGRATION_LOCK_TIMEOUT=750ms
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' case_am "apply: effective timeouts logged" 0
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT='Host=evil|get-access-token|^bundle |migrations bundle' case_am "apply: invalid lock timeout exits 2 before build or token" 2 "MIGRATION_LOCK_TIMEOUT=5s;Host=evil"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token|^bundle ' case_am "apply: invalid command timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=15m
+MODE=list MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT='15m|-1|get-access-token' case_am "list: invalid timeout exits 2" 2 MIGRATION_COMMAND_TIMEOUT=-1
+INJ=$'5s\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes'
+VSO_BAD='setvariable|MIGRATIONS_APPLIED|^##vso\[task\.setvariable'
+MODE=apply MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in lock timeout rejected, value not echoed" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "apply: newline ##vso injection in command timeout rejected, value not echoed" 2 "MIGRATION_COMMAND_TIMEOUT=$INJ"
+MODE=list MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "list: newline ##vso injection rejected" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
+MODE=apply MUST='PG_SERVER is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_SERVER rejected" 2 "PG_SERVER=$INJ"
+MODE=apply MUST='PG_DATABASE is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_DATABASE rejected" 2 "PG_DATABASE=$INJ"
+# Only one ##vso line (the logissue) may appear on an injection attempt.
+MODE=apply case_am "apply: injection rejected (exit)" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"; n="$(grep -c '##vso' "$T/stdout")"; [ "$n" = 1 ] && ok "apply: injection output has exactly one ##vso line (logissue)" || ko "apply: injection output has $n ##vso lines"
+MODE=apply MUST='bundle failed; deploy stopped' MUSTNOT='hit lock_timeout|command timeout \(MIGRATION' case_am "apply: dropped connection gets no timeout hint" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException (0x80004005): Exception while reading from stream ---> System.IO.EndOfStreamException: Attempted to read past the end of the stream."
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: 57014 named as command timeout" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=57014: canceling statement due to user request"
+MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
+MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: command timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt"
+MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other failure gets only the generic message" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=42P07: relation already exists"
+# Reviewer L1: the bundle's own output can't inject ADO logging commands.
+BOUT=$'42P07: boom\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##[error]fake'
+MODE=apply MUST='^#~#vso\[task\.setvariable' MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (failure)" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT"
+MODE=apply MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (success)" 0 "BUNDLE_OUT=$BOUT"
+NOVSO() { n="$(grep -i '##vso' "$T/stdout" | grep -vc '^##vso\[task\.\(logissue\|setsecret\)')"; [ "$n" = 0 ] && ok "$1: no case-insensitive ##vso left" || ko "$1: $n ##vso lines left"; }
+# Two matches on one line, and leading whitespace before ##vso[, are all neutralized.
+BOUT3="x ##vso[task.setvariable variable=A]1 ##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes
+   ##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+MODE=apply MUST='^x #~#vso\[task\.setvariable variable=A\]1 #~#VSO\[task' case_am "apply: two ##vso on one line both neutralized" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: two per line"
+MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before ##vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
+# list (DRY_RUN) output goes through the same filter, stderr included, and keeps its exit code.
+LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
+MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
+MODE=list MUST='EF migrations list failed' MUSTNOT='##\[error\]fake' case_am "list: failure exit preserved through the filter" 1 LIST_EXIT=3 "LIST_OUT=$LOUT"; NOVSO "list: failure"
+# Empty timeouts (ADO passes unset variables as "") mean the defaults, not exit 2.
+MODE=apply MUST='lock_timeout=5s, command timeout 900s' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_LOCK_TIMEOUT uses 5s" 0 MIGRATION_LOCK_TIMEOUT=
+MODE=apply MUST='Command Timeout=900;' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_COMMAND_TIMEOUT uses 900" 0 MIGRATION_COMMAND_TIMEOUT=
+MODE=list MUSTNOT='is invalid' case_am "list: both timeouts empty use the defaults" 0 MIGRATION_LOCK_TIMEOUT= MIGRATION_COMMAND_TIMEOUT=
+# ADO matches ##vso[ case-insensitively: mixed-case variants must be neutralized too (case kept).
+for V in VSO Vso vSo; do
+  BOUT2="42P07: boom
+##${V}[task.setvariable variable=MIGRATIONS_APPLIED]yes"
+  for X in 1 0; do
+    MODE=apply MUST="^#~#${V}\[task\.setvariable" case_am "apply: ##${V}[ in bundle output neutralized (exit $X)" "$X" "BUNDLE_EXIT=$X" "BUNDLE_OUT=$BOUT2"
+    NOVSO "apply: ##${V}[ (exit $X)"
+  done
+done
+MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout still named through the filter" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
 # --connection must never come back (argv is visible in ps and /proc).
 for m in apply list; do
   MODE=$m am >/dev/null
@@ -93,19 +161,53 @@ done
 (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" TMPDIR="$T/tmp" AZURE_RESOURCE_GROUP=rg scripts/deploy/apply-migrations.sh apply >/dev/null 2>&1)
 [ -z "$(ls -A "$T/tmp")" ] && ok "apply: mktemp bundle dir removed on exit" || ko "bundle dir left behind"
 
+# verify (smoke gap): last applied migration in prod = this commit's newest migration file.
+LAST="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 1)"
+PREV="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 2 | head -n 1)"
+MODE=verify MUST="Migration history check passed" MUSTNOT='migrations bundle|^bundle ' case_am "verify: last applied = newest migration file passes, read-only" 0 "LIST_STDOUT=20260101000000_Init
+$PREV
+$LAST"
+no_leak "verify"
+MODE=verify MUST="Expected last migration \(this commit\): $LAST" case_am "verify: names the expected migration" 0 "LIST_STDOUT=$LAST"
+MODE=verify MUST='1 migration\(s\) still pending' case_am "verify: a pending migration fails" 1 "LIST_STDOUT=$PREV
+$LAST (Pending)"
+MODE=verify MUST='does not match' case_am "verify: prod ahead/behind (different last) fails" 1 "LIST_STDOUT=$PREV
+29991231000000_FromAnotherBranch"
+MODE=verify MUST='Could not read applied migrations' case_am "verify: EF could not connect (no status) fails" 1 "LIST_STDOUT=$LAST
+Unable to connect to the database"
+MODE=verify MUST='Could not read applied migrations' case_am "verify: list failure fails" 1 LIST_EXIT=4
+MODE=verify MUST='Could not read applied migrations' case_am "verify: no status + unfamiliar error wording fails (#962)" 1 "LIST_STDOUT=Connection refused (some new wording)
+$PREV
+$LAST
+Pending status not shown."
+MODE=verify MUST='Could not read applied migrations' case_am "verify: 'Pending status not shown' fails (#962)" 1 LIST_UNREACHABLE=1
+MODE=verify MUST='does not match' case_am "verify: no migration lines with a clean EF exit fails (#962)" 1 "LIST_STDOUT=Build started...
+Done."
+MODE=verify MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "verify: token failure exits 3" 3 AZ_TOKEN_EXIT=1
+MODE=verify MUST='Migration history check passed' case_am "verify: EF '(Applied)' suffix tolerated" 0 "LIST_STDOUT=$PREV (Applied)
+$LAST (Applied)"
+
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
+# dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
+# the fake's default '(Pending)' output; the `list` cases above cover it (#962).
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
-  "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+  "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: bundle ok -> gate passes on its own, aspire reached" 42 "$rc" 'EF migrations applied' 'MIGRATIONS_APPLIED is not'
 no_leak "deploy"
+check "deploy: prod aspire deploy gets db_automigrate=false (#734)" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=(true|True|TRUE)'
+check "deploy: prod aspire deploy gets db_seeddata=false" 42 "$rc" '^ASPIRE_ENV Parameters__db_seeddata=false$'
+check "deploy: production environment, non-interactive" 42 "$rc" '^ASPIRE_DEPLOY deploy --environment production --non-interactive$'
+rc=$(dp MIGRATIONS_APPLIED=no Parameters__db_automigrate=true); check "deploy: an inherited db_automigrate=true is overridden to false" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=true'
 rc=$(dp 'MIGRATIONS_APPLIED=$(MIGRATIONS_APPLIED)'); check "deploy: ADO literal ack -> auto path, aspire reached" 42 "$rc" 'EF migrations applied'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "deploy: output variable set for later steps" 42 "$rc" 'setvariable variable=MIGRATIONS_APPLIED;isOutput=true\]yes'
+rc=$(dp MIGRATIONS_APPLIED=no "LIST_STDOUT=$LAST (Pending)"); check "deploy: migration history mismatch after apply -> stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no BUNDLE_EXIT=1); check "deploy: bundle fails -> stops before aspire" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no AZ_TOKEN_EXIT=1); check "deploy: token fails -> stops before aspire" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=no ADMIN_NAME=None); check "deploy: not an Entra admin -> stops before aspire" 3 "$rc" 'not a Microsoft Entra admin' 'ASPIRE_DEPLOY'
-rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, aspire reached" 42 "$rc" 'manual MIGRATIONS_APPLIED=yes ack' 'get-access-token|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, still verifies, aspire reached" 42 "$rc" 'Migration history check passed' '^bundle '
+rc=$(dp MIGRATIONS_APPLIED=yes "LIST_STDOUT=$LAST (Pending)"); check "deploy: manual ack with pending migrations -> verify stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes skips (YES runs the bundle)" 1 "$rc" '' 'ASPIRE_DEPLOY'
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"

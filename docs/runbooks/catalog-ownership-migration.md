@@ -18,7 +18,7 @@ The migration runs in one transaction and holds `ACCESS EXCLUSIVE` on `Products`
 `dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; take the password from Key Vault and never paste it into notes or chat:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0'
+export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
 dotnet ef database update \
   --project src/api/ArggonStores.Infrastructure \
   --startup-project src/api/ArggonStores.Api \
@@ -26,7 +26,11 @@ dotnet ef database update \
 unset ConnectionStrings__DefaultConnection
 ```
 
-`Command Timeout=0` means no client-side timeout. `lock_timeout` still guards against lock queueing.
+`Command Timeout=0` means no client-side timeout; the design-time factory honors this explicit value (#826). `lock_timeout` still guards against lock queueing: the migration sets its own, and `Options=-c lock_timeout=5s` covers the session. The automated prod deploy uses a 900s command timeout and 5s lock timeout by default.
+
+### REQUIRED for the automated D2 deploy
+
+This migration ships in the D2 release. Before the D2 deploy, Gonzalo sets `MIGRATION_COMMAND_TIMEOUT=0` in variable group `arggonstores-prod`, verifies it, and deletes it right after D2 (back to 900). Follow the set / verify / delete / verify steps in [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts). If the migration hangs, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run (same section, "If a migration is stuck").
 
 ## Ownership rules applied by the backfill
 

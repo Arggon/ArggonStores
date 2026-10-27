@@ -1,0 +1,133 @@
+-- #853 (#815 T0a, ADR-0008): read-only check that the API's DB role is not an owner.
+-- Run it against each environment's database as any role that can read the catalogs, for
+-- example: psql "$CONN" -v ON_ERROR_STOP=1 -f scripts/db/check-app-role.sql
+-- It checks the group role arggon_app and every role that is a member of it (the API
+-- login). It raises (exit code 3 under psql ON_ERROR_STOP) when one of them:
+--   * is a superuser, or has CREATEROLE, CREATEDB, REPLICATION or BYPASSRLS
+--   * owns any table, view, sequence or function in the public schema, or the schema itself
+--   * is a member of the role that owns any of those objects
+--   * is a member of azure_pg_admin (Azure Flexible Server)
+--   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; run
+--     REVOKE CREATE ON SCHEMA public FROM PUBLIC there)
+--   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
+--     pg_execute_server_program, pg_read_server_files or pg_write_server_files
+-- It also fails when any SECURITY DEFINER function exists in schema public (EXECUTE is
+-- granted to PUBLIC by default, so the app could run code with the owner's rights).
+-- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
+-- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
+-- OrderAttentionHistory, or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- migrator's default privileges for arggon_app on tables and sequences in public are
+-- missing, or give tables more than SELECT and INSERT.
+-- It changes nothing. It prints only role and object names, never data or credentials.
+DO $$
+DECLARE
+    problems text[] := ARRAY[]::text[];
+    r record;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        RAISE EXCEPTION 'app role check failed: role arggon_app does not exist';
+    END IF;
+
+    FOR r IN
+        WITH RECURSIVE app_roles(oid) AS (
+            SELECT oid FROM pg_roles WHERE rolname = 'arggon_app'
+            UNION
+            SELECT m.member FROM pg_auth_members m JOIN app_roles a ON m.roleid = a.oid
+        )
+        SELECT ro.oid, ro.rolname, ro.rolsuper, ro.rolcreaterole, ro.rolcreatedb, ro.rolreplication, ro.rolbypassrls
+        FROM pg_roles ro JOIN app_roles a ON a.oid = ro.oid
+    LOOP
+        IF r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls THEN
+            problems := problems || format('%I has an elevated attribute (superuser/createrole/createdb/replication/bypassrls)', r.rolname);
+        END IF;
+
+        problems := problems || ARRAY(
+            SELECT format('%I owns or is a member of the owner (%I) of %s %I', r.rolname, pg_get_userbyid(o.owner), o.kind, o.name)
+            FROM (
+                SELECT c.relowner AS owner, c.relname::text AS name, 'relation' AS kind
+                FROM pg_class c
+                WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+                UNION ALL
+                SELECT p.proowner, p.proname::text, 'function'
+                FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+                UNION ALL
+                SELECT n.nspowner, n.nspname::text, 'schema'
+                FROM pg_namespace n WHERE n.nspname = 'public'
+            ) o
+            WHERE o.owner = r.oid OR pg_has_role(r.oid, o.owner, 'MEMBER')
+        );
+
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'azure_pg_admin')
+           AND pg_has_role(r.oid, 'azure_pg_admin', 'MEMBER') THEN
+            problems := problems || format('%I is a member of azure_pg_admin', r.rolname);
+        END IF;
+
+        IF has_schema_privilege(r.oid, 'public', 'CREATE') THEN
+            problems := problems || format('%I has CREATE on schema public', r.rolname);
+        END IF;
+
+        problems := problems || ARRAY(
+            SELECT format('%I is a member of %I', r.rolname, p.rolname)
+            FROM pg_roles p
+            WHERE p.rolname IN ('pg_read_all_data', 'pg_write_all_data', 'pg_execute_server_program',
+                                'pg_read_server_files', 'pg_write_server_files')
+              AND pg_has_role(r.oid, p.oid, 'MEMBER')
+        );
+
+        problems := problems || ARRAY(
+            SELECT format('%I has %s on %s', r.rolname, priv, c.relname)
+            FROM pg_class c
+            CROSS JOIN unnest(ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER']) AS priv
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+              AND has_table_privilege(r.oid, c.oid, priv)
+        );
+
+        problems := problems || ARRAY(
+            SELECT format('%I has %s on append-only %s', r.rolname, x.priv, x.rel)
+            FROM (VALUES ('OrderAttentionHistory', 'UPDATE'), ('OrderAttentionHistory', 'DELETE'),
+                         ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
+                         ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)
+            WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
+              AND has_table_privilege(r.oid, to_regclass(format('public.%I', x.rel)), x.priv)
+        );
+    END LOOP;
+
+    -- Default privileges: the migrator (owner of __EFMigrationsHistory) must grant arggon_app
+    -- on future tables and sequences in public, and tables must get SELECT and INSERT only.
+    problems := problems || ARRAY(
+        SELECT format('default privileges for arggon_app on %s in public (for role %I) are missing',
+                      CASE t.objtype WHEN 'r' THEN 'tables' ELSE 'sequences' END,
+                      coalesce(pg_get_userbyid(mig.owner), '?'))
+        FROM (VALUES ('r'::"char"), ('S'::"char")) AS t(objtype)
+        CROSS JOIN (SELECT (SELECT relowner FROM pg_class WHERE oid = to_regclass('public."__EFMigrationsHistory"')) AS owner) mig
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM pg_default_acl d, aclexplode(d.defaclacl) a
+            WHERE d.defaclnamespace = 'public'::regnamespace
+              AND d.defaclobjtype = t.objtype
+              AND (mig.owner IS NULL OR d.defaclrole = mig.owner)
+              AND a.grantee = 'arggon_app'::regrole
+        )
+    );
+
+    problems := problems || ARRAY(
+        SELECT DISTINCT format('default privileges give arggon_app %s on new tables (for role %I)', a.privilege_type, pg_get_userbyid(d.defaclrole))
+        FROM pg_default_acl d, aclexplode(d.defaclacl) a
+        WHERE d.defaclobjtype = 'r'
+          AND a.grantee = 'arggon_app'::regrole
+          AND a.privilege_type NOT IN ('SELECT', 'INSERT')
+    );
+
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+    );
+
+    IF cardinality(problems) > 0 THEN
+        RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
+    END IF;
+
+    RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public and are not owner/admin members';
+END
+$$;

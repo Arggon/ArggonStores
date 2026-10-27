@@ -388,7 +388,7 @@
                            ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
                            break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
                         <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
-                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason)</p>
+                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
                                 <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>
@@ -425,34 +425,61 @@
                 </div>
             }
 
-            @if (attentionHistoryError)
-            {
-                <p data-testid="order-attention-history-error" role="status" class="mb-6 text-xs text-error">
-                    <span class="material-symbols-outlined text-[16px] align-middle mr-1" aria-hidden="true">error</span>No se pudo cargar el historial de alertas.
-                </p>
-            }
-            else if (attentionHistory is { Count: > 0 })
+            @* #897: the error, empty and list states all render inside the same section,
+               so each keeps the "Historial de alertas" heading and landmark. *@
+            @if (attentionHistoryError || attentionHistory is not null)
             {
                 <section data-testid="order-attention-history" aria-labelledby="order-attention-history-heading" class="mb-6 min-w-0 rounded-xl border border-outline-variant/20 bg-surface-container/30 p-3 sm:p-4 text-sm text-on-surface">
                     <h3 id="order-attention-history-heading" class="font-semibold mb-2">Historial de alertas</h3>
-                    <ol class="min-w-0 space-y-2">
-                        @foreach (var entry in attentionHistory)
+                @if (attentionHistoryError)
+                {
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p data-testid="order-attention-history-error" role="status" class="min-w-0 text-xs text-error">
+                            <span class="material-symbols-outlined text-[16px] align-middle mr-1" aria-hidden="true">error</span>No se pudo cargar el historial de alertas.
+                        </p>
+                        <button type="button" data-testid="order-attention-history-retry"
+                                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-outline-variant px-4 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-highest"
+                                @onclick="RetryAttentionHistory">
+                            Reintentar
+                        </button>
+                    </div>
+                }
+                else if (attentionHistory is { Count: 0 })
+                {
+                    <p data-testid="order-attention-history-empty" role="status" class="text-xs text-on-surface-variant">
+                        Esta alerta es anterior al historial, así que no tiene entradas.
+                    </p>
+                }
+                else if (attentionHistory is { Count: > 0 })
+                {
+                        @if (attentionHistory.Count >= OrderAttentionHistoryDto.Limit)
                         {
-                            <li class="min-w-0" data-testid="order-attention-history-entry" data-event="@entry.Event">
-                                <span class="font-medium">@(entry.Event == "Resolved" ? "Resuelta" : "Alerta"):</span>
-                                @OrderAttentionDisplay.GetBadgeLabel(entry.Reason)
-                                <span class="text-on-surface-variant">· @FormatCreatedAt(entry.At)</span>
-                                @if (entry.PaymentId is not null)
-                                {
-                                    <span class="font-mono [overflow-wrap:anywhere]"> · Pago N.º @entry.PaymentId</span>
-                                }
-                                @if (entry.ResolvedByName is not null)
-                                {
-                                    <span data-testid="order-attention-history-resolved-by"> · por @entry.ResolvedByName</span>
-                                }
-                            </li>
+                            <p data-testid="order-attention-history-capped" class="mb-2 text-xs text-on-surface-variant">Mostrando las últimas @OrderAttentionHistoryDto.Limit entradas.</p>
                         }
-                    </ol>
+                        <ol class="min-w-0 space-y-2">
+                            @foreach (var entry in attentionHistory)
+                            {
+                                <li class="min-w-0" data-testid="order-attention-history-entry" data-event="@entry.Event">
+                                    <span class="font-medium">@(entry.Event == "Resolved" ? "Resuelta" : "Alerta"):</span>
+                                    @OrderAttentionDisplay.GetBadgeLabel(entry.Reason)
+                                    <span class="text-on-surface-variant">· @FormatCreatedAt(entry.At)</span>
+                                    @if (entry.PaymentId is not null)
+                                    {
+                                        <span class="font-mono [overflow-wrap:anywhere]"> · Pago N.º @entry.PaymentId</span>
+                                    }
+                                    @if (entry.ResolvedByName is not null)
+                                    {
+                                        <span data-testid="order-attention-history-resolved-by"> · por @entry.ResolvedByName</span>
+                                    }
+                                    else if (entry.ResolvedByUserId is not null)
+                                    {
+                                        @* #851: the resolver's user no longer exists (Managers only get the id). *@
+                                        <span data-testid="order-attention-history-resolved-by"> · por un usuario eliminado</span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                }
                 </section>
             }
 
@@ -618,10 +645,13 @@
             ordersLoadError = null;
             ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
-            _ = LoadAttentionCount();
-            var result = attentionOnly
-                ? await OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
-                : await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            // #792: await the badge count with the list; LoadAttentionCount drops stale responses.
+            var countTask = LoadAttentionCount();
+            var listTask = attentionOnly
+                ? OrderService.GetNeedsAttentionOrdersAsync(currentPage, pageSize)
+                : OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            await Task.WhenAll(countTask, listTask);
+            var result = await listTask;
             ordersLoadFailed = result.IsError;
             if (result.Data != null)
             {
@@ -648,11 +678,20 @@
         await LoadOrders();
     }
 
+    // #792: only the newest count request may update the badge.
+    private int attentionCountRequestId;
+
     private async Task LoadAttentionCount()
     {
+        var requestId = ++attentionCountRequestId;
         try
         {
-            attentionCount = await OrderService.GetAttentionCountAsync();
+            var count = await OrderService.GetAttentionCountAsync();
+            if (requestId != attentionCountRequestId)
+            {
+                return;
+            }
+            attentionCount = count;
             StateHasChanged();
         }
         catch (Exception ex)
@@ -785,6 +824,8 @@
             var history = await OrderService.GetAttentionHistoryAsync(order.Id);
             if (ReferenceEquals(selectedOrder, order) || selectedOrder?.Id == order.Id)
             {
+                // #851: a successful reload clears an earlier load error.
+                attentionHistoryError = false;
                 attentionHistory = history;
                 await InvokeAsync(StateHasChanged);
             }
@@ -799,6 +840,10 @@
             }
         }
     }
+
+    // #897: retry from the history error state, reusing the same load.
+    private Task RetryAttentionHistory()
+        => selectedOrder is null ? Task.CompletedTask : LoadAttentionHistory(selectedOrder);
 
     private void CloseOrderDetails()
     {

@@ -1234,6 +1234,10 @@ public class PosDbContext : DbContext
 
             // In-memory lease bookkeeping for the conditional SaveOutcomeAsync (#759).
             entity.Ignore(we => we.ClaimedLeaseUntil);
+            entity.Ignore(we => we.ProviderStateChanged);
+
+            entity.Property(we => we.LastProviderState)
+                .HasMaxLength(200);
 
             // insert-first dedup gate (design D4): per-store uniqueness so the same
             // provider reference for two different stores never collides

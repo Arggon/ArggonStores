@@ -214,6 +214,22 @@ export function watchHold(el, dotnetRef) {
     return { dispose: stop };
 }
 
+// True when something other than this toast should get Esc: an open popover
+// (native :popover-open or [data-popover-open]) or dialog that is not a toast,
+// or a focused widget that reports an expanded popup (combobox, menu button).
+export function otherEscOwner(el, focused) {
+    const isOther = n => n !== el && !n.closest('.toast-placement') && !n.contains(el) && n.getClientRects().length > 0;
+    let popovers = [];
+    try { popovers = [...document.querySelectorAll(':popover-open')]; } catch { /* no :popover-open support */ }
+    const open = [
+        ...popovers,
+        ...document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden]), [role="menu"]:not([hidden]), [role="listbox"]:not([hidden]), [data-popover-open]'),
+    ];
+    if (open.some(isOther)) return true;
+    const expanded = focused instanceof Element ? focused.closest('[aria-expanded="true"]') : null;
+    return !!(expanded && !expanded.closest('.toast-placement'));
+}
+
 function openModal() {
     const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')]
         .filter(d => d.isConnected && d.getClientRects().length > 0);
@@ -293,6 +309,73 @@ export function avoidFocused(el) {
             document.documentElement.removeEventListener('mouseout', onDocOut);
             window.removeEventListener('blur', schedule);
             restoreFocus();
+        }
+    };
+}
+
+// #874: keyboard access. Toasts render in the top layer from wherever their host
+// sits in the DOM, so in Tab order the close button can be many stops away from
+// the control that triggered the toast (6-15 on StoreSettings). Without stealing
+// focus (the error is still announced through role=alert):
+// - Esc closes the newest toast when focus is inside it, or when no other open
+//   popover, dialog or expanded widget can handle Esc (otherEscOwner); otherwise
+//   the event is left untouched for that owner.
+// - For error/warning toasts, Tab from the control focused when the toast
+//   appeared moves to the close button; Tab from the close button continues
+//   after that control and Shift+Tab goes back to it.
+const keyStack = [];
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function visibleFocusables() {
+    return [...document.querySelectorAll(FOCUSABLE)].filter(n => !n.closest('.toast-placement') && n.getClientRects().length > 0);
+}
+
+export function watchKeys(el, dotnetRef, urgent) {
+    if (!el || !dotnetRef) return null;
+    const trigger = focusTarget(el);
+    const entry = { el };
+    keyStack.push(entry);
+    const closeBtn = () => el.querySelector('.toast-close');
+    const leaving = () => !el.isConnected || el.classList.contains('animate-toast-out');
+    const onKey = (e) => {
+        if (keyStack[keyStack.length - 1] !== entry || leaving() || e.defaultPrevented) return;
+        const focused = document.activeElement;
+        const inToast = el.contains(focused);
+        if (e.key === 'Escape') {
+            // Focus outside the toast: leave Esc alone (no preventDefault, no
+            // stopPropagation) whenever another open popover, dialog or expanded
+            // widget can handle it (Reviewer on #899: the toast swallowed Esc for
+            // non-modal popovers).
+            if (!inToast && otherEscOwner(el, focused)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (inToast) {
+                const back = trigger && trigger.isConnected ? trigger : (lastPressed && lastPressed.isConnected ? lastPressed : null);
+                back?.focus?.({ preventScroll: true });
+            }
+            dotnetRef.invokeMethodAsync('CloseFromEscape').catch(() => { });
+            return;
+        }
+        if (e.key !== 'Tab' || !urgent || e.altKey || e.ctrlKey || e.metaKey) return;
+        const btn = closeBtn();
+        if (!btn) return;
+        if (!e.shiftKey && trigger && focused === trigger) {
+            e.preventDefault();
+            btn.focus();
+        } else if (focused === btn && trigger && trigger.isConnected) {
+            e.preventDefault();
+            if (e.shiftKey) { trigger.focus(); return; }
+            const list = visibleFocusables();
+            const next = list[list.indexOf(trigger) + 1];
+            (next || trigger).focus();
+        }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return {
+        dispose: () => {
+            document.removeEventListener('keydown', onKey, true);
+            const i = keyStack.indexOf(entry);
+            if (i >= 0) keyStack.splice(i, 1);
         }
     };
 }
