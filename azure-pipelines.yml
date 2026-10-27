@@ -536,9 +536,8 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      # All CI runs on arggon-pc-2 (arggon-box is disabled in the pool). Before #961 every
-      # e2e run there timed out in StartAsync after 5 min (builds 535-590), so the startup
-      # budget is raised via E2E_STARTUP_TIMEOUT_SECONDS (see E2EAppHostFixture).
+      # All CI runs on arggon-pc-2 (arggon-box is disabled in the pool). Its agent is a
+      # bridge-networked container, so "Run E2E tests" goes through run-host-network.sh.
       pool:
         name: Default
         demands:
@@ -646,10 +645,12 @@ stages:
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
-            dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
+            # arggon-pc-2 is a bridge-networked container: run in a host-network sibling so the
+            # AppHost reaches DCP's 127.0.0.1-published container ports (no-op elsewhere).
+            scripts/ci/run-host-network.sh dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
-          timeoutInMinutes: 30  # 2 attempts x 10 min startup budget + ~4 min suite
+          timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
