@@ -112,6 +112,13 @@ expected_last_migration() {
 
 "$DOTNET" tool restore >/dev/null
 
+# Hosted deploy agents check out a clean tree (no obj/). `dotnet ef` builds the startup
+# project and needs project.assets.json; without a restore, list/verify fail with NETSDK1004
+# (build 636, master@84890d84). Restore the startup project so NuGet resolves via nuget.config
+# under the SDK already installed by UseDotNet@2. Bundle/apply also benefit on a cold agent.
+echo "== Restore packages for EF project and startup ($EF_STARTUP)"
+"$DOTNET" restore "$EF_STARTUP" --verbosity minimal
+
 if [ "$mode" = "verify" ]; then
   expected="$(expected_last_migration)"
   [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
