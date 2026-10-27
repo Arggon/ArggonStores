@@ -17,14 +17,17 @@ public class AuthController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUserRepository _userRepository;
+    private readonly IStoreActivityChecker _storeActivityChecker;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         IAuthService authService,
         IRefreshTokenService refreshTokenService,
         IUserRepository userRepository,
+        IStoreActivityChecker storeActivityChecker,
         ILogger<AuthController> logger)
     {
+        _storeActivityChecker = storeActivityChecker;
         _authService = authService;
         _refreshTokenService = refreshTokenService;
         _userRepository = userRepository;
@@ -64,6 +67,14 @@ public class AuthController : ControllerBase
             : null;
         if (user == null || !user.IsActive)
             return Unauthorized();
+
+        // #928: a deactivated store's staff can't renew their session. The rotated
+        // token's whole family is revoked so the client can't retry with it.
+        if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, HttpContext.RequestAborted))
+        {
+            await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
+            return Unauthorized();
+        }
 
         var accessToken = _authService.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);
 

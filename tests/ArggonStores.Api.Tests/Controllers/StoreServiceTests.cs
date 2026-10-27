@@ -21,22 +21,23 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     }
 
     private static StoreService CreateService(PosDbContext context)
-        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
+        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher(),
+            new RefreshTokenRepository(context), new StoreActivityChecker(new StoreRepository(context), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
 
     [Fact]
-    public async Task GetAll_ReturnsEmptyList_WhenNoStores()
+    public async Task GetSummaryById_ReturnsNull_WhenStoreDoesNotExist()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var result = await service.GetAllAsync();
+        var result = await service.GetSummaryByIdAsync(Guid.NewGuid());
 
-        Assert.Empty(result);
+        Assert.Null(result);
     }
 
     [Fact]
-    public async Task CreateStore_Success()
+    public async Task RegisterStore_Success()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -46,18 +47,22 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         {
             Name = "Test Store",
             Address = "123 Test St",
-            Subdomain = "teststore"
+            Subdomain = "teststore",
+            OwnerUsername = "teststore-owner",
+            OwnerPassword = "Test123!"
         };
 
-        var result = await service.CreateAsync(dto);
+        var result = await service.RegisterAsync(dto);
 
         Assert.False(result.IsError);
-        Assert.Equal("Test Store", result.Value.Name);
-        Assert.Equal("teststore", result.Value.Subdomain);
+        var store = await service.GetByIdAsync(result.Value.StoreId);
+        Assert.NotNull(store);
+        Assert.Equal("Test Store", store.Name);
+        Assert.Equal("teststore", store.Subdomain);
     }
 
     [Fact]
-    public async Task CreateStore_DuplicateSubdomain_ReturnsValidationError()
+    public async Task RegisterStore_DuplicateSubdomain_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -67,13 +72,16 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         {
             Name = "Test Store",
             Address = "123 Test St",
-            Subdomain = "duplicate"
+            Subdomain = "duplicate",
+            OwnerUsername = "duplicate-owner",
+            OwnerPassword = "Test123!"
         };
 
-        var created = await service.CreateAsync(dto);
+        var created = await service.RegisterAsync(dto);
         Assert.False(created.IsError);
 
-        var result = await service.CreateAsync(dto);
+        dto.OwnerUsername = "duplicate-owner-2";
+        var result = await service.RegisterAsync(dto);
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
@@ -82,7 +90,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     }
 
     [Fact]
-    public async Task CreateStore_WithOwnerCredentials_CreatesOwnerUserWithHashedPassword()
+    public async Task RegisterStore_WithOwnerCredentials_CreatesOwnerUserWithHashedPassword()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -97,17 +105,17 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             OwnerPassword = "Test123!"
         };
 
-        var result = await service.CreateAsync(dto);
+        var result = await service.RegisterAsync(dto);
 
         Assert.False(result.IsError);
         var owner = await context.Users.SingleAsync(u => u.Username == "admin");
-        Assert.Equal(result.Value.Id, owner.StoreId);
+        Assert.Equal(result.Value.StoreId, owner.StoreId);
         Assert.Equal(UserRole.Manager, owner.Role);
         Assert.True(BCrypt.Net.BCrypt.Verify("Test123!", owner.PasswordHash));
     }
 
     [Fact]
-    public async Task CreateStore_WithExistingOwnerUsername_ReturnsValidationError()
+    public async Task RegisterStore_WithExistingOwnerUsername_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -134,7 +142,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             OwnerPassword = "Test123!"
         };
 
-        var result = await service.CreateAsync(dto);
+        var result = await service.RegisterAsync(dto);
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
@@ -151,15 +159,17 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var created = await service.CreateAsync(new CreateStoreDto
+        var created = await service.RegisterAsync(new CreateStoreDto
         {
             Name = "Footer Store",
             Address = "123 Footer St",
-            Subdomain = "footer-store"
+            Subdomain = "footer-store",
+            OwnerUsername = "footer-store-owner",
+            OwnerPassword = "Test123!"
         });
         Assert.False(created.IsError);
 
-        var updated = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto
+        var updated = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto
         {
             FooterMessage = "Gracias por su compra"
         });
@@ -168,7 +178,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.Equal("Gracias por su compra", updated.Value.FooterMessage);
 
         using var verifyContext = _fixture.CreateContext();
-        var persisted = await verifyContext.Stores.SingleAsync(s => s.Id == created.Value.Id);
+        var persisted = await verifyContext.Stores.SingleAsync(s => s.Id == created.Value.StoreId);
         Assert.Equal("Gracias por su compra", persisted.FooterMessage);
     }
 
@@ -179,16 +189,18 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var created = await service.CreateAsync(new CreateStoreDto
+        var created = await service.RegisterAsync(new CreateStoreDto
         {
             Name = "Footer Keep Store",
             Address = "123 Footer St",
-            Subdomain = "footer-keep-store"
+            Subdomain = "footer-keep-store",
+            OwnerUsername = "footer-keep-store-owner",
+            OwnerPassword = "Test123!"
         });
         Assert.False(created.IsError);
 
-        await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
-        var renamed = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { Name = "Renamed Store" });
+        await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
+        var renamed = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto { Name = "Renamed Store" });
 
         Assert.False(renamed.IsError);
         Assert.Equal("Renamed Store", renamed.Value.Name);
@@ -202,15 +214,17 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var created = await service.CreateAsync(new CreateStoreDto
+        var created = await service.RegisterAsync(new CreateStoreDto
         {
             Name = "Footer Limit Store",
             Address = "123 Footer St",
-            Subdomain = "footer-limit-store"
+            Subdomain = "footer-limit-store",
+            OwnerUsername = "footer-limit-store-owner",
+            OwnerPassword = "Test123!"
         });
         Assert.False(created.IsError);
 
-        var result = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) });
+        var result = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto { FooterMessage = new string('x', 501) });
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
@@ -225,19 +239,21 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         using var context = _fixture.CreateContext();
 
         var service = CreateService(context);
-        var created = await service.CreateAsync(new CreateStoreDto
+        var created = await service.RegisterAsync(new CreateStoreDto
         {
             Name = "Fiscal Store",
             Address = "Av. Corrientes 1234",
-            Subdomain = "fiscal-store"
+            Subdomain = "fiscal-store",
+            OwnerUsername = "fiscal-store-owner",
+            OwnerPassword = "Test123!"
         });
         Assert.False(created.IsError);
 
-        var bad = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { Cuit = "20123456787" });
+        var bad = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto { Cuit = "20123456787" });
         Assert.True(bad.IsError);
         Assert.Equal("Store.Cuit", bad.FirstError.Code);
 
-        var ok = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto
+        var ok = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto
         {
             Cuit = "20-12345678-6",
             LegalName = "Fiscal SRL",
@@ -250,7 +266,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.Equal("ResponsableInscripto", ok.Value.IvaCondition);
         Assert.Equal(new DateOnly(2020, 3, 1), ok.Value.ActivityStartDate);
 
-        var unknownIva = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { IvaCondition = "Inventado" });
+        var unknownIva = await service.UpdateAsync(created.Value.StoreId, new UpdateStoreDto { IvaCondition = "Inventado" });
         Assert.True(unknownIva.IsError);
         Assert.Equal("Store.IvaCondition", unknownIva.FirstError.Code);
     }

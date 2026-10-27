@@ -113,7 +113,6 @@ public class StockCacheKeyVersionTests
         Assert.DoesNotContain("v1", QueryKeys.Order(Guid.NewGuid()));
         Assert.DoesNotContain("v1", QueryKeys.Categories());
         Assert.DoesNotContain("v1", QueryKeys.Category(Guid.NewGuid()));
-        Assert.DoesNotContain("v1", QueryKeys.Stores());
         Assert.DoesNotContain("v1", QueryKeys.Store(storeId));
     }
 
