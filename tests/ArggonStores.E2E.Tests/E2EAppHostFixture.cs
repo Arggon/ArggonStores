@@ -21,10 +21,13 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
     // StartupTimeout covers environment-bound waits — AppHost build/start, the
     // pos resource turning healthy, and the WASM runtime boot in the browser —
     // and stays long in CI (cold containers, cold runtime download).
+    // Override with E2E_STARTUP_TIMEOUT_SECONDS (positive integer); CI default is 10 min.
     public static TimeSpan StartupTimeout =>
-        Environment.GetEnvironmentVariable("CI") is not null
-            ? TimeSpan.FromMinutes(5)
-            : TimeSpan.FromSeconds(30);
+        int.TryParse(Environment.GetEnvironmentVariable("E2E_STARTUP_TIMEOUT_SECONDS"), out var seconds) && seconds > 0
+            ? TimeSpan.FromSeconds(seconds)
+            : Environment.GetEnvironmentVariable("CI") is not null
+                ? TimeSpan.FromMinutes(10)
+                : TimeSpan.FromSeconds(30);
 
     // AssertionTimeout bounds every Playwright Expect / WaitFor and every polling
     // deadline once the app is up, so a real assertion failure in CI fails in

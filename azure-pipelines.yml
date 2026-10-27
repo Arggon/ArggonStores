@@ -536,12 +536,13 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      # e2e needs arggon-box: the AppHost containers are only reachable through its host
-      # networking. On arggon-pc-2 the fixture times out after 5 min (builds 557, 563).
+      # All CI runs on arggon-pc-2 (arggon-box is disabled in the pool). Before #961 every
+      # e2e run there timed out in StartAsync after 5 min (builds 535-590), so the startup
+      # budget is raised via E2E_STARTUP_TIMEOUT_SECONDS (see E2EAppHostFixture).
       pool:
         name: Default
         demands:
-        - Agent.Name -equals arggon-box
+        - Agent.Name -equals arggon-pc-2
       dependsOn: [ci, pr_result]
       # Runs only after ci passed (so NOT when ci's path detection failed: the
       # fail-safe makes ci red), never after a cancel (a custom condition ignores
@@ -648,7 +649,7 @@ stages:
             dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
-          timeoutInMinutes: 20
+          timeoutInMinutes: 30  # 2 attempts x 10 min startup budget + ~4 min suite
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
