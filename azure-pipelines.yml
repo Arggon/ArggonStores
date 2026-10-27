@@ -650,7 +650,7 @@ stages:
             # A fresh sibling lacks the apt deps the install step put in the agent container's
             # FS, so install them there when the headless shell's libs don't resolve.
             pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
-            scripts/ci/run-host-network.sh bash -c '
+            RUN_HOST_NETWORK_NAME="e2e-$(Build.BuildId)-$(System.JobAttempt)" scripts/ci/run-host-network.sh bash -c '
               scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
                 || pwsh "$1/playwright.ps1" install-deps chromium
               exec dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$2/e2e.trx"' _ "$pw" "$trx"
@@ -658,6 +658,10 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Remove the host-network e2e sibling even after a cancel or timeout (no-op if absent).
+        - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
+          displayName: Remove e2e host-network sibling
+          condition: always()
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish E2E test results (TRX)
