@@ -315,8 +315,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         }
 
         // Two rows with the same non-null ProviderPaymentId: Up must fail before CREATE UNIQUE INDEX.
-        var a = await SeedOrderWithRowAsync("782001", PaymentStatus.Paid);
-        var b = await SeedOrderWithRowAsync("782002", PaymentStatus.Paid);
+        var a = await SeedOrderWithRowAsync("782001", PaymentStatus.Paid, withItems: false);
+        var b = await SeedOrderWithRowAsync("782002", PaymentStatus.Paid, withItems: false);
         await using (var connection = await OpenAsync())
         {
             await ExecAsync(connection, $"""
@@ -491,7 +491,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     }
 
     /// <summary>Seeds a multi-item order with one payment row; returns the row id.</summary>
-    private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status)
+    // withItems: false when the schema is migrated to before later EcommerceOrderItems columns (e.g. QuantityRestored).
+    private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status, bool withItems = true)
     {
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
@@ -501,11 +502,13 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             null, null, null, null, null, null, 30m, 0m, 30m, now,
             paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment, status, paid ? now : null, now)
         {
-            Items =
-            [
-                new EcommerceOrderItem(Guid.NewGuid(), ProductA, "A", "", 10m, 1m, 0m, 10m, 0m, 10m),
-                new EcommerceOrderItem(Guid.NewGuid(), ProductB, "B", "", 10m, 2m, 0m, 20m, 0m, 20m),
-            ],
+            Items = withItems
+                ?
+                [
+                    new EcommerceOrderItem(Guid.NewGuid(), ProductA, "A", "", 10m, 1m, 0m, 10m, 0m, 10m),
+                    new EcommerceOrderItem(Guid.NewGuid(), ProductB, "B", "", 10m, 2m, 0m, 20m, 0m, 20m),
+                ]
+                : [],
             PaymentTransactions =
             [
                 new PaymentTransaction(rowId, "MercadoPago", 30m, status, now, providerReference, null, paid ? now : null),
