@@ -208,7 +208,8 @@ public class StorefrontOrderConfirmationTest : BunitContext
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
             .Add(c => c.OrderConfirmation, order));
 
-        Assert.Contains("¡Pedido confirmado!", cut.Markup);
+        Assert.Contains("Pedido confirmado", cut.Markup);
+        Assert.DoesNotContain("¡Pedido confirmado!", cut.Markup);
         Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
         // Cash orders have no MercadoPago transaction: Pagar ahora must stay
         // hidden even with MercadoPago enabled, and the coordinated-payment
@@ -230,4 +231,99 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
+
+    // ── Designer #887: payment-return outcomes ──
+
+    [Fact]
+    public void ReturningFromPayment_Pending_ShowsConfirmingCopy_HidesPayNow_ShowsRefresh()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "pending"));
+
+        Assert.Contains("Estamos confirmando tu pago", cut.Markup);
+        Assert.Contains("No hace falta pagar de nuevo", cut.Markup);
+        Assert.Contains("Actualizar", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.Contains("role=\"status\"", cut.Markup);
+    }
+
+    [Fact]
+    public void ReturningFromPayment_Paid_ShowsConfirmedCopy_AndStatusRole()
+    {
+        var order = MakeOrder(status: "Paid", paymentStatus: "Paid");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "paid"));
+
+        Assert.Contains("Pago confirmado", cut.Markup);
+        Assert.Contains("Ya recibimos tu pago y estamos preparando el pedido.", cut.Markup);
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("¡Gracias!", cut.Markup);
+        Assert.DoesNotContain("ha sido", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.Contains("role=\"status\"", cut.Markup);
+        Assert.Contains("[overflow-wrap:anywhere]", cut.Markup);
+    }
+
+    [Fact]
+    public void ReturningFromPayment_Failed_ShowsAlertRole_AndFailedCopy()
+    {
+        var order = MakeOrder(status: "Failed", paymentStatus: "Failed");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "failed"));
+
+        Assert.Contains("No se pudo cobrar", cut.Markup);
+        Assert.Contains("El pago no se completó. Si querés, intentá de nuevo con Mercado Pago.", cut.Markup);
+        Assert.Contains("role=\"alert\"", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+    }
+
+    [Fact]
+    public void ReturningFromPayment_Cancelled_ShowsCancelledCopy()
+    {
+        var order = MakeOrder(status: "Cancelled", paymentStatus: "Cancelled");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "cancelled"));
+
+        Assert.Contains("Cancelaste el pago", cut.Markup);
+        Assert.Contains("No se cobró nada. Si querés, podés intentar de nuevo.", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+    }
+
+    [Fact]
+    public void ClickingActualizar_FiresOnRefreshStatus()
+    {
+        var refreshed = false;
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "pending")
+            .Add(c => c.OnRefreshStatus, EventCallback.Factory.Create(this, () => refreshed = true)));
+
+        cut.Find("[data-testid='order-confirmation-refresh']").Click();
+        Assert.True(refreshed);
+    }
+
+    [Fact]
+    public void ConfirmationButtons_IncludeFocusVisibleOutline()
+    {
+        var order = MakeOrder(paymentStatus: "Pending");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("focus-visible:outline-2", cut.Markup);
+        Assert.Contains("focus-visible:outline-primary", cut.Markup);
+    }
+
 }
