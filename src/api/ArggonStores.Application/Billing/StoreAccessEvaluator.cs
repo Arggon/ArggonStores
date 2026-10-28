@@ -64,13 +64,12 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
     private StoreAccessCapabilities EvaluatePastDueGrace(StoreSubscriptionView sub, DateTime now)
     {
         // Paid-cycle PastDue uses the same UTC inclusive GraceDays wording (later slices set GraceStartedAt).
-        if (sub.GraceStartedAt is { } start)
-        {
-            if (now < start.AddDays(_options.GraceDays))
-                return StoreAccessCapabilities.Full();
+        // Security / ADR-0011: null GraceStartedAt must fail closed (not Full).
+        if (sub.GraceStartedAt is not { } start)
             return StoreAccessCapabilities.ReadOnlyCaps();
-        }
 
-        return StoreAccessCapabilities.Full();
+        if (now < start.AddDays(_options.GraceDays))
+            return StoreAccessCapabilities.Full();
+        return StoreAccessCapabilities.ReadOnlyCaps();
     }
 }

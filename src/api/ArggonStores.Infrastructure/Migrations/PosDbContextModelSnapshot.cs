@@ -1570,6 +1570,11 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreSubscriptionId");
 
+                    b.HasIndex("ProviderPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionCharges_ProviderPaymentId")
+                        .HasFilter("\"ProviderPaymentId\" IS NOT NULL");
+
                     b.ToTable("SubscriptionCharges", (string)null);
                 });
 

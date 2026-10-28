@@ -120,4 +120,48 @@ public class StoreAccessEvaluatorTests
             StoreSubscriptionView.FromRaw(SubscriptionStatus.Active, null, null, Utc(2026, 1, 1)),
             Utc(2026, 1, 1)).CanMutateCatalog);
     }
+
+    [Fact]
+    public void T_eval_7_PastDue_NullGraceStartedAt_FailClosedReadOnly()
+    {
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.PastDue,
+            null,
+            graceStartedAt: null,
+            trialEndsAt: Utc(2026, 1, 1));
+        var caps = Create().Evaluate(view, Utc(2026, 1, 2));
+        Assert.False(caps.CanMutateCatalog);
+        Assert.False(caps.CanCreatePosSale);
+        Assert.True(caps.CanBrowseStorefront);
+        Assert.True(caps.CanUseBilling);
+        Assert.True(caps.CanExport);
+    }
+
+    [Fact]
+    public void T_eval_8_PastDue_InsideGrace_Full()
+    {
+        var start = Utc(2026, 1, 1);
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.PastDue,
+            null,
+            graceStartedAt: start,
+            trialEndsAt: start);
+        var caps = Create().Evaluate(view, start.AddDays(6));
+        Assert.True(caps.CanMutateCatalog);
+    }
+
+    [Fact]
+    public void T_eval_9_PastDue_AtOrAfterGraceDays_ReadOnlyCaps()
+    {
+        var start = Utc(2026, 1, 1);
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.PastDue,
+            null,
+            graceStartedAt: start,
+            trialEndsAt: start);
+        var caps = Create().Evaluate(view, start.AddDays(7));
+        Assert.False(caps.CanMutateCatalog);
+        Assert.True(caps.CanBrowseStorefront);
+        Assert.True(caps.CanExport);
+    }
 }

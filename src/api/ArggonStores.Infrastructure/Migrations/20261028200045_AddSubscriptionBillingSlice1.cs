@@ -268,6 +268,13 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "StoreSubscriptionId");
 
             migrationBuilder.CreateIndex(
+                name: "UQ_SubscriptionCharges_ProviderPaymentId",
+                table: "SubscriptionCharges",
+                column: "ProviderPaymentId",
+                unique: true,
+                filter: "\"ProviderPaymentId\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_SubscriptionInvoiceHooks_Pending",
                 table: "SubscriptionInvoiceHooks",
                 column: "UpdatedAt",

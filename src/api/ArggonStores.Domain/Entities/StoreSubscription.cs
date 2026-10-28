@@ -47,10 +47,10 @@ public sealed class StoreSubscription
             throw new DomainValidationException("StoreId is required.");
         if (b0PlanId == Guid.Empty)
             throw new DomainValidationException("B0 PlanId is required.");
-        if (nowUtc.Kind == DateTimeKind.Unspecified)
-            throw new DomainValidationException("nowUtc must be UTC.");
+        if (nowUtc.Kind != DateTimeKind.Utc)
+            throw new DomainValidationException("nowUtc must be DateTimeKind.Utc.");
 
-        var started = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        var started = nowUtc;
         return new StoreSubscription
         {
             Id = Guid.NewGuid(),
@@ -84,10 +84,15 @@ public sealed class StoreSubscription
 
     /// <summary>
     /// Re-subscribe / Suspended catch-up path: BillingOnly, no GraceDays full-access clock.
+    /// ADR-0011 allowlist: only from Suspended or Cancelled.
     /// </summary>
     public void EnterAwaitingPaymentMethodBillingOnly(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
+        if (Status is not (SubscriptionStatus.Suspended or SubscriptionStatus.Cancelled))
+            throw new DomainValidationException(
+                "BillingOnly AwaitingPaymentMethod is only allowed from Suspended or Cancelled.");
+
         Status = SubscriptionStatus.AwaitingPaymentMethod;
         AccessMode = SubscriptionAccessMode.BillingOnly;
         Touch(nowUtc);
@@ -103,12 +108,17 @@ public sealed class StoreSubscription
         if (Status != SubscriptionStatus.AwaitingPaymentMethod)
             throw new DomainValidationException("Only AwaitingPaymentMethod can transition to Active in this path.");
 
+        // Leave Awaiting first so AccessMode=null never pairs with Status=Awaiting (DB CHECK).
         Status = SubscriptionStatus.Active;
         ClearAccessModeOnLeaveAwaiting();
         Touch(nowUtc);
     }
 
-    public void ClearAccessModeOnLeaveAwaiting()
+    /// <summary>
+    /// Clears AccessMode after Status has left AwaitingPaymentMethod (in-memory CHECK invariant).
+    /// Private so callers cannot null AccessMode while still Awaiting (Security / DB CHECK).
+    /// </summary>
+    private void ClearAccessModeOnLeaveAwaiting()
     {
         AccessMode = null;
     }
@@ -120,11 +130,11 @@ public sealed class StoreSubscription
         AccessMode = mode;
     }
 
-    private void Touch(DateTime nowUtc) => UpdatedAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+    private void Touch(DateTime nowUtc) => UpdatedAt = nowUtc;
 
     private static void EnsureUtc(DateTime nowUtc)
     {
-        if (nowUtc.Kind == DateTimeKind.Unspecified)
-            throw new DomainValidationException("Timestamp must be UTC.");
+        if (nowUtc.Kind != DateTimeKind.Utc)
+            throw new DomainValidationException("Timestamp must be DateTimeKind.Utc.");
     }
 }

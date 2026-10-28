@@ -68,6 +68,34 @@ public class SubscriptionBillingSlice1MigrationTests : IClassFixture<PostgreSqlD
         {
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM pg_indexes
+            WHERE indexname = 'UQ_SubscriptionCharges_ProviderPaymentId';
+            """, conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+    }
+
+    [Fact]
+    public async Task T_mig_2_ChargeProviderPaymentId_FilteredUniqueExists()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT i.indisunique, pg_get_expr(i.indpred, i.indrelid)
+            FROM pg_index i
+            JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE c.relname = 'UQ_SubscriptionCharges_ProviderPaymentId';
+            """, conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.True(reader.GetBoolean(0));
+        Assert.Contains("ProviderPaymentId", reader.GetString(1), StringComparison.Ordinal);
+        Assert.Contains("IS NOT NULL", reader.GetString(1), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
