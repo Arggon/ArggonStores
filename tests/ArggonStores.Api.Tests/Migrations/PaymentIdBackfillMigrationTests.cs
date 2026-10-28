@@ -278,6 +278,35 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ProviderPaymentIdIndexMigration_FailsFast_WhenAdvisoryLockIsHeld()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        await using (var holder = await OpenAsync())
+        {
+            await ExecAsync(holder, $"SELECT pg_advisory_lock({PaymentIdIndexes.AdvisoryLockKey})");
+            await using var context = CreateContext();
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => context.Database.MigrateAsync());
+            Assert.Contains("Advisory lock 7590001 is held", ex.MessageText);
+            await ExecAsync(holder, $"SELECT pg_advisory_unlock({PaymentIdIndexes.AdvisoryLockKey})");
+        }
+
+        NpgsqlConnection.ClearAllPools();
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.True(await IndexIsValidAsync(connection));
+        }
+    }
+
+    [Fact]
     public async Task ProviderPaymentIdIndexMigration_AbortsOnDuplicateProviderPaymentIds()
     {
         await using (var context = CreateContext())

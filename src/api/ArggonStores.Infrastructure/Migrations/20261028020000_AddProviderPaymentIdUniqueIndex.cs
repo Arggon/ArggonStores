@@ -12,11 +12,15 @@ namespace ArggonStores.Infrastructure.Migrations
     /// this already-applied migration means. PaymentIdIndexes mirrors it for the job and the
     /// health check.
     /// Prod gate: only apply after the prod payment-id backfill has run, <c>/health</c>
-    /// reports <c>payment_indexes</c> Healthy, and Gonzalo signs off. The Up pre-check fails
-    /// loudly if any duplicate (Provider, ProviderPaymentId) groups exist, so a pre-backfill
-    /// prod database cannot silently leave an INVALID unique index. Shared advisory lock
-    /// 7590001 with the backfill job; INVALID leftovers are renamed then dropped CONCURRENTLY
-    /// (_inv782); valid copies (e.g. already built by the job) are kept.
+    /// reports <c>payment_indexes</c> Healthy, and Gonzalo signs off.
+    /// Up order (Reviewer medium on #985): take session advisory lock 7590001 and the
+    /// in-progress CREATE guard first, then the duplicate pre-check, then rename/drop INVALID
+    /// leftovers and CREATE UNIQUE INDEX CONCURRENTLY. That serializes against the backfill
+    /// job so a concurrent writer cannot insert a duplicate between the check and CREATE and
+    /// leave an INVALID unique index. CONCURRENTLY cannot run inside a transaction, so each
+    /// step uses suppressTransaction; unlock is best-effort at the end (and before a
+    /// duplicate RAISE). If a mid-step throws, the session-scoped lock is released when the
+    /// connection closes (#786 pattern).
     /// </summary>
     public partial class AddProviderPaymentIdUniqueIndex : Migration
     {
@@ -25,7 +29,40 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Fail before CREATE UNIQUE INDEX if duplicates would make it INVALID.
+            // #786 L11: 5s bounds the advisory lock, rename and drops; reset to 0 before CREATE.
+            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
+
+            // Session advisory lock shared with backfill-payment-ids (PaymentIdIndexes.AdvisoryLockKey).
+            // Taken before the duplicate check so the check+CREATE window is serialized.
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                    IF NOT pg_try_advisory_lock(7590001) THEN
+                        RAISE EXCEPTION 'Advisory lock 7590001 is held (backfill-payment-ids job or another migration run); retry once it finishes';
+                    END IF;
+                END $$;
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM pg_stat_progress_create_index p
+                        JOIN pg_class c ON c.oid = p.relid
+                        WHERE c.relname = 'PaymentTransactions' AND p.pid <> pg_backend_pid()
+                    ) THEN
+                        PERFORM pg_advisory_unlock(7590001);
+                        RAISE EXCEPTION 'Another CREATE INDEX is in progress on PaymentTransactions; retry the migration once it finishes';
+                    END IF;
+                END $$;
+                """,
+                suppressTransaction: true);
+
+            // Under the lock: fail before CREATE UNIQUE INDEX if duplicates would make it INVALID.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -57,38 +94,10 @@ namespace ArggonStores.Infrastructure.Migrations
                             LIMIT 20
                         ) s;
 
+                        PERFORM pg_advisory_unlock(7590001);
                         RAISE EXCEPTION
                             '#782: % duplicate (Provider, ProviderPaymentId) group(s) block "%". Resolve duplicates (backfill-payment-ids / Gonzalo OK) before this migration. Samples: %',
                             n, 'UX_PaymentTransactions_Provider_ProviderPaymentId', sample;
-                    END IF;
-                END $$;
-                """,
-                suppressTransaction: true);
-
-            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
-
-            migrationBuilder.Sql(
-                """
-                DO $$
-                BEGIN
-                    IF NOT pg_try_advisory_lock(7590001) THEN
-                        RAISE EXCEPTION 'Advisory lock 7590001 is held (backfill-payment-ids job or another migration run); retry once it finishes';
-                    END IF;
-                END $$;
-                """,
-                suppressTransaction: true);
-
-            migrationBuilder.Sql(
-                """
-                DO $$
-                BEGIN
-                    IF EXISTS (
-                        SELECT 1
-                        FROM pg_stat_progress_create_index p
-                        JOIN pg_class c ON c.oid = p.relid
-                        WHERE c.relname = 'PaymentTransactions' AND p.pid <> pg_backend_pid()
-                    ) THEN
-                        RAISE EXCEPTION 'Another CREATE INDEX is in progress on PaymentTransactions; retry the migration once it finishes';
                     END IF;
                 END $$;
                 """,
@@ -140,6 +149,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
+            // Best-effort unlock (session release if a prior step threw and skipped this).
             migrationBuilder.Sql("SELECT pg_advisory_unlock(7590001);", suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
