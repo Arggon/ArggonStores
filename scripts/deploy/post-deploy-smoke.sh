@@ -15,10 +15,10 @@
 #                                                    (A GET on the webhook route can't be used: the SPA
 #                                                    fallback, MapFallbackToFile, answers unmatched GETs with 200.)
 #   post-deploy-smoke.sh ready-mp <api-fqdn>         GET /health/ready is 200 and the JSON includes
-#                                                    entries.mercado_pago (no live card charge). Limits:
-#                                                    this only proves the check is registered and Healthy /
-#                                                    Degraded / Unhealthy is reported — not that a real
-#                                                    payment would succeed.
+#                                                    entries.mercado_pago (no live card charge). Healthy
+#                                                    passes; Degraded is a warning (tenant config, exit 0);
+#                                                    fail only on non-200, a missing entry, or Unhealthy.
+#                                                    Does not prove a real payment would succeed.
 #   post-deploy-smoke.sh oauth-callback <api-fqdn>   GET /api/stores/settings/mercadopago/oauth/callback
 #                                                    without code/state must 302 to the store-settings
 #                                                    page with oauth=error (callback route is live;
@@ -31,6 +31,8 @@
 #                                                    a missing signature should yield 403.
 #   post-deploy-smoke.sh fallback-off                PosSettings__MercadoPago__FallbackEnabled on the
 #                                                    api container app is false / absent (read-only az).
+#                                                    Fail closed: az non-zero fails; secretRef fails (value
+#                                                    not verifiable from plain env — do not treat as absent).
 #
 # On any failed check the message points to the rollback in
 # ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then).
@@ -130,8 +132,18 @@ case "$cmd" in
     jq -e '.entries.mercado_pago.status != null' "$out" >/dev/null 2>&1 \
       || err "GET /health/ready JSON is missing entries.mercado_pago (payment readiness check not registered)."
     mp_status="$(jq -r '.entries.mercado_pago.status // empty' "$out")"
-    [ "$mp_status" = "Healthy" ] || err "GET /health/ready mercado_pago status is '$(clean "$mp_status")', want Healthy."
-    echo "Payment readiness passed (GET /health/ready includes mercado_pago=Healthy)" ;;
+    case "$mp_status" in
+      Healthy)
+        echo "Payment readiness passed (GET /health/ready includes mercado_pago=Healthy)" ;;
+      Degraded)
+        # Tenant config (store missing/placeholder/undecryptable token), not a deploy fault.
+        echo "##vso[task.logissue type=warning]GET /health/ready mercado_pago is Degraded (tenant MercadoPago config). Deploy smoke continues." >&2
+        echo "Payment readiness warning (GET /health/ready mercado_pago=Degraded; treated as warning, not a deploy failure)" ;;
+      Unhealthy)
+        err "GET /health/ready mercado_pago status is 'Unhealthy'." ;;
+      *)
+        err "GET /health/ready mercado_pago status is '$(clean "$mp_status")', want Healthy (or Degraded warning)." ;;
+    esac ;;
   oauth-callback)
     fqdn="${2:-}"; fqdn_ok "$fqdn"
     # Follow no redirects: we want the 302 from the API callback itself.
@@ -174,10 +186,23 @@ case "$cmd" in
   fallback-off)
     : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
     # Read only the FallbackEnabled env name. Never print other env values (may hold secrets).
-    raw="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
+    # Fail closed: az failure must not look like "absent"; secretRef must not look like "absent".
+    raw=""; secret_ref=""
+    if ! raw="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
             --query "properties.template.containers[0].env[?name=='PosSettings__MercadoPago__FallbackEnabled'].value | [0]" \
-            -o tsv 2>/dev/null || true)"
+            -o tsv 2>/dev/null)"; then
+      err "az containerapp show failed reading PosSettings__MercadoPago__FallbackEnabled.value (auth/RG/app?). Cannot confirm fallback is off."
+    fi
+    if ! secret_ref="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
+            --query "properties.template.containers[0].env[?name=='PosSettings__MercadoPago__FallbackEnabled'].secretRef | [0]" \
+            -o tsv 2>/dev/null)"; then
+      err "az containerapp show failed reading PosSettings__MercadoPago__FallbackEnabled.secretRef (auth/RG/app?). Cannot confirm fallback is off."
+    fi
     val="$(clean "${raw:-}")"
+    sref="$(clean "${secret_ref:-}")"
+    if [ -n "$sref" ]; then
+      err "PosSettings__MercadoPago__FallbackEnabled is set via secretRef (name '$sref'); value cannot be verified from the plain env. Map it as a literal false in the AppHost / variable group, not a secretRef."
+    fi
     case "$val" in
       ""|false|False|FALSE|0)
         echo "MercadoPago global fallback is off (PosSettings__MercadoPago__FallbackEnabled=${val:-absent})" ;;

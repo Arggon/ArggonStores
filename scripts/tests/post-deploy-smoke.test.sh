@@ -18,7 +18,12 @@ case "$*" in
   "containerapp job execution show"*)
     n=$(( $(cat "$T_STATE" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$T_STATE"
     set -- ${EXEC_STATUSES:-Succeeded}; i=$n; [ "$i" -le $# ] || i=$#; eval echo "\${$i}"; exit 0 ;;
-  *"PosSettings__MercadoPago__FallbackEnabled"*) printf '%s\n' "${FALLBACK_VALUE-}"; exit 0 ;;
+  *"PosSettings__MercadoPago__FallbackEnabled"*)
+    [ "${AZ_FAIL-}" = 1 ] && exit 1
+    case "$*" in
+      *secretRef*) printf '%s\n' "${FALLBACK_SECRET_REF-}"; exit 0 ;;
+      *) printf '%s\n' "${FALLBACK_VALUE-}"; exit 0 ;;
+    esac ;;
   "containerapp show"*) printf '%s\n%s\n' "${LATEST-api--0000020}" "${READY-api--0000020}"; exit 0 ;;
   "containerapp revision show"*) printf '%s\n%s\n%s\n%s\n' "${ACTIVE-true}" "${HEALTH-Healthy}" "${PROV-Provisioned}" "${RUNNING-Running}"; exit 0 ;;
 esac
@@ -113,7 +118,8 @@ ARGS="ready-mp api.example.io" MUST='mercado_pago=Healthy' check "ready-mp: 200 
 grep -q 'https://api.example.io/health/ready' "$T/log" && ok "ready-mp: GET /health/ready" || ko "ready-mp: url"
 ARGS="ready-mp api.example.io" MUST='returned HTTP 503' check "ready-mp: non-200 fails" 1 'CODE=503 BODY={"status":"Unhealthy","entries":{}}'
 ARGS="ready-mp api.example.io" MUST='missing entries.mercado_pago' check "ready-mp: missing mercado_pago fails" 1 'BODY={"status":"Healthy","entries":{"PostgreSQL":{"status":"Healthy"}}}'
-ARGS="ready-mp api.example.io" MUST="mercado_pago status is 'Degraded'" check "ready-mp: Degraded fails" 1 'BODY={"status":"Degraded","entries":{"mercado_pago":{"status":"Degraded"}}}'
+ARGS="ready-mp api.example.io" MUST='type=warning' MUSTNOT='type=error' check "ready-mp: Degraded warns (exit 0)" 0 'BODY={"status":"Degraded","entries":{"mercado_pago":{"status":"Degraded"}}}'
+ARGS="ready-mp api.example.io" MUST="mercado_pago status is 'Unhealthy'" check "ready-mp: Unhealthy fails" 1 'BODY={"status":"Unhealthy","entries":{"mercado_pago":{"status":"Unhealthy"}}}'
 ARGS='ready-mp evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "ready-mp: invalid FQDN exits 2" 2
 
 # OAuth callback without code/state -> 302 error redirect
@@ -139,6 +145,8 @@ ARGS='webhook-reject evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "w
 ARGS="fallback-off" MUST='fallback is off' check "fallback-off: absent passes" 0
 ARGS="fallback-off" MUST='fallback is off' check "fallback-off: false passes" 0 FALLBACK_VALUE=false
 ARGS="fallback-off" MUST="want false/absent" check "fallback-off: true fails" 1 FALLBACK_VALUE=true
+ARGS="fallback-off" MUST='secretRef' check "fallback-off: secretRef fails closed" 1 FALLBACK_SECRET_REF=mp-fallback-secret
+ARGS="fallback-off" MUST='az containerapp show failed' check "fallback-off: az failure fails closed" 1 AZ_FAIL=1
 
 ARGS="bogus" check "usage error exits 2" 2
 
