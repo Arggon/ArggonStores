@@ -158,6 +158,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();
         services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
+        services.AddScoped<ISubscriptionPlanRepository, SubscriptionPlanRepository>();
+        services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();

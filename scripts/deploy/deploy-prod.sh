@@ -170,6 +170,9 @@ jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-r
 echo "== Unauthenticated API read is rejected (401, not the SPA fallback)"
 scripts/deploy/post-deploy-smoke.sh anon-api "$API_FQDN"
 
+echo "== HSTS on API HTTPS responses"
+scripts/deploy/post-deploy-smoke.sh hsts "$API_FQDN"
+
 echo "== Payment readiness (/health/ready includes mercado_pago)"
 scripts/deploy/post-deploy-smoke.sh ready-mp "$API_FQDN"
 

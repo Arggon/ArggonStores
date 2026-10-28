@@ -44,6 +44,10 @@ done
 [ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' "${BODY-}" > "$out"
 if [ -n "$dump" ]; then
   if [ -n "${HEADERS+x}" ]; then printf '%s' "$HEADERS" > "$dump"
+  elif [ -n "${STS_HEADER+x}" ]; then printf 'HTTP/1.1 200 OK
+Strict-Transport-Security: %s
+
+' "${STS_HEADER}" > "$dump"
   else printf 'HTTP/1.1 302 Found
 Location: %s
 
@@ -148,10 +152,20 @@ ARGS="fallback-off" MUST="want false/absent" check "fallback-off: true fails" 1 
 ARGS="fallback-off" MUST='secretRef' check "fallback-off: secretRef fails closed" 1 FALLBACK_SECRET_REF=mp-fallback-secret
 ARGS="fallback-off" MUST='az containerapp show failed' check "fallback-off: az failure fails closed" 1 AZ_FAIL=1
 
+# HSTS (#982)
+ARGS="hsts api.example.io" MUST='HSTS ok' check "hsts: max-age 31536000 passes" 0 'STS_HEADER=max-age=31536000; includeSubDomains'
+grep -q 'https://api.example.io/health' "$T/log" && ok "hsts: default path /health" || ko "hsts: url"
+ARGS="hsts api.example.io /api/products" MUST='HSTS ok' check "hsts: custom path passes" 0 'STS_HEADER=max-age=31536000'
+grep -q 'https://api.example.io/api/products' "$T/log" && ok "hsts: custom path url" || ko "hsts: custom url"
+ARGS="hsts api.example.io" MUST='missing Strict-Transport-Security' check "hsts: missing header fails" 1 HEADERS=$'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n'
+ARGS="hsts api.example.io" MUST='below 31536000' check "hsts: short max-age fails" 1 'STS_HEADER=max-age=3600'
+ARGS="hsts api.example.io" MUST='HSTS SWA ok' check "hsts: optional SWA edge passes" 0 'STS_HEADER=max-age=31536000' SMOKE_SWA_FQDN=swa.example.io
+ARGS='hsts evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "hsts: invalid FQDN exits 2" 2
+
 ARGS="bogus" check "usage error exits 2" 2
 
 # deploy-prod.sh wires every check (static: the harness for the deploy script stops at aspire).
-for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh ready-mp' 'post-deploy-smoke.sh oauth-callback' 'post-deploy-smoke.sh webhook-reject' 'post-deploy-smoke.sh fallback-off' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
+for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh hsts' 'post-deploy-smoke.sh ready-mp' 'post-deploy-smoke.sh oauth-callback' 'post-deploy-smoke.sh webhook-reject' 'post-deploy-smoke.sh fallback-off' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
   grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
 done
 

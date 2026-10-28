@@ -1,4 +1,6 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using Microsoft.Extensions.Options;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -8,6 +10,7 @@ using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -20,9 +23,30 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         _fixture = fixture;
     }
 
-    private static StoreService CreateService(PosDbContext context)
-        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher(),
-            new RefreshTokenRepository(context), new StoreActivityChecker(new StoreRepository(context), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+    private static StoreService CreateService(
+        PosDbContext context,
+        bool subscriptionsEnabled = false,
+        TimeProvider? timeProvider = null)
+    {
+        var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = subscriptionsEnabled });
+        var trial = new TrialSubscriptionOnRegister(
+            billing,
+            new SubscriptionPlanRepository(context),
+            new StoreSubscriptionRepository(context));
+        return new StoreService(
+            new StoreRepository(context),
+            new UserRepository(context),
+            new StoreSettingsRepository(context),
+            new UnitOfWork(context),
+            new BcryptPasswordHasher(),
+            new RefreshTokenRepository(context),
+            new StoreActivityChecker(
+                new StoreRepository(context),
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
+            trial,
+            timeProvider);
+    }
 
     [Fact]
     public async Task GetSummaryById_ReturnsNull_WhenStoreDoesNotExist()
@@ -59,6 +83,51 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.NotNull(store);
         Assert.Equal("Test Store", store.Name);
         Assert.Equal("teststore", store.Subdomain);
+    }
+
+    [Fact]
+    public async Task RegisterStore_SubscriptionsEnabled_CreatesTrialAndEventInSameSave()
+    {
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+
+        var fixedNow = new DateTime(2026, 3, 1, 15, 0, 0, DateTimeKind.Utc);
+        context.SubscriptionPlans.Add(SubscriptionPlan.Create(
+            SubscriptionPlan.SeedIds.B0,
+            "B0",
+            "Band 0",
+            19999.00m,
+            0m,
+            1_500_001m,
+            isSelfServe: true,
+            utcNow: fixedNow));
+        await context.SaveChangesAsync();
+
+        var clock = new FakeTimeProvider(new DateTimeOffset(fixedNow));
+        var service = CreateService(context, subscriptionsEnabled: true, timeProvider: clock);
+        var result = await service.RegisterAsync(new CreateStoreDto
+        {
+            Name = "Billing Store",
+            Address = "1 Billing St",
+            Subdomain = "billing-trial",
+            OwnerUsername = "billing-trial-owner",
+            OwnerPassword = "Test123!"
+        });
+
+        Assert.False(result.IsError);
+
+        var sub = await context.StoreSubscriptions.SingleAsync(s => s.StoreId == result.Value.StoreId);
+        Assert.Equal(SubscriptionStatus.Trial, sub.Status);
+        Assert.Null(sub.AccessMode);
+        Assert.Equal(SubscriptionPlan.SeedIds.B0, sub.PlanId);
+        Assert.Equal($"store:{result.Value.StoreId}", sub.ExternalReference);
+        Assert.Equal(fixedNow, sub.TrialStartedAt);
+        Assert.Equal(fixedNow.AddMonths(3), sub.TrialEndsAt);
+
+        var evt = await context.StoreSubscriptionEvents.SingleAsync(e => e.StoreSubscriptionId == sub.Id);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.TrialStarted, evt.Reason);
+        Assert.Equal(SubscriptionStatus.Trial, evt.ToStatus);
+        Assert.Null(evt.FromStatus);
     }
 
     [Fact]

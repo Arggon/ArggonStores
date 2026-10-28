@@ -1,4 +1,5 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
@@ -23,8 +24,10 @@ public class StoreService : IStoreService
 
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IStoreActivityChecker _storeActivityChecker;
+    private readonly ITrialSubscriptionOnRegister _trialOnRegister;
+    private readonly TimeProvider _timeProvider;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
@@ -33,6 +36,8 @@ public class StoreService : IStoreService
         _storeSettingsRepository = storeSettingsRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _trialOnRegister = trialOnRegister;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -145,7 +150,7 @@ public class StoreService : IStoreService
             request.Latitude,
             request.Longitude,
             request.Subdomain,
-            DateTime.UtcNow);
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
@@ -154,6 +159,10 @@ public class StoreService : IStoreService
         var owner = CreateOwnerUser(request, store.Id);
 
         await _userRepository.AddAsync(owner, cancellationToken);
+
+        // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
+        await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new RegisterStoreResponseDto
@@ -304,7 +313,7 @@ public class StoreService : IStoreService
             Role = UserRole.Manager,
             StoreId = storeId,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
         };
     }
 }
