@@ -544,11 +544,22 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, expectedReason, request.ExpectedRaisedAt.Value, HttpContext.RequestAborted));
+            return Ok(await _orderService.ResolveAttentionAsync(
+                id,
+                storeId.Value,
+                userId.Value,
+                expectedReason,
+                request.ExpectedRaisedAt.Value,
+                request.StockRestores,
+                HttpContext.RequestAborted));
         }
         catch (OrderNotFoundException)
         {
             return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
         }
         catch (OrderConcurrencyException ex)
         {

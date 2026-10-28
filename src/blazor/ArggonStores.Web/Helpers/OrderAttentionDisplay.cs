@@ -122,7 +122,7 @@ public static class OrderAttentionDisplay
         "refundrequired" => "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.",
         "doublecharge" => "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago.",
         "inmediation" => "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago.",
-        "partialrefund" => "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano.",
+        "partialrefund" => "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock.",
         _ => "Este pedido necesita tu atención."
     };
 

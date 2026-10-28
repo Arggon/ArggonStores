@@ -542,6 +542,10 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal>("Quantity")
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal>("QuantityRestored")
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,4)");
 
@@ -552,7 +556,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("EcommerceOrderId");
 
-                    b.ToTable("EcommerceOrderItems", (string)null);
+                    b.ToTable("EcommerceOrderItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EcommerceOrderItems_QuantityRestored", "\"QuantityRestored\" >= 0 AND \"QuantityRestored\" <= \"Quantity\"");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.MercadoPagoOAuthState", b =>

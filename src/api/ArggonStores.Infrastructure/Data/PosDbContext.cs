@@ -785,7 +785,9 @@ public class PosDbContext : DbContext
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
         {
-            entity.ToTable("EcommerceOrderItems");
+            entity.ToTable("EcommerceOrderItems", t => t.HasCheckConstraint(
+                "CK_EcommerceOrderItems_QuantityRestored",
+                "\"QuantityRestored\" >= 0 AND \"QuantityRestored\" <= \"Quantity\""));
 
             entity.HasKey(i => i.Id);
 
@@ -802,6 +804,14 @@ public class PosDbContext : DbContext
 
             entity.Property(i => i.Quantity)
                 .HasColumnType("decimal(18,3)");
+
+            // #749: per-line restored ledger for PartialRefund picks + full restores.
+            // ValueGeneratedNever so EF persists MarkFullyRestored / TryRecordRestoredQuantity
+            // updates (HasDefaultValue alone marks ValueGeneratedOnAdd and can skip UPDATEs).
+            entity.Property(i => i.QuantityRestored)
+                .HasColumnType("decimal(18,3)")
+                .HasDefaultValue(0m)
+                .ValueGeneratedNever();
 
             entity.Property(i => i.TaxRate)
                 .HasColumnType("decimal(18,4)");
