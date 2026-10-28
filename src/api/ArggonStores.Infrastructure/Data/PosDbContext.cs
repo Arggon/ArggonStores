@@ -3,6 +3,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using ArggonStores.Infrastructure.Data.Configurations.Billing;
 
 namespace ArggonStores.Infrastructure.Data;
 
@@ -36,6 +37,12 @@ public class PosDbContext : DbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<StoreCustomer> StoreCustomers => Set<StoreCustomer>();
+
+    public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
+    public DbSet<StoreSubscription> StoreSubscriptions => Set<StoreSubscription>();
+    public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
+    public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
+    public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1250,5 +1257,12 @@ public class PosDbContext : DbContext
             entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
                 .HasFilter("\"Status\" = 0");
         });
+
+        // ── Subscription billing (#973 Slice 1) ───────────────────────────────
+        modelBuilder.ApplyConfiguration(new SubscriptionPlanConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreSubscriptionConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
     }
 }

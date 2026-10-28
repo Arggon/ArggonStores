@@ -1,4 +1,6 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using Microsoft.Extensions.Options;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -21,8 +23,25 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     }
 
     private static StoreService CreateService(PosDbContext context)
-        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher(),
-            new RefreshTokenRepository(context), new StoreActivityChecker(new StoreRepository(context), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+    {
+        var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = false });
+        var trial = new TrialSubscriptionOnRegister(
+            billing,
+            new SubscriptionPlanRepository(context),
+            new StoreSubscriptionRepository(context));
+        return new StoreService(
+            new StoreRepository(context),
+            new UserRepository(context),
+            new StoreSettingsRepository(context),
+            new UnitOfWork(context),
+            new BcryptPasswordHasher(),
+            new RefreshTokenRepository(context),
+            new StoreActivityChecker(
+                new StoreRepository(context),
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
+            trial);
+    }
 
     [Fact]
     public async Task GetSummaryById_ReturnsNull_WhenStoreDoesNotExist()

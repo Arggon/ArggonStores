@@ -41,6 +41,10 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OrderAttentionHistory\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OrderAttentionHistory\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OrderAttentionHistory\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreSubscriptionEvents\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"StoreSubscriptionEvents\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptionEvents\" WHERE false;");
     }
 
     [Fact]

@@ -231,6 +231,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 // Fail-fast validation of the currency values that reach the public storefront
 // payload (task-issue-75): empty/oversized/control-character values abort startup
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments

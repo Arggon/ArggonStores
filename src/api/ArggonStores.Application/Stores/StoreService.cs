@@ -1,4 +1,5 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
@@ -23,8 +24,9 @@ public class StoreService : IStoreService
 
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IStoreActivityChecker _storeActivityChecker;
+    private readonly ITrialSubscriptionOnRegister _trialOnRegister;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
@@ -33,6 +35,7 @@ public class StoreService : IStoreService
         _storeSettingsRepository = storeSettingsRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _trialOnRegister = trialOnRegister;
     }
 
     public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -154,6 +157,10 @@ public class StoreService : IStoreService
         var owner = CreateOwnerUser(request, store.Id);
 
         await _userRepository.AddAsync(owner, cancellationToken);
+
+        // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
+        await _trialOnRegister.EnsureTrialAsync(store.Id, DateTime.UtcNow, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new RegisterStoreResponseDto
