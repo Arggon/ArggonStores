@@ -149,18 +149,18 @@
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span><strong class="text-on-surface">Tiendas:</strong> datos necesarios para preparar, entregar o retirar el pedido.</span>
+                    <span class="min-w-0 break-words"><strong class="text-on-surface">Tiendas:</strong> datos necesarios para preparar, entregar o retirar el pedido.</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         <strong class="text-on-surface">Mercado Pago:</strong> procesamiento de pagos y, para suscripciones,
                         cobros recurrentes (preapproval). Ver términos de Mercado Pago.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         @* Azure Brazil South — provisional-comments/02-azure-region-transfer.md; DPA #744. *@
                         <strong class="text-on-surface">Microsoft Azure (hosting):</strong> infraestructura en
                         <strong class="text-on-surface">Brazil South</strong> (no hay región Azure en Argentina).
@@ -182,7 +182,7 @@
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         <strong class="text-on-surface">Datos operativos de la tienda</strong>
                         (catálogo, pedidos, configuración, cuenta) tras una
                         <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
@@ -194,14 +194,14 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         @* Legal verbatim fiscal-archive paragraph (PR #987). *@
                         Al vencer el plazo de conservación operativa se eliminan catálogo, pedidos, configuración y demás datos operativos del Comercio (tras el aviso de ≥7 días por correo e in-app). Se conservan en un <strong class="text-on-surface">archivo fiscal separado</strong>, de acceso restringido: Facturas C y NC emitidas por ArggonStores (CAE/QR/XML), cobros y montos por banda, eventos de facturación (cambios de banda, avisos, bajas) y registros de pago/reembolso de Mercado Pago necesarios, durante <strong class="text-on-surface">diez (10) años</strong> desde el cierre del ejercicio al que correspondan, más los datos sujetos a retención legal hasta su liberación. Solo se conservan los datos de identificación del Comercio indispensables para esos registros.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         Datos de compradores del marketplace: mientras la cuenta esté activa y el tiempo adicional
                         necesario para cumplir el pedido, reclamos y deberes legales.
                     </span>
@@ -237,7 +237,7 @@
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.customer.refresh</code>:
                         sesión del comprador (token de actualización HttpOnly);
                         @* Duration verified: AccountController MaxAge = Jwt:RefreshTokenExpiryDays (default 7). *@
@@ -247,7 +247,7 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.session</code>:
                         marcador no secreto de sesión activa;
                         @* Same BuildCookieOptions MaxAge as refresh cookie. *@
@@ -257,7 +257,7 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         @* Program.cs AddAntiforgery: no MaxAge/Expiration → browser session cookie.
                            Legal #987 comment 6459839409 wording. *@
                         <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.antiforgery</code>:
@@ -267,7 +267,7 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <span>
+                    <span class="min-w-0 break-words">
                         <code class="text-on-surface break-all [overflow-wrap:anywhere]">__Host-mp_oauth_nonce_*</code>:
                         nonce del flujo OAuth de Mercado Pago de la tienda;
                         <strong class="text-on-surface">duración:</strong> 10 minutos / hasta completar o abandonar el flujo.
