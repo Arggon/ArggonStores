@@ -1,5 +1,7 @@
 using ArggonStores.Api.Options;
 using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -12,6 +14,14 @@ public class PosSettingsValidatorTests
 
     private static PosSettingsValidator CreateValidator(string environmentName) =>
         new(new FakeHostEnvironment(environmentName));
+
+    private static PosSettings SettingsWithFallback(bool enabled) =>
+        new()
+        {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = enabled }
+#pragma warning restore CS0618
+        };
 
     [Fact]
     public void Validate_Defaults_AreValid()
@@ -96,55 +106,91 @@ public class PosSettingsValidatorTests
         Assert.True(result.Succeeded);
     }
 
-    [Fact]
-    public void Validate_Production_FallbackEnabledTrue_Fails()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Validate_ProductionLike_FallbackEnabledTrue_Fails(string environmentName)
     {
-        var validator = CreateValidator(Environments.Production);
-        var settings = new PosSettings
-        {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
-            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = true }
-#pragma warning restore CS0618
-        };
+        var validator = CreateValidator(environmentName);
 
-        var result = validator.Validate(Options.DefaultName, settings);
+        var result = validator.Validate(Options.DefaultName, SettingsWithFallback(enabled: true));
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures!, f =>
-            f.Contains("FallbackEnabled", StringComparison.Ordinal)
-            && f.Contains("Production", StringComparison.Ordinal));
+        Assert.Contains(result.Failures!, f => f.Contains("FallbackEnabled", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Validate_Production_FallbackEnabledFalse_Passes()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Validate_ProductionLike_FallbackEnabledFalse_Passes(string environmentName)
     {
-        var validator = CreateValidator(Environments.Production);
-        var settings = new PosSettings
-        {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
-            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = false }
-#pragma warning restore CS0618
-        };
+        var validator = CreateValidator(environmentName);
 
-        var result = validator.Validate(Options.DefaultName, settings);
+        var result = validator.Validate(Options.DefaultName, SettingsWithFallback(enabled: false));
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void Validate_DevOrTesting_FallbackEnabledTrue_Passes(string environmentName)
+    {
+        var validator = CreateValidator(environmentName);
+
+        var result = validator.Validate(Options.DefaultName, SettingsWithFallback(enabled: true));
 
         Assert.True(result.Succeeded);
     }
 
     [Fact]
-    public void Validate_Development_FallbackEnabledTrue_Passes()
+    public async Task Host_Start_Production_FallbackEnabledTrue_ThrowsOptionsValidationException()
     {
-        var validator = CreateValidator(Environments.Development);
-        var settings = new PosSettings
-        {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
-            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = true }
-#pragma warning restore CS0618
-        };
+        using var host = CreateValidationHost(Environments.Production, fallbackEnabled: true);
 
-        var result = validator.Validate(Options.DefaultName, settings);
+        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
-        Assert.True(result.Succeeded);
+        Assert.Contains("FallbackEnabled", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Host_Start_Staging_FallbackEnabledTrue_ThrowsOptionsValidationException()
+    {
+        using var host = CreateValidationHost("Staging", fallbackEnabled: true);
+
+        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("FallbackEnabled", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Host_Start_Testing_FallbackEnabledTrue_Starts()
+    {
+        using var host = CreateValidationHost("Testing", fallbackEnabled: true);
+
+        await host.StartAsync();
+        await host.StopAsync();
+    }
+
+    private static IHost CreateValidationHost(string environmentName, bool fallbackEnabled)
+    {
+        return new HostBuilder()
+            .UseEnvironment(environmentName)
+            .ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PosSettings:CurrencySymbol"] = "$",
+                    ["PosSettings:CurrencyCode"] = "ARS",
+                    ["PosSettings:MercadoPago:FallbackEnabled"] = fallbackEnabled ? "true" : "false",
+                });
+            })
+            .ConfigureServices((ctx, services) =>
+            {
+                services.Configure<PosSettings>(ctx.Configuration.GetSection("PosSettings"));
+                services.AddPosSettingsValidation();
+            })
+            .Build();
     }
 
     private sealed class FakeHostEnvironment : IHostEnvironment

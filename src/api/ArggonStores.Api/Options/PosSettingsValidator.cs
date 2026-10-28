@@ -1,3 +1,4 @@
+using ArggonStores.Api.Extensions;
 using ArggonStores.Domain.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -17,7 +18,9 @@ namespace ArggonStores.Api.Options;
 /// - no control characters.
 /// The currency code must additionally be a 3-letter ISO 4217 alphabetic code.
 ///
-/// MercadoPago rollback (#981 / #978): in Production,
+/// MercadoPago rollback (#981 / #978): in production-like environments
+/// (<see cref="HostEnvironmentExtensions.IsProductionLike"/> — anything that is not
+/// Development or Testing, including Staging),
 /// <c>PosSettings:MercadoPago:FallbackEnabled</c> must be false. When true, payment
 /// runtime can charge with the platform/global access token (design D6), which would
 /// custody shopper funds outside the merchant account.
@@ -63,13 +66,15 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
             failures);
 
         // CS0618: MercadoPago global block is obsolete (per-store OAuth) but kept for
-        // the D6 rollback switch — this check exists so Production can never flip it on.
+        // the D6 rollback switch — this check exists so production-like hosts can never
+        // flip it on (same gate as Program.cs MercadoPago credential fail-fast).
 #pragma warning disable CS0618
-        if (_environment.IsProduction() && options.MercadoPago.FallbackEnabled)
+        if (_environment.IsProductionLike() && options.MercadoPago.FallbackEnabled)
 #pragma warning restore CS0618
         {
             failures.Add(
-                "PosSettings:MercadoPago:FallbackEnabled must be false in Production. " +
+                "PosSettings:MercadoPago:FallbackEnabled must be false outside Development/Testing " +
+                "(Production, Staging, and other production-like environments). " +
                 "When true, shopper charges can use the platform MercadoPago access token " +
                 "instead of the merchant's OAuth credentials (custody risk; see #981 / #978).");
         }
@@ -128,7 +133,7 @@ public static class PosSettingsOptionsExtensions
     /// <summary>
     /// Registers <see cref="PosSettingsValidator"/> and turns on
     /// <see cref="OptionsBuilderExtensions.ValidateOnStart{TOptions}(Microsoft.Extensions.Options.OptionsBuilder{TOptions})"/>
-    /// so invalid currency or Production MercadoPago fallback configuration fails at host startup.
+    /// so invalid currency or production-like MercadoPago fallback configuration fails at host startup.
     /// </summary>
     public static IServiceCollection AddPosSettingsValidation(this IServiceCollection services)
     {

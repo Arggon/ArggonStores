@@ -21,6 +21,7 @@ using ArggonStores.Api.ForwardedHeaders;
 using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Observability;
+using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Options;
 using ArggonStores.Api.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
@@ -473,7 +474,7 @@ var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? en
 // MercadoPagoConfig.AccessToken only when the rollback fallback flag is enabled
 // (design D6). In per-store mode the global block is not read for payment runtime, so no
 // global credentials are required and the static is never mutated.
-var isProduction = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
+var isProduction = builder.Environment.IsProductionLike();
 var isMercadoPagoEnabled = mercadopagoFallbackEnabled
     && builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
 
