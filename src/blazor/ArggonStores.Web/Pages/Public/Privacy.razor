@@ -3,8 +3,10 @@
 
 <PageTitle>Política de privacidad - ArggonStores</PageTitle>
 
-@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
-   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+@* Legal draft for #743 (D2). Maps to d2-payments-requirements.md D2-11 and
+   provisional-comments/04-743-terms-privacy.md + 02-azure-region-transfer.md.
+   CUIT-holder / domicile / DB registration no. are BLOCKED on #739 / #741.
+   Not legal advice. Requires Legal review + Gonzalo approval before production. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -24,27 +26,66 @@
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
     <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <p class="text-sm text-on-surface-variant leading-relaxed">
-            Este documento es un texto marco informativo y está sujeto a revisión legal.
-            <!-- TODO(legal): revisar --> El texto definitivo debe validar el alcance real del tratamiento de datos,
-            la base jurídica aplicable y la jurisdicción correspondiente antes de producción.
-        </p>
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2">
+            <p>
+                <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
+                Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
+                No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
+            </p>
+            <p>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">27/10/2026</span>
+                (America/Buenos_Aires).
+                <!-- TODO(legal): fijar fecha de vigencia al publicar. -->
+            </p>
+        </div>
     </div>
 
     <div class="flex flex-col gap-10">
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Responsable del tratamiento</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
                 ArggonStores opera la plataforma de marketplace donde tiendas locales publican y venden sus productos.
-                <!-- TODO(legal): revisar --> La identificación completa del responsable (razón social, domicilio y datos de registro)
-                debe ser completada por Legal.
+                El responsable del tratamiento de las bases propias de la plataforma es el titular del CUIT de ArggonStores
+                (Ley 25.326).
+            </p>
+            <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
+                <li>
+                    <!-- BLOCKED(#739) -->
+                    <strong class="text-on-surface">Razón social / nombre:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">CUIT:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">Domicilio legal:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">Canal para ejercer derechos (ARCO):</strong>
+                    <a href="/contact" class="text-primary font-medium hover:underline">/contact</a>
+                    <!-- TODO(business): correo dedicado de privacidad cuando exista. -->
+                </li>
+                <li>
+                    <strong class="text-on-surface">N.º de inscripción en el Registro Nacional de Bases de Datos (AAIP):</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #741; la inscripción debe hacerse con el CUIT de #739]</em>
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4">
+                Respecto de los datos de clientes finales que la tienda carga o genera en POS/storefront,
+                ArggonStores actúa en principio como <strong class="text-on-surface">encargado de tratamiento</strong>
+                y la tienda como responsable; eso se documenta en el DPA de comercios (#744), aún pendiente.
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Datos que recopilamos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Para operar pedidos y entregas, tratamos los datos que nos proporcionas al registrarte o al finalizar una compra:
+                Para operar pedidos, cuentas y la suscripción SaaS, tratamos los datos que nos proporcionás al
+                registrarte, al finalizar una compra o al dar de alta una tienda (Ley 25.326 art. 6: finalidad,
+                destinatarios, carácter obligatorio u opcional):
             </p>
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
                 <li class="flex items-start gap-2.5">
@@ -61,39 +102,106 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <!-- TODO(legal): revisar --> Datos de pago: gestionados por Mercado Pago como procesador; ArggonStores no almacena números de tarjeta.
+                    Datos de pago: gestionados por Mercado Pago como procesador; ArggonStores no almacena números de tarjeta (PAN/CVV).
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    Datos de tienda / suscripción: identificación del comercio, plan y estado de facturación SaaS
+                    <!-- BLOCKED(#739): CUIT del comercio y datos fiscales cuando existan. -->
+                    (detalle fiscal del comercio pendiente del alta ARCA / #739).
                 </li>
             </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4">
+                Algunos datos son necesarios para prestar el servicio (cuenta, pedido, pago). Si no los brindás,
+                no podremos completar el pedido o el alta. Otros pueden ser opcionales
+                <!-- TODO(legal): marcar campo a campo obligatorio vs opcional en formularios. -->
+                (pendiente de detallar campo a campo).
+            </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Uso de los datos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed">
                 Usamos tus datos para crear y administrar tu cuenta, procesar pedidos, coordinar la entrega o el retiro en tienda,
-                y darte soporte. <!-- TODO(legal): revisar --> No vendemos tus datos personales a terceros; las tiendas involucradas
-                en tu pedido reciben únicamente la información necesaria para cumplirlo.
+                cobrar la suscripción SaaS a las tiendas, cumplir obligaciones fiscales y darte soporte.
+                No vendemos tus datos personales a terceros; las tiendas involucradas en tu pedido reciben únicamente
+                la información necesaria para cumplirlo.
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Conservación y derechos</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Destinatarios y subencargados</h2>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span><strong class="text-on-surface">Tiendas:</strong> datos necesarios para preparar, entregar o retirar el pedido.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Mercado Pago:</strong> procesamiento de pagos y, para suscripciones,
+                        cobros recurrentes (preapproval). Ver términos de Mercado Pago.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Microsoft Azure (hosting):</strong> infraestructura en
+                        <strong class="text-on-surface">Brazil South</strong> (no hay región Azure en Argentina).
+                        Brasil no figura en la lista argentina de países con nivel adecuado de protección; la transferencia
+                        internacional se cubre con consentimiento / DPA de comercio (#744) y cláusulas contractuales
+                        (Res. AAIP 198/2023 / Disp. 60-E/2016) junto al DPA de Microsoft — pendiente de confirmación legal
+                        (provisional-comments/02-azure-region-transfer.md).
+                        <!-- TODO(legal): confirmar mecanismo de transferencia y si hay backup en EE.UU. a declarar. -->
+                    </span>
+                </li>
+            </ul>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Conservación y derechos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
                 Conservamos tus datos mientras tu cuenta esté activa y, luego, solo por el tiempo necesario para cumplir
                 obligaciones legales y fiscales.
-                <!-- TODO(legal): revisar --> Definir plazos de conservación concretos según la normativa aplicable.
+                <!-- TODO(legal): plazos concretos de conservación por categoría. -->
+                Los plazos concretos por categoría quedan pendientes de definición legal; la baja de la suscripción
+                no implica borrar registros fiscales que deban conservarse (#745 / #744).
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Podés ejercer los derechos de <strong class="text-on-surface">acceso, rectificación y eliminación</strong>
+                (Ley 25.326 arts. 14-16) desde tu perfil o escribiendo a
+                <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>.
+                Plazos de respuesta previstos por la ley: acceso dentro de
+                <strong class="text-on-surface">10 días</strong>; corrección dentro de
+                <strong class="text-on-surface">5 días hábiles</strong>.
             </p>
             <p class="text-base text-on-surface-variant leading-relaxed">
-                Podés acceder, rectificar o solicitar la eliminación de tus datos desde tu perfil o escribiendo a nuestro
-                canal de soporte (ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>).
+                LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326,
+                tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus
+                derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
+                Más información:
+                <a href="https://www.argentina.gob.ar/aaip/datospersonales"
+                   class="text-primary font-medium hover:underline"
+                   rel="noopener noreferrer" target="_blank">argentina.gob.ar/aaip/datospersonales</a>
+                (texto exigido por Res. AAIP 14/2018).
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Cambios en esta política</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Cookies</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                <!-- TODO(legal/eng): inventariar cookies/analytics y agregar banner si hay cookies no esenciales. -->
+                Si se usan cookies de analítica u otras no esenciales, se publicará un aviso / banner de cookies.
+                El inventario concreto aún no está cerrado en este borrador.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Cambios en esta política</h2>
             <p class="text-base text-on-surface-variant leading-relaxed">
                 Publicaremos aquí cualquier actualización de esta política, indicando la fecha de entrada en vigencia.
-                Última actualización: <span class="font-medium text-on-surface">pendiente de definición</span>.
-                <!-- TODO(legal): revisar -->
+                Última actualización (borrador): <span class="font-medium text-on-surface">27/10/2026</span>.
+                La publicación en producción requiere revisión de Legal y aprobación de Gonzalo.
             </p>
         </article>
     </div>

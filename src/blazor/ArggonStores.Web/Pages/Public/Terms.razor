@@ -3,8 +3,10 @@
 
 <PageTitle>Términos y condiciones - ArggonStores</PageTitle>
 
-@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
-   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+@* Legal draft for #743 (D2). Content maps to compliance/d2-payments-requirements.md
+   (D2-04..D2-08, D2-10, D2-12) and provisional-comments/04-743-terms-privacy.md.
+   CUIT-holder fields are placeholders BLOCKED on #739 — never invent values.
+   Not legal advice. Requires Legal review + Gonzalo approval before production. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -15,7 +17,7 @@
                 Términos y condiciones
             </h1>
             <p class="font-body text-lg text-on-dark-muted max-w-xl leading-relaxed">
-                Las reglas que rigen el uso del marketplace de ArggonStores, tanto para compradores como para tiendas.
+                Las reglas que rigen el uso del marketplace de ArggonStores y la suscripción SaaS para tiendas.
             </p>
         </div>
     </div>
@@ -24,71 +26,250 @@
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
     <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <p class="text-sm text-on-surface-variant leading-relaxed">
-            Este documento es un texto marco informativo y está sujeto a revisión legal.
-            <!-- TODO(legal): revisar --> Antes de producción, Legal debe validar cláusulas de responsabilidad,
-            jurisdicción aplicable y condiciones comerciales definitivas.
-        </p>
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2">
+            <p>
+                <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
+                Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
+                No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
+            </p>
+            <p>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">27/10/2026</span>
+                (America/Buenos_Aires).
+                <!-- TODO(legal): fijar fecha de vigencia y número de versión al publicar. -->
+            </p>
+        </div>
     </div>
 
     <div class="flex flex-col gap-10">
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Objeto</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Estos términos regulan el acceso y uso del marketplace de ArggonStores, una plataforma que conecta
-                compradores con tiendas locales de almacén. ArggonStores facilita la venta; el contrato
-                de compraventa se celebra entre el comprador y la tienda.
-                <!-- TODO(legal): revisar --> Ajustar el modelo de responsabilidad según el esquema contractual definitivo.
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Identificación del prestador</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                ArggonStores es la plataforma SaaS / marketplace operada por el titular del CUIT de la plataforma
+                (quien factura las suscripciones a las tiendas).
+            </p>
+            <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
+                <li>
+                    <!-- BLOCKED(#739): no inventar razón social / CUIT / domicilio. -->
+                    <strong class="text-on-surface">Razón social / nombre:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739: decidir titular del CUIT]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">CUIT:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">Domicilio legal:</strong>
+                    <em>[PLACEHOLDER — BLOCKED en #739]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">Canal de soporte:</strong>
+                    ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>
+                    (correo, WhatsApp y horario aún “por definir” hasta que el negocio los complete;
+                    Disp. 954/2025 art. 6 exige canal y horario publicados).
+                    <!-- TODO(business): completar correo, WhatsApp y horario reales en /contact. -->
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4">
+                Defensa del Consumidor (Argentina):
+                <a href="https://www.argentina.gob.ar/produccion/defensadelconsumidor"
+                   class="text-primary font-medium hover:underline"
+                   rel="noopener noreferrer" target="_blank">argentina.gob.ar/produccion/defensadelconsumidor</a>.
+                <!-- TODO(legal): confirmar si debe figurar también en el footer y en el checkout (#743 AC). -->
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Cuentas de usuario</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Objeto y rol del marketplace</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Estos términos regulan (a) el acceso y uso del marketplace de ArggonStores por compradores y
+                (b) la suscripción SaaS de las tiendas a la plataforma.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                ArggonStores conecta compradores con tiendas. El contrato de compraventa de bienes se celebra
+                <strong class="text-on-surface">entre el comprador y la tienda</strong>. ArggonStores no es la
+                vendedora de esos bienes.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Los pagos de los compradores por mercadería de la tienda deben acreditarse en la cuenta de
+                Mercado Pago de la <strong class="text-on-surface">tienda</strong> (OAuth / marketplace split).
+                ArggonStores solo puede cobrar un <code>application_fee</code> / <code>marketplace_fee</code>
+                cuando corresponda. <strong class="text-on-surface">ArggonStores no custodia, cobra ni liquida
+                el producido de las ventas de la tienda</strong> (Ley 11.683; requisito D2-08).
+                Las cuotas de suscripción SaaS son un cobro separado hacia la cuenta de Mercado Pago de la plataforma.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Cuentas de usuario</h2>
             <p class="text-base text-on-surface-variant leading-relaxed">
                 Para comprar en el marketplace podés registrarte con tu nombre, correo y teléfono, o finalizar el pedido
                 como invitado cuando la tienda lo permita. Sos responsable de la veracidad de los datos proporcionados
-                y del uso de tu cuenta.
+                y del uso de tu cuenta. Las tiendas se dan de alta desde
+                <a href="/marketplace/start-selling" class="text-primary font-medium hover:underline">/marketplace/start-selling</a>.
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Pedidos, precios y pagos</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Suscripción SaaS de tiendas</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Los precios son fijados por cada tienda y se muestran con la moneda correspondiente. El pago con tarjeta
-                se procesa a través de Mercado Pago; el pedido queda registrado al confirmar el checkout.
-                <!-- TODO(legal): revisar --> Incluir condiciones de facturación, impuestos aplicables y política de precios.
+                La copia pública promete: <strong class="text-on-surface">3 meses gratis</strong> y después un
+                <strong class="text-on-surface">plan mensual en ARS según el volumen de ventas</strong>, sin comisión por venta
+                (<code>StartSelling.razor</code> / milestone D2). El cobro recurrente se prevé vía Mercado Pago
+                (preapproval) desde la cuenta MP de la plataforma (#745 / seller-billing).
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Prueba gratuita:</strong> 3 meses. El comportamiento exacto al
+                        vencer el trial (método de pago obligatorio, gracia, tienda oculta o solo lectura) está
+                        <!-- TODO: task-seller-free-trial aún sin especificar en código. -->
+                        pendiente de especificación en el backlog de billing.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Precios de planes:</strong>
+                        <!-- TODO(business/finance): umbrales de volumen y montos ARS aún no fijados. -->
+                        los montos y umbrales por volumen aún no están publicados. Cuando se publiquen a consumidores
+                        finales, el precio final en ARS y la leyenda
+                        «PRECIO SIN IMPUESTOS NACIONALES» deben mostrarse según Ley 27.743 / Res. SIYC 4/2025 (D2-07).
+                        Para precios B2B a responsables inscriptos, Finance recomienda publicar “+ IVA”.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Renovación automática:</strong> solo con información previa clara
+                        (Ley 24.240 art. 4). Antes de cada renovación se debe enviar un correo con monto, período y enlace
+                        al botón de baja (D2-05). No hay cargos por preaviso, mes adelantado u otros similares al cancelar
+                        (art. 10 quáter).
+                        <!-- TODO(legal): plazo mínimo de aviso ante cambios de precio [NO VERIFICADO en D2-05]. -->
+                    </span>
+                </li>
+            </ul>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.1. BOTÓN DE BAJA DE SERVICIO</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                En el flujo de contratación de la suscripción y en el área de cuenta debe existir un enlace con la
+                etiqueta exacta <strong class="text-on-surface">«BOTÓN DE BAJA DE SERVICIO»</strong>, visible en el
+                primer acceso, sin registro previo obligatorio (Disp. 954/2025 arts. 1 y 4; Disp. 3/2026).
+                El proveedor envía el código de identificación del pedido de baja dentro de las
+                <strong class="text-on-surface">24 horas</strong> por el mismo canal (art. 5). Dentro de las
+                <strong class="text-on-surface">72 horas</strong> se envía confirmación escrita gratuita de la baja
+                al domicilio. No se cobran costos de cancelación (art. 10 quáter).
+                <!-- TODO(#745): la UI de estos botones aún no está implementada en el código; este texto fija la política. -->
+            </p>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.2. BOTÓN DE ARREPENTIMIENTO</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Enlace con la etiqueta exacta <strong class="text-on-surface">«BOTÓN DE ARREPENTIMIENTO»</strong>,
+                mismas reglas de visibilidad. Ejercicio del derecho de retracto de
+                <strong class="text-on-surface">10 días</strong> (Ley 24.240 art. 34; CCyC art. 1110).
+                <!-- TODO(#745): implementar UI; TODO(legal): aplicabilidad B2B a comercios. -->
+            </p>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.3. Reembolsos de la suscripción</h3>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Dentro de los 10 días de arrepentimiento:</strong> reintegro total (D2-06).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Después de esa ventana:</strong>
+                        <!-- TODO(legal): matriz pro-rata vs. ninguno para planes mensuales/anuales. -->
+                        la política post-ventana (prorrateo o no) queda sujeta a revisión legal; no se inventa aquí un
+                        criterio no respaldado por el documento de requisitos.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        Si se emitió factura fiscal de la suscripción, corresponde nota de crédito (NC) al reintegrar.
+                        <!-- BLOCKED(#739): tipo de comprobante (C vs A/B) depende del titular del CUIT. -->
+                    </span>
+                </li>
+            </ul>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Pedidos, precios y pagos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Los precios de los productos los fija cada tienda y se muestran en la moneda correspondiente.
+                El pago con tarjeta en el storefront / POS se procesa a través de Mercado Pago; el pedido queda
+                registrado al confirmar el checkout. ArggonStores <strong class="text-on-surface">no almacena
+                números de tarjeta (PAN/CVV)</strong>; el procesamiento usa Checkout Pro / tokenización de Mercado Pago
+                (objetivo PCI DSS SAQ A; D2-10).
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Un pedido puede ser rechazado si la tienda no puede cumplirlo (por ejemplo, sin stock); en ese caso el
+                cobro asociado no se concreta o se reembolsa según el medio de pago y las reglas de Mercado Pago.
             </p>
             <p class="text-base text-on-surface-variant leading-relaxed">
-                Un pedido puede ser rechazado si la tienda no puede cumplirlo (por ejemplo, sin stock); en ese caso el
-                cobro asociado no se concreta o se reembolsa según el medio de pago.
-                <!-- TODO(legal): revisar --> Alinear con la política de reembolsos de Mercado Pago.
+                <strong class="text-on-surface">Facturación de mercadería:</strong> la tienda es la emisora del
+                comprobante fiscal al comprador y es responsable de sus datos de factura.
+                <!-- TODO(#739 / ARCA): cuando #739 + facturación ARCA de tienda estén vivos, el merchant es el emisor. -->
+                La factura de la <em>suscripción SaaS</em> la emite el titular del CUIT de ArggonStores
+                <!-- BLOCKED(#739) -->
+                (no se usa el WSFE del comercio para ese cobro; D2-02).
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Entrega y retiro</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Entrega y retiro</h2>
             <p class="text-base text-on-surface-variant leading-relaxed">
                 Al finalizar tu pedido podés elegir envío a domicilio a la dirección indicada o retiro en tienda, según lo que
                 ofrezca cada tienda. Los tiempos de entrega son estimados y dependen de cada tienda.
-                <!-- TODO(legal): revisar --> Definir plazos máximos y cobertura geográfica.
+                <!-- TODO(legal): plazos máximos y cobertura geográfica si Legal los exige. -->
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Uso de la plataforma</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Reembolsos y contracargos de pedidos de tienda</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Los reembolsos de compras en el marketplace se gestionan según el flujo de la tienda y de Mercado Pago.
+                En el modelo split, Mercado Pago indica que los reembolsos se prorratean y el marketplace puede no poder
+                reintegrar por completo si el vendedor no tiene saldo; el diseño de reembolsos del storefront debe
+                respetar eso (D2-06).
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                <!-- TODO(legal): asignar en T&C quién responde contracargos MP (tienda vs plataforma) por cada flujo. -->
+                La asignación de responsabilidad por contracargos de Mercado Pago (tienda vs plataforma) queda pendiente
+                de revisión legal.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">8. Uso de la plataforma</h2>
             <p class="text-base text-on-surface-variant leading-relaxed">
                 Nos reservamos el derecho de suspender cuentas que usen la plataforma con fines fraudulentos, perturben
                 la operación de las tiendas o incumplan estos términos.
-                <!-- TODO(legal): revisar --> Revisar mecanismo de notificación y apelación antes de producción.
+                <!-- TODO(legal): mecanismo de notificación y apelación antes de producción (evitar cláusulas abusivas, Ley 24.240 art. 37). -->
             </p>
         </article>
 
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Modificaciones y jurisdicción</h2>
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">9. Aceptación, modificaciones y jurisdicción</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                La aceptación activa de estos términos (versión + marca de tiempo) se exige al registrarse / contratar
+                y de nuevo cuando cambie la versión (D2-12; requisito PM en #743).
+                <!-- TODO(eng): wiring de aceptación versionada aún no verificado en este PR de contenido. -->
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Publicaremos aquí cualquier actualización. El uso del marketplace después de una actualización
+                implica su aceptación solo en la medida en que la ley lo permita; cuando la versión cambie, se
+                pedirá aceptación nuevamente a las tiendas.
+            </p>
             <p class="text-base text-on-surface-variant leading-relaxed">
-                Publicaremos aquí cualquier actualización de estos términos. El uso del marketplace después de una
-                actualización implica su aceptación.
-                <!-- TODO(legal): revisar --> Definir ley aplicable y jurisdicción competente.
+                <!-- TODO(legal): ley aplicable y jurisdicción; no se puede excluir el fuero del consumidor. -->
+                <strong class="text-on-surface">Ley y jurisdicción:</strong> pendientes de redacción por Legal.
+                No se fija aquí un fuero que excluya al consumidor (Ley 24.240).
             </p>
         </article>
     </div>
