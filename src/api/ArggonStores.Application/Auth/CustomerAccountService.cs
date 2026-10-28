@@ -457,7 +457,7 @@ public class CustomerAccountService : ICustomerAccountService
             // IPaymentService owns the payment rules server-side: cash orders and
             // already-paid orders never open a preference, and the gateway call +
             // transaction row are the single source for the storefront flow too.
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(order.Id, order, storefrontBaseUrl: null, cancellationToken);
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(order.Id, order, storeSubdomain: null, cancellationToken);
             return new PaymentPreferenceResponse
             {
                 InitPoint = initPoint,
