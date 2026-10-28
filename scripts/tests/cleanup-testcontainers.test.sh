@@ -25,16 +25,19 @@ case "${1:-}" in
       if [[ "$*" == *label=arggon.ci.build=42* ]]; then
         printf '%s\n' c-build42
       else
-        printf '%s\n' c-build42 c-other c-agent
+        # c-fresh is young; c-build42/c-other are old (for --stale-hours)
+        printf '%s\n' c-build42 c-other c-fresh c-agent
       fi
     fi
     exit 0
     ;;
   inspect)
     id="${@: -1}"
+    fresh="$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-30M +%Y-%m-%dT%H:%M:%SZ)"
     case "$id" in
       c-build42) echo "/tc-postgres-42 postgres:16 2020-01-01T00:00:00Z" ;;
       c-other)   echo "/tc-postgres-other postgres:16 2020-01-01T00:00:00Z" ;;
+      c-fresh)   echo "/tc-postgres-fresh postgres:16 $fresh" ;;
       c-agent)   echo "/ado-agent-arggon-pc-2 ado-agent-arggon:1 2020-01-01T00:00:00Z" ;;
       *) echo "/unknown unknown:latest 2020-01-01T00:00:00Z" ;;
     esac
@@ -63,14 +66,25 @@ export FAKE_DOCKER_LOG="$tmp/log2"; : > "$FAKE_DOCKER_LOG"
 out="$("$SCRIPT" 2>&1)" || { echo "$out"; ko "exit 0 without BUILD_BUILDID"; }
 echo "$out" | grep -q 'removing c-build42' && ok "removes labeled non-agent" || ko "remove labeled"
 echo "$out" | grep -q 'removing c-other' && ok "removes other labeled" || ko "remove other"
+echo "$out" | grep -q 'removing c-fresh' && ok "removes fresh when no stale filter" || ko "remove fresh"
 echo "$out" | grep -qi 'REFUSING agent-like' && ok "refuses ado-agent name" || ko "refuse agent"
 grep -q 'rm -f c-agent' "$FAKE_DOCKER_LOG" && ko "must not rm agent" || ok "no rm for agent"
 
-# 3) No docker → soft exit
+# 3) --stale-hours: remove old labeled, keep young, still refuse agent
+export FAKE_DOCKER_LOG="$tmp/log3"; : > "$FAKE_DOCKER_LOG"
+out="$("$SCRIPT" --stale-hours 4 2>&1)" || { echo "$out"; ko "exit 0 with --stale-hours"; }
+echo "$out" | grep -q 'removing c-build42' && ok "stale-hours removes old container" || { echo "$out"; ko "stale removes old"; }
+echo "$out" | grep -q 'removing c-other' && ok "stale-hours removes other old" || ko "stale removes other"
+echo "$out" | grep -q 'keep c-fresh' && ok "stale-hours keeps young container" || { echo "$out"; ko "stale keeps fresh"; }
+echo "$out" | grep -qi 'REFUSING agent-like' && ok "stale-hours still refuses agent" || ko "stale refuse agent"
+grep -q 'rm -f c-fresh' "$FAKE_DOCKER_LOG" && ko "must not rm fresh under stale-hours" || ok "no rm for fresh"
+grep -q 'rm -f c-agent' "$FAKE_DOCKER_LOG" && ko "must not rm agent under stale-hours" || ok "no rm for agent under stale-hours"
+
+# 4) No docker → soft exit
 emptydir="$tmp/emptybin"; mkdir -p "$emptydir"
 out="$(PATH="$emptydir" /bin/bash "$SCRIPT" 2>&1)" && echo "$out" | grep -q 'docker not on PATH' && ok "no docker is soft OK" || { echo "$out"; ko "no docker"; }
 
-# 4) Script is executable and refuses unknown args
+# 5) Script is executable and refuses unknown args
 "$SCRIPT" --nope 2>/dev/null && ko "unknown arg" || ok "unknown arg exits non-zero"
 
 echo "cleanup-testcontainers harness: $pass passed, $fail failed"

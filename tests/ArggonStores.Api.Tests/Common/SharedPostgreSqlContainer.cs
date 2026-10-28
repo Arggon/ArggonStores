@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Threading;
 using System.Runtime.Loader;
 using Testcontainers.PostgreSql;
 
@@ -21,7 +22,7 @@ public static class SharedPostgreSqlContainer
 {
     private static readonly object Gate = new();
     private static PostgreSqlContainer? _container;
-    private static bool _hooksRegistered;
+    private static int _hooksRegistered;
 
     /// <summary>
     /// The single shared PostgreSQL 16 container, started lazily on first use.
@@ -96,22 +97,13 @@ public static class SharedPostgreSqlContainer
 
     private static void EnsureHooks()
     {
-        if (_hooksRegistered)
+        if (Interlocked.CompareExchange(ref _hooksRegistered, 1, 0) != 0)
         {
             return;
         }
 
-        lock (Gate)
-        {
-            if (_hooksRegistered)
-            {
-                return;
-            }
-
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => TryStopSync();
-            AssemblyLoadContext.Default.Unloading += _ => TryStopSync();
-            _hooksRegistered = true;
-        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => TryStopSync();
+        AssemblyLoadContext.Default.Unloading += _ => TryStopSync();
     }
 
     private static void TryStopSync()
