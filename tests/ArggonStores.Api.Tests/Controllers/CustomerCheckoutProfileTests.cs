@@ -784,6 +784,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 PreferenceId = DefaultPreferenceId
             });
 
+
+        public Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(Guid storeId, string preferenceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<MercadoPagoPreferenceResult?>(null);
+
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
             => throw new NotImplementedException("Card payments are not exercised by the account pay-now tests.");
     }

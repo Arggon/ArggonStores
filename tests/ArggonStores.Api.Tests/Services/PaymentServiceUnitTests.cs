@@ -442,24 +442,54 @@ public class PaymentServiceUnitTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // Security P2 (#907): reopen reuses the open unbound preference via GetPreference
+    // while still inside the CreatedAt window — no second CreatePreferenceAsync.
     [Fact]
-    public async Task CreatePaymentPreference_PendingRetryWithPendingTransaction_SupersedesPreferenceWithoutThrowing()
+    public async Task CreatePaymentPreference_PendingRetryWithOpenPreference_ReusesInitPoint_NoSecondCreate()
     {
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
         var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-old");
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(existing));
+        const string oldInit = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref=pref-old";
+        gateway
+            .Setup(g => g.GetPreferenceAsync(StoreId, "pref-old", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = oldInit, PreferenceId = "pref-old" });
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, RetryNow.AddMinutes(-5));
 
         var first = await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
         var second = await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
 
+        Assert.Equal(oldInit, first.InitPoint);
         Assert.Equal(first, second);
-        Assert.Equal(PreferenceId, existing.ProviderReference);
+        Assert.Equal("pref-old", existing.ProviderReference);
         Assert.Equal(PaymentStatus.Pending, existing.Status);
         transactionRepository.Verify(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()), Times.Never);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        gateway.Verify(g => g.GetPreferenceAsync(StoreId, "pref-old", It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_OpenPreferenceMissingOnMp_CreatesFresh()
+    {
+        var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
+        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-gone");
+        transactionRepository
+            .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => Rows(existing));
+        gateway
+            .Setup(g => g.GetPreferenceAsync(StoreId, "pref-gone", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MercadoPagoPreferenceResult?)null);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, RetryNow.AddMinutes(-5));
+
+        var result = await service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda");
+
+        Assert.Equal(PreferenceId, result.PreferenceId);
+        Assert.Equal(PreferenceId, existing.ProviderReference);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

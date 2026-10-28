@@ -96,6 +96,21 @@ public class PaymentService : IPaymentService
             throw new DomainValidationException(PaymentRetryPolicy.InReviewMessage);
         }
 
+        // Security P2 (#907): reuse an open unbound preference while still inside the
+        // CreatedAt retry window instead of minting another live init_point (double-charge).
+        var unboundExisting = rows.FirstOrDefault(IsUnbound);
+        if (unboundExisting is not null
+            && !string.IsNullOrWhiteSpace(unboundExisting.ProviderReference)
+            && _timeProvider.GetUtcNow() <= _retryPolicy.DeadlineFor(order.CreatedAt))
+        {
+            var reused = await _mercadoPagoGateway.GetPreferenceAsync(
+                storeId, unboundExisting.ProviderReference!, cancellationToken);
+            if (reused is not null && !string.IsNullOrWhiteSpace(reused.InitPoint))
+            {
+                return (reused.InitPoint, reused.PreferenceId);
+            }
+        }
+
         var items = order.Items.Select(item =>
         {
             // MercadoPago only accepts integer quantities >= 1. Fractional (weight-based)

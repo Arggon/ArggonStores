@@ -211,6 +211,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Security P3 (#898): MP (and our back_urls) leave payment return keys on
+        // /account/orders/{id}. Strip the shared set with replace-state so history
+        // and referrer do not keep payment_id / preference_id / etc. Reuses the
+        // same helper as the storefront (#887) — no duplicated key list.
+        PaymentReturnUrl.StripFromNavigation(Navigation);
+
         // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
