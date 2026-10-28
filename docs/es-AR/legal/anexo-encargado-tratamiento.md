@@ -13,11 +13,11 @@
 ## A.1 Identificación del encargado
 
 - **Encargado:** ArggonStores (titular del CUIT de la plataforma).
-  - Razón social / nombre: *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-  - CUIT: *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-  - Domicilio: *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-  - Firmante: *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-  - Inscripción AAIP: *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
+  - Razón social / nombre: *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+  - CUIT: *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+  - Domicilio: *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+  - Firmante: *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+  - Inscripción AAIP: *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
 - **Responsable (respecto de los datos del presente Anexo):** El Comercio.
 
 ---
@@ -49,7 +49,7 @@ ArggonStores **no** usa esos datos para fines propios ajenos al servicio (por ej
 
 4.1. El Comercio instruye a ArggonStores a tratar los datos únicamente para: (a) registrar y gestionar clientes y ventas; (b) procesar pedidos y fulfillment; (c) facilitar el cobro vía Mercado Pago en la cuenta del Comercio; (d) emitir o transmitir comprobantes cuando la integración ARCA esté activa y exista delegación vigente; (e) permitir exportación y ejercicio de derechos ARCO asistidos; (f) cumplir obligaciones legales aplicables a la Plataforma como encargado.
 
-4.2. ArggonStores no cederá los datos a terceros salvo: subencargados del §A.6, órdenes de autoridad competente, o instrucción escrita del Comercio.
+4.2. Conforme al art. 25.1 de la Ley 25.326, ArggonStores no cederá ni aplicará los datos a un fin distinto del contrato, **ni aun para su conservación**, salvo: (i) los **subencargados** que El Comercio **autoriza expresamente** en el §A.6 (y los que se incorporen con el aviso del mismo apartado); (ii) órdenes de autoridad competente; o (iii) instrucción escrita de El Comercio. La autorización del §A.6 no releva a ArggonStores de exigir a cada subencargado obligaciones de confidencialidad y seguridad compatibles con este Anexo y con el art. 9.
 
 4.3. El Comercio garantiza que tiene base legítima (Ley 25.326) para recabar y encargar el tratamiento de los datos que carga o genera en la Plataforma, y que informó a los titulares cuando corresponda.
 
@@ -57,7 +57,7 @@ ArggonStores **no** usa esos datos para fines propios ajenos al servicio (por ej
 
 ## A.5 Seguridad y confidencialidad (arts. 9 y 10)
 
-5.1. ArggonStores aplicará medidas técnicas y organizativas alineadas con las recomendaciones de la Res. AAIP 47/2018, en la medida implementada en el producto:
+5.1. ArggonStores aplicará medidas técnicas y organizativas de seguridad. Las obligaciones de seguridad del **art. 9** de la Ley 25.326 incumben también al encargado (Decreto 1558/2001 art. 25 lit. b)). La Res. AAIP 47/2018 aporta un catálogo **recomendado** (referencial); no sustituye el deber legal. El estado de implementación se describe con honestidad en la tabla siguiente y no afirma cumplimiento pleno mientras existan ítems en Proposed/TODO:
 
 | Medida | Estado en código / infra (verificado 28/10/2026) |
 |---|---|
@@ -68,7 +68,7 @@ ArggonStores **no** usa esos datos para fines propios ajenos al servicio (por ej
 | Registros de auditoría | Parciales (webhooks, OAuth); **TODO:** inventario de audit logs exigibles |
 | Separación de entornos | Dev / CI / prod vía pipelines Azure |
 
-5.2. El personal o subencargados con acceso estarán sujetos a deber de confidencialidad.
+5.2. **Confidencialidad (Ley 25.326 art. 10; Dec. 1558/2001 art. 25).** ArggonStores y su personal o subencargados con acceso a los datos del encargo guardarán secreto sobre ellos y no los divulgarán ni usarán fuera de las instrucciones de El Comercio y de este Anexo, aun después de finalizado el vínculo, en la medida exigida por el art. 10. El deber cede ante orden de autoridad competente o obligación legal, con aviso a El Comercio cuando la ley lo permita.
 
 5.3. **Incidentes:** ArggonStores notificará al Comercio **sin demora indebida** (meta operativa propuesta: **72 horas** desde el conocimiento — **TODO (abogado):** no hay plazo legal argentino fijo verificado; confirmar). La notificación describirá, en lo posible: hechos, datos afectados y medidas tomadas. El Comercio sigue siendo responsable frente a los titulares y, en su caso, frente a ARCA por comprobantes indebidos.
 
@@ -85,7 +85,7 @@ El Comercio autoriza los siguientes subencargados actuales (lista mínima verifi
 
 **No verificado en código un proveedor de email transaccional** (SendGrid, ACS Email, SMTP propio, etc.). Cualquier envío de correo (avisos de baja, incidentes, exportación) queda como **TODO (infra / producto)** y, cuando exista, deberá agregarse a esta lista con aviso previo.
 
-ArggonStores avisará al Comercio **antes** de incorporar un subencargado materialmente nuevo, con plazo razonable para oponerse por motivos fundados en protección de datos (**TODO (abogado):** plazo concreto; **TODO (producto):** página pública de subencargados).
+ArggonStores avisará al Comercio **por correo electrónico** a la dirección registrada, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá darse de baja sin recargo conforme a los Términos. (**TODO (abogado):** si el plazo debe ser 30 días; **TODO (producto):** página pública de subencargados.)
 
 ---
 
@@ -93,15 +93,15 @@ ArggonStores avisará al Comercio **antes** de incorporar un subencargado materi
 
 7.1. El alojamiento en Azure Brazil South implica transferencia internacional de los datos del encargo.
 
-7.2. Mecanismos previstos (provisionales): (a) aceptación de este Anexo por El Comercio; (b) cláusulas contractuales tipo Res. AAIP 198/2023 y/o Disp. 60-E/2016 Anexo II; (c) DPA de Microsoft. **TODO (abogado):** si el DPA de Microsoft debe presentarse ante la AAIP (Disp. 60/2016 art. 2) y qué modelo aplica a encargado→subencargado.
+7.2. Mecanismos previstos (provisionales): (a) aceptación de este Anexo por El Comercio; (b) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016); (c) DPA de Microsoft aplicable al hosting. **TODO (abogado):** si el DPA de Microsoft difiere de los modelos y debe presentarse ante la AAIP (Disp. 60-E/2016 art. 2); qué modelo aplica a la cadena encargado→subencargado; geo-backup a EE. UU. (§7.3).
 
-7.3. Si se usan regiones adicionales (p. ej. respaldos geo hacia EE. UU.), deberán listarse aquí. **TODO (infra):** confirmar si el geo-backup a South Central US está activo y documentarlo o deshabilitarlo.
+7.3. El backup geo-redundante de PostgreSQL Flexible Server en producción **no está habilitado** (confirmado en la política de deploy #940 / `prod-deploy-strategy.md`: «geo-redundant backup off»; geo-restore no disponible). La región de datos permanece **Brazil South**. Si en el futuro se habilita geo-backup u otra región, deberá listarse aquí antes de activarla y avisarse a El Comercio como cambio de subencargado / transferencia.
 
 ---
 
 ## A.8 Conservación, exportación, devolución y destrucción
 
-8.1. **Conservación operativa (política en Términos / Privacidad, PR #987):** tras suspensión por fin de prueba sin medio de pago, los datos operativos del Comercio (catálogo, pedidos, configuración, cuenta) se conservan **90 días** desde la suspensión, con aviso ≥7 días por correo e in-app antes de eliminar. **TODO (ingeniería):** en `dev` **no** se encontró un job que ejecute esa eliminación a los 90 días; hoy es compromiso documental.
+8.1. **Conservación operativa (política en Términos / Privacidad, PR #987):** tras suspensión por fin de prueba sin medio de pago, los datos operativos del Comercio (catálogo, pedidos, configuración, cuenta) se conservan **90 días** desde la suspensión, con aviso ≥7 días por correo e in-app antes de eliminar. Durante esos **90 días** posteriores a la suspensión, el encargo **continúa** a los solos fines de conservación, acceso, exportación y eventual reactivación; no habilita usos nuevos. La destrucción operativa al vencimiento se rige por el §8.5 y por los Términos. **TODO (ingeniería):** en `dev` **no** se encontró un job que ejecute esa eliminación a los 90 días; hoy es compromiso documental.
 
 8.2. **Archivo fiscal (política en Términos / Privacidad):** Facturas C / NC emitidas **por ArggonStores** por la suscripción, cobros por banda y registros de pago necesarios: **diez (10) años** desde el cierre del ejercicio, en archivo separado de acceso restringido. Eso cubre datos de facturación **de la Plataforma como responsable**, no necesariamente los comprobantes del Comercio.
 
@@ -109,7 +109,7 @@ ArggonStores avisará al Comercio **antes** de incorporar un subencargado materi
 
 8.4. **Exportación:** los Términos prometen exportación de datos del Comercio disponible en todos los estados (incluso Suspendida/Cancelada), sin condicionarla al pago. **Hallazgo de código (sorpresa):** en `dev` **no** hay endpoint ni UI de exportación CSV/JSON del Comercio. El export de cuenta de comprador del marketplace también está marcado TODO (#742). **TODO (producto / #744 AC):** implementar exportación (CSV/JSON) y flujo de borrado que preserve el archivo fiscal legal.
 
-8.5. Al terminar el encargo, ArggonStores devolverá o destruirá los datos del encargo según instrucción del Comercio, **salvo** retención legal propia o la del §8.2/8.3.
+8.5. **Fin del encargo (Ley 25.326 art. 25.2).** Una vez cumplida la prestación contractual, ArggonStores **destruirá** los datos personales tratados bajo este Anexo, salvo: (a) retención legal propia de ArggonStores en los términos de los §§8.2 y 8.3; o (b) **autorización expresa** de El Comercio para almacenarlos cuando razonablemente se presuma la posibilidad de ulteriores encargos, con las debidas condiciones de seguridad y por un período de **hasta dos (2) años**, conforme al art. 25.2. Cuando El Comercio solicite la **devolución** o exportación previa a la destrucción, ArggonStores la facilitará en formato razonable (CSV/JSON u otro acordado) y luego destruirá las copias residuales del encargo, salvo (a) o (b).
 
 ---
 
@@ -117,7 +117,7 @@ ArggonStores avisará al Comercio **antes** de incorporar un subencargado materi
 
 ArggonStores asistirá al Comercio, en la medida de las funciones del producto, para atender pedidos de acceso, rectificación y eliminación (Ley 25.326 arts. 14–16) relativos a datos tratados bajo este Anexo. Los plazos legales de respuesta frente al titular siguen siendo del **Responsable** (El Comercio), salvo que la ley atribuya deber propio al encargado.
 
-Canal de la Plataforma para coordinar: `/contact` (*[PLACEHOLDER — correo de privacidad pendiente]*).
+Canal de la Plataforma para coordinar: `/contact` (se publicará una dirección de correo de privacidad cuando esté disponible).
 
 ---
 

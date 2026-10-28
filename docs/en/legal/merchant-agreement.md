@@ -4,7 +4,7 @@
 >
 > Draft version: `2026-10-28-draft-744`. Last updated: 28/10/2026 (America/Buenos_Aires).
 >
-> Path chosen because issue #744 did not specify one: `docs/es-AR/legal/` (primary, third person «El Comercio») and `docs/en/legal/` (this translation). The DPA is [Annex A — Data processing terms](data-processing-annex.md).
+> The DPA is [Annex A — Data processing terms](data-processing-annex.md).
 
 **This is not legal advice.** A licensed lawyer/contador must confirm scope and wording before publication.
 
@@ -15,12 +15,12 @@ Spanish is authoritative if this translation conflicts with `docs/es-AR/legal/ac
 ## Parties
 
 1. **ArggonStores** (the "Platform"): the SaaS / marketplace provider, identified as the holder of the platform CUIT.
-   - **Legal name:** *[PLACEHOLDER — TODO (CUIT holder, #739/#741)]*
-   - **CUIT:** *[PLACEHOLDER — TODO (CUIT holder, #739/#741)]*
-   - **Legal domicile:** *[PLACEHOLDER — TODO (CUIT holder, #739/#741)]*
-   - **Signatory / legal representative:** *[PLACEHOLDER — TODO (CUIT holder, #739/#741)]*
-   - **AAIP National Database Registry no.:** *[PLACEHOLDER — TODO (CUIT holder, #739/#741)]*
-   - Support channel: see `/contact` (email, WhatsApp and hours: *[PLACEHOLDER — pending publication; Disp. 954/2025 art. 6]*).
+   - **Legal name:** *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+   - **CUIT:** *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+   - **Legal domicile:** *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+   - **Signatory / legal representative:** *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+   - **AAIP National Database Registry no.:** *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+   - Support channel: see `/contact` (email, WhatsApp and hours will be published when available; Disp. 954/2025 art. 6).
 
 2. **The Merchant** ("El Comercio"): the store that signs up on ArggonStores and accepts this Agreement (and Annex A) at onboarding.
    - The Merchant's tax details (CUIT, legal name, VAT status, etc.) are those the Merchant enters under **My store**. The Platform does not invent them.
@@ -91,7 +91,7 @@ Details on instructions, security, sub-processors, retention and end of processi
 
 7.1. ArggonStores is not liable for fiscal or commercial content the Merchant enters, or for outages of ARCA or Mercado Pago outside the Platform.
 
-7.2. **TODO (lawyer):** reasonable liability cap for SMEs; no exclusion of wilful misconduct or gross negligence; Ley 24.240 if the Merchant is a consumer.
+7.2. Nothing in this clause 7 limits ArggonStores' legal duties under Ley 25.326 (especially arts. 9, 10 and 25) or liability for wilful misconduct or gross negligence. **TODO (lawyer):** reasonable quantitative cap for SMEs; Ley 24.240 if the Merchant is a consumer.
 
 ---
 

@@ -4,7 +4,7 @@
 >
 > Versión de borrador: `2026-10-28-draft-744`. Última actualización del borrador: 28/10/2026 (America/Buenos_Aires).
 >
-> Ubicación elegida porque el issue #744 no fijó path: `docs/es-AR/legal/` (primario) y `docs/en/legal/` (traducción). El DPA es el [Anexo A — Encargado de tratamiento](anexo-encargado-tratamiento.md).
+> El DPA es el [Anexo A — Encargado de tratamiento](anexo-encargado-tratamiento.md).
 
 **Esto no constituye asesoramiento legal.** Un abogado o contador matriculado debe confirmar el alcance y la redacción antes de la publicación.
 
@@ -13,12 +13,12 @@
 ## Partes
 
 1. **ArggonStores** (la "Plataforma"): el prestador del servicio SaaS / marketplace, identificado como el titular del CUIT de la plataforma.
-   - **Razón social / nombre:** *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-   - **CUIT:** *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-   - **Domicilio legal:** *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-   - **Firmante / representante legal:** *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-   - **N.º de inscripción AAIP (Registro Nacional de Bases de Datos):** *[PLACEHOLDER — TODO (titular del CUIT, #739/#741)]*
-   - Canal de soporte: ver `/contact` (correo, WhatsApp y horario: *[PLACEHOLDER — pendiente de publicación; Disp. 954/2025 art. 6]*).
+   - **Razón social / nombre:** *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+   - **CUIT:** *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+   - **Domicilio legal:** *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+   - **Firmante / representante legal:** *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+   - **N.º de inscripción AAIP (Registro Nacional de Bases de Datos):** *TODO (titular del CUIT, #739/#741) — se completará antes de la publicación.*
+   - Canal de soporte: ver `/contact` (correo, WhatsApp y horario se publicarán cuando estén disponibles; Disp. 954/2025 art. 6).
 
 2. **El Comercio**: la tienda que se da de alta en ArggonStores y acepta este Acuerdo (y su Anexo A) al onboarding.
    - Los datos fiscales del Comercio (CUIT, razón social / nombre, condición frente al IVA, etc.) son los que El Comercio carga en **Mi tienda**. La Plataforma no inventa esos datos.
@@ -89,7 +89,7 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 
 7.1. ArggonStores no responde por el contenido fiscal o comercial que El Comercio carga, ni por caídas de ARCA o de Mercado Pago ajenas a la Plataforma.
 
-7.2. **TODO (abogado):** tope de responsabilidad razonable frente a PyME; exclusión de dolo y culpa grave; validez frente a Ley 24.240 si El Comercio califica como consumidor.
+7.2. Nada de lo dispuesto en esta cláusula 7 limita las obligaciones legales de ArggonStores bajo la Ley 25.326 (en especial arts. 9, 10 y 25) ni la responsabilidad por dolo o culpa grave. **TODO (abogado):** tope cuantitativo razonable frente a PyME; validez frente a Ley 24.240 si El Comercio califica como consumidor.
 
 ---
 
