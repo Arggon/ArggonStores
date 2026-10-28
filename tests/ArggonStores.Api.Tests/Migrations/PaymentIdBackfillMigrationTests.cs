@@ -30,6 +30,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        SharedPostgreSqlContainer.Retain();
         _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
         await using var context = CreateContext();
         await context.Database.EnsureDeletedAsync();
@@ -39,9 +40,16 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     // ── backfill ────────────────────────────────────────────────────────────

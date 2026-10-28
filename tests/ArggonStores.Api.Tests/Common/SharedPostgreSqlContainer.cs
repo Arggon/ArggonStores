@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Threading;
-using System.Runtime.Loader;
 using Testcontainers.PostgreSql;
 
 namespace ArggonStores.Tests.Common;
@@ -14,15 +13,21 @@ namespace ArggonStores.Tests.Common;
 /// <remarks>
 /// The container is labeled <c>arggon.testcontainers=1</c> so CI can remove it
 /// with <c>scripts/ci/cleanup-testcontainers.sh</c> even when Ryuk cannot (the
-/// self-hosted agent is Docker-outside-of-Docker / bridge-networked). Callers
-/// never need to dispose the shared container themselves; a process-exit hook
-/// and <see cref="DisposeAsync"/> stop it on a clean exit.
+/// self-hosted agent is Docker-outside-of-Docker / bridge-networked). Lifetime is
+/// refcounted: callers <see cref="Retain"/> when they start using the container
+/// and <see cref="ReleaseAsync"/> when finished (see
+/// <see cref="PostgreSqlDatabaseFixture{TTestClass}"/>). The last release runs a
+/// bounded dispose. Do not register <c>ProcessExit</c> /
+/// <c>AssemblyLoadContext.Unloading</c> hooks — those race coverlet's process-exit
+/// flush and zero out Domain/Application hits. The labeled CI <c>always()</c>
+/// cleanup remains the safety net for crashed or truncated runs.
 /// </remarks>
 public static class SharedPostgreSqlContainer
 {
     private static readonly object Gate = new();
+    private static readonly TimeSpan DisposeTimeout = TimeSpan.FromSeconds(30);
     private static PostgreSqlContainer? _container;
-    private static int _hooksRegistered;
+    private static int _retainCount;
 
     /// <summary>
     /// The single shared PostgreSQL 16 container, started lazily on first use.
@@ -31,7 +36,6 @@ public static class SharedPostgreSqlContainer
     {
         get
         {
-            EnsureHooks();
             lock (Gate)
             {
                 if (_container is not null)
@@ -62,7 +66,8 @@ public static class SharedPostgreSqlContainer
     /// Returns a connection string pointing at the shared container with an
     /// isolated database name. The database is created and the EF migrations
     /// applied by <c>PosDbContext.Database.MigrateAsync()</c> in the test's
-    /// <c>InitializeAsync</c>.
+    /// <c>InitializeAsync</c>. Call <see cref="Retain"/> once per fixture/class
+    /// that will use the container, and <see cref="ReleaseAsync"/> when done.
     /// </summary>
     public static string GetConnectionString(string databaseName)
     {
@@ -75,8 +80,37 @@ public static class SharedPostgreSqlContainer
     }
 
     /// <summary>
+    /// Registers one fixture/class as a user of the shared container. Pair with
+    /// exactly one <see cref="ReleaseAsync"/> when that fixture/class finishes.
+    /// </summary>
+    public static void Retain() => Interlocked.Increment(ref _retainCount);
+
+    /// <summary>
+    /// Drops one retain lease. When the last lease is released, stops and removes
+    /// the shared container with a bounded timeout so coverlet can still flush on
+    /// process exit. Safe if never retained (no-op when count is already zero).
+    /// </summary>
+    public static async Task ReleaseAsync()
+    {
+        var remaining = Interlocked.Decrement(ref _retainCount);
+        if (remaining > 0)
+        {
+            return;
+        }
+
+        if (remaining < 0)
+        {
+            Interlocked.Exchange(ref _retainCount, 0);
+            return;
+        }
+
+        await DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Stops and removes the shared container if it was started. Safe to call
-    /// more than once. CI also removes any leftover via the labeled cleanup step.
+    /// more than once. Bounded so a hung Docker stop cannot block coverlet flush.
+    /// CI also removes any leftover via the labeled cleanup step.
     /// </summary>
     public static async Task DisposeAsync()
     {
@@ -92,25 +126,9 @@ public static class SharedPostgreSqlContainer
             return;
         }
 
-        await container.DisposeAsync().ConfigureAwait(false);
-    }
-
-    private static void EnsureHooks()
-    {
-        if (Interlocked.CompareExchange(ref _hooksRegistered, 1, 0) != 0)
-        {
-            return;
-        }
-
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => TryStopSync();
-        AssemblyLoadContext.Default.Unloading += _ => TryStopSync();
-    }
-
-    private static void TryStopSync()
-    {
         try
         {
-            DisposeAsync().GetAwaiter().GetResult();
+            await container.DisposeAsync().AsTask().WaitAsync(DisposeTimeout).ConfigureAwait(false);
         }
         catch
         {

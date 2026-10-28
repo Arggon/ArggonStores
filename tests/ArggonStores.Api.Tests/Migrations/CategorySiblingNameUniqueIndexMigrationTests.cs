@@ -35,6 +35,7 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        SharedPostgreSqlContainer.Retain();
         _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
 
         await using var context = CreateContext();
@@ -52,8 +53,15 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     [Fact]

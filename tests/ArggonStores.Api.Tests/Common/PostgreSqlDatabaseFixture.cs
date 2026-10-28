@@ -53,6 +53,7 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        SharedPostgreSqlContainer.Retain();
         _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
         _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
 
@@ -62,10 +63,17 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        if (_connectionString is not null)
+        try
         {
-            await using var context = CreateContext();
-            await context.Database.EnsureDeletedAsync();
+            if (_connectionString is not null)
+            {
+                await using var context = CreateContext();
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
         }
     }
 
