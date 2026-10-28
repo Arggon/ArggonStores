@@ -84,6 +84,18 @@ public record CreateStoreDto
     [Required]
     [RegularExpression(@".*\S.*")]
     public string? OwnerPassword { get; set; }
+
+    /// <summary>
+    /// Client must send true after showing the current Merchant Agreement (#1004).
+    /// Version is assigned server-side; a client-supplied version is ignored.
+    /// </summary>
+    public bool AcceptTerms { get; set; }
+
+    /// <summary>
+    /// Client must send true after showing the current DPA annex (#1004).
+    /// Version is assigned server-side; a client-supplied version is ignored.
+    /// </summary>
+    public bool AcceptDpa { get; set; }
 }
 
 public record UpdateStoreDto
@@ -133,4 +145,36 @@ public record StoreProductResult
     public decimal Stock { get; init; }
     public decimal Price { get; init; }
     public double? Distance { get; init; }
+}
+
+/// <summary>Published version ids the UI must show and require checkboxes for (#1004 / #975).</summary>
+public record MerchantAgreementCurrentVersionsDto
+{
+    public string TermsVersion { get; init; } = string.Empty;
+    public string DpaVersion { get; init; } = string.Empty;
+    /// <summary>Repo-relative path of the Spanish Merchant Agreement draft.</summary>
+    public string TermsDocumentPath { get; init; } = "docs/es-AR/legal/acuerdo-con-el-comercio.md";
+    /// <summary>Repo-relative path of the Spanish DPA annex draft.</summary>
+    public string DpaDocumentPath { get; init; } = "docs/es-AR/legal/anexo-encargado-tratamiento.md";
+}
+
+/// <summary>Whether the store has accepted the currently published Terms and DPA versions.</summary>
+public record MerchantAgreementAcceptanceStatusDto
+{
+    public string CurrentTermsVersion { get; init; } = string.Empty;
+    public string CurrentDpaVersion { get; init; } = string.Empty;
+    public string? AcceptedTermsVersion { get; init; }
+    public string? AcceptedDpaVersion { get; init; }
+    public DateTimeOffset? TermsAcceptedAtUtc { get; init; }
+    public DateTimeOffset? DpaAcceptedAtUtc { get; init; }
+    public bool TermsCurrent { get; init; }
+    public bool DpaCurrent { get; init; }
+    public bool AllCurrent { get; init; }
+}
+
+/// <summary>Client only sends accepted=true flags; versions are server-assigned (#1004).</summary>
+public record AcceptMerchantAgreementDto
+{
+    public bool AcceptTerms { get; set; }
+    public bool AcceptDpa { get; set; }
 }

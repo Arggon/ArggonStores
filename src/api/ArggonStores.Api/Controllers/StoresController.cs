@@ -8,6 +8,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
@@ -26,6 +27,7 @@ namespace ArggonStores.Api.Controllers;
 public class StoresController : ControllerBase
 {
     private readonly IStoreService _storeService;
+    private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
@@ -38,6 +40,7 @@ public class StoresController : ControllerBase
 
     public StoresController(
         IStoreService storeService,
+        IMerchantAgreementAcceptanceService merchantAgreementAcceptance,
         IStoreProductService storeProductService,
         IStoreInventoryService storeInventoryService,
         IStoreProductPriceService storeProductPriceService,
@@ -49,6 +52,7 @@ public class StoresController : ControllerBase
         ILogger<StoresController> logger)
     {
         _storeService = storeService;
+        _merchantAgreementAcceptance = merchantAgreementAcceptance;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
@@ -288,6 +292,57 @@ public class StoresController : ControllerBase
         }
     }
 
+
+    /// <summary>
+    /// Published Merchant Agreement + DPA version ids for signup checkboxes (#1004 / #975).
+    /// Anonymous so Create Store can render the click-wrap before an account exists.
+    /// </summary>
+    [HttpGet("agreement-versions")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(MerchantAgreementCurrentVersionsDto), StatusCodes.Status200OK)]
+    public ActionResult<MerchantAgreementCurrentVersionsDto> GetAgreementVersions()
+        => Ok(_merchantAgreementAcceptance.GetCurrentVersions());
+
+    /// <summary>
+    /// Whether the caller's store has accepted the currently published Terms and DPA (#1004).
+    /// Product Designer (#975) uses this to gate renewal / version-bump UI.
+    /// </summary>
+    [HttpGet("{id:guid}/agreement-acceptance")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> GetAgreementAcceptance(Guid id)
+        => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
+
+    /// <summary>
+    /// Re-accept the currently published Terms and/or DPA (version bump or renewal) (#1004).
+    /// Client sends accepted=true flags only; versions are assigned server-side.
+    /// </summary>
+    [HttpPost("{id:guid}/agreement-acceptance")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> AcceptAgreement(
+        Guid id,
+        [FromBody] AcceptMerchantAgreementDto request)
+    {
+        if (User.GetUserId() is not { } userId)
+            return Forbid();
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var result = await _merchantAgreementAcceptance.AcceptCurrentAsync(
+            id, userId, request, ip, userAgent, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Agreement acceptance rejected for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+
+        return Ok(result.Value);
+    }
+
     [HttpGet("subdomain/{subdomain}")]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
@@ -308,7 +363,10 @@ public class StoresController : ControllerBase
         // No catch — an unexpected exception here goes to the global exception
         // handler, which returns a generic 500 that never echoes exception detail
         // to this anonymous endpoint.
-        var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
+        // #1004: IP/UA are server-captured for the append-only acceptance audit; versions are not client-supplied.
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var result = await _storeService.RegisterAsync(request, ip, userAgent, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Error registering store: {Error}", result.FirstError.Description);

@@ -609,6 +609,50 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("MercadoPagoOAuthStates");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MerchantAgreementAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("DocumentType")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("DocumentVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "DocumentType")
+                        .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType");
+
+                    b.HasIndex("StoreId", "DocumentType", "AcceptedAtUtc")
+                        .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
+
+                    b.ToTable("MerchantAgreementAcceptances", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantAgreementAcceptances_DocumentType", "\"DocumentType\" IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1919,6 +1963,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MerchantAgreementAcceptance", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

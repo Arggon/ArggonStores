@@ -23,6 +23,7 @@ public class PosDbContext : DbContext
     public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
     public DbSet<OrderAttentionHistory> OrderAttentionHistory => Set<OrderAttentionHistory>();
+    public DbSet<MerchantAgreementAcceptance> MerchantAgreementAcceptances => Set<MerchantAgreementAcceptance>();
     public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Store> Stores => Set<Store>();
@@ -788,6 +789,38 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(h => new { h.OrderId, h.CreatedAt })
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
+        });
+
+        // #1004: append-only merchant Terms/DPA click-wrap. UPDATE/DELETE rejected by
+        // trg_MerchantAgreementAcceptances_append_only (AddMerchantAgreementAcceptance migration).
+        // UserId has no FK on purpose (audit must survive a user delete). Store FK is Restrict.
+        modelBuilder.Entity<MerchantAgreementAcceptance>(entity =>
+        {
+            entity.ToTable("MerchantAgreementAcceptances", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementAcceptances_DocumentType",
+                    "\"DocumentType\" IN (1, 2)");
+            });
+
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Id).ValueGeneratedNever();
+            entity.Property(a => a.DocumentType).HasConversion<short>();
+            entity.Property(a => a.DocumentVersion).IsRequired().HasMaxLength(MerchantAgreementAcceptance.DocumentVersionMaxLength);
+            entity.Property(a => a.AcceptedAtUtc).IsRequired();
+            entity.Property(a => a.IpAddress).HasMaxLength(MerchantAgreementAcceptance.IpAddressMaxLength);
+            entity.Property(a => a.UserAgent).HasMaxLength(MerchantAgreementAcceptance.UserAgentMaxLength);
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(a => a.StoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(a => new { a.StoreId, a.DocumentType, a.AcceptedAtUtc })
+                .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
+
+            entity.HasIndex(a => new { a.StoreId, a.DocumentType })
+                .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType");
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
