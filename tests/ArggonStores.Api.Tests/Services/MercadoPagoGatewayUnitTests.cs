@@ -302,6 +302,83 @@ public class MercadoPagoGatewayUnitTests
         Assert.False(body.TryGetProperty("auto_return", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String);
     }
 
+    // ── #892 account "Pagar ahora" back_urls ──────────────────────────────────
+
+    private static MercadoPagoPreferenceRequest NewAccountPreferenceRequest(Guid orderId) => new()
+    {
+        ExternalReference = orderId.ToString(),
+        Items = NewPreferenceRequest().Items,
+        AccountReturnOrderId = orderId
+    };
+
+    [Fact]
+    public async Task CreatePreference_AccountPayNow_HttpsBase_SetsBackUrlsToAccountOrderPage_AndAutoReturnApproved()
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
+            new PosSettings { StorefrontBaseUrl = "https://shop.example.com/", ApiBaseUrl = "https://evil-host.example.net" });
+
+        await gateway.CreatePreferenceAsync(StoreA, NewAccountPreferenceRequest(OrderA));
+
+        var body = Body(preferenceClient, 0);
+        var expected = $"https://shop.example.com/account/orders/{OrderA}?paymentStatus=";
+        var backUrls = body.GetProperty("back_urls");
+        Assert.Equal(expected + "success", backUrls.GetProperty("success").GetString());
+        Assert.Equal(expected + "pending", backUrls.GetProperty("pending").GetString());
+        Assert.Equal(expected + "failure", backUrls.GetProperty("failure").GetString());
+        Assert.Equal("approved", body.GetProperty("auto_return").GetString());
+    }
+
+    [Fact]
+    public async Task CreatePreference_AccountPayNow_TwoStores_EachOrderGetsItsOwnPage()
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
+            new PosSettings { StorefrontBaseUrl = "https://shop.example.com" });
+
+        await gateway.CreatePreferenceAsync(StoreA, NewAccountPreferenceRequest(OrderA));
+        await gateway.CreatePreferenceAsync(StoreB, NewAccountPreferenceRequest(OrderB));
+
+        Assert.Equal($"https://shop.example.com/account/orders/{OrderA}?paymentStatus=success",
+            Body(preferenceClient, 0).GetProperty("back_urls").GetProperty("success").GetString());
+        Assert.Equal($"https://shop.example.com/account/orders/{OrderB}?paymentStatus=success",
+            Body(preferenceClient, 1).GetProperty("back_urls").GetProperty("success").GetString());
+        Assert.Equal("Bearer STORE_B_ACCESS_TOKEN", preferenceClient.AuthorizationHeader(1));
+    }
+
+    [Fact]
+    public async Task CreatePreference_AccountPayNow_HttpBase_SetsBackUrlsButNoAutoReturn()
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
+            new PosSettings { StorefrontBaseUrl = "http://localhost:5002" });
+
+        await gateway.CreatePreferenceAsync(StoreA, NewAccountPreferenceRequest(OrderA));
+
+        var body = Body(preferenceClient, 0);
+        Assert.Equal($"http://localhost:5002/account/orders/{OrderA}?paymentStatus=success",
+            body.GetProperty("back_urls").GetProperty("success").GetString());
+        Assert.False(body.TryGetProperty("auto_return", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not a url")]
+    [InlineData("ftp://shop.example.com")]
+    public async Task CreatePreference_AccountPayNow_NoUsableBase_SendsNoBackUrlsOrAutoReturn(string? storefrontBaseUrl)
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
+            new PosSettings { StorefrontBaseUrl = storefrontBaseUrl });
+
+        await gateway.CreatePreferenceAsync(StoreA, NewAccountPreferenceRequest(OrderA));
+
+        var body = Body(preferenceClient, 0);
+        Assert.False(body.TryGetProperty("back_urls", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.Object);
+        Assert.False(body.TryGetProperty("auto_return", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String);
+    }
+
     [Fact]
     public async Task ProcessCardPayment_SendsStoreAccessToken_AndNeverMutatesGlobalStatic()
     {

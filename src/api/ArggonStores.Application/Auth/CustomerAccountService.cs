@@ -457,7 +457,9 @@ public class CustomerAccountService : ICustomerAccountService
             // IPaymentService owns the payment rules server-side: cash orders and
             // already-paid orders never open a preference, and the gateway call +
             // transaction row are the single source for the storefront flow too.
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(order.Id, order, storeSubdomain: null, cancellationToken);
+            // #892: the preference returns the shopper to this order's account page
+            // (back_urls built from configuration only; see MercadoPagoGateway).
+            var (initPoint, preferenceId) = await _paymentService.CreateAccountPaymentPreferenceAsync(order.Id, order, cancellationToken);
             return new PaymentPreferenceResponse
             {
                 InitPoint = initPoint,
