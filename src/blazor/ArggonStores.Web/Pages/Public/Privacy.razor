@@ -52,8 +52,8 @@
         </div>
     </div>
 
-    <div class="flex flex-col gap-10 min-w-0 break-words [overflow-wrap:anywhere]">
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+    <div class="flex flex-col gap-10 min-w-0 break-words wrap-anywhere">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Responsable del tratamiento</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 ArggonStores opera la plataforma de marketplace donde tiendas locales publican y venden sus productos.
@@ -95,7 +95,7 @@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Datos que recopilamos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 Para operar pedidos, cuentas y la suscripción SaaS, tratamos los datos que nos proporcionás al
@@ -134,7 +134,7 @@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Uso de los datos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Usamos tus datos para crear y administrar tu cuenta, procesar pedidos, coordinar la entrega o el retiro en tienda,
@@ -144,7 +144,7 @@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Destinatarios y subencargados</h2>
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
                 <li class="flex items-start gap-2.5 min-w-0">
@@ -173,7 +173,7 @@
             </ul>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Conservación y derechos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 Conservamos tus datos mientras tu cuenta esté activa y, luego, por los plazos que siguen
@@ -221,13 +221,13 @@
                 derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
                 Más información:
                 <a href="https://www.argentina.gob.ar/aaip/datospersonales"
-                   class="text-primary font-medium hover:underline break-all [overflow-wrap:anywhere]"
+                   class="text-primary font-medium hover:underline break-all wrap-anywhere"
                    rel="noopener noreferrer" target="_blank">argentina.gob.ar/aaip/datospersonales</a>
                 (texto exigido por Res. AAIP 14/2018).
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Cookies</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 @* Legal #987 (comment 6459656110) + code-verified durations (see file header). *@
@@ -238,7 +238,7 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.customer.refresh</code>:
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.customer.refresh</code>:
                         sesión del comprador (token de actualización HttpOnly);
                         @* Duration verified: AccountController MaxAge = Jwt:RefreshTokenExpiryDays (default 7). *@
                         <strong class="text-on-surface">duración:</strong> la del refresh token configurado
@@ -248,7 +248,7 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.session</code>:
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.session</code>:
                         marcador no secreto de sesión activa;
                         @* Same BuildCookieOptions MaxAge as refresh cookie. *@
                         <strong class="text-on-surface">duración:</strong> alineada a la sesión del comprador
@@ -260,7 +260,7 @@
                     <span class="min-w-0 break-words">
                         @* Program.cs AddAntiforgery: no MaxAge/Expiration → browser session cookie.
                            Legal #987 comment 6459839409 wording. *@
-                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.antiforgery</code>:
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.antiforgery</code>:
                         protección CSRF;
                         <strong class="text-on-surface">duración:</strong> cookie de sesión (se elimina al cerrar el navegador), mientras el código no fije un plazo.
                     </span>
@@ -268,7 +268,7 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">__Host-mp_oauth_nonce_*</code>:
+                        <code class="text-on-surface break-all wrap-anywhere">__Host-mp_oauth_nonce_*</code>:
                         nonce del flujo OAuth de Mercado Pago de la tienda;
                         <strong class="text-on-surface">duración:</strong> 10 minutos / hasta completar o abandonar el flujo.
                     </span>
@@ -276,7 +276,7 @@
             </ul>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 El carrito del storefront se guarda en <strong class="text-on-surface">localStorage</strong> del navegador
-                (no es cookie; clave <code class="text-on-surface break-all [overflow-wrap:anywhere]">storefront_cart_*</code>):
+                (no es cookie; clave <code class="text-on-surface break-all wrap-anywhere">storefront_cart_*</code>):
                 finalidad = recordar ítems entre visitas;
                 <strong class="text-on-surface">duración:</strong> hasta que lo vacíes o borres los datos del sitio.
                 Es estrictamente necesario para esa función de compra.
@@ -287,7 +287,7 @@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words [overflow-wrap:anywhere]">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Cambios en esta política</h2>
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Publicaremos aquí cualquier actualización de esta política, indicando la fecha de entrada en vigencia.
