@@ -1,0 +1,66 @@
+using ArggonStores.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArggonStores.Infrastructure.Data.Configurations.Billing;
+
+public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<StoreSubscription>
+{
+    public void Configure(EntityTypeBuilder<StoreSubscription> entity)
+    {
+        entity.ToTable("StoreSubscriptions", t =>
+        {
+            // Status ints: Trial=0 … Cancelled=6
+            t.HasCheckConstraint(
+                "CK_StoreSubscriptions_Status",
+                "\"Status\" IN (0, 1, 2, 3, 4, 5, 6)");
+            // AccessMode required iff AwaitingPaymentMethod (2); values EndOfTrialGrace=0, BillingOnly=1
+            t.HasCheckConstraint(
+                "CK_StoreSubscriptions_AccessMode",
+                "(\"Status\" <> 2 AND \"AccessMode\" IS NULL) OR (\"Status\" = 2 AND \"AccessMode\" IN (0, 1))");
+        });
+
+        entity.HasKey(s => s.Id);
+        entity.Property<uint>("xmin").IsRowVersion();
+
+        entity.Property(s => s.Status).HasConversion<int>();
+        entity.Property(s => s.AccessMode).HasConversion<int?>();
+        entity.Property(s => s.ExternalReference).IsRequired().HasMaxLength(128);
+        entity.Property(s => s.MpPreapprovalId).HasMaxLength(128);
+        entity.Property(s => s.MpPayerId).HasMaxLength(128);
+        entity.Property(s => s.MpCardIdLast4).HasMaxLength(4);
+        entity.Property(s => s.CancelReason).HasMaxLength(64);
+        entity.Property(s => s.VolumeSnapshotArs).HasColumnType("numeric(18,2)");
+
+        entity.HasIndex(s => s.StoreId).IsUnique().HasDatabaseName("UQ_StoreSubscriptions_StoreId");
+        entity.HasIndex(s => s.ExternalReference).IsUnique().HasDatabaseName("UQ_StoreSubscriptions_ExternalReference");
+        entity.HasIndex(s => s.MpPreapprovalId)
+            .IsUnique()
+            .HasFilter("\"MpPreapprovalId\" IS NOT NULL")
+            .HasDatabaseName("IX_StoreSubscriptions_MpPreapprovalId");
+
+        entity.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(s => s.StoreId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<SubscriptionPlan>()
+            .WithMany()
+            .HasForeignKey(s => s.PlanId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<SubscriptionPlan>()
+            .WithMany()
+            .HasForeignKey(s => s.SuggestedPlanId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
+
+        entity.HasOne<SubscriptionPlan>()
+            .WithMany()
+            .HasForeignKey(s => s.PendingPlanId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
+    }
+}

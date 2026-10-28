@@ -1,5 +1,6 @@
 using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -37,7 +38,8 @@ public class StoreServiceUnitTests
             unitOfWork.Object,
             passwordHasher.Object,
             (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
-            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object);
+            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")

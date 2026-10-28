@@ -1,0 +1,57 @@
+using System.Xml.Linq;
+
+namespace ArggonStores.Tests.Billing;
+
+/// <summary>
+/// T-arch-1: Application.Billing must not reference shopper MP ports or Payments.
+/// </summary>
+public class BillingArchitectureTests
+{
+    private static readonly string RepoRoot = Path.GetFullPath(
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+    [Fact]
+    public void ApplicationBilling_HasNoReferenceToMercadoPagoGatewayOrStoreResolverOrPayments()
+    {
+        var billingDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing");
+        Assert.True(Directory.Exists(billingDir), $"Missing {billingDir}");
+
+        var forbidden = new[]
+        {
+            "IMercadoPagoGateway",
+            "IStoreMercadoPagoResolver",
+            "ArggonStores.Application.Payments",
+            "IFiscalInvoicingGateway",
+            "WSAA",
+            "WSFE",
+        };
+
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(billingDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            foreach (var token in forbidden)
+            {
+                if (text.Contains(token, StringComparison.Ordinal))
+                    violations.Add($"{Path.GetFileName(file)}: {token}");
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "Application.Billing references forbidden payments/fiscal ports:\n  - " +
+            string.Join("\n  - ", violations));
+    }
+
+    [Fact]
+    public void ApplicationProject_StillDoesNotReferenceInfrastructure()
+    {
+        var projectFile = XDocument.Load(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Application", "ArggonStores.Application.csproj"));
+        var refs = projectFile.Descendants("ProjectReference")
+            .Select(e => e.Attribute("Include")?.Value ?? "")
+            .Where(v => v.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase)
+                        || v.Contains("ArggonStores.Api", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        Assert.Empty(refs);
+    }
+}
