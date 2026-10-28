@@ -123,7 +123,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "1 Billing St",
             Subdomain = "billing-trial",
             OwnerUsername = "billing-trial-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
 
         Assert.False(result.IsError);
