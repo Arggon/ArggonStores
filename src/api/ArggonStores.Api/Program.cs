@@ -231,6 +231,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 // Fail-fast validation of the currency values that reach the public storefront
 // payload (task-issue-75): empty/oversized/control-character values abort startup
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments
@@ -562,9 +567,24 @@ if (isMercadoPagoEnabled)
     }
 }
 
+// HSTS for Production-like hosts (ACA ingress terminates TLS; Kestrel must emit the header —
+// confirmed absent on prod /health at 2026-10-28). Conservative max-age; no preload (#982).
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromSeconds(31_536_000); // 365 days
+    options.IncludeSubDomains = true;
+    options.Preload = false;
+});
+
 var app = builder.Build();
 
 app.UseAppForwardedHeaders();
+
+if (app.Environment.IsProductionLike())
+{
+    // After forwarded headers so Request.IsHttps reflects X-Forwarded-Proto from ACA.
+    app.UseHsts();
+}
 
 app.UseExceptionHandler(appBuilder =>
 {

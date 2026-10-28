@@ -85,6 +85,7 @@ BEGIN
         problems := problems || ARRAY(
             SELECT format('%I has %s on append-only %s', r.rolname, x.priv, x.rel)
             FROM (VALUES ('OrderAttentionHistory', 'UPDATE'), ('OrderAttentionHistory', 'DELETE'),
+                  ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
                          ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)
             WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL

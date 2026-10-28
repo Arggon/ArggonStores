@@ -41,6 +41,27 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OrderAttentionHistory\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OrderAttentionHistory\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OrderAttentionHistory\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreSubscriptionEvents\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"StoreSubscriptionEvents\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptionEvents\" WHERE false;");
+    }
+
+    [Fact]
+    public async Task AppLogin_BillingTables_PlansSelectOnly_AndNoDeleteOnLedger()
+    {
+        // Data N4 / S1: plans SELECT-only; subscriptions/charges/hooks SIU (no DELETE).
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionPlans\";") >= 0);
+        await AssertDeniedAsync(app, "INSERT INTO \"SubscriptionPlans\" SELECT * FROM \"SubscriptionPlans\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionPlans\" SET \"DisplayName\" = \"DisplayName\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionPlans\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreSubscriptions\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptions\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionCharges\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionInvoiceHooks\" WHERE false;");
     }
 
     [Fact]
