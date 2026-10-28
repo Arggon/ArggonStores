@@ -14,28 +14,12 @@ public class StoreCrudService : IStoreCrudService
         _cache = cache;
     }
 
-    private static readonly QueryOptions StoreListOptions = new()
-    {
-        StaleTime = TimeSpan.FromMinutes(5),
-        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
-        RetryCount = 2,
-    };
-
     private static readonly QueryOptions StoreDetailOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
         AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
         RetryCount = 2,
     };
-
-    public Task<QueryResult<List<StoreSummaryDto>>> GetStoresAsync(CancellationToken ct = default)
-    {
-        var key = QueryKeys.Stores();
-        return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<StoreSummaryDto>>("/api/stores", ct),
-            StoreListOptions,
-            ct);
-    }
 
     public Task<QueryResult<StoreDto>> GetStoreAsync(Guid id, CancellationToken ct = default)
     {
@@ -53,12 +37,6 @@ public class StoreCrudService : IStoreCrudService
             () => _apiClient.GetAsync<StoreDto>($"/api/stores/subdomain/{subdomain}", ct),
             StoreDetailOptions,
             ct);
-    }
-
-    public Task<StoreDto> CreateStoreAsync(CreateStoreDto request, CancellationToken ct = default)
-    {
-        _cache.InvalidateByPrefix("stores");
-        return _apiClient.PostAsync<StoreDto>("/api/stores", request, ct);
     }
 
     public Task<RegisterStoreResponseDto> RegisterStoreAsync(CreateStoreDto request, CancellationToken ct = default)

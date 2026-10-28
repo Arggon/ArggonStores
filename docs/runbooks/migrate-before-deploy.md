@@ -15,7 +15,7 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 `yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
 hand. There are two ways to satisfy it.
 
-### Automated (default for master deploys, #820)
+### Automated (default for manual master deploys, #820)
 
 The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
@@ -23,7 +23,7 @@ accepts Microsoft Entra sign-in; password auth is off. The deploy step runs unde
 Microsoft Entra admin on the server. Before `aspire deploy` it runs
 `scripts/deploy/apply-migrations.sh apply`:
 
-1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`), then
+1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`) and `dotnet restore` of the API startup project (so a clean hosted agent has `project.assets.json` before `dotnet ef`; see build 636 / NETSDK1004), then
    `dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api
    --self-contained -r linux-x64` from the exact commit being deployed. The build uses a
    placeholder connection string: no token exists yet.
@@ -56,6 +56,47 @@ and no lock_timeout, so DDL could queue behind app locks and block every reader 
 An empty value means the default (`5s` / `900`), because ADO passes unset pipeline variables as
 empty strings. Invalid values stop the script with exit 2 before any build or token. The step log names the
 cause when the bundle fails on either timeout.
+
+**Prod deploy stage:** `azure-pipelines.yml` passes `MIGRATION_COMMAND_TIMEOUT` to
+`deploy-prod.sh` explicitly, defaulting to `900` (an unset or empty value also resolves to 900,
+because `coalesce` skips both). A `MIGRATION_COMMAND_TIMEOUT` value in variable group
+`arggonstores-prod` overrides it. A queue-time override only works if the variable is also defined
+in the pipeline's UI with "Let users override this value when running this pipeline"; it isn't
+today, so use the variable group. `MIGRATION_LOCK_TIMEOUT` is not mapped, so prod keeps `5s`.
+
+`0` (no command timeout) is for the **D2 release only** (`AddCatalogOwnership`, see
+[catalog-ownership-migration.md](catalog-ownership-migration.md)). It is never the standing
+default: `lock_timeout` only bounds waiting for a lock, and once a statement holds ACCESS
+EXCLUSIVE nothing client-side cancels it.
+
+#### REQUIRED: D2-only `MIGRATION_COMMAND_TIMEOUT=0` (set, then delete)
+
+Gonzalo does these by hand; agents don't change the variable group.
+
+1. **Before queuing the D2 deploy:** in ADO > Pipelines > Library > `arggonstores-prod`, add
+   `MIGRATION_COMMAND_TIMEOUT` = `0` (plain, not secret) and save.
+2. **Verify:** the group shows `MIGRATION_COMMAND_TIMEOUT = 0`, and in the D2 run the migrate
+   step logs `Postgres Entra sign-in as ... (lock_timeout=5s, command timeout 0s; 0 = none)`.
+3. Run D2 in the maintenance window. With no command timeout the run is still bounded by the
+   deploy job's `timeoutInMinutes: 55` (which also covers the bundle build, `aspire deploy` and the
+   smoke tests) and by the Entra token's ~1h lifetime. If the migration may run longer than about
+   30 minutes on prod data, apply it by hand with `MIGRATIONS_APPLIED=yes` instead.
+4. **Right after D2 (success or failure):** delete `MIGRATION_COMMAND_TIMEOUT` from
+   `arggonstores-prod` and save. That returns prod to the 900s default.
+5. **Verify:** the variable is gone from the group, and the next prod deploy's migrate step
+   logs `command timeout 900s`. Record both steps in the D2 release manifest.
+
+#### If a migration is stuck
+
+Killing the agent or hitting the job timeout drops the client, but the backend can keep running
+the statement and holding its locks. As the migrator (or an Entra admin):
+
+1. Find it: `SELECT pid, state, now() - query_start AS runtime, wait_event_type, left(query, 120)
+   FROM pg_stat_activity WHERE datname = current_database() AND state <> 'idle' ORDER BY query_start;`
+2. Cancel it: `SELECT pg_cancel_backend(<pid>);` The migration's transaction rolls back
+   (use `pg_terminate_backend(<pid>)` only if cancel doesn't take effect).
+3. Confirm no locks remain on the target tables (`pg_locks` joined to `pg_stat_activity`), find
+   the cause, then re-run the deploy (or the manual migration).
 
 - Migrations that `SET lock_timeout = 0` before `CREATE INDEX CONCURRENTLY` (#799/#800,
   `AddAttentionAndRestoreIndexes`) still work: a session `SET` overrides the startup value, and

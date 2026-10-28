@@ -78,6 +78,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             ExternalReference = request.ExternalReference,
             NotificationUrl = BuildWebhookUrl(storeId)
         };
+        ApplyBackUrls(paymentRequest, request);
 
         Preference preferenceResponse;
 
@@ -204,6 +205,58 @@ public class MercadoPagoGateway : IMercadoPagoGateway
     private string BuildWebhookUrl(Guid storeId)
     {
         return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago?cliente={storeId}";
+    }
+
+    // #884: send the shopper back to the store's order status page after paying.
+    // The base URL comes only from PosSettings:StorefrontBaseUrl (never the request
+    // Host). The return page treats orderId/paymentStatus as navigation hints and
+    // reads the real state from our API with the order token; the webhook stays the
+    // source of truth for payment.
+    // #892: the account "Pagar ahora" flow returns to /account/orders/{id}, which
+    // loads the order for the signed-in customer from our API; paymentStatus is
+    // only a hint there too.
+    private void ApplyBackUrls(PreferenceRequest preference, MercadoPagoPreferenceRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(_posSettings.StorefrontBaseUrl)
+            || !Uri.TryCreate(_posSettings.StorefrontBaseUrl.Trim(), UriKind.Absolute, out var baseUri)
+            || (baseUri.Scheme != Uri.UriSchemeHttps && baseUri.Scheme != Uri.UriSchemeHttp))
+        {
+            return;
+        }
+
+        var baseUrl = NormalizeBaseUrl(_posSettings.StorefrontBaseUrl, string.Empty);
+        string returnPage;
+        if (request.StorefrontReturn is { } storefrontReturn)
+        {
+            if (string.IsNullOrWhiteSpace(storefrontReturn.StoreSubdomain))
+            {
+                return;
+            }
+
+            returnPage = $"{baseUrl}/marketplace/stores/"
+                + $"{Uri.EscapeDataString(storefrontReturn.StoreSubdomain.Trim())}?orderId={storefrontReturn.OrderId}&paymentStatus=";
+        }
+        else if (request.AccountReturnOrderId is { } accountOrderId)
+        {
+            returnPage = $"{baseUrl}/account/orders/{accountOrderId}?paymentStatus=";
+        }
+        else
+        {
+            return;
+        }
+
+        preference.BackUrls = new PreferenceBackUrlsRequest
+        {
+            Success = returnPage + "success",
+            Pending = returnPage + "pending",
+            Failure = returnPage + "failure"
+        };
+
+        // MP rejects auto_return unless back_urls.success is https.
+        if (baseUri.Scheme == Uri.UriSchemeHttps)
+        {
+            preference.AutoReturn = "approved";
+        }
     }
 
     private string ResolveApiBaseUrl()

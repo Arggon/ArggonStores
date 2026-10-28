@@ -21,8 +21,13 @@ public class StoreService : IStoreService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IStoreActivityChecker _storeActivityChecker;
+
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
     {
+        _refreshTokenRepository = refreshTokenRepository;
+        _storeActivityChecker = storeActivityChecker;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -30,22 +35,22 @@ public class StoreService : IStoreService
         _passwordHasher = passwordHasher;
     }
 
-    public async Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var stores = await _storeRepository.GetAllAsync(cancellationToken);
-        return stores
-            .OrderBy(s => s.Name)
-            .Select(s => new StoreSummaryDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                LogoUrl = s.LogoUrl,
-                FooterMessage = s.FooterMessage,
-                Address = s.Address,
-                Subdomain = s.Subdomain,
-                IsActive = s.IsActive
-            })
-            .ToList();
+        var store = await _storeRepository.GetByIdAsync(id, cancellationToken);
+        if (store is null)
+            return null;
+
+        return new StoreSummaryDto
+        {
+            Id = store.Id,
+            Name = store.Name,
+            LogoUrl = store.LogoUrl,
+            FooterMessage = store.FooterMessage,
+            Address = store.Address,
+            Subdomain = store.Subdomain,
+            IsActive = store.IsActive
+        };
     }
 
     public async Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -83,71 +88,6 @@ public class StoreService : IStoreService
 
         if (store is null || !store.IsActive)
             return null;
-
-        return MapToDto(store);
-    }
-
-    // Manager-only store creation carries typed result errors like RegisterAsync
-    // (task-migrate-storescontroller-to-typed-result-errors): every known failure is
-    // a coded Error whose description is curated business copy, so the controller
-    // maps them through ErrorHttpMapper instead of catching and echoing exception
-    // messages. Anything unexpected still throws and is contained by the global
-    // exception handler's generic 500.
-    public async Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return Error.Validation("Store.Name", "Store name is required.");
-
-        if (string.IsNullOrWhiteSpace(request.Address))
-            return Error.Validation("Store.Address", "Store address is required.");
-
-        if (string.IsNullOrWhiteSpace(request.Subdomain))
-            return Error.Validation("Store.Subdomain", "Store subdomain is required.");
-
-        request.Subdomain = StoreSubdomain.Normalize(request.Subdomain);
-        if (StoreSubdomain.Validate(request.Subdomain) is { } createSubdomainError)
-            return Error.Validation("Store.Subdomain", createSubdomainError);
-
-        var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
-        if (existingStore is not null)
-            return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
-
-        var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
-            || !string.IsNullOrWhiteSpace(request.OwnerPassword);
-
-        if (shouldCreateOwner)
-        {
-            if (ValidateOwnerCredentials(request) is { } ownerError)
-                return ownerError;
-
-            var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!, cancellationToken);
-            if (existingUser is not null)
-                return Error.Validation("Store.OwnerUsername", "A user with this username already exists.");
-        }
-
-        var store = new Store(
-            Guid.NewGuid(),
-            request.Name,
-            request.Address,
-            request.Phone,
-            request.Email,
-            request.Hours,
-            request.LogoUrl,
-            request.Latitude,
-            request.Longitude,
-            request.Subdomain,
-            DateTime.UtcNow);
-
-        await _storeRepository.AddAsync(store, cancellationToken);
-
-        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
-
-        if (shouldCreateOwner)
-        {
-            await _userRepository.AddAsync(CreateOwnerUser(request, store.Id), cancellationToken);
-        }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return MapToDto(store);
     }
@@ -309,7 +249,11 @@ public class StoreService : IStoreService
         store.Deactivate();
 
         _storeRepository.Update(store);
+        // #928: sign the store's staff out everywhere in the same save, and drop the
+        // cached "active" answer so their access tokens stop working right away.
+        await _refreshTokenRepository.RevokeAllForStoreUsersAsync(id, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        _storeActivityChecker.Invalidate(id);
         return true;
     }
 
@@ -337,7 +281,7 @@ public class StoreService : IStoreService
     };
 
     // Single home of the owner-credential validation copy, returned as a coded
-    // Error by both CreateAsync and RegisterAsync.
+    // Error by RegisterAsync.
     private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))

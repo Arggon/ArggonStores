@@ -139,7 +139,7 @@ public class StoresRegisterErrorSanitizationTests
 
     private sealed class ThrowingStoreService : IStoreService
     {
-        public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+        public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -149,9 +149,6 @@ public class StoresRegisterErrorSanitizationTests
             => throw new NotSupportedException();
 
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)

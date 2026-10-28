@@ -69,3 +69,5 @@
 - Glosario
 - Roles y permisos (tabla)
 - Contacto y soporte: [SUPPORT.md](../../../SUPPORT.md) (canales TODO) y [playbook de soporte](../soporte/playbook-soporte.md)
+
+Guía para operar la plataforma: [guía de administración](../guia-admin/indice.md).

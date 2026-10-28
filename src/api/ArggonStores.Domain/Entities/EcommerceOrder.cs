@@ -435,8 +435,9 @@ public class PaymentTransaction
     public decimal? RefundedAmount { get; private set; }
 
     /// <summary>
-    /// Global partial unique index on (Provider, ProviderPaymentId). Created by the
-    /// backfill-payment-ids DbScripts job after the duplicate check, not by a migration.
+    /// Global partial unique index on (Provider, ProviderPaymentId). Built CONCURRENTLY by
+    /// AddProviderPaymentIdUniqueIndex (#782) and by the backfill-payment-ids DbScripts job
+    /// after the duplicate check; intentionally not modelled in EF.
     /// </summary>
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
     public string? ProviderInitPoint { get; private set; }

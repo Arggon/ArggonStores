@@ -69,6 +69,12 @@ public class StorefrontPaymentReturnTest : BunitContext
     private IRenderedComponent<Storefront> RenderStorefront(params StorefrontProductDto[] products)
     {
         SetupProducts(products.Length > 0 ? products : new[] { MakeProduct("Manzanas") });
+        // Designer P3 (#887): PersistPaymentReceiptAsync / Clear use sessionStorage.
+        // Loose setItem/removeItem so resolve paths do not throw; restore tests set
+        // getItem themselves (TryRestore catches a missing getItem as JSException).
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("localStorage.removeItem", _ => true).SetVoidResult();
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
@@ -87,7 +93,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         // The page swaps the catalog grid for the neutral not-found state — no
         // payment outcome is asserted from the query-string status.
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
@@ -377,15 +383,15 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-    // Issue #64 (token hygiene): once the payment return resolves the order with a
-    // TERMINAL payment status, the stored `order_token_{id}` is consumed — the page
-    // must remove it from localStorage instead of accumulating valid order tokens.
+    // Designer P3 (#887): Paid keeps the order token so a hard refresh of the
+    // cleaned URL can restore the confirmation (with the session receipt).
     [Fact]
-    public void PaymentReturnWithTerminalStatus_RemovesOrderTokenFromLocalStorage()
+    public void PaymentReturnWithPaidStatus_KeepsOrderToken_AndStoresReceipt()
     {
         var orderId = Guid.NewGuid();
         var tokenKey = $"order_token_{orderId}";
         JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
         _storefrontService
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
@@ -395,16 +401,15 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
-
-        // Token removed exactly for this order's key — unrelated keys untouched.
+        cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
         cut.WaitForAssertion(() =>
         {
-            var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
-            Assert.Single(invocations);
-            Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+            var set = JSInterop.Invocations["sessionStorage.setItem"].ToList();
+            Assert.Contains(set, inv =>
+                Assert.IsType<string>(inv.Arguments[0]).Contains("storefront_payment_receipt_")
+                && Assert.IsType<string>(inv.Arguments[1]) == orderId.ToString());
         });
-        Assert.Single(JSInterop.Invocations["localStorage.removeItem"]);
     }
 
     // Issue #64: a non-terminal status (pending/authorized) must KEEP the token —
@@ -418,6 +423,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var orderId = Guid.NewGuid();
         var tokenKey = $"order_token_{orderId}";
         JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
         _storefrontService
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
@@ -445,6 +451,8 @@ public class StorefrontPaymentReturnTest : BunitContext
         var orderId = Guid.NewGuid();
         var tokenKey = $"order_token_{orderId}";
         JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
         _storefrontService
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
@@ -479,7 +487,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -510,7 +518,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         _storefrontService.Verify(
@@ -545,7 +553,8 @@ public class StorefrontPaymentReturnTest : BunitContext
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
-        Assert.DoesNotContain("Pago fallido", cut.Markup);
+        Assert.DoesNotContain("No se pudo cobrar", cut.Markup);
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
         logger.Verify(
@@ -585,9 +594,158 @@ public class StorefrontPaymentReturnTest : BunitContext
         NavigateTo($"/?orderId={orderId}&paymentStatus=success");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Orden pagada. ¡Gracias!", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
         Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
+
+    // Security P3 (#887): Mercado Pago appends its own return keys (collection_id,
+    // payment_id, preference_id, …) alongside our orderId/paymentStatus. Cleanup
+    // must strip the full set so a shared URL cannot look like a paid return,
+    // while keeping unrelated params (page=2).
+    [Fact]
+    public void PaymentReturn_StripsAllMercadoPagoReturnParams_KeepingUnrelated()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = "Paid",
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo(
+            $"/?orderId={orderId}&paymentStatus=success&page=2"
+            + "&collection_id=123&collection_status=approved&payment_id=456"
+            + "&status=approved&external_reference={orderId}&payment_type=credit_card"
+            + "&merchant_order_id=789&preference_id=pref-1&site_id=MLA"
+            + "&processing_mode=aggregator&merchant_account_id=acc-1");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+            Assert.DoesNotContain("collection_id", Nav.Uri);
+            Assert.DoesNotContain("collection_status", Nav.Uri);
+            Assert.DoesNotContain("payment_id", Nav.Uri);
+            Assert.DoesNotContain("external_reference", Nav.Uri);
+            Assert.DoesNotContain("payment_type", Nav.Uri);
+            Assert.DoesNotContain("merchant_order_id", Nav.Uri);
+            Assert.DoesNotContain("preference_id", Nav.Uri);
+            Assert.DoesNotContain("site_id", Nav.Uri);
+            Assert.DoesNotContain("processing_mode", Nav.Uri);
+            Assert.DoesNotContain("merchant_account_id", Nav.Uri);
+            // bare "status=" is an MP key; page must survive
+            Assert.DoesNotContain("status=", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+    }
+
+    // Security P3 (#887): once the order is resolved, a null/empty persisted
+    // PaymentStatus must never show the paid banner just because the query said
+    // success — trust only server state.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void PaymentReturn_ResolvedOrder_NullOrEmptyDbPaymentStatus_DoesNotShowPaidFromQuery(string? dbPaymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = dbPaymentStatus!,
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
+        Assert.DoesNotContain("No se pudo cobrar", cut.Markup);
+        Assert.Contains("Estamos confirmando tu pago", cut.Markup);
+        Assert.Contains("Actualizar", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
+    }
+
+
+    // Designer P1 (#887): pending DB status after return is confirming, not checkout.
+    [Fact]
+    public void PaymentReturn_ResolvedPending_ShowsConfirmingCopy_HidesPayNow()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = "Pending",
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estamos confirmando tu pago", cut.Markup));
+        Assert.Contains("Actualizar", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.DoesNotContain("Pago confirmado", cut.Markup);
+    }
+
+    // Designer P3 (#887): cleaned URL + hard remount restores via session receipt + token.
+    [Fact]
+    public void PaymentReturn_HardRefreshOfCleanedUrl_RestoresConfirmationFromReceipt()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        var receiptKey = $"storefront_payment_receipt_{Subdomain}";
+        JSInterop.Setup<string>("sessionStorage.getItem", receiptKey).SetResult(orderId.ToString());
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = "Paid",
+                    Status = "Paid",
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo("/"); // cleaned URL — no return params
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));
+        Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
+    }
+
 }
