@@ -121,6 +121,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
+        // #845: the requeue cap resets only on a new MP-side payment state.
+        webhookEvent.RecordProviderState(ProviderStateFingerprint(payment));
+
         _logger.LogInformation(
             "Mapped MercadoPago status {ProviderStatus} to {DomainStatus} for {ProviderReference}.",
             payment.Status,
@@ -364,6 +367,17 @@ public class WebhookEventProcessor : IWebhookEventProcessor
     /// Security P3-3: a false result means the lease was lost (another worker reclaimed
     /// the event) and this worker's outcome was discarded; make that visible.
     /// </summary>
+    private static string ProviderStateFingerprint(MercadoPagoPaymentDetails payment)
+    {
+        var fingerprint = string.Join(
+            '|',
+            payment.Status,
+            payment.StatusDetail,
+            payment.TransactionAmountRefunded?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            payment.DateLastUpdated?.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return fingerprint.Length <= 200 ? fingerprint : fingerprint[..200];
+    }
+
     private async Task SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken)
     {
         if (!await _webhookEventRepository.SaveOutcomeAsync(webhookEvent, cancellationToken))

@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Webhooks;
 
 namespace ArggonStores.Domain.Abstractions;
 
@@ -9,21 +10,26 @@ public interface IWebhookEventRepository
     /// <summary>
     /// #823 (QA P1): MercadoPago announces refunds, chargebacks, mediation and partial
     /// refunds as new notifications for the SAME payment id, which collide with the stored
-    /// event on (Provider, StoreId, ProviderReference). When the stored event is Processed
-    /// or Processing and its raw payload differs from <paramref name="webhookEvent"/>'s (a new
-    /// notification: MP gives every delivery its own notification id), it is moved back to
-    /// Pending with the new payload so the processor re-fetches the payment truth. An
-    /// identical payload is a true replay and stays deduped. Failed (dead-lettered) events are
-    /// left for the operator and need a manual requeue. Returns true when the stored event
-    /// was requeued.
-    /// <para>
-    /// Requeuing a Processing event intentionally discards the in-flight worker's outcome:
-    /// its lease is cleared, so its conditional <c>SaveOutcomeAsync</c> matches no row and is
-    /// only logged as a lost lease. The event is re-claimed and re-reads the MP payment
-    /// truth; the order transitions behind it are idempotent under the order row lock.
-    /// </para>
+    /// event on (Provider, StoreId, ProviderReference). This decides whether the stored event
+    /// of the same store is processed again. Hardened in #845:
+    /// <list type="bullet">
+    /// <item>Deliveries are compared by notification id + action, not raw bytes
+    /// (<see cref="WebhookRequeuePolicy.DeliveryKey"/>); a byte-only difference is a Duplicate.</item>
+    /// <item>A Processed event is requeued, but not sooner than
+    /// <see cref="WebhookRequeueOptions.Cooldown"/> after its last update (NextRetryAt defers it).</item>
+    /// <item>A Processing event's lease is never taken over: it is flagged
+    /// (<see cref="WebhookEvent.RequeueRequested"/>) and <see cref="SaveOutcomeAsync"/> turns a
+    /// Processed outcome back into Pending.</item>
+    /// <item>A Pending or already-flagged event coalesces. Past
+    /// <see cref="WebhookRequeueOptions.MaxRequeuesPerEvent"/> requeues the event is throttled to
+    /// <see cref="WebhookRequeueOptions.CappedInterval"/> (never dropped); the count resets
+    /// when processing sees a new MP payment state.</item>
+    /// <item>Failed (dead-lettered) events are left for the operator.</item>
+    /// </list>
+    /// Writes are guarded UPDATEs on the loaded state (optimistic), retried a few times when
+    /// a worker changes the row in between.
     /// </summary>
-    Task<bool> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
+    Task<WebhookRequeueResult> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
         int batchSize,
@@ -40,6 +46,8 @@ public interface IWebhookEventRepository
     /// (<see cref="WebhookEvent.ClaimedLeaseUntil"/>). Returns false when the lease was lost
     /// (another worker reclaimed the event) and nothing was written. Safe when the instance
     /// was detached by a ChangeTracker.Clear() in the payment transaction (#746 round 4).
+    /// #845: when the row is flagged <see cref="WebhookEvent.RequeueRequested"/> and the outcome
+    /// is Processed, the row is written as Pending instead (the flag is always cleared).
     /// </summary>
     Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 

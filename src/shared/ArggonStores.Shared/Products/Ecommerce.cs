@@ -183,6 +183,9 @@ public record OrderPaymentDto
 /// <summary>One append-only attention history row of an order (staff-only, #783).</summary>
 public record OrderAttentionHistoryDto
 {
+    /// <summary>Most recent rows the API returns per order; a full page means older rows may be hidden (#851).</summary>
+    public const int Limit = 200;
+
     /// <summary>"Raised" or "Resolved".</summary>
     public string Event { get; init; } = string.Empty;
     /// <summary>The reason raised or resolved (same names as EcommerceOrderDto.AttentionReason).</summary>
