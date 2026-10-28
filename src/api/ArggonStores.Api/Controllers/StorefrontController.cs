@@ -430,6 +430,15 @@ public class StorefrontController : ControllerBase
         try
         {
             var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
+            if (storeDto is null)
+            {
+                // No subdomain → gateway omits storefront back_urls (same as unset base).
+                // OrderId/StoreId only — no tokens, emails or preference payloads.
+                _logger.LogWarning(
+                    "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
+                    orderId,
+                    order.StoreId);
+            }
 
             // #884: pass only the order's own store subdomain; the gateway builds the
             // back_urls from configuration, never from the request Host header.
