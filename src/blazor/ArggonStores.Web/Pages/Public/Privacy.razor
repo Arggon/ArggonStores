@@ -33,7 +33,7 @@
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft</span>.
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft-bands</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">27/10/2026</span>
                 (America/Buenos_Aires).
                 <!-- TODO(legal): fijar fecha de vigencia al publicar. -->
@@ -161,12 +161,42 @@
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Conservación y derechos</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Conservamos tus datos mientras tu cuenta esté activa y, luego, solo por el tiempo necesario para cumplir
-                obligaciones legales y fiscales.
-                <!-- TODO(legal): plazos concretos de conservación por categoría. -->
-                Los plazos concretos por categoría quedan pendientes de definición legal; la baja de la suscripción
-                no implica borrar registros fiscales que deban conservarse (#745 / #744).
+                Conservamos tus datos mientras tu cuenta esté activa y, luego, por los plazos que siguen
+                (y los que la ley exija).
+                <!-- Plazos post-trial / suspensión: decisión Gonzalo en #972 / comentario en PR #987. -->
             </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Datos operativos de la tienda</strong>
+                        (catálogo, pedidos, configuración, cuenta) tras una
+                        <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
+                        se conservan <strong class="text-on-surface">90 días</strong> desde la suspensión,
+                        con <strong class="text-on-surface">exportación</strong> disponible.
+                        Antes de eliminarlos enviamos aviso con al menos
+                        <strong class="text-on-surface">7 días</strong> de antelación.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Registros fiscales</strong>
+                        (comprobantes de suscripción, notas de crédito y respaldos contables asociados):
+                        se conservan <strong class="text-on-surface">10 años</strong>,
+                        aunque la cuenta operativa se elimine o la suscripción se dé de baja
+                        (#745 / #744; obligaciones fiscales argentinas).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        Datos de compradores del marketplace: mientras la cuenta esté activa y el tiempo adicional
+                        necesario para cumplir el pedido, reclamos y deberes legales; sin plazos inventados fuera
+                        de lo anterior.
+                    </span>
+                </li>
+            </ul>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
                 Podés ejercer los derechos de <strong class="text-on-surface">acceso, rectificación y eliminación</strong>
                 (Ley 25.326 arts. 14-16) desde tu perfil o escribiendo a

@@ -33,7 +33,7 @@
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft</span>.
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-27-draft-bands</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">27/10/2026</span>
                 (America/Buenos_Aires).
                 <!-- TODO(legal): fijar fecha de vigencia y número de versión al publicar. -->
@@ -123,10 +123,10 @@
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <strong class="text-on-surface">Prueba gratuita:</strong> 3 meses. El comportamiento exacto al
-                        vencer el trial (método de pago obligatorio, gracia, tienda oculta o solo lectura) está
-                        <!-- TODO: task-seller-free-trial aún sin especificar en código. -->
-                        pendiente de especificación en el backlog de billing.
+                        <strong class="text-on-surface">Prueba gratuita:</strong> 3 meses,
+                        <strong class="text-on-surface">sin medio de pago obligatorio</strong> al alta.
+                        El detalle (recordatorios, conversión y qué pasa si no hay tarjeta) está en el
+                        apartado <strong class="text-on-surface">4.5</strong>.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
@@ -147,48 +147,62 @@
                 <strong class="text-on-surface">banda de volumen de ventas</strong> en la que se ubique la tienda,
                 según el cuadro publicado en estos Términos y/o en el Anexo de Precios.
                 <strong class="text-on-surface">No se cobra comisión ni porcentaje sobre las ventas</strong> de la tienda.
-                <!-- Fuente: Legal provisional en PR #987 + decisión de producto Gonzalo. -->
+                Las tiendas nuevas comienzan en la banda <strong class="text-on-surface">B0</strong>.
+                <!-- Fuente: #972 / comentario «Sales bands approved» en PR #987. -->
             </p>
 
             <h4 class="font-headline text-lg font-bold text-on-surface tracking-tight mb-2">4.1.1. Publicación de bandas y medición objetiva</h4>
             <p class="text-base text-on-surface-variant leading-relaxed mb-3">
                 El Anexo de Precios indica, para cada banda: (1) rango de volumen; (2) precio mensual fijo; (3) unidad de medición.
-                <!-- PLACEHOLDER — montos/umbrales pendientes de OK de Gonzalo / Finanzas (#972). No inventar valores. -->
             </p>
             <div class="overflow-x-auto mb-4">
                 <table class="w-full text-sm text-on-surface-variant border border-outline-variant/40 rounded-xl overflow-hidden">
                     <thead class="bg-surface-container text-on-surface">
                         <tr>
                             <th class="text-start px-3 py-2 font-semibold">Banda</th>
-                            <th class="text-start px-3 py-2 font-semibold">Volumen de ventas del período de medición</th>
+                            <th class="text-start px-3 py-2 font-semibold">Volumen de ventas (ARS / mes equivalente)</th>
                             <th class="text-start px-3 py-2 font-semibold">Precio mensual (ARS)</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr class="border-t border-outline-variant/40">
-                            <td class="px-3 py-2"><em>[PLACEHOLDER — pendiente OK Gonzalo]</em></td>
-                            <td class="px-3 py-2">Hasta $<em>[PLACEHOLDER]</em></td>
-                            <td class="px-3 py-2">$<em>[PLACEHOLDER]</em></td>
+                            <td class="px-3 py-2"><strong class="text-on-surface">B0</strong></td>
+                            <td class="px-3 py-2">De $0 hasta $1.500.000</td>
+                            <td class="px-3 py-2">$19.999</td>
                         </tr>
                         <tr class="border-t border-outline-variant/40">
-                            <td class="px-3 py-2"><em>[PLACEHOLDER — pendiente OK Gonzalo]</em></td>
-                            <td class="px-3 py-2">Más de $<em>[PLACEHOLDER]</em> y hasta $<em>[PLACEHOLDER]</em></td>
-                            <td class="px-3 py-2">$<em>[PLACEHOLDER]</em></td>
+                            <td class="px-3 py-2"><strong class="text-on-surface">B1</strong></td>
+                            <td class="px-3 py-2">Más de $1.500.000 y hasta $5.000.000</td>
+                            <td class="px-3 py-2">$44.999</td>
                         </tr>
                         <tr class="border-t border-outline-variant/40">
-                            <td class="px-3 py-2"><em>[PLACEHOLDER — pendiente OK Gonzalo]</em></td>
-                            <td class="px-3 py-2">Más de $<em>[PLACEHOLDER]</em></td>
-                            <td class="px-3 py-2">$<em>[PLACEHOLDER]</em></td>
+                            <td class="px-3 py-2"><strong class="text-on-surface">B2</strong></td>
+                            <td class="px-3 py-2">Más de $5.000.000 y hasta $15.000.000</td>
+                            <td class="px-3 py-2">$99.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B3</strong></td>
+                            <td class="px-3 py-2">Más de $15.000.000 y hasta $40.000.000</td>
+                            <td class="px-3 py-2">$199.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B4</strong></td>
+                            <td class="px-3 py-2">Más de $40.000.000</td>
+                            <td class="px-3 py-2">Desde $349.999 (cotización por tienda)</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
                 <strong class="text-on-surface">Qué cuenta como venta:</strong> órdenes de la tienda en ArggonStores con pago
-                <strong class="text-on-surface">acreditado/cobrado</strong> en el
-                <strong class="text-on-surface">mes calendario inmediato anterior</strong> al ciclo de cobro
-                (<em>[PLACEHOLDER — Finanzas: mes vs. ventana 30 días; pendiente OK Gonzalo]</em>).
-                No computan pedidos no cobrados/cancelados ni la comisión de Mercado Pago. Moneda: ARS.
+                <strong class="text-on-surface">acreditado/cobrado</strong>. No computan pedidos cancelados, reembolsados
+                ni la comisión de Mercado Pago. Moneda: ARS.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                <strong class="text-on-surface">Medición de banda:</strong> el promedio de
+                <strong class="text-on-surface">90 días</strong> de ventas pagadas
+                (ventana corrida; se expresa como equivalente mensual para comparar con el cuadro).
+                Las tiendas se mueven <strong class="text-on-surface">automáticamente</strong> entre bandas según esa medición.
                 Cuando se publiquen precios a consumidores finales, el precio final en ARS y la leyenda
                 «PRECIO SIN IMPUESTOS NACIONALES» deben mostrarse según Ley 27.743 / Res. SIYC 4/2025 (D2-07).
             </p>
@@ -204,9 +218,8 @@
                     <span>
                         <strong class="text-on-surface">Ascenso (precio mayor):</strong> aviso por email + in-app
                         (banda anterior/nueva, volumen, nuevo precio, fecha del próximo cobro) con
-                        <strong class="text-on-surface">al menos 15 días corridos</strong> antes de ese cobro
-                        (preferible <strong class="text-on-surface">30 días</strong> cuando el calendario de facturación lo permita).
-                        <!-- PLACEHOLDER — plazo exacto pendiente de confirmación de Gonzalo (propuesta Legal: ≥15, preferible 30). -->
+                        <strong class="text-on-surface">al menos 15 días corridos</strong> antes de ese cobro, y
+                        <strong class="text-on-surface">30 días</strong> cuando el calendario de facturación lo permita.
                         No se debita el mayor sin ese aviso. Si no aceptás, podés darte de baja sin costo
                         <strong class="text-on-surface">antes</strong> del cobro mayor.
                     </span>
@@ -214,25 +227,41 @@
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <strong class="text-on-surface">Descenso:</strong> precio menor desde el
-                        <strong class="text-on-surface">próximo cobro</strong>; se notifica por los mismos canales
+                        <strong class="text-on-surface">Descenso:</strong> cuando el promedio de 90 días permanece
+                        <strong class="text-on-surface">por debajo</strong> de la banda actual durante
+                        <strong class="text-on-surface">2 ciclos de cobro consecutivos</strong>, el precio menor se aplica
+                        desde el <strong class="text-on-surface">próximo cobro</strong>. Se notifica por los mismos canales
                         sin exigir la antelación mínima del ascenso.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        Cambios del cuadro o de la metodología (distintos de aplicar el cuadro vigente) = modificación
-                        de Términos, con aviso y derecho de baja.
+                        <strong class="text-on-surface">Actualización por inflación (IPC):</strong> los precios mensuales
+                        y los umbrales de banda pueden indexarse
+                        <strong class="text-on-surface">trimestralmente</strong> según el
+                        <strong class="text-on-surface">IPC nivel general nacional de INDEC</strong>.
+                        Si la variación acumulada del trimestre es
+                        <strong class="text-on-surface">menor al 2%</strong>, ese ajuste se omite.
+                        Todo cambio por IPC se notifica con
+                        <strong class="text-on-surface">al menos 30 días</strong> de antelación; si no lo aceptás,
+                        podés darte de baja sin penalidad antes de la fecha de aplicación.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        Cambios del cuadro o de la metodología (distintos de aplicar el cuadro vigente o el IPC anunciado)
+                        = modificación de Términos, con aviso y derecho de baja.
                     </span>
                 </li>
             </ul>
 
             <h4 class="font-headline text-lg font-bold text-on-surface tracking-tight mb-2">4.1.3. Emisor de la factura de suscripción</h4>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                <!-- Identidad completa sigue PLACEHOLDER; régimen: monotributo / Factura C según decisión relayed en #987. -->
+                <!-- Identidad completa sigue PLACEHOLDER; régimen: monotributo / Factura C según #739 / #987. -->
                 Las cuotas las factura el titular del CUIT de la plataforma
-                (<em>[PLACEHOLDER nombre / CUIT / domicilio — completar; no inventar]</em>),
+                (<em>[PLACEHOLDER nombre / CUIT / domicilio — BLOCKED en #739; no inventar]</em>),
                 persona humana <strong class="text-on-surface">monotributista</strong>.
                 Comprobante: <strong class="text-on-surface">Factura C</strong>
                 (no discrimina IVA; no genera crédito fiscal de IVA). Punto de venta del prestador;
@@ -249,7 +278,7 @@
                 <strong class="text-on-surface">72 horas</strong> se envía confirmación escrita gratuita de la baja
                 al domicilio. No se cobran costos de cancelación (art. 10 quáter).
                 Si la baja llega <strong class="text-on-surface">antes</strong> de la fecha de aplicación del precio mayor
-                por ascenso de banda, <strong class="text-on-surface">no</strong> se debita ese importe.
+                por ascenso de banda o por IPC, <strong class="text-on-surface">no</strong> se debita ese importe.
                 <!-- TODO(#745): la UI de estos botones aún no está implementada en el código; este texto fija la política. -->
             </p>
 
@@ -258,11 +287,14 @@
                 Enlace con la etiqueta exacta <strong class="text-on-surface">«BOTÓN DE ARREPENTIMIENTO»</strong>,
                 mismas reglas de visibilidad. Ejercicio del derecho de retracto de
                 <strong class="text-on-surface">10 días</strong> (Ley 24.240 art. 34; CCyC art. 1110).
+                A los fines de estos Términos, ese plazo se cuenta desde la celebración del
+                <strong class="text-on-surface">primer contrato oneroso</strong> (aceptación del plan de pago).
+                Durante la prueba gratuita podés igualmente darte de baja.
                 <!-- TODO(#745): implementar UI; TODO(legal): aplicabilidad B2B a comercios. -->
             </p>
 
             <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.4. Reembolsos de la suscripción</h3>
-            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
@@ -282,6 +314,84 @@
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
                         Si se emitió factura fiscal de la suscripción (Factura C), corresponde nota de crédito (NC) al reintegrar.
+                    </span>
+                </li>
+            </ul>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.5. Prueba gratuita sin medio de pago</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                <!-- Cláusula Legal provisional en PR #987 + decisión Gonzalo end-of-trial (#972 / #987). -->
+                La suscripción puede comenzar con una
+                <strong class="text-on-surface">prueba gratuita de tres (3) meses</strong>.
+                Durante la prueba <strong class="text-on-surface">no se exige</strong> cargar tarjeta ni medio de pago y
+                <strong class="text-on-surface">no se realiza ningún cobro</strong>.
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Información al alta:</strong> duración y fecha de fin; que no habrá
+                        cobro automático; que al vencer deberás conectar un medio de pago (Mercado Pago) y aceptar el plan
+                        de tu banda para continuar con cobro; el precio aplicable según el Anexo de Precios
+                        (banda de entrada <strong class="text-on-surface">B0</strong> si aún no hay volumen, o la banda
+                        que corresponda a las ventas de la prueba); que el comprobante de la suscripción paga es
+                        <strong class="text-on-surface">Factura C</strong> (Monotributo); y cómo ejercer la baja.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Recordatorios:</strong> avisos por correo electrónico y en la aplicación
+                        a los <strong class="text-on-surface">catorce (14), siete (7) y un (1) día</strong> previos al fin
+                        de la prueba, reiterando fecha de fin, precio de la banda, ausencia de cobro automático,
+                        consecuencias de no agregar medio de pago, y el enlace al
+                        <strong class="text-on-surface">BOTÓN DE BAJA DE SERVICIO</strong>.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Fin de la prueba — sin cobro sin consentimiento:</strong>
+                        la continuidad en plan pago requiere que conectes el medio de pago (Mercado Pago) y
+                        <strong class="text-on-surface">aceptes</strong> expresamente el cobro mensual de tu banda
+                        (la que corresponda a las ventas de la prueba).
+                        <strong class="text-on-surface">No</strong> se debita importe alguno por el solo vencimiento
+                        de la prueba ni en ausencia de esa aceptación.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Falta de medio de pago al vencer la prueba:</strong>
+                        <strong class="text-on-surface">7 días</strong> de acceso completo;
+                        a partir del <strong class="text-on-surface">día 7</strong>, modo
+                        <strong class="text-on-surface">solo lectura</strong> (ReadOnly: storefront/ventas nuevas pausados;
+                        podés ingresar, consultar y <strong class="text-on-surface">exportar</strong> los datos de tu tienda
+                        sin condicionar la exportación al pago);
+                        a partir del <strong class="text-on-surface">día 14</strong>, cuenta
+                        <strong class="text-on-surface">Suspendida</strong> (tienda no visible a compradores; login y exportación disponibles).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        <strong class="text-on-surface">Datos operativos:</strong> se conservan
+                        <strong class="text-on-surface">90 días</strong> después de la suspensión, con exportación disponible.
+                        Antes de eliminarlos se envía aviso con al menos
+                        <strong class="text-on-surface">7 días</strong> de antelación.
+                        Los <strong class="text-on-surface">registros fiscales</strong> se conservan
+                        <strong class="text-on-surface">10 años</strong> (ver Política de privacidad).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span>
+                        La reactivación ocurre al conectar el medio de pago y aceptar el plan vigente de la banda.
+                        Si tras la conversión el volumen determina un ascenso de banda, rige el aviso previo al cobro mayor
+                        del apartado 4.1.2.
+                        Permanecen disponibles, en lugar destacado (incluida la pantalla de fin de prueba), los enlaces
+                        <strong class="text-on-surface">«BOTÓN DE BAJA DE SERVICIO»</strong> y
+                        <strong class="text-on-surface">«BOTÓN DE ARREPENTIMIENTO»</strong> (Disp. 954/2025).
                     </span>
                 </li>
             </ul>
