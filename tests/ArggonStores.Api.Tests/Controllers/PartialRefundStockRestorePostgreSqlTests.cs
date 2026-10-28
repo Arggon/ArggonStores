@@ -115,6 +115,28 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
     }
 
     [Fact]
+    public async Task ResolvePartialRefund_LineWithoutInventoryRow_IsSkipped_NotRecorded()
+    {
+        var (orderId, raisedAt, itemA, itemB) = await SeedPartialRefundOrderAsync("8407");
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.StoreInventories
+                .Where(i => i.StoreId == StoreId && i.ProductId == ProductB)
+                .ExecuteDeleteAsync();
+        }
+
+        await ResolveAsync(orderId, raisedAt, [
+            new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 1m },
+            new PartialRefundStockRestoreLine { OrderItemId = itemB, Quantity = 2m },
+        ]);
+
+        Assert.Equal(1m, await QuantityRestoredAsync(itemA));
+        Assert.Equal(0m, await QuantityRestoredAsync(itemB));
+        var movement = Assert.Single(await PartialMovementsAsync(orderId));
+        Assert.Equal(ProductA, movement.ProductId);
+    }
+
+    [Fact]
     public async Task ResolvePartialRefund_OverRestore_Throws_AndLeavesStock()
     {
         var (orderId, raisedAt, itemA, _) = await SeedPartialRefundOrderAsync("8403");

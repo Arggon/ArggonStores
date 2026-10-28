@@ -1557,23 +1557,31 @@ public class OrderService : IOrderService
                     $"No podés reponer más de lo vendido para «{item.ProductName}».");
             }
 
-            if (!item.TryRecordRestoredQuantity(pick.Quantity))
-            {
-                throw new DomainValidationException(
-                    $"No podés reponer más de lo vendido para «{item.ProductName}».");
-            }
-
             restored.Add((item.Id, item.ProductId, item.ProductName, pick.Quantity));
         }
 
         var stockMutated = false;
+        var applied = new List<(Guid OrderItemId, Guid ProductId, string ProductName, decimal Quantity)>();
         foreach (var entry in restored.OrderBy(r => r.ProductId).ThenBy(r => r.OrderItemId))
         {
-            if (await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(
+            if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(
                     storeId, entry.ProductId, entry.Quantity, ct))
             {
-                stockMutated = true;
+                // No inventory row: nothing was restored, so don't record the line as restored.
+                _logger.LogWarning(
+                    "Partial stock restore skipped for order {OrderId} line {OrderItemId} product {ProductId}: no inventory row in store {StoreId}",
+                    order.Id, entry.OrderItemId, entry.ProductId, storeId);
+                continue;
             }
+
+            if (!linesById[entry.OrderItemId].TryRecordRestoredQuantity(entry.Quantity))
+            {
+                throw new DomainValidationException(
+                    $"No podés reponer más de lo vendido para «{entry.ProductName}».");
+            }
+
+            stockMutated = true;
+            applied.Add(entry);
 
             await _stockMovementRepository.AddAsync(new StockMovement
             {
@@ -1594,10 +1602,10 @@ public class OrderService : IOrderService
             "AUDIT order-partial-stock-restore: order {OrderId} store {StoreId} restored {LineCount} line(s) totaling {TotalQty} by user {ResolvedBy}: {Lines}",
             order.Id,
             storeId,
-            restored.Count,
-            restored.Sum(r => r.Quantity),
+            applied.Count,
+            applied.Sum(r => r.Quantity),
             resolvedBy,
-            string.Join(", ", restored.Select(r => $"{r.OrderItemId}={r.Quantity}")));
+            string.Join(", ", applied.Select(r => $"{r.OrderItemId}={r.Quantity}")));
 
         return stockMutated;
     }
