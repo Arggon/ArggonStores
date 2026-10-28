@@ -1567,11 +1567,12 @@ public class OrderService : IOrderService
             if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(
                     storeId, entry.ProductId, entry.Quantity, ct))
             {
-                // No inventory row: nothing was restored, so don't record the line as restored.
+                // No inventory row: fail closed so the transaction rolls back and nothing is recorded.
                 _logger.LogWarning(
-                    "Partial stock restore skipped for order {OrderId} line {OrderItemId} product {ProductId}: no inventory row in store {StoreId}",
+                    "Partial stock restore rejected for order {OrderId} line {OrderItemId} product {ProductId}: no inventory row in store {StoreId}",
                     order.Id, entry.OrderItemId, entry.ProductId, storeId);
-                continue;
+                throw new DomainValidationException(
+                    $"No hay inventario de «{entry.ProductName}» en esta tienda, así que no se puede reponer.");
             }
 
             if (!linesById[entry.OrderItemId].TryRecordRestoredQuantity(entry.Quantity))

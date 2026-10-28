@@ -115,7 +115,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
     }
 
     [Fact]
-    public async Task ResolvePartialRefund_LineWithoutInventoryRow_IsSkipped_NotRecorded()
+    public async Task ResolvePartialRefund_LineWithoutInventoryRow_FailsClosed_NothingRecorded()
     {
         var (orderId, raisedAt, itemA, itemB) = await SeedPartialRefundOrderAsync("8407");
         await using (var context = _fixture.CreateContext())
@@ -124,16 +124,66 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
                 .Where(i => i.StoreId == StoreId && i.ProductId == ProductB)
                 .ExecuteDeleteAsync();
         }
+        var stockABefore = await StockAsync(ProductA);
 
-        await ResolveAsync(orderId, raisedAt, [
+        await Assert.ThrowsAsync<DomainValidationException>(() => ResolveAsync(orderId, raisedAt, [
             new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 1m },
             new PartialRefundStockRestoreLine { OrderItemId = itemB, Quantity = 2m },
-        ]);
+        ]));
 
-        Assert.Equal(1m, await QuantityRestoredAsync(itemA));
+        Assert.True((await LoadOrderAsync(orderId)).NeedsAttention);
+        Assert.Equal(stockABefore, await StockAsync(ProductA));
+        Assert.Equal(0m, await QuantityRestoredAsync(itemA));
         Assert.Equal(0m, await QuantityRestoredAsync(itemB));
-        var movement = Assert.Single(await PartialMovementsAsync(orderId));
-        Assert.Equal(ProductA, movement.ProductId);
+        Assert.Empty(await PartialMovementsAsync(orderId));
+    }
+
+    [Fact]
+    public async Task ResolvePartialRefund_DuplicateLine_Rejected()
+    {
+        var (orderId, raisedAt, itemA, _) = await SeedPartialRefundOrderAsync("8408");
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => ResolveAsync(orderId, raisedAt, [
+            new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 1m },
+            new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 1m },
+        ]));
+
+        Assert.Equal(0m, await QuantityRestoredAsync(itemA));
+        Assert.Empty(await PartialMovementsAsync(orderId));
+    }
+
+    [Fact]
+    public async Task ResolvePartialRefund_ForeignLine_Rejected()
+    {
+        var (orderId, raisedAt, _, _) = await SeedPartialRefundOrderAsync("8409");
+        var (_, _, otherItem, _) = await SeedPartialRefundOrderAsync("8410");
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => ResolveAsync(orderId, raisedAt, [
+            new PartialRefundStockRestoreLine { OrderItemId = otherItem, Quantity = 1m },
+        ]));
+
+        Assert.Equal(0m, await QuantityRestoredAsync(otherItem));
+        Assert.Empty(await PartialMovementsAsync(orderId));
+    }
+
+    [Fact]
+    public async Task ResolvePartialRefund_AfterStockFullyRestored_Rejected()
+    {
+        var (orderId, raisedAt, itemA, _) = await SeedPartialRefundOrderAsync("8411");
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.EcommerceOrders
+                .Where(o => o.Id == orderId)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.StockRestoredAt, DateTime.UtcNow));
+        }
+        var stockBefore = await StockAsync(ProductA);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => ResolveAsync(orderId, raisedAt, [
+            new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 1m },
+        ]));
+
+        Assert.Equal(stockBefore, await StockAsync(ProductA));
+        Assert.Empty(await PartialMovementsAsync(orderId));
     }
 
     [Fact]
