@@ -6,13 +6,16 @@
 @* Legal draft for #743 (D2). Maps to d2-payments-requirements.md D2-11 and
    provisional-comments/04-743-terms-privacy.md + 02-azure-region-transfer.md.
    CUIT-holder / domicile / DB registration no. are BLOCKED on #739 / #741.
-   Cookie inventory (code-only, 2026-10-28):
-     - arggonstores.customer.refresh — AccountController / CustomerSessionCookieOptions
-       (HttpOnly refresh; Authentication:CustomerCookie)
-     - arggonstores.session — AccountCookies.SessionHint (non-secret marker)
-     - arggonstores.antiforgery — Program.cs AddAntiforgery Cookie.Name
-     - __Host-mp_oauth_nonce_{storeId} — StoresController MercadoPago OAuth nonce
-   Cart state uses localStorage (StorefrontCartState), not a cookie — not listed as a cookie.
+   Cookie inventory + durations (code-verified 2026-10-28, Legal #987):
+     - arggonstores.customer.refresh — AccountController BuildCookieOptions MaxAge =
+       Jwt:RefreshTokenExpiryDays (default 7) / until logout
+     - arggonstores.session — AccountCookies.SessionHint; same MaxAge via BuildCookieOptions
+     - arggonstores.antiforgery — Program.cs AddAntiforgery Cookie.Name only; NO MaxAge/
+       Expiration set → ASP.NET session cookie (browser session). TODO(legal) if a fixed
+       TTL is later configured.
+     - __Host-mp_oauth_nonce_{storeId} — StoresController MaxAge =
+       IMercadoPagoOAuthStateStore.Lifetime (10 minutes)
+   Cart: localStorage key storefront_cart_* (StorefrontCartState) until cleared — not a cookie.
    No .AspNetCore.Culture cookie found in code.
    DPA merchant page: none yet (#744) — PLACEHOLDER link below.
    Not legal advice. Requires Legal review + Gonzalo approval before production. *@
@@ -42,7 +45,7 @@
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-legal</span>.
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-ux</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">28/10/2026</span>
                 (America/Buenos_Aires).
                 @* TODO(legal): fijar fecha de vigencia al publicar. *@
@@ -219,7 +222,7 @@
                 derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
                 Más información:
                 <a href="https://www.argentina.gob.ar/aaip/datospersonales"
-                   class="text-primary font-medium hover:underline"
+                   class="text-primary font-medium hover:underline break-all [overflow-wrap:anywhere]"
                    rel="noopener noreferrer" target="_blank">argentina.gob.ar/aaip/datospersonales</a>
                 (texto exigido por Res. AAIP 14/2018).
             </p>
@@ -228,43 +231,60 @@
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Cookies</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                @* Inventory built ONLY from cookies the code sets (see file header @* comment).
-                   Cart uses localStorage — not a cookie. No culture cookie found. *@
-                Usamos las siguientes cookies propias, necesarias para el funcionamiento del servicio
-                (sesión, seguridad y conexión OAuth de Mercado Pago de la tienda):
+                @* Legal #987 (comment 6459656110) + code-verified durations (see file header). *@
+                Usamos únicamente cookies <strong class="text-on-surface">estrictamente necesarias</strong> para prestar el servicio
+                (no de analítica ni publicidad):
             </p>
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <code class="text-on-surface">arggonstores.customer.refresh</code>:
-                        cookie HttpOnly de sesión del comprador (token de actualización).
+                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.customer.refresh</code>:
+                        sesión del comprador (token de actualización HttpOnly);
+                        @* Duration verified: AccountController MaxAge = Jwt:RefreshTokenExpiryDays (default 7). *@
+                        <strong class="text-on-surface">duración:</strong> la del refresh token configurado
+                        (7 días por defecto) / hasta cerrar sesión.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <code class="text-on-surface">arggonstores.session</code>:
-                        marcador no secreto que indica si hay sesión de comprador (sin credenciales).
+                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.session</code>:
+                        marcador no secreto de sesión activa;
+                        @* Same BuildCookieOptions MaxAge as refresh cookie. *@
+                        <strong class="text-on-surface">duración:</strong> alineada a la sesión del comprador
+                        (mismos 7 días / hasta cerrar sesión).
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <code class="text-on-surface">arggonstores.antiforgery</code>:
-                        protección CSRF (antifalsificación) en las operaciones de cuenta.
+                        @* TODO(legal): Program.cs AddAntiforgery sets Cookie.Name/HttpOnly/SameSite/SecurePolicy
+                           but no MaxAge/Expiration — framework default is a browser-session cookie.
+                           Do not invent a fixed TTL here until code sets one. *@
+                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.antiforgery</code>:
+                        protección CSRF;
+                        <strong class="text-on-surface">duración:</strong> la de la sesión de antifalsificación del servidor
+                        (cookie de sesión del navegador mientras no se configure un plazo fijo en código).
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        <code class="text-on-surface">__Host-mp_oauth_nonce_…</code>:
-                        nonce temporal al conectar la cuenta de Mercado Pago de una tienda (solo en ese flujo).
+                        <code class="text-on-surface break-all [overflow-wrap:anywhere]">__Host-mp_oauth_nonce_*</code>:
+                        nonce del flujo OAuth de Mercado Pago de la tienda;
+                        <strong class="text-on-surface">duración:</strong> 10 minutos / hasta completar o abandonar el flujo.
                     </span>
                 </li>
             </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                El carrito del storefront se guarda en <strong class="text-on-surface">localStorage</strong> del navegador
+                (no es cookie; clave <code class="text-on-surface break-all [overflow-wrap:anywhere]">storefront_cart_*</code>):
+                finalidad = recordar ítems entre visitas;
+                <strong class="text-on-surface">duración:</strong> hasta que lo vacíes o borres los datos del sitio.
+                Es estrictamente necesario para esa función de compra.
+            </p>
             <p class="text-base text-on-surface-variant leading-relaxed">
-                El carrito del storefront se guarda en el almacenamiento local del navegador (no como cookie).
                 No usamos, en el código actual, cookies de analítica ni de publicidad.
                 Si en el futuro se agregan cookies no esenciales, se publicará un aviso / banner antes de activarlas.
             </p>
