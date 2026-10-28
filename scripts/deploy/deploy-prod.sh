@@ -170,6 +170,18 @@ jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-r
 echo "== Unauthenticated API read is rejected (401, not the SPA fallback)"
 scripts/deploy/post-deploy-smoke.sh anon-api "$API_FQDN"
 
+echo "== Payment readiness (/health/ready includes mercado_pago)"
+scripts/deploy/post-deploy-smoke.sh ready-mp "$API_FQDN"
+
+echo "== MercadoPago OAuth callback route (302 without code/state)"
+scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_FQDN"
+
+echo "== Unsigned MercadoPago webhook is rejected"
+scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_FQDN"
+
+echo "== MercadoPago global fallback is off"
+scripts/deploy/post-deploy-smoke.sh fallback-off
+
 echo "== Wait for the db-scripts job result"
 scripts/deploy/post-deploy-smoke.sh db-scripts "$db_exec"
 

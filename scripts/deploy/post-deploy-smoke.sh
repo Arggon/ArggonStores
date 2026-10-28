@@ -14,12 +14,31 @@
 #                                                    Proves requests reach the API controllers and auth is on.
 #                                                    (A GET on the webhook route can't be used: the SPA
 #                                                    fallback, MapFallbackToFile, answers unmatched GETs with 200.)
+#   post-deploy-smoke.sh ready-mp <api-fqdn>         GET /health/ready is 200 and the JSON includes
+#                                                    entries.mercado_pago (no live card charge). Healthy
+#                                                    passes; Degraded is a warning (tenant config, exit 0);
+#                                                    fail only on non-200, a missing entry, or Unhealthy.
+#                                                    Does not prove a real payment would succeed.
+#   post-deploy-smoke.sh oauth-callback <api-fqdn>   GET /api/stores/settings/mercadopago/oauth/callback
+#                                                    without code/state must 302 to the store-settings
+#                                                    page with oauth=error (callback route is live;
+#                                                    no token exchange, no side effect).
+#   post-deploy-smoke.sh webhook-reject <api-fqdn>   POST /api/webhooks/mercadopago without a valid
+#                                                    signature must not be 2xx. 403 = store resolved and
+#                                                    signature rejected; 503 = store unresolved / no
+#                                                    credentials (also rejects the payload). Optional
+#                                                    SMOKE_WEBHOOK_CLIENTE=<store-guid> pins a store so
+#                                                    a missing signature should yield 403.
+#   post-deploy-smoke.sh fallback-off                PosSettings__MercadoPago__FallbackEnabled on the
+#                                                    api container app is false / absent (read-only az).
+#                                                    Fail closed: az non-zero fails; secretRef fails (value
+#                                                    not verifiable from plain env — do not treat as absent).
 #
 # On any failed check the message points to the rollback in
 # ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then).
-# Inputs: AZURE_RESOURCE_GROUP (required for db-scripts/revision). DB_SCRIPTS_TIMEOUT (seconds,
-# default 900), SMOKE_POLL_SECONDS (default 10). Test seams (scripts/tests/post-deploy-smoke.test.sh):
-# AZ (default az), CURL (default curl), SLEEP (default sleep).
+# Inputs: AZURE_RESOURCE_GROUP (required for db-scripts/revision/fallback-off). DB_SCRIPTS_TIMEOUT
+# (seconds, default 900), SMOKE_POLL_SECONDS (default 10). Test seams
+# (scripts/tests/post-deploy-smoke.test.sh): AZ (default az), CURL (default curl), SLEEP (default sleep).
 # The access token is read from stdin and passed to curl through a header file on stdin (-H @-),
 # never argv. Response bodies are never printed (they may hold tenant data).
 # Exit codes: 0 ok, 1 check failed, 2 usage/invalid input.
@@ -104,5 +123,91 @@ case "$cmd" in
       200) err "Unauthenticated GET /api/products returned 200: either auth is off or the request hit the SPA fallback, not the API." ;;
       *) err "Unauthenticated GET /api/products: HTTP $(clean "$code"), want 401." ;;
     esac ;;
-  *) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|anon-api <fqdn>" >&2; exit 2 ;;
+  ready-mp)
+    fqdn="${2:-}"; fqdn_ok "$fqdn"
+    out="$(mktemp)"; trap 'rm -f "$out"' EXIT
+    code="$("$CURL" -sS --max-time 20 -o "$out" -w '%{http_code}' "https://${fqdn}/health/ready" 2>/dev/null || true)"
+    [ "$code" = "200" ] || err "GET /health/ready returned HTTP $(clean "$code"), want 200."
+    # Body is never printed. Require the mercado_pago entry (registered in Program.cs).
+    jq -e '.entries.mercado_pago.status != null' "$out" >/dev/null 2>&1 \
+      || err "GET /health/ready JSON is missing entries.mercado_pago (payment readiness check not registered)."
+    mp_status="$(jq -r '.entries.mercado_pago.status // empty' "$out")"
+    case "$mp_status" in
+      Healthy)
+        echo "Payment readiness passed (GET /health/ready includes mercado_pago=Healthy)" ;;
+      Degraded)
+        # Tenant config (store missing/placeholder/undecryptable token), not a deploy fault.
+        echo "##vso[task.logissue type=warning]GET /health/ready mercado_pago is Degraded (tenant MercadoPago config). Deploy smoke continues." >&2
+        echo "Payment readiness warning (GET /health/ready mercado_pago=Degraded; treated as warning, not a deploy failure)" ;;
+      Unhealthy)
+        err "GET /health/ready mercado_pago status is 'Unhealthy'." ;;
+      *)
+        err "GET /health/ready mercado_pago status is '$(clean "$mp_status")', want Healthy (or Degraded warning)." ;;
+    esac ;;
+  oauth-callback)
+    fqdn="${2:-}"; fqdn_ok "$fqdn"
+    # Follow no redirects: we want the 302 from the API callback itself.
+    hdr="$(mktemp)"; trap 'rm -f "$hdr"' EXIT
+    code="$("$CURL" -sS --max-time 15 -o /dev/null -D "$hdr" -w '%{http_code}' \
+             "https://${fqdn}/api/stores/settings/mercadopago/oauth/callback" 2>/dev/null || true)"
+    [ "$code" = "302" ] || err "OAuth callback without code/state returned HTTP $(clean "$code"), want 302."
+    loc="$(tr -d '\r' <"$hdr" | awk 'tolower($1)=="location:"{sub(/^[^:]+:[ \t]*/,""); print; exit}')"
+    echo "$loc" | grep -qE '/inventory/store-settings' \
+      || err "OAuth callback Location does not point at /inventory/store-settings."
+    echo "$loc" | grep -qE '[?&]oauth=error([&#]|$)' \
+      || err "OAuth callback Location is missing oauth=error (got a non-error redirect without a code)."
+    echo "OAuth callback route live (GET .../oauth/callback -> 302 store-settings?oauth=error)" ;;
+  webhook-reject)
+    fqdn="${2:-}"; fqdn_ok "$fqdn"
+    cliente="${SMOKE_WEBHOOK_CLIENTE:-}"
+    url="https://${fqdn}/api/webhooks/mercadopago"
+    if [ -n "$cliente" ]; then
+      [[ "$cliente" =~ ^[A-Fa-f0-9-]{36}$ ]] || { echo "##vso[task.logissue type=error]SMOKE_WEBHOOK_CLIENTE must be a GUID." >&2; exit 2; }
+      url="${url}?data.id=smoke-unsigned&cliente=${cliente}"
+    fi
+    # No x-signature header. Body is a minimal JSON payment notification shape.
+    code="$("$CURL" -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
+             -H 'Content-Type: application/json' \
+             -d '{"type":"payment","action":"payment.updated","data":{"id":"smoke-unsigned"}}' \
+             "$url" 2>/dev/null || true)"
+    case "$code" in
+      403)
+        echo "Unsigned webhook rejected (POST /api/webhooks/mercadopago -> 403)" ;;
+      503)
+        # Store unresolved or no webhook secret: still not accepted. When SMOKE_WEBHOOK_CLIENTE
+        # is set we expect 403 (signature check); 503 then means the store has no credentials.
+        if [ -n "$cliente" ]; then
+          err "Unsigned webhook with SMOKE_WEBHOOK_CLIENTE returned 503 (store unresolved or no webhook secret); want 403."
+        fi
+        echo "Unsigned webhook rejected (POST /api/webhooks/mercadopago -> 503; store unresolved or no credentials)" ;;
+      2??) err "Unsigned webhook returned HTTP $(clean "$code"): unsigned requests must be rejected." ;;
+      *) err "Unsigned webhook: HTTP $(clean "$code"), want 403 or 503." ;;
+    esac ;;
+  fallback-off)
+    : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
+    # Read only the FallbackEnabled env name. Never print other env values (may hold secrets).
+    # Fail closed: az failure must not look like "absent"; secretRef must not look like "absent".
+    raw=""; secret_ref=""
+    if ! raw="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
+            --query "properties.template.containers[0].env[?name=='PosSettings__MercadoPago__FallbackEnabled'].value | [0]" \
+            -o tsv 2>/dev/null)"; then
+      err "az containerapp show failed reading PosSettings__MercadoPago__FallbackEnabled.value (auth/RG/app?). Cannot confirm fallback is off."
+    fi
+    if ! secret_ref="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
+            --query "properties.template.containers[0].env[?name=='PosSettings__MercadoPago__FallbackEnabled'].secretRef | [0]" \
+            -o tsv 2>/dev/null)"; then
+      err "az containerapp show failed reading PosSettings__MercadoPago__FallbackEnabled.secretRef (auth/RG/app?). Cannot confirm fallback is off."
+    fi
+    val="$(clean "${raw:-}")"
+    sref="$(clean "${secret_ref:-}")"
+    if [ -n "$sref" ]; then
+      err "PosSettings__MercadoPago__FallbackEnabled is set via secretRef (name '$sref'); value cannot be verified from the plain env. Map it as a literal false in the AppHost / variable group, not a secretRef."
+    fi
+    case "$val" in
+      ""|false|False|FALSE|0)
+        echo "MercadoPago global fallback is off (PosSettings__MercadoPago__FallbackEnabled=${val:-absent})" ;;
+      *)
+        err "PosSettings__MercadoPago__FallbackEnabled is '$val' (want false/absent). Per-store credentials would fall back to the platform token." ;;
+    esac ;;
+  *) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|anon-api <fqdn>|ready-mp <fqdn>|oauth-callback <fqdn>|webhook-reject <fqdn>|fallback-off" >&2; exit 2 ;;
 esac
