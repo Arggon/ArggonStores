@@ -557,9 +557,24 @@ if (isMercadoPagoEnabled)
     }
 }
 
+// HSTS for Production-like hosts (ACA ingress terminates TLS; Kestrel must emit the header —
+// confirmed absent on prod /health at 2026-10-28). Conservative max-age; no preload (#982).
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromSeconds(31_536_000); // 365 days
+    options.IncludeSubDomains = true;
+    options.Preload = false;
+});
+
 var app = builder.Build();
 
 app.UseAppForwardedHeaders();
+
+if (app.Environment.IsProductionLike())
+{
+    // After forwarded headers so Request.IsHttps reflects X-Forwarded-Proto from ACA.
+    app.UseHsts();
+}
 
 app.UseExceptionHandler(appBuilder =>
 {

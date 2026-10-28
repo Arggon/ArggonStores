@@ -33,6 +33,11 @@
 #                                                    api container app is false / absent (read-only az).
 #                                                    Fail closed: az non-zero fails; secretRef fails (value
 #                                                    not verifiable from plain env — do not treat as absent).
+#   post-deploy-smoke.sh hsts <api-fqdn> [path]      HTTPS response includes Strict-Transport-Security
+#                                                    with max-age >= 31536000 (default path /health).
+#                                                    Optional SMOKE_SWA_FQDN=<swa-host> also checks the
+#                                                    Static Web App (Azure SWA edge already sends HSTS;
+#                                                    a missing header fails the optional check).
 #
 # On any failed check the message points to the rollback in
 # ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then).
@@ -209,5 +214,34 @@ case "$cmd" in
       *)
         err "PosSettings__MercadoPago__FallbackEnabled is '$val' (want false/absent). Per-store credentials would fall back to the platform token." ;;
     esac ;;
-  *) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|anon-api <fqdn>|ready-mp <fqdn>|oauth-callback <fqdn>|webhook-reject <fqdn>|fallback-off" >&2; exit 2 ;;
+    hsts)
+    fqdn="${2:-}"; fqdn_ok "$fqdn"
+    path="${3:-/health}"
+    [[ "$path" =~ ^/[A-Za-z0-9._/-]*$ ]] || { echo "##vso[task.logissue type=error]hsts path is invalid." >&2; exit 2; }
+    hdr="$(mktemp)"; trap 'rm -f "$hdr"' EXIT
+    code="$("$CURL" -sS --max-time 15 -o /dev/null -D "$hdr" -w '%{http_code}'              "https://${fqdn}${path}" 2>/dev/null || true)"
+    # Any answer is fine for the header check (health 200, products 401); connection failure is not.
+    [ "$code" != "000" ] && [ -n "$code" ] || err "HSTS probe https://${fqdn}${path} got no HTTP answer."
+    sts="$(tr -d '\r' <"$hdr" | awk 'tolower($1)=="strict-transport-security:"{sub(/^[^:]+:[ \t]*/,""); print; exit}')"
+    [ -n "$sts" ] || err "HTTPS https://${fqdn}${path} is missing Strict-Transport-Security (HTTP $(clean "$code"))."
+    # Require max-age >= 31536000 (365d). includeSubDomains optional but preferred.
+    age="$(printf '%s' "$sts" | sed -n 's/.*max-age=\([0-9][0-9]*\).*/\1/p' | head -1)"
+    [ -n "$age" ] || err "Strict-Transport-Security has no max-age (got '$(clean "$sts")')."
+    [ "$age" -ge 31536000 ] || err "Strict-Transport-Security max-age=$(clean "$age") is below 31536000."
+    echo "HSTS ok (https://${fqdn}${path} -> Strict-Transport-Security max-age=${age})"
+    # Optional SWA edge assert (Azure SWA injects HSTS; not declared in staticwebapp.config.json).
+    swa="${SMOKE_SWA_FQDN:-}"
+    if [ -n "$swa" ]; then
+      fqdn_ok "$swa"
+      shdr="$(mktemp)"; trap 'rm -f "$hdr" "$shdr"' EXIT
+      scode="$("$CURL" -sS --max-time 15 -o /dev/null -D "$shdr" -w '%{http_code}'                "https://${swa}/" 2>/dev/null || true)"
+      [ "$scode" != "000" ] && [ -n "$scode" ] || err "HSTS SWA probe https://${swa}/ got no HTTP answer."
+      ssts="$(tr -d '\r' <"$shdr" | awk 'tolower($1)=="strict-transport-security:"{sub(/^[^:]+:[ \t]*/,""); print; exit}')"
+      [ -n "$ssts" ] || err "SWA https://${swa}/ is missing Strict-Transport-Security (edge should send it)."
+      sage="$(printf '%s' "$ssts" | sed -n 's/.*max-age=\([0-9][0-9]*\).*/\1/p' | head -1)"
+      # SWA platform currently sends 10886400 (126d) with preload; accept >= 10886400 for the edge check.
+      [ -n "$sage" ] && [ "$sage" -ge 10886400 ] || err "SWA Strict-Transport-Security max-age=$(clean "${sage:-missing}") is below 10886400."
+      echo "HSTS SWA ok (https://${swa}/ -> max-age=${sage})"
+    fi ;;
+*) echo "usage: $0 db-scripts <execution>|revision|auth-read <fqdn>|anon-api <fqdn>|ready-mp <fqdn>|oauth-callback <fqdn>|webhook-reject <fqdn>|fallback-off|hsts <fqdn> [path]" >&2; exit 2 ;;
 esac
