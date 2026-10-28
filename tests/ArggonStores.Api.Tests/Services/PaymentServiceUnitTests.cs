@@ -152,6 +152,36 @@ public class PaymentServiceUnitTests
     }
 
     [Fact]
+    public async Task CreatePaymentPreference_WithStoreSubdomain_SendsStorefrontReturnForThatOrder()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PaymentTransaction?)null);
+
+        await service.CreatePaymentPreferenceAsync(OrderId, BuildOrder(), storeSubdomain: "tienda-a");
+
+        gateway.Verify(g => g.CreatePreferenceAsync(StoreId, It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.StorefrontReturn != null &&
+            r.StorefrontReturn.StoreSubdomain == "tienda-a" &&
+            r.StorefrontReturn.OrderId == OrderId), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_WithoutStoreSubdomain_SendsNoStorefrontReturn()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PaymentTransaction?)null);
+
+        await service.CreatePaymentPreferenceAsync(OrderId, BuildOrder());
+
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.StorefrontReturn == null), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CreatePaymentPreference_FractionalWeightQuantity_SendsQuantityOneWithLineTotalAsUnitPrice()
     {
         var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
