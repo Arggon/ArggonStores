@@ -3,8 +3,14 @@
 
 <PageTitle>Términos y condiciones - ArggonStores</PageTitle>
 
-@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
-   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+@* Legal draft for #743 (D2). Maps to compliance/d2-payments-requirements.md
+   (D2-04..D2-08, D2-10, D2-12) and provisional-comments/04-743-terms-privacy.md.
+   CUIT-holder fields are placeholders BLOCKED on #739 — never invent values.
+   Band prices B0–B4 are hard-coded from Gonzalo OK (#972 / PR #987); once seller-billing
+   lands, source the published table from config/API so copy cannot drift from code.
+   Internal refs (StartSelling.razor, milestone D2, D2-0x codes, #745 UI, file names)
+   stay in these comments — never in user-visible markup.
+   Not legal advice. Requires Legal review + Gonzalo approval before production. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -15,80 +21,524 @@
                 Términos y condiciones
             </h1>
             <p class="font-body text-lg text-on-dark-muted max-w-xl leading-relaxed">
-                Las reglas que rigen el uso del marketplace de ArggonStores, tanto para compradores como para tiendas.
+                Las reglas que rigen el uso del marketplace de ArggonStores y la suscripción SaaS para tiendas.
             </p>
         </div>
     </div>
 </section>
 
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
-    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <p class="text-sm text-on-surface-variant leading-relaxed">
-            Este documento es un texto marco informativo y está sujeto a revisión legal.
-            <!-- TODO(legal): revisar --> Antes de producción, Legal debe validar cláusulas de responsabilidad,
-            jurisdicción aplicable y condiciones comerciales definitivas.
-        </p>
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words">
+            <p>
+                <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
+                Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
+                No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
+            </p>
+            <p>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-legal2</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">28/10/2026</span>
+                (America/Buenos_Aires).
+                @* TODO(legal): fijar fecha de vigencia y número de versión al publicar. *@
+            </p>
+        </div>
     </div>
 
-    <div class="flex flex-col gap-10">
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Objeto</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Estos términos regulan el acceso y uso del marketplace de ArggonStores, una plataforma que conecta
-                compradores con tiendas locales de almacén. ArggonStores facilita la venta; el contrato
-                de compraventa se celebra entre el comprador y la tienda.
-                <!-- TODO(legal): revisar --> Ajustar el modelo de responsabilidad según el esquema contractual definitivo.
+
+    <nav class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 mb-10" aria-label="Índice de contenidos">
+        <p class="font-headline text-sm font-bold uppercase tracking-[0.08em] text-on-surface mb-3">Contenido</p>
+        <ol class="flex flex-col gap-1.5 text-sm text-on-surface-variant list-decimal list-inside">
+            <li><a href="#identificacion" class="text-primary font-medium hover:underline">Identificación del prestador</a></li>
+            <li><a href="#objeto" class="text-primary font-medium hover:underline">Objeto y rol del marketplace</a></li>
+            <li><a href="#cuentas" class="text-primary font-medium hover:underline">Cuentas de usuario</a></li>
+            <li><a href="#suscripcion" class="text-primary font-medium hover:underline">Suscripción SaaS de tiendas</a></li>
+            <li><a href="#pedidos" class="text-primary font-medium hover:underline">Pedidos, precios y pagos</a></li>
+            <li><a href="#entrega" class="text-primary font-medium hover:underline">Entrega y retiro</a></li>
+            <li><a href="#reembolsos" class="text-primary font-medium hover:underline">Reembolsos y contracargos</a></li>
+            <li><a href="#uso" class="text-primary font-medium hover:underline">Uso de la plataforma</a></li>
+            <li><a href="#aceptacion" class="text-primary font-medium hover:underline">Aceptación, modificaciones y jurisdicción</a></li>
+        </ol>
+    </nav>
+
+    <div class="flex flex-col gap-10 min-w-0 break-words wrap-anywhere">
+        <article id="identificacion" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Identificación del prestador</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                ArggonStores es la plataforma SaaS / marketplace operada por el titular del CUIT de la plataforma
+                (quien factura las suscripciones a las tiendas).
+            </p>
+            <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
+                <li>
+                    @* BLOCKED(#739): no inventar razón social / CUIT / domicilio. *@
+                    <strong class="text-on-surface">Razón social / nombre:</strong>
+                    <em>[PLACEHOLDER — pendiente de definición del titular del CUIT]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">CUIT:</strong>
+                    <em>[PLACEHOLDER — pendiente]</em>
+                </li>
+                <li>
+                    <strong class="text-on-surface">Domicilio legal:</strong>
+                    <em>[PLACEHOLDER — pendiente]</em>
+                </li>
+                <li>
+                    @* Disp. 954/2025 art. 6: canal + horario publicados. Contact.razor still shows
+                       "por definir" for email, WhatsApp and hours — do not invent values. BLOCKED
+                       until business fills /contact (blocks production publish, not this draft). *@
+                    <strong class="text-on-surface">Canal de soporte:</strong>
+                    ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>.
+                    Correo, WhatsApp y horario de atención:
+                    <em>[PLACEHOLDER — pendiente de publicación; Disp. 954/2025 art. 6]</em>.
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
+                Defensa del Consumidor (Argentina):
+                <a href="https://www.argentina.gob.ar/produccion/defensadelconsumidor"
+                   class="text-primary font-medium hover:underline break-all wrap-anywhere"
+                   rel="noopener noreferrer" target="_blank">argentina.gob.ar/produccion/defensadelconsumidor</a>.
+                @* TODO(legal): confirmar si debe figurar también en el footer y en el checkout. *@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Cuentas de usuario</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+        <article id="objeto" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Objeto y rol del marketplace</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Estos términos regulan (a) el acceso y uso del marketplace de ArggonStores por compradores y
+                (b) la suscripción SaaS de las tiendas a la plataforma.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                ArggonStores conecta compradores con tiendas. El contrato de compraventa de bienes se celebra
+                <strong class="text-on-surface">entre el comprador y la tienda</strong>. ArggonStores no es la
+                vendedora de esos bienes.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                @* D2-08 / no marketplace_fee: product decision Gonzalo — fixed monthly SaaS fee only. *@
+                Los pagos de los compradores por mercadería de la tienda deben acreditarse en la cuenta de
+                Mercado Pago de la <strong class="text-on-surface">tienda</strong> (OAuth / marketplace split).
+                <strong class="text-on-surface">ArggonStores no cobra comisión ni porcentaje sobre las ventas</strong>
+                de la tienda y <strong class="text-on-surface">no custodia, cobra ni liquida el producido
+                de esas ventas</strong> (Ley 11.683; decisión de producto: cuota mensual fija por banda de volumen,
+                sin recorte porcentual sobre el pago del comprador).
+                Las cuotas de suscripción SaaS son un cobro separado hacia la cuenta de Mercado Pago de la plataforma.
+            </p>
+        </article>
+
+        <article id="cuentas" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Cuentas de usuario</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Para comprar en el marketplace podés registrarte con tu nombre, correo y teléfono, o finalizar el pedido
                 como invitado cuando la tienda lo permita. Sos responsable de la veracidad de los datos proporcionados
-                y del uso de tu cuenta.
+                y del uso de tu cuenta. Las tiendas se dan de alta desde
+                <a href="/marketplace/start-selling" class="text-primary font-medium hover:underline break-all wrap-anywhere">/marketplace/start-selling</a>.
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Pedidos, precios y pagos</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Los precios son fijados por cada tienda y se muestran con la moneda correspondiente. El pago con tarjeta
-                se procesa a través de Mercado Pago; el pedido queda registrado al confirmar el checkout.
-                <!-- TODO(legal): revisar --> Incluir condiciones de facturación, impuestos aplicables y política de precios.
+        <article id="suscripcion" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Suscripción SaaS de tiendas</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Public copy on /marketplace/start-selling promises 3 months free (StartSelling.razor).
+                   Recurring charge via MP preapproval from platform account — seller-billing / #745. *@
+                Ofrecemos <strong class="text-on-surface">3 meses gratis</strong> y después un
+                plan mensual en ARS según el volumen de ventas, <strong class="text-on-surface">sin comisión por venta</strong>.
+                El cobro recurrente se prevé vía Mercado Pago (preapproval) desde la cuenta de Mercado Pago de la plataforma.
             </p>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Prueba gratuita:</strong> 3 meses,
+                        <strong class="text-on-surface">sin medio de pago obligatorio</strong> al alta.
+                        El detalle (recordatorios, conversión y qué pasa si no hay tarjeta) está en el
+                        apartado <strong class="text-on-surface">4.5</strong>.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* D2-05 auto-renew disclosure. *@
+                        <strong class="text-on-surface">Renovación automática:</strong> solo con información previa clara
+                        (Ley 24.240 art. 4). Antes de cada renovación se debe enviar un correo con monto, período y enlace
+                        al botón de baja. No hay cargos por preaviso, mes adelantado u otros similares al cancelar
+                        (art. 10 quáter).
+                    </span>
+                </li>
+            </ul>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.1. Planes, bandas de volumen y precio mensual fijo</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Prices hard-coded from Gonzalo OK (#972). Follow-up: load from seller-billing config/API. *@
+                La suscripción a ArggonStores se factura mediante un
+                <strong class="text-on-surface">precio mensual fijo en pesos (ARS)</strong> determinado por la
+                <strong class="text-on-surface">banda de volumen de ventas</strong> en la que se ubique la tienda,
+                según el cuadro publicado en estos Términos y/o en el Anexo de Precios.
+                <strong class="text-on-surface">No se cobra comisión ni porcentaje sobre las ventas</strong> de la tienda.
+                Las tiendas nuevas comienzan en la banda <strong class="text-on-surface">B0</strong>.
+            </p>
+
+            <h4 class="font-headline text-lg font-bold text-on-surface tracking-tight mb-2">4.1.1. Publicación de bandas y medición objetiva</h4>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-3 break-words">
+                El Anexo de Precios indica, para cada banda: (1) rango de volumen; (2) precio mensual fijo; (3) unidad de medición.
+                Los rangos se interpretan como intervalo
+                <strong class="text-on-surface">[mínimo, máximo)</strong> salvo B0 (incluye $0) y B4 (sin tope superior).
+            </p>
+            <div class="overflow-x-auto mb-4 min-w-0 max-w-full" tabindex="0" role="region" aria-label="Cuadro de bandas de precio">
+                <table class="w-full text-sm text-on-surface-variant border border-outline-variant/40 rounded-xl overflow-hidden">
+                    <thead class="bg-surface-container text-on-surface">
+                        <tr>
+                            <th class="text-start px-3 py-2 font-semibold">Banda</th>
+                            <th class="text-start px-3 py-2 font-semibold">Volumen de ventas (ARS / mes equivalente)</th>
+                            <th class="text-start px-3 py-2 font-semibold">Precio mensual (ARS)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B0</strong></td>
+                            <td class="px-3 py-2">De $0 hasta $1.500.000</td>
+                            <td class="px-3 py-2">$19.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B1</strong></td>
+                            <td class="px-3 py-2">Más de $1.500.000 y hasta $5.000.000</td>
+                            <td class="px-3 py-2">$44.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B2</strong></td>
+                            <td class="px-3 py-2">Más de $5.000.000 y hasta $15.000.000</td>
+                            <td class="px-3 py-2">$99.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B3</strong></td>
+                            <td class="px-3 py-2">Más de $15.000.000 y hasta $40.000.000</td>
+                            <td class="px-3 py-2">$199.999</td>
+                        </tr>
+                        <tr class="border-t border-outline-variant/40">
+                            <td class="px-3 py-2"><strong class="text-on-surface">B4</strong></td>
+                            <td class="px-3 py-2">Más de $40.000.000</td>
+                            <td class="px-3 py-2">Desde $349.999 (cotización por tienda)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                <strong class="text-on-surface">Banda B4.</strong> El piso publicado es $349.999 /mes. El precio efectivo de cada tienda B4 se acuerda por escrito (o aceptación in-app) <strong class="text-on-surface">antes</strong> del primer cobro de esa banda y de cada actualización. Sin esa aceptación no se debita un importe distinto del último aceptado.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                <strong class="text-on-surface">Qué cuenta como venta:</strong> órdenes de la tienda en ArggonStores con pago
+                <strong class="text-on-surface">acreditado/cobrado</strong>. No computan pedidos cancelados, reembolsados
+                ni la comisión de Mercado Pago. Moneda: ARS.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                <strong class="text-on-surface">Medición de banda:</strong> el promedio de
+                <strong class="text-on-surface">90 días</strong> de ventas pagadas, como equivalente mensual
+                <strong class="text-on-surface">(suma del volumen de ventas pagadas de 90 días / 90) × 30</strong>.
+                Las tiendas se mueven <strong class="text-on-surface">automáticamente</strong> entre bandas según esa medición.
+                Cuando se publiquen precios a consumidores finales, el precio final en ARS y la leyenda
+                «PRECIO SIN IMPUESTOS NACIONALES» deben mostrarse según Ley 27.743 / Res. SIYC 4/2025.
+            </p>
+
+            <h4 class="font-headline text-lg font-bold text-on-surface tracking-tight mb-2">4.1.2. Movimiento automático — aviso previo al cobro mayor</h4>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                La banda se actualiza <strong class="text-on-surface">automáticamente</strong> según la medición.
+                No es una modificación discrecional: aplica el cuadro ya aceptado.
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Ascenso (precio mayor):</strong> aviso por email + in-app
+                        (banda anterior/nueva, volumen, nuevo precio, fecha del próximo cobro) con
+                        <strong class="text-on-surface">al menos 15 días corridos</strong> antes de ese cobro, y
+                        <strong class="text-on-surface">30 días</strong> cuando el calendario de facturación lo permita.
+                        No se debita el mayor sin ese aviso. Si no aceptás, podés darte de baja sin costo
+                        <strong class="text-on-surface">antes</strong> del cobro mayor.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Descenso:</strong> cuando el promedio de 90 días permanece
+                        <strong class="text-on-surface">por debajo</strong> de la banda actual durante
+                        <strong class="text-on-surface">2 ciclos de cobro consecutivos</strong>, el precio menor se aplica
+                        desde el <strong class="text-on-surface">próximo cobro</strong>. Se notifica por los mismos canales
+                        sin exigir la antelación mínima del ascenso.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* FLAG for lawyer: Ley 23.928 arts. 7 y 10 (indexación de obligaciones dinerarias).
+                           DNU 70/2023 no deroga de modo general el art. 7 para SaaS. Confianza Media —
+                           abogado debe validar esta cláusula IPC antes de publicar (Legal comment on PR #987). *@
+                        <strong class="text-on-surface">Actualización por inflación (IPC):</strong> los precios mensuales
+                        y los umbrales de banda pueden indexarse
+                        <strong class="text-on-surface">trimestralmente</strong> según el
+                        <strong class="text-on-surface">IPC nivel general nacional de INDEC</strong>.
+                        Si la variación acumulada del trimestre es
+                        <strong class="text-on-surface">menor al 2%</strong>, ese ajuste se omite.
+                        Todo cambio por IPC se notifica con
+                        <strong class="text-on-surface">al menos 30 días</strong> de antelación; si no lo aceptás,
+                        podés darte de baja sin penalidad antes de la fecha de aplicación.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        Cambios del cuadro o de la metodología (distintos de aplicar el cuadro vigente o el IPC anunciado)
+                        = modificación de Términos, con aviso y derecho de baja.
+                    </span>
+                </li>
+            </ul>
+
+            <h4 class="font-headline text-lg font-bold text-on-surface tracking-tight mb-2">4.1.3. Emisor de la factura de suscripción</h4>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Identity PLACEHOLDER BLOCKED #739; régimen monotributo / Factura C. D2-02: no WSFE de tienda. *@
+                Las cuotas las factura el titular del CUIT de la plataforma
+                (<em>[PLACEHOLDER nombre / CUIT / domicilio — no inventar]</em>),
+                persona humana <strong class="text-on-surface">monotributista</strong>.
+                Comprobante: <strong class="text-on-surface">Factura C</strong>
+                (no discrimina IVA; no genera crédito fiscal de IVA). Punto de venta del prestador;
+                no se usa el WSFE de la tienda.
+            </p>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.2. BOTÓN DE BAJA DE SERVICIO</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* UI wiring pending #745 — this text is the policy. *@
+                En el flujo de contratación de la suscripción y en el área de cuenta debe existir un enlace con la
+                etiqueta exacta <strong class="text-on-surface">«BOTÓN DE BAJA DE SERVICIO»</strong>, visible en el
+                primer acceso, sin registro previo obligatorio (Disp. 954/2025 arts. 1 y 4; Disp. 3/2026).
+                El proveedor envía el código de identificación del pedido de baja dentro de las
+                <strong class="text-on-surface">24 horas</strong> por el mismo canal (art. 5). Dentro de las
+                <strong class="text-on-surface">72 horas</strong> se envía confirmación escrita gratuita de la baja
+                al domicilio. No se cobran costos de cancelación (art. 10 quáter).
+                Si la baja llega <strong class="text-on-surface">antes</strong> de la fecha de aplicación del precio mayor
+                por ascenso de banda o por IPC, <strong class="text-on-surface">no</strong> se debita ese importe.
+            </p>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.3. BOTÓN DE ARREPENTIMIENTO</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* UI #745; day-0 anchor still open for lawyer (trial start vs first paid contract). *@
+                Enlace con la etiqueta exacta <strong class="text-on-surface">«BOTÓN DE ARREPENTIMIENTO»</strong>,
+                mismas reglas de visibilidad. Ejercicio del derecho de retracto de
+                <strong class="text-on-surface">10 días</strong> (Ley 24.240 art. 34; CCyC art. 1110).
+                A los fines de estos Términos, ese plazo se cuenta desde la celebración del
+                <strong class="text-on-surface">primer contrato oneroso</strong> (aceptación del plan de pago).
+                Durante la prueba gratuita podés igualmente darte de baja.
+            </p>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.4. Reembolsos de la suscripción</h3>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Dentro de los 10 días de arrepentimiento:</strong> reintegro total.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Después de esa ventana:</strong>
+                        @* TODO(legal): matriz pro-rata vs. ninguno. *@
+                        la política post-ventana (prorrateo o no) queda sujeta a revisión legal; no se inventa aquí un
+                        criterio no respaldado.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        Si se emitió factura fiscal de la suscripción (Factura C), corresponde nota de crédito (NC) al reintegrar.
+                    </span>
+                </li>
+            </ul>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.5. Prueba gratuita sin medio de pago</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Legal provisional + Gonzalo end-of-trial (#972 / PR #987). *@
+                La suscripción puede comenzar con una
+                <strong class="text-on-surface">prueba gratuita de tres (3) meses</strong>.
+                Durante la prueba <strong class="text-on-surface">no se exige</strong> cargar tarjeta ni medio de pago y
+                <strong class="text-on-surface">no se realiza ningún cobro</strong>.
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Información al alta:</strong> duración y fecha de fin; que no habrá
+                        cobro automático; que al vencer deberás conectar un medio de pago (Mercado Pago) y aceptar el plan
+                        de tu banda para continuar con cobro; el precio aplicable según el Anexo de Precios
+                        (banda de entrada <strong class="text-on-surface">B0</strong> si aún no hay volumen, o la banda
+                        que corresponda a las ventas de la prueba); que el comprobante de la suscripción paga es
+                        <strong class="text-on-surface">Factura C</strong> (Monotributo); y cómo ejercer la baja.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Recordatorios:</strong> avisos por correo electrónico y en la aplicación
+                        a los <strong class="text-on-surface">catorce (14), siete (7) y un (1) día</strong> previos al fin
+                        de la prueba, reiterando fecha de fin, precio de la banda, ausencia de cobro automático,
+                        consecuencias de no agregar medio de pago, y el enlace al
+                        <strong class="text-on-surface">BOTÓN DE BAJA DE SERVICIO</strong>.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Fin de la prueba — sin cobro sin consentimiento:</strong>
+                        la continuidad en plan pago requiere que conectes el medio de pago (Mercado Pago) y
+                        <strong class="text-on-surface">aceptes</strong> expresamente el cobro mensual de tu banda
+                        (la que corresponda a las ventas de la prueba).
+                        <strong class="text-on-surface">No</strong> se debita importe alguno por el solo vencimiento
+                        de la prueba ni en ausencia de esa aceptación.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Falta de medio de pago al vencer la prueba:</strong>
+                        <strong class="text-on-surface">7 días</strong> de acceso completo;
+                        a partir del día 7, modo solo lectura: el storefront sigue visible para compradores;
+                        en el panel no se pueden editar productos ni configuración. Podés ingresar, consultar
+                        y exportar los datos de tu tienda sin condicionar la exportación al pago;
+                        a partir del día 14, cuenta Suspendida (tienda no visible a compradores; login y
+                        exportación disponibles).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Datos operativos:</strong> se conservan
+                        <strong class="text-on-surface">90 días</strong> después de la suspensión, con exportación disponible.
+                        Antes de eliminarlos se envía aviso por correo e in-app con al menos
+                        <strong class="text-on-surface">7 días</strong> de antelación.
+                        Los <strong class="text-on-surface">registros fiscales</strong> se conservan
+                        <strong class="text-on-surface">10 años</strong> (ver Política de privacidad).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* Legal #987 final §4.5 text (Architect-agreed vs design-972 @ 5b30b3e2): dual path while verifying first charge. *@
+                        <strong class="text-on-surface">Reactivación.</strong> El Comercio puede registrar un medio de pago (preapproval hospedado de Mercado Pago) en cualquier momento del esquema.
+                        Mientras se verifica el primer cobro: (a) si El Comercio se suscribe durante la prueba o antes de que la cuenta quede Suspendida, la cuenta mantiene el estado de acceso en que se encontraba y sigue los plazos indicados en esta cláusula hasta que el cobro se verifique; una vez verificado, El Comercio recupera el acceso completo; (b) si El Comercio reactiva una cuenta Suspendida o Cancelada, solo tendrá acceso a facturación, soporte y exportación de sus datos hasta que el cobro se verifique. En ningún caso se borran datos durante la verificación, salvo lo indicado sobre obligaciones legales.
+                        Si el cobro no pudiera verificarse, ArggonStores lo informará al Comercio sin aplicar recargos y la cuenta conservará el estado que tenía antes de iniciarse la verificación (en el supuesto (b), Suspendida o Cancelada), sin perjuicio de los plazos indicados en esta cláusula. La exportación de datos permanece disponible en todos los estados, sin condicionarla al pago.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        Si tras la conversión el volumen determina un ascenso de banda, rige el aviso previo al cobro mayor
+                        del apartado 4.1.2.
+                        Permanecen disponibles, en lugar destacado (incluida la pantalla de fin de prueba), los enlaces
+                        <strong class="text-on-surface">«BOTÓN DE BAJA DE SERVICIO»</strong> y
+                        <strong class="text-on-surface">«BOTÓN DE ARREPENTIMIENTO»</strong> (Disp. 954/2025).
+                    </span>
+                </li>
+            </ul>
+
+            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.6. Mora por renovación fallida</h3>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Verified against design-972 / ADR-0011 / #975 SPEC (seller-billing pending):
+                   Active --failed renewal--> PastDue (full access GraceDays=7) --> ReadOnly (>=7d) --> Suspended (>=14d).
+                   Legal #987 comment 6459839409: email+in-app on fail; no surcharges/penalty interest;
+                   deletion warning ≥7d; no retroactive charge without consent. *@
+                Si ya estás en plan pago y un cobro recurrente de renovación
+                <strong class="text-on-surface">falla o es rechazado</strong>, la cuenta pasa a
+                <strong class="text-on-surface">mora por cobro pendiente</strong>:
+                te avisamos por <strong class="text-on-surface">correo electrónico y en la aplicación</strong>
+                al fallar el cobro, y mantenés <strong class="text-on-surface">acceso completo</strong> durante
+                <strong class="text-on-surface">7 días</strong> para regularizar el medio de pago.
+                Los reintentos de cobro se hacen
+                <strong class="text-on-surface">sin recargos ni intereses punitorios</strong>,
+                salvo que se divulguen antes.
+                Si el cobro no se recupera, a partir del día 7 aplica el mismo modo
+                <strong class="text-on-surface">solo lectura</strong> descripto en el apartado 4.5
+                (storefront visible; sin editar productos ni configuración en el panel) y, a partir del día 14,
+                la cuenta queda <strong class="text-on-surface">Suspendida</strong>
+                (tienda no visible a compradores; login y exportación disponibles).
+                Tras la suspensión, los datos se conservan
+                <strong class="text-on-surface">90 días</strong>; antes de un borrado operativo se envía
+                aviso de <strong class="text-on-surface">al menos 7 días</strong> (correo electrónico e in-app)
+                también en este camino.
+                <strong class="text-on-surface">Nada se cobra de forma retroactiva</strong> por el período en mora o suspensión
+                sin tu consentimiento.
+                La exportación de datos y el <strong class="text-on-surface">BOTÓN DE BAJA DE SERVICIO</strong>
+                permanecen disponibles. La recuperación del acceso completo sigue la
+                <strong class="text-on-surface">reactivación</strong> del apartado 4.5
+                (acceso según el apartado 4.5 mientras se verifica el cobro;
+                acceso completo solo tras el cobro verificado).
+            </p>
+        </article>
+
+        <article id="pedidos" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Pedidos, precios y pagos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* D2-10 PCI / no PAN·CVV. *@
+                Los precios de los productos los fija cada tienda y se muestran en la moneda correspondiente.
+                El pago con tarjeta en el storefront / POS se procesa a través de Mercado Pago; el pedido queda
+                registrado al confirmar el checkout. ArggonStores <strong class="text-on-surface">no almacena
+                números de tarjeta (PAN/CVV)</strong>; el procesamiento usa Checkout Pro / tokenización de Mercado Pago.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 Un pedido puede ser rechazado si la tienda no puede cumplirlo (por ejemplo, sin stock); en ese caso el
-                cobro asociado no se concreta o se reembolsa según el medio de pago.
-                <!-- TODO(legal): revisar --> Alinear con la política de reembolsos de Mercado Pago.
+                cobro asociado no se concreta o se reembolsa según el medio de pago y las reglas de Mercado Pago.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                @* BLOCKED(#739) merchant ARCA invoicing. *@
+                <strong class="text-on-surface">Facturación de mercadería:</strong> la tienda es la emisora del
+                comprobante fiscal al comprador y es responsable de sus datos de factura.
+                La factura de la <em>suscripción SaaS</em> la emite el titular del CUIT de ArggonStores
+                (no se usa el WSFE del comercio para ese cobro).
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Entrega y retiro</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+        <article id="entrega" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Entrega y retiro</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Al finalizar tu pedido podés elegir envío a domicilio a la dirección indicada o retiro en tienda, según lo que
                 ofrezca cada tienda. Los tiempos de entrega son estimados y dependen de cada tienda.
-                <!-- TODO(legal): revisar --> Definir plazos máximos y cobertura geográfica.
+                @* TODO(legal): plazos máximos y cobertura geográfica si Legal los exige. *@
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Uso de la plataforma</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Nos reservamos el derecho de suspender cuentas que usen la plataforma con fines fraudulentos, perturben
-                la operación de las tiendas o incumplan estos términos.
-                <!-- TODO(legal): revisar --> Revisar mecanismo de notificación y apelación antes de producción.
+        <article id="reembolsos" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Reembolsos y contracargos de pedidos de tienda</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Los reembolsos de compras en el marketplace se gestionan según el flujo de la tienda y de Mercado Pago.
+                En el modelo split, Mercado Pago indica que los reembolsos se prorratean y el marketplace puede no poder
+                reintegrar por completo si el vendedor no tiene saldo; el diseño de reembolsos del storefront debe
+                respetar eso.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                @* TODO(legal): asignar quién responde contracargos MP. *@
+                La asignación de responsabilidad por contracargos de Mercado Pago (tienda vs plataforma) queda pendiente
+                de revisión legal.
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Modificaciones y jurisdicción</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Publicaremos aquí cualquier actualización de estos términos. El uso del marketplace después de una
-                actualización implica su aceptación.
-                <!-- TODO(legal): revisar --> Definir ley aplicable y jurisdicción competente.
+        <article id="uso" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">8. Uso de la plataforma</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                @* Legal verbatim (PR #987) — prior notice + appeal; art. 37 / 52 bis. *@
+                ArggonStores puede suspender o limitar el acceso ante indicios fundados de fraude, abuso que afecte a otras tiendas o compradores, o incumplimiento material de estos Términos. Salvo urgencia (fraude, seguridad, orden de autoridad), se notificará al Comercio por correo e in-app con el motivo y un canal para responder dentro de un plazo razonable antes de la suspensión definitiva. Quedan a salvo las medidas inmediatas necesarias para proteger la plataforma o a terceros. Nada de lo aquí dispuesto limita derechos irrenunciables del consumidor ni la aplicación del art. 52 bis de la Ley 24.240 cuando corresponda.
+            </p>
+        </article>
+
+        <article id="aceptacion" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">9. Aceptación, modificaciones y jurisdicción</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* D2-12 versioned acceptance. *@
+                La aceptación activa de estos términos (versión + marca de tiempo) se exige al registrarse / contratar
+                y de nuevo cuando cambie la versión.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Publicaremos aquí cualquier actualización. El uso del marketplace después de una actualización
+                implica su aceptación solo en la medida en que la ley lo permita; cuando la versión cambie, se
+                pedirá aceptación nuevamente a las tiendas.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                @* Legal verbatim (PR #987) — art. 36 LDC consumer forum; Córdoba for non-consumer. Lawyer: confirm plaza vs Tanti. *@
+                <strong class="text-on-surface">Ley aplicable y jurisdicción.</strong> Estos Términos se rigen por las leyes de la República Argentina. Para conflictos con consumidores en los términos de la Ley 24.240, será competente la justicia ordinaria del domicilio del consumidor, sin perjuicio de los procedimientos administrativos de Defensa del Consumidor. Para relaciones que no queden alcanzadas por esa ley, las partes se someten a los tribunales ordinarios de la Provincia de Córdoba, con asiento en la ciudad de Córdoba, sin perjuicio de normas imperativas en contrario.
             </p>
         </article>
     </div>
