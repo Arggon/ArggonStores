@@ -24,10 +24,6 @@
     pinnedSdkUrl: PINNED_SDK_URL
   };
 
-  mp.isAuthorizedSdkUrl = function (url) {
-    return typeof url === 'string' && url === PINNED_SDK_URL;
-  };
-
   // Set DotNet reference and callback method names from Blazor
   // dotNetRef: DotNetObjectReference to the component
   // onReadyMethod: string name of the Blazor method to call on ready
@@ -53,16 +49,11 @@
         return;
       }
 
-      if (!mp.isAuthorizedSdkUrl(PINNED_SDK_URL)) {
-        reject(new Error('Refused unauthorized MercadoPago SDK URL'));
-        return;
-      }
-
       var script = document.createElement('script');
       script.src = PINNED_SDK_URL;
-      // crossorigin prepares for a future SRI pin if MP publishes one; without
-      // integrity= it does not change the classic script load behavior.
-      script.crossOrigin = 'anonymous';
+      // No crossorigin attribute: without SRI it adds nothing, and it would turn
+      // the load into a CORS request that fails if MP ever drops its
+      // Access-Control-Allow-Origin header. Add it only together with integrity=.
       script.onload = function () {
         mp.sdkLoaded = true;
         resolve();
