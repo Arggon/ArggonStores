@@ -50,8 +50,11 @@ pr:
 # 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
 # alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
 # Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
+# Gonzalo's rule (Oct 27, 2026): every self-hosted CI job runs only on arggon-pc-2.
 pool:
   name: Default
+  demands:
+  - Agent.Name -equals arggon-pc-2
 
 variables:
   # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
