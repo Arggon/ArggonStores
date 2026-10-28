@@ -11,8 +11,7 @@
        Jwt:RefreshTokenExpiryDays (default 7) / until logout
      - arggonstores.session — AccountCookies.SessionHint; same MaxAge via BuildCookieOptions
      - arggonstores.antiforgery — Program.cs AddAntiforgery Cookie.Name only; NO MaxAge/
-       Expiration set → ASP.NET session cookie (browser session). TODO(legal) if a fixed
-       TTL is later configured.
+       Expiration set → browser session cookie (cleared on browser close). Legal copy locked.
      - __Host-mp_oauth_nonce_{storeId} — StoresController MaxAge =
        IMercadoPagoOAuthStateStore.Lifetime (10 minutes)
    Cart: localStorage key storefront_cart_* (StorefrontCartState) until cleared — not a cookie.
@@ -36,16 +35,16 @@
 </section>
 
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
-    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2">
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words">
             <p>
                 <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
                 Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-ux</span>.
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-legal2</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">28/10/2026</span>
                 (America/Buenos_Aires).
                 @* TODO(legal): fijar fecha de vigencia al publicar. *@
@@ -259,13 +258,11 @@
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        @* TODO(legal): Program.cs AddAntiforgery sets Cookie.Name/HttpOnly/SameSite/SecurePolicy
-                           but no MaxAge/Expiration — framework default is a browser-session cookie.
-                           Do not invent a fixed TTL here until code sets one. *@
+                        @* Program.cs AddAntiforgery: no MaxAge/Expiration → browser session cookie.
+                           Legal #987 comment 6459839409 wording. *@
                         <code class="text-on-surface break-all [overflow-wrap:anywhere]">arggonstores.antiforgery</code>:
                         protección CSRF;
-                        <strong class="text-on-surface">duración:</strong> la de la sesión de antifalsificación del servidor
-                        (cookie de sesión del navegador mientras no se configure un plazo fijo en código).
+                        <strong class="text-on-surface">duración:</strong> cookie de sesión (se elimina al cerrar el navegador), mientras el código no fije un plazo.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">

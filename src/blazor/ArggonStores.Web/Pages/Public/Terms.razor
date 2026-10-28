@@ -28,16 +28,16 @@
 </section>
 
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
-    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2">
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words">
             <p>
                 <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
                 Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-ux</span>.
+                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-legal2</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">28/10/2026</span>
                 (America/Buenos_Aires).
                 @* TODO(legal): fijar fecha de vigencia y número de versión al publicar. *@
@@ -182,7 +182,7 @@
                 Los rangos se interpretan como intervalo
                 <strong class="text-on-surface">[mínimo, máximo)</strong> salvo B0 (incluye $0) y B4 (sin tope superior).
             </p>
-            <div class="overflow-x-auto mb-4" tabindex="0" role="region" aria-label="Cuadro de bandas de precio">
+            <div class="overflow-x-auto mb-4 min-w-0 max-w-full" tabindex="0" role="region" aria-label="Cuadro de bandas de precio">
                 <table class="w-full text-sm text-on-surface-variant border border-outline-variant/40 rounded-xl overflow-hidden">
                     <thead class="bg-surface-container text-on-surface">
                         <tr>
@@ -418,13 +418,13 @@
                 <li class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span>
-                        @* Security P2-1 + Designer #975 verifying-charge: billing-only + export until first charge verified
-                           (design-972 AccessMode=BillingOnly / VerifyingFirstCharge). *@
+                        @* Legal #987 comment 6459839409: keep prior access state while verifying; do not degrade to billing-only. *@
                         <strong class="text-on-surface">Reactivación.</strong> El Comercio puede registrar un medio de pago (preapproval hospedado de Mercado Pago) en cualquier momento del esquema.
-                        <strong class="text-on-surface">Mientras se verifica el primer cobro</strong> correspondiente a la banda vigente, el acceso queda limitado a
-                        <strong class="text-on-surface">facturación / suscripción y exportación</strong> (sin restablecer el panel completo ni el storefront si ya estaban restringidos).
+                        <strong class="text-on-surface">Mientras se verifica el primer cobro correspondiente a la banda vigente, la cuenta mantiene el estado de acceso en que se encontraba</strong>
+                        (acceso completo, solo lectura o Suspendida, según corresponda); ese acceso
+                        <strong class="text-on-surface">no se reduce</strong> por el solo hecho de estar verificando el cobro.
                         <strong class="text-on-surface">La reactivación con acceso completo se hará efectiva una vez verificado ese primer cobro.</strong>
-                        Si el cobro no pudiera verificarse, ArggonStores lo informará al Comercio sin aplicar recargos. La exportación de datos permanece disponible en todos los estados, sin condicionarla al pago.
+                        Si el cobro no pudiera verificarse, ArggonStores lo informará al Comercio sin aplicar recargos y la cuenta permanecerá en el estado previo. La exportación de datos permanece disponible en todos los estados, sin condicionarla al pago.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5">
@@ -439,27 +439,39 @@
                 </li>
             </ul>
 
-            <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.6. Mora por renovación fallida</h3>
+                        <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight mb-3">4.6. Mora por renovación fallida</h3>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                @* Verified against design-972 / ADR-0011 / #975 SPEC (not runtime code yet — seller-billing pending):
-                   Active --failed renewal--> PastDue (full access during GraceDays=7) --> ReadOnly (>=7d) --> Suspended (>=14d).
-                   Same clocks as end-of-trial gap (PARAM_FAILED_PAYMENT_POLICY). PastDue ≠ end-of-trial AwaitingPaymentMethod. *@
+                @* Verified against design-972 / ADR-0011 / #975 SPEC (seller-billing pending):
+                   Active --failed renewal--> PastDue (full access GraceDays=7) --> ReadOnly (>=7d) --> Suspended (>=14d).
+                   Legal #987 comment 6459839409: email+in-app on fail; no surcharges/penalty interest;
+                   deletion warning ≥7d; no retroactive charge without consent. *@
                 Si ya estás en plan pago y un cobro recurrente de renovación
                 <strong class="text-on-surface">falla o es rechazado</strong>, la cuenta pasa a
                 <strong class="text-on-surface">mora por cobro pendiente</strong>:
-                mantenés <strong class="text-on-surface">acceso completo</strong> durante
-                <strong class="text-on-surface">7 días</strong> (con aviso para regularizar el medio de pago).
+                te avisamos por <strong class="text-on-surface">correo electrónico y en la aplicación</strong>
+                al fallar el cobro, y mantenés <strong class="text-on-surface">acceso completo</strong> durante
+                <strong class="text-on-surface">7 días</strong> para regularizar el medio de pago.
+                Los reintentos de cobro se hacen
+                <strong class="text-on-surface">sin recargos ni intereses punitorios</strong>,
+                salvo que se divulguen antes.
                 Si el cobro no se recupera, a partir del día 7 aplica el mismo modo
                 <strong class="text-on-surface">solo lectura</strong> descripto en el apartado 4.5
                 (storefront visible; sin editar productos ni configuración en el panel) y, a partir del día 14,
                 la cuenta queda <strong class="text-on-surface">Suspendida</strong>
                 (tienda no visible a compradores; login y exportación disponibles).
+                Tras la suspensión, los datos se conservan
+                <strong class="text-on-surface">90 días</strong>; antes de un borrado operativo se envía
+                aviso de <strong class="text-on-surface">al menos 7 días</strong> (correo electrónico e in-app)
+                también en este camino.
+                <strong class="text-on-surface">Nada se cobra de forma retroactiva</strong> por el período en mora o suspensión
+                sin tu consentimiento.
                 La exportación de datos y el <strong class="text-on-surface">BOTÓN DE BAJA DE SERVICIO</strong>
                 permanecen disponibles. La recuperación del acceso completo sigue la
                 <strong class="text-on-surface">reactivación</strong> del apartado 4.5
-                (acceso completo solo tras el cobro verificado; mientras se verifica, solo facturación y exportación).
+                (la cuenta mantiene el estado de acceso en que se encontraba mientras se verifica el cobro;
+                acceso completo solo tras el cobro verificado).
             </p>
-        </article>
+</article>
 
         <article id="pedidos" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Pedidos, precios y pagos</h2>
