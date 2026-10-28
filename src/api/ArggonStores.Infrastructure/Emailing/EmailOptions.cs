@@ -1,0 +1,82 @@
+namespace ArggonStores.Infrastructure.Emailing;
+
+/// <summary>
+/// #1005: binds the <c>Email</c> configuration section. Default provider is
+/// <see cref="EmailProvider.Off"/> (no-op). SMTP is the first real provider —
+/// compatible with SendGrid SMTP relay, Amazon SES SMTP, Brevo, etc. Secrets
+/// (password/API key) come from env / Key Vault, never from the repo.
+/// </summary>
+public sealed class EmailOptions
+{
+    public const string SectionName = "Email";
+
+    /// <summary>Which sender implementation to register. Defaults to Off.</summary>
+    public EmailProvider Provider { get; set; } = EmailProvider.Off;
+
+    /// <summary>Default From address used when the message does not override it.</summary>
+    public string FromAddress { get; set; } = string.Empty;
+
+    /// <summary>Optional display name for the default From address.</summary>
+    public string? FromDisplayName { get; set; }
+
+    public SmtpEmailOptions Smtp { get; set; } = new();
+
+    public IReadOnlyList<string> Validate()
+    {
+        var failures = new List<string>();
+
+        if (!Enum.IsDefined(Provider))
+        {
+            failures.Add($"{SectionName}:Provider is not a known value.");
+            return failures;
+        }
+
+        if (Provider == EmailProvider.Off)
+        {
+            return failures;
+        }
+
+        if (string.IsNullOrWhiteSpace(FromAddress) || !FromAddress.Contains('@', StringComparison.Ordinal))
+        {
+            failures.Add($"{SectionName}:FromAddress must be a non-empty email when Provider is {Provider}.");
+        }
+
+        if (Provider == EmailProvider.Smtp)
+        {
+            if (string.IsNullOrWhiteSpace(Smtp.Host))
+            {
+                failures.Add($"{SectionName}:Smtp:Host is required when Provider is Smtp.");
+            }
+
+            if (Smtp.Port is < 1 or > 65535)
+            {
+                failures.Add($"{SectionName}:Smtp:Port must be between 1 and 65535 (got {Smtp.Port}).");
+            }
+        }
+
+        return failures;
+    }
+}
+
+public enum EmailProvider
+{
+    /// <summary>No-op sink; default for local, CI, and until a provider is configured.</summary>
+    Off = 0,
+
+    /// <summary>Generic SMTP (SendGrid SMTP, SES, Brevo, ACS SMTP while available, etc.).</summary>
+    Smtp = 1,
+}
+
+public sealed class SmtpEmailOptions
+{
+    public string Host { get; set; } = string.Empty;
+    public int Port { get; set; } = 587;
+    public bool UseStartTls { get; set; } = true;
+    public string? Username { get; set; }
+
+    /// <summary>
+    /// SMTP password or provider API key. Bind from env
+    /// (<c>Email__Smtp__Password</c>) / Key Vault — never commit a real value.
+    /// </summary>
+    public string? Password { get; set; }
+}
