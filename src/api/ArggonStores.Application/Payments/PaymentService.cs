@@ -11,17 +11,23 @@ public class PaymentService : IPaymentService
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMercadoPagoGateway _mercadoPagoGateway;
+    private readonly PaymentRetryPolicy _retryPolicy;
+    private readonly TimeProvider _timeProvider;
 
     public PaymentService(
         IPaymentTransactionRepository paymentTransactionRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
-        IMercadoPagoGateway mercadoPagoGateway)
+        IMercadoPagoGateway mercadoPagoGateway,
+        PaymentRetryPolicy? retryPolicy = null,
+        TimeProvider? timeProvider = null)
     {
         _paymentTransactionRepository = paymentTransactionRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _mercadoPagoGateway = mercadoPagoGateway;
+        _retryPolicy = retryPolicy ?? PaymentRetryPolicy.Default;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
@@ -67,13 +73,42 @@ public class PaymentService : IPaymentService
             throw new DomainValidationException("Esta orden se paga en efectivo al retirar.");
         }
 
-        var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        // #885: the order status is the double-charge guard. Only an order still
+        // awaiting payment, or one whose MercadoPago payment was rejected/cancelled
+        // (order Failed, reservation already released) inside the retry window, opens
+        // a preference. A later approval of a Failed order deducts stock atomically
+        // (OrderService.DeductUnlessReservedAsync), so the stock rules still hold.
+        EnsureRetryable(order);
 
-        if (existingTransaction?.Status == PaymentStatus.Paid)
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
+
+        if (rows.Any(t => t.Status == PaymentStatus.Paid))
         {
             // User-facing: this message travels to shoppers through the account
             // pay-now endpoint, so it stays in Spanish like the cash copy above.
             throw new DomainValidationException("Este pedido ya fue pagado.");
+        }
+
+        // #885 (QA): MP is still deciding a payment (pending / in_process review). A new
+        // preference now could be paid as well, so the shopper waits for the outcome.
+        if (rows.Any(IsInReview))
+        {
+            throw new DomainValidationException(PaymentRetryPolicy.InReviewMessage);
+        }
+
+        // Security P2 (#907): reuse an open unbound preference while still inside the
+        // CreatedAt retry window instead of minting another live init_point (double-charge).
+        var unboundExisting = rows.FirstOrDefault(IsUnbound);
+        if (unboundExisting is not null
+            && !string.IsNullOrWhiteSpace(unboundExisting.ProviderReference)
+            && _timeProvider.GetUtcNow() <= _retryPolicy.DeadlineFor(order.CreatedAt))
+        {
+            var reused = await _mercadoPagoGateway.GetPreferenceAsync(
+                storeId, unboundExisting.ProviderReference!, cancellationToken);
+            if (reused is not null && !string.IsNullOrWhiteSpace(reused.InitPoint))
+            {
+                return (reused.InitPoint, reused.PreferenceId);
+            }
         }
 
         var items = order.Items.Select(item =>
@@ -97,31 +132,85 @@ public class PaymentService : IPaymentService
             ExternalReference = orderId.ToString(),
             Items = items,
             StorefrontReturn = storefrontReturn,
-            AccountReturnOrderId = accountReturnOrderId
+            AccountReturnOrderId = accountReturnOrderId,
+            // Security P2 (#907): MP stops accepting payments on this preference at the
+            // same CreatedAt-based deadline EnsureRetryable enforces, so a retry never
+            // extends it and a saved init_point cannot be paid late.
+            ExpiresAt = _retryPolicy.DeadlineFor(order.CreatedAt)
         }, cancellationToken);
 
-        var transaction = existingTransaction ?? new PaymentTransaction(
-            Guid.NewGuid(),
-            orderId,
-            "MercadoPago",
-            order.Total,
-            PaymentStatus.Pending,
-            DateTime.UtcNow,
-            providerReference: result.PreferenceId);
-
-        if (existingTransaction is not null)
+        // #885 (QA): the preference lives on the order's single unbound row (no MP payment
+        // id yet). A retry updates that row's reference, so the approval webhook binds it
+        // (OrderService.RecordProviderPayment) instead of inserting a row with no
+        // reference. Rows already bound to a payment keep their own preference id (#759).
+        // Only when every row is bound (the earlier payment was rejected) does the retry
+        // open one new unbound row for its preference.
+        var unbound = rows.FirstOrDefault(IsUnbound);
+        if (unbound is not null)
         {
-            transaction.SetProviderReference(result.PreferenceId);
+            unbound.SetProviderReference(result.PreferenceId);
         }
-
-        if (existingTransaction is null)
+        else
         {
-            await _paymentTransactionRepository.AddAsync(transaction, cancellationToken);
+            await _paymentTransactionRepository.AddAsync(new PaymentTransaction(
+                Guid.NewGuid(),
+                orderId,
+                "MercadoPago",
+                order.Total,
+                PaymentStatus.Pending,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                providerReference: result.PreferenceId), cancellationToken);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return (result.InitPoint, result.PreferenceId);
+    }
+
+    public async Task<bool> HasPaymentInReviewAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
+        return rows.Any(IsInReview);
+    }
+
+    // A card payment MP is reviewing (in_process). An offline ticket (Rapipago / Pago
+    // Fácil) also stays "pending", but for days; it must not stop the shopper from paying
+    // another way inside the window (#924 handles ticket expiry).
+    // Known gap (#924): two simultaneous retries on an order whose rows are all bound can
+    // each add an unbound row. Harmless (the approval binds by payment id); not locked.
+    private static bool IsInReview(PaymentTransaction t) =>
+        t.ProviderPaymentId is not null
+        && t.Status == PaymentStatus.Pending
+        && string.Equals(t.ProviderStatus, "in_process", StringComparison.OrdinalIgnoreCase);
+
+    // Same rule as OrderService.RecordProviderPayment's unbound row: no payment id, and
+    // not a pre-#759 row carrying a numeric payment id in ProviderReference.
+    private static bool IsUnbound(PaymentTransaction t) =>
+        t.ProviderPaymentId is null && !long.TryParse(t.ProviderReference, out _);
+
+    private void EnsureRetryable(EcommerceOrder order)
+    {
+        if (order.Status == EcommerceOrderStatus.PendingPayment)
+        {
+            return;
+        }
+
+        if (order.Status is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled || order.PaymentStatus == PaymentStatus.Paid)
+        {
+            throw new DomainValidationException("Este pedido ya fue pagado.");
+        }
+
+        if (order.Status == EcommerceOrderStatus.Failed && order.PaymentStatus == PaymentStatus.Failed)
+        {
+            if (_timeProvider.GetUtcNow() > _retryPolicy.DeadlineFor(order.CreatedAt))
+            {
+                throw new DomainValidationException(PaymentRetryPolicy.ExpiredMessage);
+            }
+
+            return;
+        }
+
+        throw new DomainValidationException("Este pedido ya no se puede pagar en línea.");
     }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePosPaymentPreferenceAsync(

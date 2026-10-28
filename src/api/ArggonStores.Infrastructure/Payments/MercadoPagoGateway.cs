@@ -79,6 +79,13 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             NotificationUrl = BuildWebhookUrl(storeId)
         };
         ApplyBackUrls(paymentRequest, request);
+        if (request.ExpiresAt is { } expiresAt)
+        {
+            // The SDK serializes DateTime as yyyy-MM-dd'T'HH:mm:ss.fffK; a UTC kind
+            // gives the explicit "Z" offset MP accepts.
+            paymentRequest.Expires = true;
+            paymentRequest.ExpirationDateTo = expiresAt.UtcDateTime;
+        }
 
         Preference preferenceResponse;
 
@@ -107,6 +114,60 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             InitPoint = SelectInitPoint(preferenceResponse, credentials.Mode),
             PreferenceId = preferenceResponse.Id
         };
+    }
+
+    public async Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(
+        Guid storeId,
+        string preferenceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(preferenceId))
+        {
+            return null;
+        }
+
+        var credentials = await _resolver.ResolveAsync(storeId, cancellationToken);
+        if (credentials is null)
+        {
+            return null;
+        }
+
+        var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
+
+        try
+        {
+            var preference = await _preferenceClient.GetAsync(preferenceId, requestOptions, cancellationToken);
+            if (preference is null || string.IsNullOrWhiteSpace(preference.Id))
+            {
+                return null;
+            }
+
+            var initPoint = SelectInitPoint(preference, credentials.Mode);
+            if (string.IsNullOrWhiteSpace(initPoint))
+            {
+                return null;
+            }
+
+            return new MercadoPagoPreferenceResult
+            {
+                InitPoint = initPoint,
+                PreferenceId = preference.Id
+            };
+        }
+        catch (MercadoPagoApiException ex) when (ex.StatusCode == 404)
+        {
+            _logger.LogInformation(
+                "MercadoPago preference {PreferenceId} not found for store {StoreId}; will create a new one.",
+                preferenceId, storeId);
+            return null;
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            _logger.LogWarning(ex,
+                "MercadoPago preference get failed for {PreferenceId}. StatusCode: {StatusCode}",
+                preferenceId, ex.StatusCode);
+            return null;
+        }
     }
 
     public async Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(

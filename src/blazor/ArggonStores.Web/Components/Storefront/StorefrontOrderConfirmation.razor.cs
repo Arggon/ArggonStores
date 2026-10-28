@@ -20,14 +20,16 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     private bool _focusOutcomePending;
 
     /// <summary>
-    /// First-time confirmation (not a payment return): offer Pagar ahora while
-    /// pending, MP enabled, and not cash. After a payment return with pending/
-    /// authorized, hide it — that is confirming/processing, not checkout (Designer
-    /// P1 #887).
+    /// Pagar ahora: first-time pending checkout, or Failed/Failed retry (#885).
+    /// Never while confirming after an MP return (Designer P1), cash, in-review,
+    /// or MP disabled.
     /// </summary>
     public bool ShowsPayNow =>
-        !ReturningFromPayment
-        && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
+        !PaymentInReview
+        && !IsConfirmingPayment
+        && (IsRetryableFailedPayment
+            || (!ReturningFromPayment
+                && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"))
         && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
 
@@ -39,7 +41,8 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         ReturningFromPayment
         && !IsPaidReturn
         && !IsFailedReturn
-        && !IsCancelledReturn;
+        && !IsCancelledReturn
+        && !PaymentInReview;
 
     public bool ShowsRefresh => IsConfirmingPayment;
 
@@ -60,17 +63,29 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
         && IsCashOrder;
 
+    /// <summary>#885: a rejected or cancelled MercadoPago payment (order and payment
+    /// both Failed) can be retried with "Pagar ahora"; the server enforces the retry
+    /// window and never opens a preference for a paid order.</summary>
+    private bool IsRetryableFailedPayment =>
+        string.Equals(OrderConfirmation?.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(OrderConfirmation?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+
     private bool IsCashOrder =>
         string.Equals(OrderConfirmation?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>#885: Mercado Pago is reviewing a payment; the retry is hidden and the
+    /// confirmation explains why.</summary>
+    public bool PaymentInReview => OrderConfirmation?.PaymentInReview == true && !IsCashOrder;
+
     public bool AwaitsCoordinatedPayment =>
-        !ShowsPayNow
+        !PaymentInReview
+        && !ShowsPayNow
         && !AwaitsCashAtPickup
         && !ReturningFromPayment
         && OrderConfirmation is not null
         && OrderConfirmation.PaymentStatus?.ToLowerInvariant() == "pending";
 
-    /// <summary>status for paid/pending/confirming; alert only for hard failure.</summary>
+    /// <summary>status for paid/pending/confirming/in-review; alert only for hard failure.</summary>
     public string OutcomeRole => IsFailedReturn ? "alert" : "status";
 
     protected override void OnParametersSet()

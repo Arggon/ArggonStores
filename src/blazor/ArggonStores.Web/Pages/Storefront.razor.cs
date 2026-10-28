@@ -176,11 +176,13 @@ public partial class Storefront
                     var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
                     if (orderResult.Data != null)
                     {
-                        // Keep the guest token in memory for Actualizar / Pagar ahora
-                        // even when the status DTO omits OrderToken.
+                        // #885 / Designer P3: keep guest token in memory for Actualizar
+                        // / Pagar ahora when the status DTO omits OrderToken. Clear
+                        // stale preference URL so retry creates a fresh one.
                         orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
                             ? orderResult.Data with { OrderToken = savedToken }
                             : orderResult.Data;
+                        paymentPreferenceUrl = null;
                         // Security P3 (#887): once the order is resolved, drive the
                         // banner only from the persisted PaymentStatus. Never fall
                         // back to the query's paymentStatus — a null/empty DB status

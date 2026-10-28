@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Helpers;
 
@@ -232,7 +233,53 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 
-    // ── Designer #887: payment-return outcomes ──
+
+    // #885: a rejected or cancelled MP payment (order and payment Failed) offers a retry.
+    [Fact]
+    public void ShowsPayNow_WhenPaymentFailed()
+    {
+        var order = MakeOrder(status: "Failed", paymentStatus: "Failed");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
+            .Add(c => c.OrderConfirmation, order)
+            .Add(c => c.ReturningFromPayment, true)
+            .Add(c => c.PaymentReturnStatus, "failed"));
+
+        Assert.Contains("No se pudo cobrar", cut.Markup);
+        Assert.Contains("Podés intentar de nuevo con Mercado Pago.", cut.Markup);
+        Assert.Contains("Pagar ahora", cut.Markup);
+        Assert.Contains("role=\"alert\"", cut.Markup);
+    }
+
+    // #885: a failed payment on an order that is no longer payable (cancelled, paid)
+    // never offers the retry.
+    [Theory]
+    [InlineData("Cancelled", "Failed")]
+    [InlineData("Paid", "Paid")]
+    [InlineData("Refunded", "Refunded")]
+    public void HidesPayNow_WhenOrderNotRetryable(string status, string paymentStatus)
+    {
+        var order = MakeOrder(status: status, paymentStatus: paymentStatus);
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+    }
+
+    // #885 (QA): while MP reviews a payment the retry is hidden and the copy explains why.
+    [Fact]
+    public void HidesPayNow_AndShowsReviewCopy_WhenPaymentInReview()
+    {
+        var order = MakeOrder() with { PaymentInReview = true };
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+        Assert.Contains("Mercado Pago está revisando tu pago", cut.Markup);
+        Assert.Contains("Todavía no hace falta hacer nada", cut.Markup);
+    }
+
+    // ── Designer #887 / #907: payment-return outcomes ──
 
     [Fact]
     public void ReturningFromPayment_Pending_ShowsConfirmingCopy_HidesPayNow_ShowsRefresh()
@@ -268,21 +315,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.Contains("role=\"status\"", cut.Markup);
         Assert.Contains("[overflow-wrap:anywhere]", cut.Markup);
-    }
-
-    [Fact]
-    public void ReturningFromPayment_Failed_ShowsAlertRole_AndFailedCopy()
-    {
-        var order = MakeOrder(status: "Failed", paymentStatus: "Failed");
-        var cut = Render<StorefrontOrderConfirmation>(p => p
-            .Add(c => c.OrderConfirmation, order)
-            .Add(c => c.ReturningFromPayment, true)
-            .Add(c => c.PaymentReturnStatus, "failed"));
-
-        Assert.Contains("No se pudo cobrar", cut.Markup);
-        Assert.Contains("El pago no se completó. Si querés, intentá de nuevo con Mercado Pago.", cut.Markup);
-        Assert.Contains("role=\"alert\"", cut.Markup);
-        Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 
     [Fact]

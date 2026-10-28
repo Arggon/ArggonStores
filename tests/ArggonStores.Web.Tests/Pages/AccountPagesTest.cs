@@ -1217,6 +1217,52 @@ public class AccountPagesTest : BunitContext
         Assert.Contains("Av Siempre Viva 123", cut.Markup);
     }
 
+
+    // #885: a rejected/cancelled MP payment leaves the card order Failed; the detail
+    // page offers "Pagar ahora" again and the retry reaches the account endpoint.
+    [Fact]
+    public async Task OrderDetail_FailedCardPayment_ShowsPayNow_AndRetries()
+    {
+        SetupDetail(SampleDetail(status: "Failed", paymentStatus: "Failed"));
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = AllowedInitPoint, PreferenceId = "pref-retry" });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(AllowedInitPoint, Nav.Uri));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    // #885: a cancelled order with a failed payment is not retryable.
+    [Fact]
+    public void OrderDetail_CancelledOrderFailedPayment_NoPayNow()
+    {
+        SetupDetail(SampleDetail(status: "Cancelled", paymentStatus: "Failed"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+    }
+
+    // #885 (QA): a card order whose payment MP is reviewing shows no retry, only the review copy.
+    [Fact]
+    public void OrderDetail_PaymentInReview_NoPayNow_ShowsReviewCopy()
+    {
+        SetupDetail(SampleDetail() with { PaymentInReview = true });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-in-review-copy']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // Security P3 (#898): account back_urls land with MP return keys; strip the
     // shared PaymentReturnUrl set (same as storefront #887) so history/referrer
     // do not keep payment_id / preference_id / etc.

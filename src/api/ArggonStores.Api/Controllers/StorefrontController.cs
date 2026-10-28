@@ -400,7 +400,8 @@ public class StorefrontController : ControllerBase
             Total = order.Total,
             CreatedAt = order.CreatedAt,
             PaidAt = order.PaidAt,
-            Items = order.Items
+            Items = order.Items,
+            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, HttpContext.RequestAborted)
         };
 
         return Ok(publicOrder);

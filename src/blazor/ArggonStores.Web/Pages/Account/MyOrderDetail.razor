@@ -109,6 +109,12 @@
                     <p class="text-xs text-on-surface-variant">Te vamos a redirigir a Mercado Pago para completar el pago.</p>
                 </div>
             }
+            else if (IsCardPaymentInReview)
+            {
+                <p data-testid="order-detail-in-review-copy" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+                    Mercado Pago está revisando tu pago. Esperá a que se confirme antes de volver a intentar.
+                </p>
+            }
             else if (IsPendingCashOrder)
             {
                 <p data-testid="order-detail-cash-copy" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
@@ -148,7 +154,17 @@
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
         && PendingPaymentStates.Contains(order.Status);
 
-    private bool IsPendingCardOrder => IsPendingPayment && IsCardOrder;
+    // #885: a rejected or cancelled MP payment leaves the order Failed with a Failed
+    // payment; the shopper can retry it ("Pagar ahora"). The server enforces the
+    // retry window and the double-charge guard.
+    private bool IsFailedPayment =>
+        order is not null
+        && string.Equals(order.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(order.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsPendingCardOrder => (IsPendingPayment || IsFailedPayment) && IsCardOrder && order?.PaymentInReview != true;
+
+    private bool IsCardPaymentInReview => (IsPendingPayment || IsFailedPayment) && IsCardOrder && order?.PaymentInReview == true;
 
     private bool IsPendingCashOrder =>
         IsPendingPayment && !IsCardOrder;

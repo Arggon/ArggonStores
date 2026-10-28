@@ -21,6 +21,10 @@
             {
                 <span>Cancelaste el pago</span>
             }
+            else if (PaymentInReview)
+            {
+                <span>Mercado Pago está revisando tu pago</span>
+            }
             else if (IsConfirmingPayment)
             {
                 <span>Estamos confirmando tu pago</span>
@@ -45,11 +49,15 @@
             }
             else if (IsFailedReturn)
             {
-                <span>El pago no se completó. Si querés, intentá de nuevo con Mercado Pago.</span>
+                <span>El pago no se completó. Podés intentar de nuevo con Mercado Pago.</span>
             }
             else if (IsCancelledReturn)
             {
                 <span>No se cobró nada. Si querés, podés intentar de nuevo.</span>
+            }
+            else if (PaymentInReview)
+            {
+                <span>Todavía no hace falta hacer nada. No intentes pagar de nuevo; te vamos a mostrar el resultado cuando se confirme.</span>
             }
             else if (IsConfirmingPayment)
             {
@@ -87,6 +95,11 @@
                 <p class="mt-1 text-sm font-semibold text-secondary">@OrderStatusDisplay.GetPaymentStatusLabel(OrderConfirmation?.PaymentStatus)</p>
             </div>
         </div>
+
+        @if (PaymentInReview)
+        {
+            <p data-testid="order-confirmation-in-review" class="mt-4 rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">Mercado Pago está revisando tu pago. Esperá a que se confirme antes de volver a intentar.</p>
+        }
 
         @if (!string.IsNullOrEmpty(CheckoutError))
         {

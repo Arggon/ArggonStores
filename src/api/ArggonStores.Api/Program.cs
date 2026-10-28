@@ -405,12 +405,16 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPag
 // Storefront stock reservations (task-storefront-stock-reservation): pending orders
 // release their reserved stock after a TTL. Orders:Reservation:* is optional.
 var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
+// #885: one card window for the reservation expiry, the "Pagar ahora" retry window
+// and the MercadoPago preference expiration (PaymentRetryPolicy).
+var paymentRetryPolicy = new PaymentRetryPolicy(
+    TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", PaymentRetryPolicy.DefaultCardTtlMinutes)));
 if (reservationSection.GetValue("ExpiryEnabled", true))
 {
     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OrderReservationExpiryService(
         sp.GetRequiredService<IServiceScopeFactory>(),
         sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OrderReservationExpiryService>>(),
-        cardTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", 60)),
+        cardTtl: paymentRetryPolicy.Window,
         cashTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CashPickupTtlMinutes", 1440)),
         period: TimeSpan.FromMinutes(reservationSection.GetValue("SweepIntervalMinutes", 5)),
         timeProvider: sp.GetRequiredService<TimeProvider>()));
@@ -439,6 +443,7 @@ builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
 builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
+builder.Services.AddSingleton(paymentRetryPolicy);
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();

@@ -600,6 +600,63 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
 
+    // #885 + Designer P1 (#907): Failed return still offers Pagar ahora with the
+    // stored token. Pending after return is confirming (Actualizar), not PayNow.
+    [Fact]
+    public void PaymentReturn_FailedPayNowRetry_UsesStoredToken()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-885");
+        JSInterop.SetupVoid("localStorage.removeItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-885", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, Status = "Failed", PaymentStatus = "Failed", Total = 10m },
+                false, false, null, false));
+        _storefrontService
+            .Setup(s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse
+            {
+                InitPoint = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=retry-885",
+                PreferenceId = "retry-885"
+            });
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=failure");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
+        cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("pref_id=retry-885", Nav.Uri));
+        Assert.DoesNotContain("Error inesperado", cut.Markup);
+        _storefrontService.Verify(
+            s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void PaymentReturn_Pending_HidesPayNow_ShowsActualizar()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-885");
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-885", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, Status = "PendingPayment", PaymentStatus = "Pending", Total = 10m },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estamos confirmando tu pago", cut.Markup));
+        Assert.Contains("Actualizar", cut.Markup);
+        Assert.DoesNotContain("Pagar ahora", cut.Markup);
+    }
     // Security P3 (#887): Mercado Pago appends its own return keys (collection_id,
     // payment_id, preference_id, …) alongside our orderId/paymentStatus. Cleanup
     // must strip the full set so a shared URL cannot look like a paid return,

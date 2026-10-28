@@ -538,4 +538,41 @@ public class MercadoPagoGatewayUnitTests
 
         private IDictionary<string, string> HeadersOf(int index) => _requests.ElementAt(index).Headers;
     }
+
+    // Security P2 on #907: order preferences expire at MP (expires + expiration_date_to,
+    // ISO-8601 with an explicit offset); requests without ExpiresAt send neither field.
+    [Fact]
+    public async Task CreatePreference_WithExpiresAt_SendsExpiresAndIsoExpirationDateTo()
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"));
+        var request = new MercadoPagoPreferenceRequest
+        {
+            ExternalReference = OrderA.ToString(),
+            Items = NewPreferenceRequest().Items,
+            AccountReturnOrderId = OrderA,
+            ExpiresAt = new DateTimeOffset(2026, 10, 24, 16, 30, 0, TimeSpan.FromHours(-3))
+        };
+
+        await gateway.CreatePreferenceAsync(StoreA, request);
+
+        var body = Body(preferenceClient, 0);
+        Assert.True(body.GetProperty("expires").GetBoolean());
+        var raw = body.GetProperty("expiration_date_to").GetString();
+        Assert.Equal("2026-10-24T19:30:00.000Z", raw);
+        Assert.Equal(request.ExpiresAt, DateTimeOffset.Parse(raw!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task CreatePreference_WithoutExpiresAt_SendsNoExpiration()
+    {
+        var preferenceClient = new CapturingHttpClient(PreferenceResponse);
+        var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"));
+
+        await gateway.CreatePreferenceAsync(StoreA, NewPreferenceRequest());
+
+        var body = Body(preferenceClient, 0);
+        Assert.False(body.TryGetProperty("expiration_date_to", out var exp) && exp.ValueKind != System.Text.Json.JsonValueKind.Null);
+        Assert.False(body.TryGetProperty("expires", out var e) && e.ValueKind == System.Text.Json.JsonValueKind.True);
+    }
 }
