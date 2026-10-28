@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using ArggonStores.Web.Services;
@@ -132,6 +133,32 @@ public class ToastTest : BunitContext
         Assert.Contains("break-words", toast.QuerySelector("div")!.GetAttribute("class"));
     }
 
+    // #825: a long toast at 200% text grew taller than the viewport. The container
+    // scrolls inside itself (CSS on .toast-placement); the close button stays pinned,
+    // keeps a 44px target, and the text breaks only between letters as a last resort.
+    [Fact]
+    public void LongToast_CloseButtonIsStickyAndTappable_AndTextBreaksWords()
+    {
+        var cut = RenderTimed(0, () => { });
+        var toast = cut.Find(".toast-placement");
+        Assert.Equal("true", toast.GetAttribute("aria-atomic"));
+        Assert.False(string.IsNullOrEmpty(toast.GetAttribute("aria-live")));
+
+        var close = cut.Find(".toast-placement > button[aria-label='Cerrar']");
+        Assert.Contains("toast-close", close.ClassList);
+        Assert.Contains("sticky", close.ClassList);
+        Assert.Contains("top-0", close.ClassList);
+        Assert.Contains("self-start", close.ClassList);
+        Assert.Contains("shrink-0", close.ClassList);
+        Assert.Contains("h-[44px]", close.ClassList);
+        Assert.Contains("w-[44px]", close.ClassList);
+
+        var text = cut.Find(".toast-placement > div");
+        Assert.Contains("break-words", text.ClassList);
+        Assert.Contains("min-w-0", text.ClassList);
+        Assert.DoesNotContain("break-all", text.ClassList);
+    }
+
     [Fact]
     public void MessageText_IsSpanishAndHyphenated()
     {
@@ -251,8 +278,8 @@ public class ToastTest : BunitContext
         Assert.Contains("text-error", cls);
         Assert.DoesNotContain("text-on-error", cls);
         var close = cut.Find("button[aria-label='Cerrar']");
-        Assert.Contains("h-11", close.GetAttribute("class"));
-        Assert.Contains("w-11", close.GetAttribute("class"));
+        Assert.Contains("h-[44px]", close.GetAttribute("class"));
+        Assert.Contains("w-[44px]", close.GetAttribute("class"));
         Assert.Equal("0 0 20 20", close.QuerySelector("svg")!.GetAttribute("viewBox"));
     }
 
@@ -684,5 +711,68 @@ public class ToastTest : BunitContext
         Advance(300);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
+
+    // #874: Esc closes the toast (focused inside it; the document-level toast.js
+    // watch calls CloseFromEscape when focus is elsewhere).
+    [Fact]
+    public void Escape_ClosesToast_OtherKeysDoNot()
+    {
+        var closed = false;
+        var cut = RenderTimed(60_000, () => closed = true);
+
+        cut.Find(".toast-placement").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
+
+        cut.Find(".toast-placement").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
+        Advance(300);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public async Task CloseFromEscape_JsInvokable_ClosesToast()
+    {
+        var closed = false;
+        var cut = RenderTimed(60_000, () => closed = true);
+
+        await cut.InvokeAsync(() => cut.Instance.CloseFromEscape());
+        Advance(300);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
+    }
+
+    // #874: the close button is a real, labelled, focusable button that names its
+    // Esc shortcut, and is sized in px (44x44) so 200% text doesn't double it.
+    [Theory]
+    [InlineData(ToastType.Error)]
+    [InlineData(ToastType.Success)]
+    public void CloseButton_IsFocusableLabelledAndPxSized(ToastType type)
+    {
+        var cut = RenderToast(type);
+
+        var close = cut.Find("button.toast-close");
+        Assert.Equal("button", close.GetAttribute("type"));
+        Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
+        Assert.Equal("Escape", close.GetAttribute("aria-keyshortcuts"));
+        Assert.Null(close.GetAttribute("tabindex"));
+        Assert.Null(close.GetAttribute("disabled"));
+        var cls = close.GetAttribute("class")!;
+        Assert.Contains("h-[44px]", cls);
+        Assert.Contains("w-[44px]", cls);
+        Assert.DoesNotContain("h-11", cls);
+    }
+
+    [Fact]
+    public void ErrorToast_StartsKeyboardWatch_AsUrgent()
+    {
+        var module = JSInterop.SetupModule("./js/toast.js");
+        module.Mode = JSRuntimeMode.Loose;
+
+        RenderToast(ToastType.Error);
+
+        var call = module.Invocations.Single(i => i.Identifier == "watchKeys");
+        Assert.Equal(true, call.Arguments[2]);
     }
 }

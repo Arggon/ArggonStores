@@ -90,9 +90,7 @@ public class StoresRegisterErrorSanitizationTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Equal(
-            StoreSubdomain.InvalidFormatMessage,
-            body);
+        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.", body);
     }
 
     [Theory]
@@ -108,7 +106,7 @@ public class StoresRegisterErrorSanitizationTests
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(StoreSubdomain.ReservedMessage, await response.Content.ReadAsStringAsync());
+        Assert.Equal("Ese subdominio está reservado. Elegí otro.", await response.Content.ReadAsStringAsync());
     }
 
     private static CreateStoreDto ValidRequest(string subdomain) => new()
@@ -141,7 +139,7 @@ public class StoresRegisterErrorSanitizationTests
 
     private sealed class ThrowingStoreService : IStoreService
     {
-        public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+        public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -151,9 +149,6 @@ public class StoresRegisterErrorSanitizationTests
             => throw new NotSupportedException();
 
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)

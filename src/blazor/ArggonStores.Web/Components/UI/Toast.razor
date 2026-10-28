@@ -9,13 +9,15 @@
          class="toast-placement flex items-start gap-2 p-4 rounded-xl shadow-lg @AnimationClass @GetClasses()"
          role="@AriaRole" aria-live="@AriaLive" aria-atomic="true"
          data-paused="@(isPaused ? "true" : "false")"
-         @onmouseenter="OnMouseEnter" @onmouseleave="OnMouseLeave" @onfocusin="OnFocusIn" @onfocusout="OnFocusOut">
+         @onmouseenter="OnMouseEnter" @onmouseleave="OnMouseLeave" @onfocusin="OnFocusIn" @onfocusout="OnFocusOut"
+         @onkeydown="OnKeyDown">
         <div lang="es" class="ml-1 min-w-0 flex-1 text-sm font-medium break-words hyphens-auto">
             @Message
         </div>
-        <button type="button" class="ml-auto shrink-0 -mx-1.5 -my-1.5 rounded-lg focus:ring-2 p-1.5 inline-flex h-11 w-11 items-center justify-center @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar">
+        @* #874: px sizes, not rem, so 200% text keeps the 44px target instead of an 88px column. *@
+        <button type="button" class="toast-close sticky top-0 self-start ml-auto shrink-0 -m-[6px] rounded-lg focus:ring-2 p-[6px] inline-flex h-[44px] w-[44px] items-center justify-center @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar" aria-keyshortcuts="Escape" title="Cerrar (Esc)">
             <span class="sr-only">Cerrar</span>
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+            <svg aria-hidden="true" focusable="false" class="w-[20px] h-[20px]" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
         </button>
     </div>
 }
@@ -127,6 +129,7 @@
             }
 
             await StartLeaveWatchAsync();
+            await StartKeyWatchAsync();
 
             if (isPaused && StartPaused)
             {
@@ -252,6 +255,42 @@
         await Resume();
         StateHasChanged();
     }
+
+    private IJSObjectReference? keyWatch;
+
+    /// <summary>
+    /// #874: Esc anywhere closes the newest toast (unless a modal dialog owns
+    /// focus), and for error/warning toasts Tab from the control that was focused
+    /// when it appeared reaches the close button next, without stealing focus.
+    /// </summary>
+    private async Task StartKeyWatchAsync()
+    {
+        if (module is null || keyWatch is not null) return;
+        try
+        {
+            selfRef ??= DotNetObjectReference.Create(this);
+            var urgent = Type is ToastType.Error or ToastType.Warning;
+            var watch = await module.InvokeAsync<IJSObjectReference?>("watchKeys", toastElement, selfRef, urgent);
+            if (disposed || isDismissed)
+            {
+                await DisposeWatchAsync(watch);
+                return;
+            }
+            keyWatch = watch;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Toast watchKeys failed");
+        }
+    }
+
+    /// <summary>Esc pressed inside the toast (the document-level watch covers focus elsewhere).</summary>
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseFromEscape() : Task.CompletedTask;
+
+    /// <summary>Called from toast.js watchKeys on Esc, only when focus is in the toast or no other
+    /// open popover/dialog owns Esc (otherEscOwner). Focus restore is done in JS.</summary>
+    [JSInvokable]
+    public Task CloseFromEscape() => disposed || isDismissed || !isVisible ? Task.CompletedTask : Close();
 
     private async Task StartLeaveWatchAsync()
     {
@@ -439,6 +478,9 @@
         finally
         {
             // After OnClose, so a slow or failing JS dispose can never block it.
+            var kw = keyWatch;
+            keyWatch = null;
+            await DisposeWatchAsync(kw);
             await DetachAvoidanceAsync();
         }
     }
@@ -506,6 +548,9 @@
         var lw = leaveWatch;
         leaveWatch = null;
         await DisposeWatchAsync(lw);
+        var kw = keyWatch;
+        keyWatch = null;
+        await DisposeWatchAsync(kw);
         selfRef?.Dispose();
         dismissTimer?.Dispose();
         removeTimer?.Dispose();

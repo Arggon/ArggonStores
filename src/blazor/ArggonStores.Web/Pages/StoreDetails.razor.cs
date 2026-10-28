@@ -42,6 +42,8 @@ public partial class StoreDetails
     private string name = string.Empty;
     private string address = string.Empty;
     private string subdomain = string.Empty;
+    // #766: existing stores are grandfathered, so the rule only runs when the name changes.
+    private string loadedSubdomain = string.Empty;
     private string? footerMessage;
     private string cuit = string.Empty;
     private string legalName = string.Empty;
@@ -89,6 +91,7 @@ public partial class StoreDetails
         name = value.Name;
         address = value.Address;
         subdomain = value.Subdomain;
+        loadedSubdomain = value.Subdomain;
         footerMessage = value.FooterMessage;
         cuit = value.Cuit ?? string.Empty;
         legalName = value.LegalName ?? string.Empty;
@@ -208,6 +211,12 @@ public partial class StoreDetails
         if (string.IsNullOrWhiteSpace(subdomain))
         {
             validationErrors[nameof(subdomain)] = "El subdominio es obligatorio.";
+        }
+        else if (!string.Equals(StoreSubdomain.Normalize(subdomain), StoreSubdomain.Normalize(loadedSubdomain), StringComparison.Ordinal)
+                 && StoreSubdomain.Validate(StoreSubdomain.Normalize(subdomain)) is { } subdomainRuleError)
+        {
+            // Same text the API returns (shared StoreSubdomain).
+            validationErrors[nameof(subdomain)] = subdomainRuleError;
         }
 
         if (!string.IsNullOrWhiteSpace(cuit) && !CuitRules.IsValid(cuit))

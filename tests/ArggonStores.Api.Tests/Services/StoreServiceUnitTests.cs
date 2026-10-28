@@ -12,6 +12,9 @@ namespace ArggonStores.Tests.Services;
 
 public class StoreServiceUnitTests
 {
+    private static Mock<IRefreshTokenRepository> _lastRefreshTokens = null!;
+    private static Mock<IStoreActivityChecker> _lastActivityChecker = null!;
+
     private static StoreService CreateService(
         out Mock<IStoreRepository> storeRepository,
         out Mock<IUserRepository> userRepository,
@@ -32,7 +35,9 @@ public class StoreServiceUnitTests
             userRepository.Object,
             settingsRepository.Object,
             unitOfWork.Object,
-            passwordHasher.Object);
+            passwordHasher.Object,
+            (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
+            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -99,12 +104,12 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("under_score")]
-    [InlineData("has space")]
-    [InlineData("-leading")]
-    [InlineData("trailing-")]
-    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
-    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain)
+    [InlineData("under_score", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("has space", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("-leading", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("trailing-", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a", "El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.")]
+    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
@@ -115,7 +120,7 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
     [Fact]
@@ -239,100 +244,15 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── CreateAsync (typed ErrorOr errors) ───────────────────────────
-
-    [Fact]
-    public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
-    {
-        var service = CreateService(out var storeRepository, out var userRepository, out _, out _, out _);
-
-        var request = BuildRequest(username: null, password: null);
-
-        var result = await service.CreateAsync(request);
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Once);
-        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Create_WithOwnerCredentials_CreatesOwnerUser()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
-            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Value.Id), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
-    {
-        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
-
-        storeRepository
-            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateUsername_ReturnsValidationErrorWithCuratedCopy()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        userRepository
-            .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
-        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
-    }
-
-    [Theory]
-    [InlineData("", "Store.Name", "Store name is required.")]
-    [InlineData("   ", "Store.Address", "Store address is required.")]
-    public async Task Create_MissingRequiredField_ReturnsValidationError(string value, string code, string description)
-    {
-        var service = CreateService(out _, out _, out _, out _, out _);
-
-        var request = BuildRequest();
-        if (code == "Store.Name")
-            request.Name = value;
-        else
-            request.Address = value;
-
-        var result = await service.CreateAsync(request);
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal(code, result.FirstError.Code);
-        Assert.Equal(description, result.FirstError.Description);
-    }
-
     // ── Lookup & lifecycle ───────────────────────────────────────────
 
     // ── Subdomain rule (#766) ────────────────────────────────────────
 
     [Theory]
-    [InlineData("ab")]
-    [InlineData("a")]
-    [InlineData("a--b")]
-    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsInvalidFormat(string subdomain)
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a--b", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsVoseoMessage(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
@@ -340,7 +260,7 @@ public class StoreServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(StoreSubdomain.InvalidFormatMessage, result.FirstError.Description);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
     [Theory]
@@ -361,36 +281,6 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("API", StoreSubdomain.ReservedMessage)]
-    [InlineData("x", StoreSubdomain.InvalidFormatMessage)]
-    public async Task Create_InvalidOrReservedSubdomain_ReturnsValidationError(string subdomain, string message)
-    {
-        var service = CreateService(out _, out _, out _, out _, out _);
-
-        var result = await service.CreateAsync(BuildRequest(subdomain: subdomain, username: null, password: null));
-
-        Assert.True(result.IsError);
-        Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal(message, result.FirstError.Description);
-    }
-
-    [Fact]
-    public async Task Create_ValidSubdomain_IsNormalized()
-    {
-        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
-        Store? added = null;
-        storeRepository
-            .Setup(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()))
-            .Callback<Store, CancellationToken>((s, _) => added = s)
-            .Returns(Task.CompletedTask);
-
-        var result = await service.CreateAsync(BuildRequest(subdomain: "  Mi-Tienda  ", username: null, password: null));
-
-        Assert.False(result.IsError);
-        Assert.Equal("mi-tienda", added!.Subdomain);
-    }
-
-    [Theory]
     [InlineData("a")]
     [InlineData("A")]
     public async Task Update_GrandfatheredSubdomainUnchanged_StillSaves(string requested)
@@ -408,8 +298,8 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("Dashboard", StoreSubdomain.ReservedMessage)]
-    [InlineData("ab", StoreSubdomain.InvalidFormatMessage)]
+    [InlineData("Dashboard", "Ese subdominio está reservado. Elegí otro.")]
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     public async Task Update_ChangedSubdomain_MustFollowRule(string requested, string message)
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
@@ -602,6 +492,9 @@ public class StoreServiceUnitTests
         Assert.False(store.IsActive);
         storeRepository.Verify(r => r.Update(store), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // #928: the store's staff are signed out and the cached "active" answer dropped.
+        _lastRefreshTokens.Verify(r => r.RevokeAllForStoreUsersAsync(store.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _lastActivityChecker.Verify(c => c.Invalidate(store.Id), Times.Once);
     }
 
     [Fact]
@@ -627,19 +520,19 @@ public class StoreServiceUnitTests
     // ── Summary projections: FooterMessage ───────────────────────────
 
     [Fact]
-    public async Task GetAll_PopulatesFooterMessage()
+    public async Task GetSummaryById_PopulatesFooterMessage()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         SetFooterMessage(store, "Gracias por su compra");
         storeRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([store]);
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
 
-        var result = await service.GetAllAsync();
+        var summary = await service.GetSummaryByIdAsync(store.Id);
 
-        var summary = Assert.Single(result);
+        Assert.NotNull(summary);
         Assert.Equal("Gracias por su compra", summary.FooterMessage);
     }
 

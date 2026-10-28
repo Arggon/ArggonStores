@@ -397,7 +397,13 @@ h1, h2, h3, .font-headline {
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   width: max-content;
   max-width: min(90vw, 28rem);
-  overflow-wrap: anywhere;
+  /* #825: a long toast at 200% text must stay on screen and scroll inside
+     itself, without covering the whole page (cap at 60% of the viewport). */
+  max-height: min(60vh, calc(100vh - 2rem));
+  max-height: min(60dvh, calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: break-word;
   white-space: normal;
   translate: -50% 0;
 }
@@ -405,7 +411,8 @@ h1, h2, h3, .font-headline {
   /* Reset UA popover styles; placement comes from .toast-placement. */
   margin: 0;
   border: 0;
-  overflow: visible;
+  overflow-x: hidden;
+  overflow-y: auto;
   height: auto;
 }
 .toast-placement[popover]:popover-open { display: flex; }

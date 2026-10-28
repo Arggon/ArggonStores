@@ -865,6 +865,61 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await Assert.ThrowsAsync<InvalidOperationException>(() => controller.Receive());
     }
 
+    [Theory]
+    [InlineData(ArggonStores.Domain.Webhooks.WebhookRequeueResult.NotEligible, Microsoft.Extensions.Logging.LogLevel.Warning)]
+    [InlineData(ArggonStores.Domain.Webhooks.WebhookRequeueResult.Duplicate, Microsoft.Extensions.Logging.LogLevel.Debug)]
+    [InlineData(ArggonStores.Domain.Webhooks.WebhookRequeueResult.Coalesced, Microsoft.Extensions.Logging.LogLevel.Debug)]
+    public async Task Receive_DuplicateDelivery_LogsRequeueResultAtExpectedLevel(
+        ArggonStores.Domain.Webhooks.WebhookRequeueResult result,
+        Microsoft.Extensions.Logging.LogLevel expectedLevel)
+    {
+        // Security (#896): only NotEligible (Failed event, manual requeue) is a Warning;
+        // Duplicate and Coalesced (requeue already pending) are routine MP redeliveries at Debug.
+        var resolver = new Mock<IStoreMercadoPagoResolver>();
+        resolver.Setup(r => r.ResolveAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreMercadoPagoCredentials
+            {
+                AccessToken = TestAccessToken,
+                PublicKey = "TEST_PUBLIC_KEY",
+                WebhookSecret = TestWebhookSecret,
+                Mode = "sandbox",
+                CollectorId = TestCollectorId,
+                UserId = TestUserId
+            });
+        var repository = new Mock<IWebhookEventRepository>();
+        repository.Setup(r => r.AddAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        repository.Setup(r => r.RequeueOnNewDeliveryAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>())).ReturnsAsync(result);
+        var logger = new CapturingLogger<MercadoPagoWebhookController>();
+
+        var controller = new MercadoPagoWebhookController(
+            repository.Object,
+            resolver.Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            TimeProvider.System,
+            logger);
+
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.updated\",\"data\":{\"id\":\"99999\"}}";
+        var (ts, signature) = ComputeSignature(body, dataId: "99999");
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Method = HttpMethods.Post;
+        httpContext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        httpContext.Request.ContentType = "application/json";
+        httpContext.Request.Headers["x-signature"] = $"ts={ts},v1={signature}";
+        httpContext.Request.Headers["x-request-id"] = "req-123";
+        httpContext.Request.QueryString = new QueryString($"?data.id=99999&cliente={StoreId}");
+        controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        Assert.IsType<OkResult>(await controller.Receive());
+
+        var entry = Assert.Single(logger.Entries, e => e.Message.Contains("99999"));
+        Assert.Equal(expectedLevel, entry.Level);
+        Assert.Null(entry.Exception);
+        if (result == ArggonStores.Domain.Webhooks.WebhookRequeueResult.NotEligible)
+        {
+            Assert.Contains("docs/runbooks/requeue-failed-webhook-event.md", entry.Message);
+        }
+    }
+
     private (string ts, string signature) ComputeSignature(string rawBody, string? dataId = "54321", string secret = TestWebhookSecret, DateTimeOffset? signedAt = null)
     {
         var ts = (signedAt ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds().ToString();
@@ -1049,7 +1104,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             throw new InvalidOperationException("Simulated database failure.");
         }
 
-        public Task<bool> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+        public Task<ArggonStores.Domain.Webhooks.WebhookRequeueResult> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
@@ -1073,12 +1128,12 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             throw new NotSupportedException();
         }
 
-        public Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public Task<WebhookEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        public Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

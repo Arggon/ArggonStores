@@ -17,7 +17,7 @@ public class OrderService : IOrderService
     private const int MaxReceiptNumberingAttempts = 3;
 
     /// <summary>Most recent attention history rows returned per order (#783, Security P3).</summary>
-    public const int AttentionHistoryLimit = 200;
+    public const int AttentionHistoryLimit = OrderAttentionHistoryDto.Limit;
 
     // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: one conflict
     // is absorbed with a fresh re-read; a conflict that survives the retry
@@ -1313,9 +1313,19 @@ public class OrderService : IOrderService
     /// </summary>
     private async Task PublishAttentionRaisedAsync(IReadOnlyList<AttentionAuditEntry> audit, EcommerceOrderStatus status, CancellationToken cancellationToken)
     {
+        // #792: best-effort. The flag is already committed; a failing publish must not
+        // replace the paid-after-cancellation exception (or other outcome) that follows.
         foreach (var entry in audit.DistinctBy(e => e.OrderId))
         {
-            await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
+            try
+            {
+                await _orderChangedPublisher.PublishAsync(entry.StoreId, entry.OrderId, status.ToString(), cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A cancelled request is not a publish failure: OperationCanceledException propagates.
+                _logger.LogWarning(ex, "Order-changed hub publish failed for order {OrderId}", entry.OrderId);
+            }
         }
     }
 
