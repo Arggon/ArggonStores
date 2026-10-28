@@ -418,13 +418,9 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Legal #987 comment 6459839409: keep prior access state while verifying; do not degrade access. *@
+                        @* Legal #987 final §4.5 text (Architect-agreed vs design-972 @ 5b30b3e2): dual path while verifying first charge. *@
                         <strong class="text-on-surface">Reactivación.</strong> El Comercio puede registrar un medio de pago (preapproval hospedado de Mercado Pago) en cualquier momento del esquema.
-                        <strong class="text-on-surface">Mientras se verifica el primer cobro correspondiente a la banda vigente, la cuenta mantiene el estado de acceso en que se encontraba</strong>
-                        (acceso completo, solo lectura o Suspendida, según corresponda); ese acceso
-                        <strong class="text-on-surface">no se reduce</strong> por el solo hecho de estar verificando el cobro.
-                        <strong class="text-on-surface">La reactivación con acceso completo se hará efectiva una vez verificado ese primer cobro.</strong>
-                        Si el cobro no pudiera verificarse, ArggonStores lo informará al Comercio sin aplicar recargos y la cuenta permanecerá en el estado previo. La exportación de datos permanece disponible en todos los estados, sin condicionarla al pago.
+                        Mientras se verifica el primer cobro: (a) si te suscribís durante la prueba o antes de que la cuenta quede Suspendida, la cuenta mantiene el estado de acceso en que se encontraba y sigue el esquema de plazos de §4.5 hasta que el cobro se verifique; una vez verificado, recuperás el acceso completo; (b) si reactivás una cuenta Suspendida o Cancelada, solo tendrás acceso a facturación, soporte y exportación de tus datos hasta que el cobro se verifique. En ningún caso se borran datos durante la verificación, salvo lo indicado sobre obligaciones legales.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5 min-w-0">
@@ -468,7 +464,7 @@
                 La exportación de datos y el <strong class="text-on-surface">BOTÓN DE BAJA DE SERVICIO</strong>
                 permanecen disponibles. La recuperación del acceso completo sigue la
                 <strong class="text-on-surface">reactivación</strong> del apartado 4.5
-                (la cuenta mantiene el estado de acceso en que se encontraba mientras se verifica el cobro;
+                (acceso según el apartado 4.5 mientras se verifica el cobro;
                 acceso completo solo tras el cobro verificado).
             </p>
         </article>
