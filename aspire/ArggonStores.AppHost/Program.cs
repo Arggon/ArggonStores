@@ -222,6 +222,9 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+// #884: MP storefront preference back_urls / auto_return. Same origin as the
+// Blazor SWA/dev host (never the API host or the request Host header).
+api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.

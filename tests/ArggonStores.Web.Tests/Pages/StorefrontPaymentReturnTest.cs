@@ -628,4 +628,89 @@ public class StorefrontPaymentReturnTest : BunitContext
             s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()),
             Times.Once);
     }
+    // Security P3 (#887): Mercado Pago appends its own return keys (collection_id,
+    // payment_id, preference_id, …) alongside our orderId/paymentStatus. Cleanup
+    // must strip the full set so a shared URL cannot look like a paid return,
+    // while keeping unrelated params (page=2).
+    [Fact]
+    public void PaymentReturn_StripsAllMercadoPagoReturnParams_KeepingUnrelated()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = "Paid",
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo(
+            $"/?orderId={orderId}&paymentStatus=success&page=2"
+            + "&collection_id=123&collection_status=approved&payment_id=456"
+            + "&status=approved&external_reference={orderId}&payment_type=credit_card"
+            + "&merchant_order_id=789&preference_id=pref-1&site_id=MLA"
+            + "&processing_mode=aggregator&merchant_account_id=acc-1");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Orden pagada. ¡Gracias!", cut.Markup));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+            Assert.DoesNotContain("collection_id", Nav.Uri);
+            Assert.DoesNotContain("collection_status", Nav.Uri);
+            Assert.DoesNotContain("payment_id", Nav.Uri);
+            Assert.DoesNotContain("external_reference", Nav.Uri);
+            Assert.DoesNotContain("payment_type", Nav.Uri);
+            Assert.DoesNotContain("merchant_order_id", Nav.Uri);
+            Assert.DoesNotContain("preference_id", Nav.Uri);
+            Assert.DoesNotContain("site_id", Nav.Uri);
+            Assert.DoesNotContain("processing_mode", Nav.Uri);
+            Assert.DoesNotContain("merchant_account_id", Nav.Uri);
+            // bare "status=" is an MP key; page must survive
+            Assert.DoesNotContain("status=", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+    }
+
+    // Security P3 (#887): once the order is resolved, a null/empty persisted
+    // PaymentStatus must never show the paid banner just because the query said
+    // success — trust only server state.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void PaymentReturn_ResolvedOrder_NullOrEmptyDbPaymentStatus_DoesNotShowPaidFromQuery(string? dbPaymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    PaymentStatus = dbPaymentStatus!,
+                    Total = 10m,
+                },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
+        Assert.DoesNotContain("Orden pagada", cut.Markup);
+        Assert.DoesNotContain("Pago fallido", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
+    }
+
 }

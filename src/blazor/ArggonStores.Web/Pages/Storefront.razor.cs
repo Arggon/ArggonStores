@@ -178,7 +178,13 @@ public partial class Storefront
                             ? orderResult.Data with { OrderToken = savedToken }
                             : orderResult.Data;
                         paymentPreferenceUrl = null;
-                        paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+                        // Security P3 (#887): once the order is resolved, drive the
+                        // banner only from the persisted PaymentStatus. Never fall
+                        // back to the query's paymentStatus — a null/empty DB status
+                        // means pending/unknown, not "paid because MP said so in the URL".
+                        paymentReturnStatus = string.IsNullOrWhiteSpace(orderResult.Data.PaymentStatus)
+                            ? null
+                            : orderResult.Data.PaymentStatus.ToLowerInvariant();
 
                         // Issue #64 token hygiene: once the return lookup resolved the
                         // order and its payment reached a terminal state, the stored
@@ -217,15 +223,35 @@ public partial class Storefront
         StripPaymentReturnParamsFromUrl();
     }
 
-    // Shared URL cleanup for both payment-return branches (bug-issue-66): drops
-    // orderId/paymentStatus from the query string (keeping e.g. ?page) and
-    // re-navigates with replace-state semantics — no new history entry.
+    // Shared URL cleanup for both payment-return branches (bug-issue-66 + Security
+    // P3 #887): drop every payment-return query key Mercado Pago (and our own
+    // redirect) may leave on the storefront URL; keep unrelated params (e.g.
+    // ?page) and re-navigate with replace-state — no new history entry. A shared
+    // or bookmarked URL must not carry payment_id / collection_status /
+    // preference_id and look like a paid confirmation.
+    private static readonly HashSet<string> PaymentReturnQueryKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "orderId",
+        "paymentStatus",
+        "collection_id",
+        "collection_status",
+        "payment_id",
+        "status",
+        "external_reference",
+        "payment_type",
+        "merchant_order_id",
+        "preference_id",
+        "site_id",
+        "processing_mode",
+        "merchant_account_id",
+    };
+
     private void StripPaymentReturnParamsFromUrl()
     {
         var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
         var query = QueryHelpers.ParseQuery(uri.Query);
         var remainingParams = query
-            .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
+            .Where(kvp => !PaymentReturnQueryKeys.Contains(kvp.Key))
             .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
         var cleanUrl = QueryHelpers.AddQueryString(uri.GetLeftPart(UriPartial.Path), remainingParams);
         if (cleanUrl != NavigationManager.Uri)
