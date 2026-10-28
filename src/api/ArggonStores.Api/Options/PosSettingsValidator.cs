@@ -1,32 +1,44 @@
 using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
 /// <summary>
-/// Fail-fast validation for <see cref="PosSettings.CurrencySymbol"/> and
-/// <see cref="PosSettings.CurrencyCode"/> at options binding (task-issue-75,
-/// follow-up to the security review of the storefront currency payload).
+/// Fail-fast validation for <see cref="PosSettings"/> at options binding.
 ///
-/// These values are emitted verbatim in the public payload
-/// GET /api/public/stores/{subdomain} and rendered on every storefront price,
-/// so an unbounded or control-character-laden value would propagate to the
-/// whole client render. Rules (per the item body):
+/// Currency rules (task-issue-75): <see cref="PosSettings.CurrencySymbol"/> and
+/// <see cref="PosSettings.CurrencyCode"/> are emitted verbatim in the public payload
+/// GET /api/public/stores/{subdomain} and rendered on every storefront price, so an
+/// unbounded or control-character-laden value would propagate to the whole client
+/// render. Rules:
 /// - not empty after trim;
 /// - bounded length (8 chars for the symbol, 3 for the ISO code);
 /// - no control characters.
 /// The currency code must additionally be a 3-letter ISO 4217 alphabetic code.
 ///
+/// MercadoPago rollback (#981 / #978): in Production,
+/// <c>PosSettings:MercadoPago:FallbackEnabled</c> must be false. When true, payment
+/// runtime can charge with the platform/global access token (design D6), which would
+/// custody shopper funds outside the merchant account.
+///
 /// ValidateOnStart is enabled in <see cref="PosSettingsOptionsExtensions"/>, so a
 /// bad value aborts startup with a clear message instead of surfacing silently
-/// downstream. Defaults on <see cref="PosSettings"/> ("$" / "ARS") pass
-/// validation, so environments that do not configure PosSettings (Testing,
-/// integration-test factories) keep working unchanged.
+/// downstream. Defaults on <see cref="PosSettings"/> ("$" / "ARS", FallbackEnabled
+/// false) pass validation, so environments that do not configure PosSettings
+/// (Testing, integration-test factories) keep working unchanged.
 /// </summary>
 public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
 {
     public const int MaxCurrencySymbolLength = 8;
     public const int CurrencyCodeLength = 3;
+
+    private readonly IHostEnvironment _environment;
+
+    public PosSettingsValidator(IHostEnvironment environment)
+    {
+        _environment = environment;
+    }
 
     public ValidateOptionsResult Validate(string? name, PosSettings options)
     {
@@ -49,6 +61,18 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
             predicate: char.IsAsciiLetter,
             predicateDescription: "3-letter ISO 4217 alphabetic code",
             failures);
+
+        // CS0618: MercadoPago global block is obsolete (per-store OAuth) but kept for
+        // the D6 rollback switch — this check exists so Production can never flip it on.
+#pragma warning disable CS0618
+        if (_environment.IsProduction() && options.MercadoPago.FallbackEnabled)
+#pragma warning restore CS0618
+        {
+            failures.Add(
+                "PosSettings:MercadoPago:FallbackEnabled must be false in Production. " +
+                "When true, shopper charges can use the platform MercadoPago access token " +
+                "instead of the merchant's OAuth credentials (custody risk; see #981 / #978).");
+        }
 
         return failures.Count > 0
             ? ValidateOptionsResult.Fail(failures)
@@ -104,7 +128,7 @@ public static class PosSettingsOptionsExtensions
     /// <summary>
     /// Registers <see cref="PosSettingsValidator"/> and turns on
     /// <see cref="OptionsBuilderExtensions.ValidateOnStart{TOptions}(Microsoft.Extensions.Options.OptionsBuilder{TOptions})"/>
-    /// so invalid currency configuration fails at host startup.
+    /// so invalid currency or Production MercadoPago fallback configuration fails at host startup.
     /// </summary>
     public static IServiceCollection AddPosSettingsValidation(this IServiceCollection services)
     {

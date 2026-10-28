@@ -1,12 +1,17 @@
 using ArggonStores.Api.Options;
 using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.ApiOptions;
 
 public class PosSettingsValidatorTests
 {
-    private readonly PosSettingsValidator _validator = new();
+    private readonly PosSettingsValidator _validator = CreateValidator(Environments.Production);
+
+    private static PosSettingsValidator CreateValidator(string environmentName) =>
+        new(new FakeHostEnvironment(environmentName));
 
     [Fact]
     public void Validate_Defaults_AreValid()
@@ -89,5 +94,69 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_Production_FallbackEnabledTrue_Fails()
+    {
+        var validator = CreateValidator(Environments.Production);
+        var settings = new PosSettings
+        {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = true }
+#pragma warning restore CS0618
+        };
+
+        var result = validator.Validate(Options.DefaultName, settings);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, f =>
+            f.Contains("FallbackEnabled", StringComparison.Ordinal)
+            && f.Contains("Production", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_Production_FallbackEnabledFalse_Passes()
+    {
+        var validator = CreateValidator(Environments.Production);
+        var settings = new PosSettings
+        {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = false }
+#pragma warning restore CS0618
+        };
+
+        var result = validator.Validate(Options.DefaultName, settings);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_Development_FallbackEnabledTrue_Passes()
+    {
+        var validator = CreateValidator(Environments.Development);
+        var settings = new PosSettings
+        {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+            MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = true }
+#pragma warning restore CS0618
+        };
+
+        var result = validator.Validate(Options.DefaultName, settings);
+
+        Assert.True(result.Succeeded);
+    }
+
+    private sealed class FakeHostEnvironment : IHostEnvironment
+    {
+        public FakeHostEnvironment(string environmentName)
+        {
+            EnvironmentName = environmentName;
+        }
+
+        public string EnvironmentName { get; set; }
+        public string ApplicationName { get; set; } = "ArggonStores.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
