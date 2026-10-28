@@ -817,6 +817,9 @@ public class PosDbContext : DbContext
             entity.HasIndex(d => new { d.DocumentType, d.Version, d.Locale })
                 .IsUnique()
                 .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
+            // Data #1009 S1: alternate key so acceptances FK to the exact published snapshot.
+            entity.HasAlternateKey(d => new { d.DocumentType, d.Version, d.Locale, d.Sha256 })
+                .HasName("UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256");
         });
 
         modelBuilder.Entity<MerchantAgreementAcceptance>(entity =>
@@ -850,11 +853,30 @@ public class PosDbContext : DbContext
                 .HasForeignKey(a => a.StoreId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Data #1009 S1: acceptance may only reference a published document snapshot.
+            // Anonymous property names align DocumentVersion/DocumentSha256 with Version/Sha256.
+            entity.HasOne<MerchantAgreementDocument>()
+                .WithMany()
+                .HasForeignKey(a => new
+                {
+                    a.DocumentType,
+                    Version = a.DocumentVersion,
+                    a.Locale,
+                    Sha256 = a.DocumentSha256,
+                })
+                .HasPrincipalKey(d => new
+                {
+                    d.DocumentType,
+                    d.Version,
+                    d.Locale,
+                    d.Sha256,
+                })
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_MerchantAgreementAcceptances_PublishedDocument");
+
             entity.HasIndex(a => new { a.StoreId, a.DocumentType, a.AcceptedAtUtc })
                 .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
-
-            entity.HasIndex(a => new { a.StoreId, a.DocumentType })
-                .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType");
+            // Data #1009 N1: dropped 2-column StoreId+DocumentType — prefix of the 3-column index above.
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>

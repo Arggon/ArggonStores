@@ -10,6 +10,10 @@ namespace ArggonStores.Tests.Migrations;
 public class MerchantAgreementAcceptanceMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MerchantAgreementAcceptanceMigrationTests>>
 {
+    // Seeded MerchantAgreementDocuments row (Terms / es-AR / draft-744) — FK S1 requires a published snapshot.
+    private const string PublishedTermsVersion = "2026-10-28-draft-744";
+    private const string PublishedTermsShaEsAr = "4568fbe09bc31f906fbbdad6cf374acf9e4dc29a21895565051610d5ddfc943e";
+
     private readonly PostgreSqlDatabaseFixture<MerchantAgreementAcceptanceMigrationTests> _fixture;
 
     public MerchantAgreementAcceptanceMigrationTests(
@@ -45,11 +49,41 @@ public class MerchantAgreementAcceptanceMigrationTests
             Assert.True((long)(await cmd.ExecuteScalarAsync())! >= 4);
         }
 
+        // N1: 2-column StoreId+DocumentType dropped; 3-column AcceptedAtUtc index remains.
         await using (var cmd = new NpgsqlCommand(
-            """SELECT COUNT(*) FROM pg_indexes WHERE indexname IN ('IX_MerchantAgreementAcceptances_StoreId_DocumentType','IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc');""",
+            """SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'IX_MerchantAgreementAcceptances_StoreId_DocumentType';""",
             conn))
         {
-            Assert.Equal(2L, (long)(await cmd.ExecuteScalarAsync())!);
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc';""",
+            conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // S1: alternate key + composite FK to published document snapshots.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM pg_constraint
+            WHERE conname = 'UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256';
+            """,
+            conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM pg_constraint
+            WHERE conname = 'FK_MerchantAgreementAcceptances_PublishedDocument'
+              AND contype = 'f';
+            """,
+            conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
         await using (var cmd = new NpgsqlCommand(
@@ -80,8 +114,8 @@ public class MerchantAgreementAcceptanceMigrationTests
         await context.SaveChangesAsync();
 
         var row = MerchantAgreementAcceptance.Create(
-            storeId, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v1",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow);
+            storeId, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, PublishedTermsVersion,
+            PublishedTermsShaEsAr, "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow);
         context.MerchantAgreementAcceptances.Add(row);
         await context.SaveChangesAsync();
 
@@ -118,11 +152,11 @@ public class MerchantAgreementAcceptanceMigrationTests
         context.Stores.Add(new Store(
             storeB, "B", "Addr", null, null, null, null, null, null, "maa-ten-b", DateTime.UtcNow));
         context.MerchantAgreementAcceptances.Add(MerchantAgreementAcceptance.Create(
-            storeA, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-a",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
+            storeA, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, PublishedTermsVersion,
+            PublishedTermsShaEsAr, "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
         context.MerchantAgreementAcceptances.Add(MerchantAgreementAcceptance.Create(
-            storeB, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-b",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
+            storeB, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, PublishedTermsVersion,
+            PublishedTermsShaEsAr, "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
         await context.SaveChangesAsync();
 
         var onlyA = await context.MerchantAgreementAcceptances.AsNoTracking()
@@ -130,6 +164,24 @@ public class MerchantAgreementAcceptanceMigrationTests
             .ToListAsync();
         Assert.All(onlyA, a => Assert.Equal(storeA, a.StoreId));
         Assert.DoesNotContain(onlyA, a => a.StoreId == storeB);
-        Assert.Equal("v-a", Assert.Single(onlyA).DocumentVersion);
+        Assert.Equal(PublishedTermsVersion, Assert.Single(onlyA).DocumentVersion);
+    }
+
+    [Fact]
+    public async Task Insert_UnpublishedDocumentSha_RejectedByForeignKey()
+    {
+        await using var context = _fixture.CreateContext();
+        var storeId = Guid.NewGuid();
+        context.Stores.Add(new Store(
+            storeId, "A", "Addr", null, null, null, null, null, null, "maa-fk-rej", DateTime.UtcNow));
+        await context.SaveChangesAsync();
+
+        context.MerchantAgreementAcceptances.Add(MerchantAgreementAcceptance.Create(
+            storeId, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, PublishedTermsVersion,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        Assert.Contains("MerchantAgreement", ex.InnerException?.Message ?? ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 }
