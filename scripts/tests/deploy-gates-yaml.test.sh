@@ -19,5 +19,8 @@ done
 grep -q -- '- name: migrationDryRun' "$Y" && grep -A2 -- '- name: migrationDryRun' "$Y" | grep -q . && grep -A3 -- '- name: migrationDryRun' "$Y" | grep -q 'type: boolean' && ok "migrationDryRun is a runtime boolean parameter" || ko "parameter"
 grep -A4 -- '- name: migrationDryRun' "$Y" | grep -q 'default: false' && ok "migrationDryRun defaults to false" || ko "default"
 grep -B0 -A1 "if eq(parameters.migrationDryRun, true)" "$Y" | grep -q "DRY_RUN: '1'" && ok "migrationDryRun=true sets DRY_RUN=1 for deploy-prod.sh" || ko "DRY_RUN mapping"
+cond="$(sed -n "${stage:-1},$((${stage:-1}+12))p" "$Y" | grep -m1 '^    condition:')"
+echo "$cond" | grep -q "eq(variables\['Build.Reason'\], 'Manual')" && echo "$cond" | grep -q "eq(variables\['Build.SourceBranch'\], 'refs/heads/master')" && ok "deploy stage runs only on a manual master run" || ko "deploy condition must require Build.Reason Manual on refs/heads/master"
+echo "$cond" | grep -Eq "IndividualCI|BatchedCI|ne\(variables\['Build.Reason'\]|or\(" && ko "deploy condition must not accept IndividualCI/BatchedCI (no deploy on merge)" || ok "deploy condition does not accept IndividualCI/BatchedCI"
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]

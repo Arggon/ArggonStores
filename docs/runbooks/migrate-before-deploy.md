@@ -10,7 +10,7 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 `yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
 hand. There are two ways to satisfy it.
 
-### Automated (default for master deploys, #820)
+### Automated (default for manual master deploys, #820)
 
 The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
@@ -18,7 +18,7 @@ accepts Microsoft Entra sign-in; password auth is off. The deploy step runs unde
 Microsoft Entra admin on the server. Before `aspire deploy` it runs
 `scripts/deploy/apply-migrations.sh apply`:
 
-1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`), then
+1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`) and `dotnet restore` of the API startup project (so a clean hosted agent has `project.assets.json` before `dotnet ef`; see build 636 / NETSDK1004), then
    `dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api
    --self-contained -r linux-x64` from the exact commit being deployed. The build uses a
    placeholder connection string: no token exists yet.
