@@ -166,12 +166,15 @@ public class StoreService : IStoreService
 
         await _userRepository.AddAsync(owner, cancellationToken);
 
-        _merchantAgreementAcceptance.RecordSignupAcceptances(
+        await _merchantAgreementAcceptance.RecordSignupAcceptancesAsync(
             store.Id,
             owner.Id,
+            UserRole.Manager,
+            request.Locale,
             _timeProvider.GetUtcNow().UtcDateTime,
             clientIpAddress,
-            clientUserAgent);
+            clientUserAgent,
+            cancellationToken);
 
         // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
         await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);

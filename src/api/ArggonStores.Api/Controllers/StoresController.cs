@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Enums;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Domain.Abstractions;
@@ -300,8 +301,9 @@ public class StoresController : ControllerBase
     [HttpGet("agreement-versions")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(MerchantAgreementCurrentVersionsDto), StatusCodes.Status200OK)]
-    public ActionResult<MerchantAgreementCurrentVersionsDto> GetAgreementVersions()
-        => Ok(_merchantAgreementAcceptance.GetCurrentVersions());
+    public async Task<ActionResult<MerchantAgreementCurrentVersionsDto>> GetAgreementVersions(
+        [FromQuery] string? locale = null)
+        => Ok(await _merchantAgreementAcceptance.GetCurrentVersionsAsync(locale, HttpContext.RequestAborted));
 
     /// <summary>
     /// Whether the caller's store has accepted the currently published Terms and DPA (#1004).
@@ -330,10 +332,13 @@ public class StoresController : ControllerBase
         if (User.GetUserId() is not { } userId)
             return Forbid();
 
+        // No separate Owner role exists (signup creates a Manager). Record AcceptedByRole and
+        // require Terms to state that the accepting Manager declares authority to bind El Comercio.
+        var role = User.IsInRole(nameof(UserRole.Manager)) ? UserRole.Manager : UserRole.Cashier;
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers.UserAgent.ToString();
         var result = await _merchantAgreementAcceptance.AcceptCurrentAsync(
-            id, userId, request, ip, userAgent, HttpContext.RequestAborted);
+            id, userId, role, request, ip, userAgent, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Agreement acceptance rejected for store {StoreId}: {Error}", id, result.FirstError.Description);

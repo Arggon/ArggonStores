@@ -38,8 +38,10 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             new StoreSubscriptionRepository(context));
         var acceptance = new MerchantAgreementAcceptanceService(
             new MerchantAgreementAcceptanceRepository(context),
+            new MerchantAgreementDocumentRepository(context),
             unitOfWork,
-            Options.Create(new MerchantAgreementOptions()));
+            Options.Create(new MerchantAgreementOptions()),
+            timeProvider);
         return new StoreService(
             new StoreRepository(context),
             new UserRepository(context),

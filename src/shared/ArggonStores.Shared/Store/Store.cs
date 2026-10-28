@@ -96,6 +96,11 @@ public record CreateStoreDto
     /// Version is assigned server-side; a client-supplied version is ignored.
     /// </summary>
     public bool AcceptDpa { get; set; }
+
+    /// <summary>
+    /// Locale of the legal text shown (es-AR or en). Defaults to es-AR when omitted.
+    /// </summary>
+    public string? Locale { get; set; }
 }
 
 public record UpdateStoreDto
@@ -152,9 +157,16 @@ public record MerchantAgreementCurrentVersionsDto
 {
     public string TermsVersion { get; init; } = string.Empty;
     public string DpaVersion { get; init; } = string.Empty;
-    /// <summary>Repo-relative path of the Spanish Merchant Agreement draft.</summary>
+    public string Locale { get; init; } = "es-AR";
+    /// <summary>Server-resolved SHA-256 of the published Terms text for <see cref="Locale"/>.</summary>
+    public string TermsSha256 { get; init; } = string.Empty;
+    /// <summary>Server-resolved SHA-256 of the published DPA text for <see cref="Locale"/>.</summary>
+    public string DpaSha256 { get; init; } = string.Empty;
+    /// <summary>Server-owned checkbox wording version; UI must start unticked.</summary>
+    public string CheckboxLabelVersion { get; init; } = string.Empty;
+    /// <summary>Repo-relative path of the Merchant Agreement draft for this locale.</summary>
     public string TermsDocumentPath { get; init; } = "docs/es-AR/legal/acuerdo-con-el-comercio.md";
-    /// <summary>Repo-relative path of the Spanish DPA annex draft.</summary>
+    /// <summary>Repo-relative path of the DPA annex draft for this locale.</summary>
     public string DpaDocumentPath { get; init; } = "docs/es-AR/legal/anexo-encargado-tratamiento.md";
 }
 
@@ -165,6 +177,10 @@ public record MerchantAgreementAcceptanceStatusDto
     public string CurrentDpaVersion { get; init; } = string.Empty;
     public string? AcceptedTermsVersion { get; init; }
     public string? AcceptedDpaVersion { get; init; }
+    public string? AcceptedTermsSha256 { get; init; }
+    public string? AcceptedDpaSha256 { get; init; }
+    public string? AcceptedTermsLocale { get; init; }
+    public string? AcceptedDpaLocale { get; init; }
     public DateTimeOffset? TermsAcceptedAtUtc { get; init; }
     public DateTimeOffset? DpaAcceptedAtUtc { get; init; }
     public bool TermsCurrent { get; init; }
@@ -172,9 +188,14 @@ public record MerchantAgreementAcceptanceStatusDto
     public bool AllCurrent { get; init; }
 }
 
-/// <summary>Client only sends accepted=true flags; versions are server-assigned (#1004).</summary>
+/// <summary>
+/// Client only sends accepted=true flags and the locale shown; versions, SHA-256 and
+/// checkbox label version are server-assigned (#1004). Checkbox must start unticked in UI.
+/// </summary>
 public record AcceptMerchantAgreementDto
 {
     public bool AcceptTerms { get; set; }
     public bool AcceptDpa { get; set; }
+    /// <summary>Locale of the text shown (es-AR or en). Defaults to es-AR.</summary>
+    public string? Locale { get; set; }
 }

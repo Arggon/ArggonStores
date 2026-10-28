@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Store;
 using ErrorOr;
 
@@ -5,7 +6,9 @@ namespace ArggonStores.Application.Legal;
 
 public interface IMerchantAgreementAcceptanceService
 {
-    MerchantAgreementCurrentVersionsDto GetCurrentVersions();
+    Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
+        string? locale = null,
+        CancellationToken cancellationToken = default);
 
     Task<MerchantAgreementAcceptanceStatusDto> GetStatusAsync(Guid storeId, CancellationToken cancellationToken = default);
 
@@ -14,13 +17,15 @@ public interface IMerchantAgreementAcceptanceService
 
     /// <summary>
     /// Records acceptance of whichever current documents the caller accepted (renewal / version bump).
-    /// Rejects when neither flag is true, or when a flag is true but that document is already current
-    /// (no-op is allowed: already-current flags are skipped without inserting a duplicate).
-    /// At least one document must need re-acceptance, or both flags must be true for a fresh accept.
+    /// Server resolves DocumentSha256 + CheckboxLabelVersion from published snapshots.
+    /// Records <paramref name="acceptedByRole"/> (no separate Owner role exists; Manager is the
+    /// registering principal — Terms should state that the accepting Manager declares authority
+    /// to bind El Comercio).
     /// </summary>
     Task<ErrorOr<MerchantAgreementAcceptanceStatusDto>> AcceptCurrentAsync(
         Guid storeId,
         Guid userId,
+        UserRole acceptedByRole,
         AcceptMerchantAgreementDto request,
         string? ipAddress,
         string? userAgent,
@@ -28,11 +33,15 @@ public interface IMerchantAgreementAcceptanceService
 
     /// <summary>
     /// Adds Terms + DPA acceptance rows for a brand-new store (same UoW as register). Caller saves.
+    /// Uses the server clock value passed by StoreService (TimeProvider), never a client clock.
     /// </summary>
-    void RecordSignupAcceptances(
+    Task RecordSignupAcceptancesAsync(
         Guid storeId,
         Guid userId,
+        UserRole acceptedByRole,
+        string? locale,
         DateTime acceptedAtUtc,
         string? ipAddress,
-        string? userAgent);
+        string? userAgent,
+        CancellationToken cancellationToken = default);
 }

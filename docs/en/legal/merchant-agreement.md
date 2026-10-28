@@ -75,7 +75,7 @@ Details on instructions, security, sub-processors, retention and end of processi
 
 5.1. The Merchant accepts this Agreement and Annex A actively at onboarding (checkbox + version + timestamp), per #744.
 
-5.2. **TODO (product / eng):** persist version + timestamp. No `TermsAccepted` / `DpaAccepted` entity or flow was found on `dev`.
+5.2. Acceptance is persisted append-only (`MerchantAgreementAcceptances`) with version, SHA-256 of the published text, locale, accepter role, checkbox-label version and a server UTC timestamp (#1004 / #1009). **TODO (lawyer):** state that the Manager who accepts (signup or re-acceptance) declares authority to bind the Merchant; the product has no separate Owner role.
 
 ---
 

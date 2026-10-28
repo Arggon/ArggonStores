@@ -32,6 +32,20 @@ public class MerchantAgreementAcceptanceMigrationTests
         }
 
         await using (var cmd = new NpgsqlCommand(
+            """SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'MerchantAgreementDocuments';""",
+            conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """SELECT COUNT(*) FROM "MerchantAgreementDocuments";""",
+            conn))
+        {
+            Assert.True((long)(await cmd.ExecuteScalarAsync())! >= 4);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
             """SELECT COUNT(*) FROM pg_indexes WHERE indexname IN ('IX_MerchantAgreementAcceptances_StoreId_DocumentType','IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc');""",
             conn))
         {
@@ -66,7 +80,8 @@ public class MerchantAgreementAcceptanceMigrationTests
         await context.SaveChangesAsync();
 
         var row = MerchantAgreementAcceptance.Create(
-            storeId, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v1", DateTime.UtcNow);
+            storeId, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v1",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow);
         context.MerchantAgreementAcceptances.Add(row);
         await context.SaveChangesAsync();
 
@@ -103,9 +118,11 @@ public class MerchantAgreementAcceptanceMigrationTests
         context.Stores.Add(new Store(
             storeB, "B", "Addr", null, null, null, null, null, null, "maa-ten-b", DateTime.UtcNow));
         context.MerchantAgreementAcceptances.Add(MerchantAgreementAcceptance.Create(
-            storeA, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-a", DateTime.UtcNow));
+            storeA, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-a",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
         context.MerchantAgreementAcceptances.Add(MerchantAgreementAcceptance.Create(
-            storeB, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-b", DateTime.UtcNow));
+            storeB, Guid.NewGuid(), MerchantAgreementDocumentType.Terms, "v-b",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "es-AR", UserRole.Manager, "cb-v1", DateTime.UtcNow));
         await context.SaveChangesAsync();
 
         var onlyA = await context.MerchantAgreementAcceptances.AsNoTracking()

@@ -34,8 +34,13 @@ public class StoreServiceUnitTests
 
         passwordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed-password");
 
+        var docs = new Mock<IMerchantAgreementDocumentRepository>();
+        docs.Setup(d => d.GetAsync(It.IsAny<MerchantAgreementDocumentType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MerchantAgreementDocumentType type, string ver, string loc, CancellationToken _) =>
+                MerchantAgreementDocument.Create(type, ver, loc, type.ToString() + "-body\n", DateTime.UtcNow));
         var acceptance = new MerchantAgreementAcceptanceService(
             new Mock<IMerchantAgreementAcceptanceRepository>().Object,
+            docs.Object,
             unitOfWork.Object,
             Options.Create(new MerchantAgreementOptions()));
 

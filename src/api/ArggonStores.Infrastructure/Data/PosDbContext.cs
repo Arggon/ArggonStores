@@ -24,6 +24,7 @@ public class PosDbContext : DbContext
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
     public DbSet<OrderAttentionHistory> OrderAttentionHistory => Set<OrderAttentionHistory>();
     public DbSet<MerchantAgreementAcceptance> MerchantAgreementAcceptances => Set<MerchantAgreementAcceptance>();
+    public DbSet<MerchantAgreementDocument> MerchantAgreementDocuments => Set<MerchantAgreementDocument>();
     public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Store> Stores => Set<Store>();
@@ -791,9 +792,33 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
         });
 
-        // #1004: append-only merchant Terms/DPA click-wrap. UPDATE/DELETE rejected by
-        // trg_MerchantAgreementAcceptances_append_only (AddMerchantAgreementAcceptance migration).
-        // UserId has no FK on purpose (audit must survive a user delete). Store FK is Restrict.
+        // #1004: append-only published document snapshots + click-wrap evidence.
+        // Mutating ops rejected by DB triggers. Store FK is Restrict (no cascade).
+        // Excluded from the 90-day operational purge (#1003); see OperationalPurgeExclusions.
+        modelBuilder.Entity<MerchantAgreementDocument>(entity =>
+        {
+            entity.ToTable("MerchantAgreementDocuments", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementDocuments_DocumentType",
+                    "\"DocumentType\" IN (1, 2)");
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementDocuments_Locale",
+                    "\"Locale\" IN ('es-AR', 'en')");
+            });
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(d => d.DocumentType).HasConversion<short>();
+            entity.Property(d => d.Version).IsRequired().HasMaxLength(MerchantAgreementDocument.VersionMaxLength);
+            entity.Property(d => d.Locale).IsRequired().HasMaxLength(MerchantAgreementDocument.LocaleMaxLength);
+            entity.Property(d => d.Sha256).IsRequired().HasMaxLength(MerchantAgreementDocument.Sha256HexLength).IsFixedLength();
+            entity.Property(d => d.BodyText).IsRequired();
+            entity.Property(d => d.PublishedAtUtc).IsRequired();
+            entity.HasIndex(d => new { d.DocumentType, d.Version, d.Locale })
+                .IsUnique()
+                .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
+        });
+
         modelBuilder.Entity<MerchantAgreementAcceptance>(entity =>
         {
             entity.ToTable("MerchantAgreementAcceptances", t =>
@@ -801,16 +826,25 @@ public class PosDbContext : DbContext
                 t.HasCheckConstraint(
                     "CK_MerchantAgreementAcceptances_DocumentType",
                     "\"DocumentType\" IN (1, 2)");
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementAcceptances_Locale",
+                    "\"Locale\" IN ('es-AR', 'en')");
             });
 
             entity.HasKey(a => a.Id);
             entity.Property(a => a.Id).ValueGeneratedNever();
             entity.Property(a => a.DocumentType).HasConversion<short>();
             entity.Property(a => a.DocumentVersion).IsRequired().HasMaxLength(MerchantAgreementAcceptance.DocumentVersionMaxLength);
+            entity.Property(a => a.DocumentSha256).IsRequired().HasMaxLength(MerchantAgreementAcceptance.Sha256HexLength).IsFixedLength();
+            entity.Property(a => a.Locale).IsRequired().HasMaxLength(MerchantAgreementAcceptance.LocaleMaxLength);
+            entity.Property(a => a.AcceptedByRole).HasConversion<short>();
+            entity.Property(a => a.CheckboxLabelVersion).IsRequired().HasMaxLength(MerchantAgreementAcceptance.CheckboxLabelVersionMaxLength);
+            entity.Property(a => a.CheckboxStartedUnticked).IsRequired();
             entity.Property(a => a.AcceptedAtUtc).IsRequired();
             entity.Property(a => a.IpAddress).HasMaxLength(MerchantAgreementAcceptance.IpAddressMaxLength);
             entity.Property(a => a.UserAgent).HasMaxLength(MerchantAgreementAcceptance.UserAgentMaxLength);
 
+            // Legal review of #1009: acceptance evidence must not vanish with the store.
             entity.HasOne<Store>()
                 .WithMany()
                 .HasForeignKey(a => a.StoreId)
