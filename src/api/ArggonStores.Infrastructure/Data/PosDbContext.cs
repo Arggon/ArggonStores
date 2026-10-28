@@ -835,10 +835,11 @@ public class PosDbContext : DbContext
             entity.Property(t => t.Status)
                 .HasConversion<int>();
 
-            // #759: one row per MercadoPago payment id. The global partial unique index
+            // #759/#782: one row per MercadoPago payment id. The global partial unique index
             // on (Provider, ProviderPaymentId) is intentionally NOT modelled here: it is
-            // created by the backfill-payment-ids DbScripts job after the backfill and the
-            // duplicate check (see PaymentTransaction.ProviderPaymentIdUniqueIndexName).
+            // built CONCURRENTLY by AddProviderPaymentIdUniqueIndex (and by the
+            // backfill-payment-ids job after the duplicate check). See
+            // PaymentTransaction.ProviderPaymentIdUniqueIndexName.
             entity.Property(t => t.ProviderPaymentId);
             entity.Property(t => t.ProviderStatus);
 
