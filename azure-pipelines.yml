@@ -451,6 +451,15 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
+        # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
+        # singleton never DisposeAsync'd before this fix — orphans accumulate. Remove ONLY
+        # containers labeled arggon.testcontainers=1 for this build (never ado-agent-*).
+        - bash: scripts/ci/cleanup-testcontainers.sh
+          displayName: Remove Api.Tests Testcontainers (labeled)
+          condition: always()
+          env:
+            BUILD_BUILDID: $(Build.BuildId)
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
