@@ -149,6 +149,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+        services.AddScoped<IMerchantAgreementAcceptanceRepository, MerchantAgreementAcceptanceRepository>();
+        services.AddScoped<IMerchantAgreementDocumentRepository, MerchantAgreementDocumentRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();

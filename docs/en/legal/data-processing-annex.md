@@ -103,6 +103,8 @@ ArggonStores will notify the Merchant **by email** at the registered address, at
 
 8.1. **Operational retention (Terms / Privacy policy, PR #987):** after suspension for end-of-trial without payment method, operational Merchant data is kept **90 days** from suspension, with ≥7 days' email + in-app notice before deletion. During those **90 days** after suspension, the processing mandate **continues** solely for retention, access, export and possible reactivation; it does not authorize new uses. Operational destruction at the end of that window follows §8.5 and the Terms. **TODO (eng):** no 90-day purge job found on `dev`; documentary commitment only today.
 
+8.1 bis. **Click-wrap evidence (#1004 / #1009):** Merchant Agreement / DPA acceptance rows (`MerchantAgreementAcceptances`) and published text snapshots (`MerchantAgreementDocuments`) are **excluded** from the 90-day operational purge and from store-delete cascades. Keep them until **5 years after the commercial relationship ends** (provisional — CCyC art. 2560; **lawyer to confirm**), then destroy under an audited process. IP and User-Agent are stored only as acceptance evidence.
+
 8.2. **Fiscal archive (Terms / Privacy):** Factura C / credit notes **issued by ArggonStores** for the subscription, band charges and needed payment records: **ten (10) years** from year-end, in a restricted archive. That covers Platform-as-controller billing data, not necessarily the Merchant's own invoices.
 
 8.3. **Merchant ARCA invoices (when live):** **TODO (lawyer / contador):** whether retention (~10+ years) falls only on the Merchant as issuer (so ArggonStores returns/exports then deletes) or whether the Representante must keep copies.

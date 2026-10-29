@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Este documento es un texto marco informativo y está **sujeto a revisión de un abogado matriculado**. No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
 >
-> Versión de borrador: `2026-10-28-draft-744`. Última actualización del borrador: 28/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-29-draft-1017`. Última actualización del borrador: 29/10/2026 (America/Buenos_Aires).
 >
 > El DPA es el [Anexo A — Encargado de tratamiento](anexo-encargado-tratamiento.md).
 
@@ -73,7 +73,7 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 
 5.1. El Comercio acepta este Acuerdo y el Anexo A de forma activa al onboarding (casilla + versión + marca de tiempo), según el requisito de #744.
 
-5.2. Quien acepta este Acuerdo y el Anexo A en nombre de El Comercio declara contar con facultades suficientes para obligarlo.
+5.2. La aceptación se persiste de forma append-only (`MerchantAgreementAcceptances`) con versión, SHA-256 del texto publicado, locale, rol del aceptante, versión del texto de la casilla y marca de tiempo UTC del servidor (#1004 / #1009). Quien acepta este Acuerdo y el Anexo A en nombre de El Comercio declara contar con facultades suficientes para obligarlo.
 
 ---
 

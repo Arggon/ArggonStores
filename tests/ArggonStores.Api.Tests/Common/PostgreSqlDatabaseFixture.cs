@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -100,12 +101,23 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     /// DB-generated identity sequences so re-inserts are deterministic. Call it in each
     /// test's setup before seeding.
     /// </summary>
+    /// <remarks>
+    /// Keeps <c>MerchantAgreementDocuments</c> (migration-seeded published snapshots for
+    /// #1004). Same idea as billing's "seed must survive": register and acceptance flows
+    /// resolve SHA-256 from that catalog, so wiping it breaks every signup after reset.
+    /// Acceptance rows themselves are still truncated.
+    /// </remarks>
     public async Task ResetDatabaseAsync()
     {
         await using var context = CreateContext();
+        // Published legal snapshots are append-only seed; leave them for signup evidence.
+        var keepTables = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MerchantAgreementDocuments",
+        };
         var tableNames = context.Model.GetEntityTypes()
             .Select(e => (Schema: e.GetSchema(), Table: e.GetTableName()))
-            .Where(t => t.Table is not null)
+            .Where(t => t.Table is not null && !keepTables.Contains(t.Table!))
             .Select(t =>
             {
                 var schema = t.Schema;
