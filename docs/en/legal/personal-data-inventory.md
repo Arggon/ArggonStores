@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 28/10/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 29/10/2026 (America/Buenos_Aires).
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
@@ -39,6 +39,7 @@
 | `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
 | `EcommerceOrders` | Name, email, phone?, shipping address, notes?, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); **TODO:** purge (#1003); Merchant export missing (#1002) | `StoreId`-scoped |
+| `EcommerceOrderItems` | `ProductName` (not personal data of a natural person) | — | — | Order line detail | — | With the order | No natural-person PII |
 | `PaymentTransactions` | Provider ids, amounts, statuses; **no PAN/CVV** | Related to order | **Processor** / payment metadata | MP collection | Instructions + payment trail | With order / platform fiscal archive when applicable | Defined in `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Merchant's customer | **Processor** | POS / Clientes list | Merchant instructions | Merchant ops policy | |
 | `Sales` | `CustomerName?`, `CustomerDocument?`, `CustomerId?`, `CashierName?` | Merchant customer; cashier | **Processor** (customer); staff = store account | Sale ↔ customer link | Instructions / service | Ops + possible Merchant fiscal duties (**TODO lawyer**) | |
@@ -47,6 +48,7 @@
 | `Stores` | Name, address, phone?, email?, `Cuit?`, `LegalName?`, geo, subdomain | Merchant | **Controller** (SaaS relationship) | Storefront + SaaS billing | SaaS contract | 90-day ops + 10-year platform Factura C archive | |
 | `StoreSettings` | `MercadoPagoSellerEmail?`, encrypted MP tokens, MP user/collector ids | Merchant / MP seller | **Controller** | MP integration | Contract | With store | |
 | `StoreSubscriptions` | `MpPayerId?`, `MpCardIdLast4?`, preapproval id, access states | Merchant (payer) | **Controller** | SaaS subscription | Contract | With subscription + fiscal archive | Last4 only |
+| `StoreSubscriptionEvents` | Events linked to `StoreId` / subscription | Merchant | **Controller** | Subscription audit trail | Contract / audit duty | **TODO:** event retention not fixed in code | |
 | `SubscriptionCharges` / `SubscriptionInvoiceHooks` | Amounts, provider payment ids, `StoreId` | Merchant | **Controller** | SaaS charges / Factura C hook | Contract / tax (hypothesis) | 10-year fiscal archive (policy) | |
 | `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes | Staff authorizing MP | **Controller** | OAuth flow | Service | Short TTL | |
 | `WebhookEvents` | `RawPayload` (**may contain PII**), `StoreId?` | Varies | Controller / Processor by event | MP webhook inbox | Service / security | **TODO (surprise):** no documented RawPayload purge | |
@@ -68,6 +70,20 @@ Catalog tables are omitted unless free-text fields hold PII (**TODO product**).
 
 ---
 
+## Security measures (AAIP Res. 47/2018 reference)
+
+Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A §A.5](data-processing-annex.md) and ADR-0008 (**Proposed**). **TODO (security):** evidence pack for the AAIP filing.
+
+---
+
 ## Engineering surprises / gaps
 
 Same list as the Spanish inventory: missing Merchant export (#1002), 90-day purge (#1003), click-wrap persistence (#1004), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+
+---
+
+## Open questions for counsel
+
+1. Exact TAD “database” grouping (one per functional domain vs a single “ArggonStores” base).
+2. Field-by-field legal basis (arts. 5–6) for optional phone, notes and device fingerprint.
+3. Whether the processor must also appear in the Registry besides the Merchant controller.
