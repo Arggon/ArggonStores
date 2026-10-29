@@ -1,0 +1,341 @@
+@page "/inventory/subscription"
+@layout Layouts.ManagerLayout
+@inject ISubscriptionBillingClient Billing
+@inject NavigationManager Navigation
+@using ArggonStores.Shared.Formatting
+@using System.Globalization
+
+<PageTitle>Mi suscripción - ArggonStores Manager</PageTitle>
+
+<div class="p-4 sm:p-6 animate-fade-in max-w-3xl mx-auto space-y-4 min-w-0">
+    <div class="flex items-center gap-3 min-w-0">
+        <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">credit_card</span>
+        <div class="min-w-0">
+            <h1 lang="es" class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface [overflow-wrap:anywhere]">Mi suscripción</h1>
+            <p class="text-on-surface-variant [overflow-wrap:anywhere]">Estado, banda, cobro y derechos Disp. 954/2025.</p>
+        </div>
+    </div>
+
+    <ConsumerRightsStrip />
+
+    @if (_loading)
+    {
+        <div class="flex justify-center py-12"><LoadingSpinner /></div>
+    }
+    else if (_view is "baja" or "baja-ok")
+    {
+        @RenderBaja()
+    }
+    else if (_view is "arrepentimiento" or "arrep-ok" or "arrep-closed")
+    {
+        @RenderArrepentimiento()
+    }
+    else if (_sub is null)
+    {
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status">
+            <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Sin suscripción en el servidor</h2>
+            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                Todavía no hay una fila de suscripción para esta tienda (Billing:SubscriptionsEnabled / #973).
+                Las pantallas de estado se muestran cuando el backend crea el trial al registrar.
+            </p>
+            <a href="/marketplace/planes" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Ver planes</a>
+        </section>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(_banner))
+        {
+            <aside class="rounded-2xl p-4 sm:p-5 border border-outline-variant/50 bg-warning-container text-on-warning-container min-w-0" role="status">
+                <p class="text-sm font-semibold [overflow-wrap:anywhere]">@_banner</p>
+            </aside>
+        }
+
+        @if (_sub.PendingPlanCode is not null && _sub.BandChangeEffectiveAt is not null)
+        {
+            <aside class="rounded-2xl p-4 sm:p-5 border border-outline-variant/50 bg-warning-container text-on-warning-container min-w-0" role="status">
+                <h2 class="font-headline font-bold text-base [overflow-wrap:anywhere]">Cambio de banda pendiente</h2>
+                <p class="mt-1 text-sm [overflow-wrap:anywhere]">
+                    Pasás a banda @_sub.PendingPlanCode
+                    @if (_sub.PendingPlanAmountArs is { } amt)
+                    {
+                        <span> (@SubscriptionFeeFormat.FormatWhole(amt)/mes, precio final)</span>
+                    }
+                    desde el @FormatDate(_sub.BandChangeEffectiveAt). El cambio es automático. Podés irte sin costo antes.
+                </p>
+                <a class="mt-3 inline-flex items-center justify-center min-h-11 px-3 rounded-full border-2 border-on-surface bg-on-surface text-on-dark font-headline font-extrabold text-[0.7rem] uppercase"
+                   href="/inventory/subscription?view=baja">BOTÓN DE BAJA DE SERVICIO</a>
+            </aside>
+        }
+
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0" aria-labelledby="sub-status">
+            <div class="flex flex-wrap items-center gap-2 justify-between">
+                <h2 id="sub-status" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Estado de la suscripción</h2>
+                <p class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold @StatusToneClass [overflow-wrap:anywhere]">@StatusLabel</p>
+            </div>
+
+            <dl class="grid sm:grid-cols-2 gap-3 text-sm min-w-0">
+                <div class="min-w-0"><dt class="text-on-surface-variant">Banda actual</dt><dd class="font-semibold [overflow-wrap:anywhere]">@_sub.PlanCode · @_sub.PlanDisplayName</dd></div>
+                <div class="min-w-0"><dt class="text-on-surface-variant">Prueba hasta</dt><dd class="font-semibold [overflow-wrap:anywhere]">@FormatDate(_sub.TrialEndsAt)</dd></div>
+                <div class="min-w-0"><dt class="text-on-surface-variant">Próximo cobro</dt><dd class="font-semibold price-num [overflow-wrap:anywhere]">@SubscriptionFeeFormat.FormatWhole(_sub.PlanAmountArs) (precio final)</dd></div>
+                <div class="min-w-0">
+                    <dt class="text-on-surface-variant">PRECIO SIN IMPUESTOS NACIONALES</dt>
+                    <dd class="font-semibold price-num [overflow-wrap:anywhere]">
+                        @SubscriptionFeeFormat.FormatWhole(_sub.PlanAmountArs)
+                        <br /><span class="text-xs font-normal text-on-surface-variant">Mismo monto. Factura C, sin IVA discriminado.</span>
+                    </dd>
+                </div>
+                <div class="sm:col-span-2 min-w-0">
+                    <dt class="text-on-surface-variant">Medio de pago</dt>
+                    <dd class="font-semibold [overflow-wrap:anywhere]">
+                        @PaymentMethodLabel
+                    </dd>
+                </div>
+            </dl>
+
+            @RenderStateActions()
+        </section>
+
+        @if (_sub.VolumeSnapshotArs is { } vol)
+        {
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" aria-labelledby="band-h">
+                <h2 id="band-h" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Tus ventas y tu banda</h2>
+                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
+                    Promedio 90 días de ventas pagadas: <span class="price-num font-semibold">@SubscriptionFeeFormat.FormatWhole(vol)</span>
+                </p>
+                <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">La banda es el promedio de 90 días de ventas pagadas. No es el total del mes calendario.</p>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private StoreSubscriptionDto? _sub;
+    private bool _loading = true;
+    private string _view = "status";
+    private string? _banner;
+    private string? _actionError;
+    private string? _tramiteId;
+    private string _note = "";
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ParseView();
+        try
+        {
+            _sub = await Billing.GetStoreSubscriptionAsync();
+            _banner = BuildReminderBanner(_sub);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    protected override void OnParametersSet() => ParseView();
+
+    private void ParseView()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        _view = q.TryGetValue("view", out var v) ? v.ToString() : "status";
+    }
+
+    private static string? BuildReminderBanner(StoreSubscriptionDto? sub)
+    {
+        if (sub is null || !string.Equals(sub.Status, "Trial", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var days = (sub.TrialEndsAt.Date - DateTime.UtcNow.Date).TotalDays;
+        if (days is > 14.5 or < 0) return null;
+        var n = days <= 1.5 ? 1 : days <= 7.5 ? 7 : 14;
+        return $"Prueba gratis hasta el {FormatDate(sub.TrialEndsAt)}. Quedan ~{n} días. Sin cobro automático. Conectá Mercado Pago para el plan {sub.PlanCode} ({SubscriptionFeeFormat.FormatWhole(sub.PlanAmountArs)}/mes, Factura C) o pasás a solo lectura.";
+    }
+
+    private string PaymentMethodLabel =>
+        _sub is null ? "" :
+        _sub.HasPaymentMethod
+            ? (string.IsNullOrEmpty(_sub.MpCardIdLast4) ? "Mercado Pago" : $"Mercado Pago · ****{_sub.MpCardIdLast4}")
+            : "Sin medio de pago (prueba sin tarjeta)";
+
+    private string StatusLabel => _sub?.Status switch
+    {
+        "Trial" => "Prueba gratis",
+        "Active" => "Activa",
+        "AwaitingPaymentMethod" => _sub.AccessMode == "BillingOnly" ? "Esperando pago (solo facturación)" : "Esperando medio de pago",
+        "PastDue" => "Pago pendiente",
+        "ReadOnly" => "Solo lectura",
+        "Suspended" => "Suspendida",
+        "Cancelled" => "Cancelada",
+        _ => _sub?.Status ?? "—"
+    };
+
+    private string StatusToneClass => _sub?.Status switch
+    {
+        "Trial" or "Active" => "bg-primary-fixed text-on-primary-fixed",
+        "PastDue" or "AwaitingPaymentMethod" => "bg-warning-container text-on-warning-container",
+        "ReadOnly" or "Suspended" or "Cancelled" => "bg-error-container text-on-surface",
+        _ => "bg-surface-container-high text-on-surface-variant"
+    };
+
+    private RenderFragment RenderStateActions() => __builder =>
+    {
+        var s = _sub!.Status;
+        if (s is "Trial" or "AwaitingPaymentMethod" or "PastDue" or "ReadOnly" or "Suspended")
+        {
+            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
+                <a href="/inventory/store-settings"
+                   class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium [overflow-wrap:anywhere]">
+                    Conectar Mercado Pago y continuar
+                </a>
+                @if (s is "AwaitingPaymentMethod" or "ReadOnly" or "Suspended" or "PastDue")
+                {
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
+                            disabled title="Exportación: endpoint pendiente (#973)">
+                        Exportar datos de mi tienda
+                    </button>
+                }
+            </div>
+            @if (s == "ReadOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    La prueba gratis terminó y todavía no hay medio de pago. El storefront sigue visible para compradores; en el admin no podés editar. Exportar y reactivar siguen disponibles.
+                </p>
+            }
+            else if (s == "Suspended")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    La tienda no está visible para compradores. Seguís pudiendo iniciar sesión y exportar. Conservamos la cuenta 90 días desde la suspensión; aviso ≥7 días antes del borrado.
+                </p>
+            }
+            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode != "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Días 0–7 con acceso completo después del trial. Desde el día 7: solo lectura. Desde el día 14: Suspendida. Sin cobro automático.
+                </p>
+            }
+            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5 / #987).
+                </p>
+            }
+        }
+    };
+
+    private RenderFragment RenderBaja() => __builder =>
+    {
+        if (_view == "baja-ok")
+        {
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0">
+                <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">Baja registrada</h2>
+                <p class="text-sm [overflow-wrap:anywhere]">Tu trámite quedó iniciado. Código: <strong>@(_tramiteId ?? "pendiente")</strong>.</p>
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Volver a Mi suscripción</a>
+            </section>
+            return;
+        }
+
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
+            <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE BAJA DE SERVICIO</h2>
+            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                Te das de baja sin costo de preaviso ni mes adelantado. Confirmá para iniciar el trámite (Disp. 954/2025).
+            </p>
+            <label class="block text-sm font-semibold">Nota opcional</label>
+            <textarea class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
+            @if (!string.IsNullOrEmpty(_actionError))
+            {
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
+            }
+            <div class="flex flex-wrap gap-2">
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
+                <Button Variant="danger" Size="lg" Loading="_busy" OnClick="SubmitBaja" class="rounded-xl">Confirmar baja</Button>
+            </div>
+        </section>
+    };
+
+    private RenderFragment RenderArrepentimiento() => __builder =>
+    {
+        if (_view == "arrep-ok")
+        {
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0">
+                <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">Arrepentimiento registrado</h2>
+                <p class="text-sm [overflow-wrap:anywhere]">Trámite iniciado. Código: <strong>@(_tramiteId ?? "pendiente")</strong>.</p>
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Volver a Mi suscripción</a>
+            </section>
+            return;
+        }
+
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
+            <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE ARREPENTIMIENTO</h2>
+            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                El arrepentimiento de 10 días corre desde el primer contrato pago (cuando aceptás el plan de pago).
+                Durante la prueba gratis también podés usar la baja.
+            </p>
+            <label class="block text-sm font-semibold">Nota opcional</label>
+            <textarea class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
+            @if (!string.IsNullOrEmpty(_actionError))
+            {
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
+            }
+            <div class="flex flex-wrap gap-2">
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
+                <Button Variant="danger" Size="lg" Loading="_busy" OnClick="SubmitArrep" class="rounded-xl">Confirmar arrepentimiento</Button>
+            </div>
+        </section>
+    };
+
+    private async Task SubmitBaja()
+    {
+        _busy = true;
+        _actionError = null;
+        try
+        {
+            var result = await Billing.RequestBajaAsync(new SubscriptionCancelRequest { Reason = "Baja", Note = _note });
+            if (result.Ok)
+            {
+                _tramiteId = result.TramiteId;
+                _view = "baja-ok";
+                Navigation.NavigateTo("/inventory/subscription?view=baja-ok", replace: true);
+            }
+            else
+            {
+                _actionError = result.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SubmitArrep()
+    {
+        _busy = true;
+        _actionError = null;
+        try
+        {
+            var result = await Billing.RequestArrepentimientoAsync(new SubscriptionCancelRequest { Reason = "Arrepentimiento", Note = _note });
+            if (result.Ok)
+            {
+                _tramiteId = result.TramiteId;
+                _view = "arrep-ok";
+                Navigation.NavigateTo("/inventory/subscription?view=arrep-ok", replace: true);
+            }
+            else
+            {
+                _actionError = result.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string FormatDate(DateTime? utc)
+    {
+        if (utc is null) return "—";
+        // Display UTC calendar day as dd/MM/yyyy; Manager timezone formatting is owned by IDateTimeZoneService elsewhere.
+        var d = DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc);
+        return d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    }
+}
