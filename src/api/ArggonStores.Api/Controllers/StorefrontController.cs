@@ -286,6 +286,12 @@ public class StorefrontController : ControllerBase
         if (_tenantContext.HasStore)
         {
             var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
+            if (fromMiddleware is not null
+                && !string.Equals(fromMiddleware, normalizedSubdomain, StringComparison.Ordinal))
+            {
+                return (null, null, BadRequest("Subdomain does not match the resolved storefront tenant."));
+            }
+
             return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
         }
 

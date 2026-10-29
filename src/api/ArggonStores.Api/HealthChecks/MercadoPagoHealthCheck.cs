@@ -30,7 +30,7 @@ public class MercadoPagoHealthCheck : IHealthCheck
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
-            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+            using var platformScope = scope.ServiceProvider.GetRequiredService<ITenantContext>()
                 .RunAsPlatform("health-mercadopago");
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();

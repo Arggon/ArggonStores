@@ -11,7 +11,8 @@ namespace ArggonStores.Api.Middleware;
 /// Storefront routes resolve the subdomain (query or host item) to a store and
 /// call <see cref="ITenantContext.RunAs"/>. Other authenticated routes use the
 /// JWT <c>StoreId</c> claim. Missing claim / unknown subdomain leaves the
-/// context unset (fail closed for later filters).
+/// context unset (fail closed for later filters). Overrides are registered for
+/// dispose with the response so they last the request and restore afterward.
 /// </summary>
 public sealed class TenantContextMiddleware
 {
@@ -42,7 +43,7 @@ public sealed class TenantContextMiddleware
         else if (context.User.Identity?.IsAuthenticated == true
                  && context.User.GetStoreId() is Guid storeId)
         {
-            tenant.RunAs(storeId, "jwt-store-id-claim");
+            context.Response.RegisterForDispose(tenant.RunAs(storeId, "jwt-store-id-claim"));
         }
 
         await _next(context);
@@ -79,7 +80,7 @@ public sealed class TenantContextMiddleware
             return;
         }
 
-        tenant.RunAs(store.Id, "storefront-subdomain");
+        context.Response.RegisterForDispose(tenant.RunAs(store.Id, "storefront-subdomain"));
         context.Items[NormalizedSubdomainItemKey] = normalized;
     }
 }

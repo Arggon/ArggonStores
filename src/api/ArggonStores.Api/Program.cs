@@ -576,6 +576,20 @@ builder.Services.AddHsts(options =>
     options.Preload = false;
 });
 
+
+// ADR-0008 / #1006 S1 Security P3: the Testing env enables the tenant probe and skips
+// real JWT setup. Refuse to boot if Testing is set under Azure Container Apps (or any
+// host that advertises CONTAINER_APP_NAME / WEBSITE_SITE_NAME).
+if (builder.Environment.IsEnvironment("Testing")
+    && (Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("CONTAINER_APP_HOSTNAME") is { Length: > 0 }))
+{
+    throw new InvalidOperationException(
+        "ASPNETCORE_ENVIRONMENT=Testing is not allowed on Azure Container Apps / App Service. " +
+        "The Testing environment enables diagnostic endpoints and relaxed auth for integration tests only.");
+}
+
 var app = builder.Build();
 
 app.UseAppForwardedHeaders();

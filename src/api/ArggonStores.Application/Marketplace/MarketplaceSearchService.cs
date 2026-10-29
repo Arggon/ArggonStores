@@ -21,8 +21,6 @@ public class MarketplaceSearchService : IMarketplaceSearchService
 
     public async Task<PaginatedResponse<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
     {
-        // Cross-store public directory (ADR-0008 / #1006 §1.3).
-        _tenantContext.RunAsPlatform("marketplace-search");
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
 
         if (string.IsNullOrWhiteSpace(query))
@@ -34,7 +32,13 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                 TotalCount = 0
             };
 
-        var result = await _searchRepository.SearchAsync(query, normalizedPage, normalizedPageSize, cancellationToken);
+        // Cross-store public directory (ADR-0008 / #1006 §1.3): elevate only around the query
+        // so a staff JWT tenant is restored afterward (Security #1019 P2).
+        MarketplacePaginatedResult result;
+        using (_tenantContext.RunAsPlatform("marketplace-search"))
+        {
+            result = await _searchRepository.SearchAsync(query, normalizedPage, normalizedPageSize, cancellationToken);
+        }
 
         var items = result.Items.Select(item =>
         {
@@ -77,7 +81,11 @@ public class MarketplaceSearchService : IMarketplaceSearchService
 
     public async Task<List<StoreProductResult>> GetProductStoresAsync(Guid productId, CancellationToken cancellationToken = default)
     {
-        var stores = await _searchRepository.GetProductStoresAsync(productId, cancellationToken);
+        List<MarketplaceStoreQueryItem> stores;
+        using (_tenantContext.RunAsPlatform("marketplace-product-stores"))
+        {
+            stores = await _searchRepository.GetProductStoresAsync(productId, cancellationToken);
+        }
 
         return stores
             .Select(sp => new StoreProductResult

@@ -1,16 +1,18 @@
 namespace ArggonStores.Domain.Tenancy;
 
 /// <summary>
-/// Per-scope tenant source (ADR-0008 / #1006 S1). Set once per request or background
-/// scope via <see cref="RunAs"/> or <see cref="RunAsPlatform"/>. Reading
+/// Per-scope tenant source (ADR-0008 / #1006 S1). Set via disposable
+/// <see cref="RunAs"/> / <see cref="RunAsPlatform"/> overrides that restore the
+/// previous state on <see cref="IDisposable.Dispose"/>. Reading
 /// <see cref="StoreId"/> while no store tenant is set throws (fail closed).
+/// Switching to a different store while one is already set throws.
 /// </summary>
 public interface ITenantContext
 {
-    /// <summary>True after <see cref="RunAs"/>; false after <see cref="RunAsPlatform"/> or when unset.</summary>
+    /// <summary>True while a store override is active; false in platform mode or when unset.</summary>
     bool HasStore { get; }
 
-    /// <summary>True after <see cref="RunAsPlatform"/>.</summary>
+    /// <summary>True while a platform override is active.</summary>
     bool IsPlatform { get; }
 
     /// <summary>
@@ -19,13 +21,18 @@ public interface ITenantContext
     /// </summary>
     Guid StoreId { get; }
 
-    /// <summary>Set the store tenant for this scope. Clears platform mode. Audited.</summary>
-    void RunAs(Guid storeId, string reason);
+    /// <summary>
+    /// Enter a store tenant override for this scope. Restores the previous state on dispose.
+    /// Throws if a different store is already set. Same-store re-entry is allowed.
+    /// Audited at Debug (request paths) — prefer disposing at the end of the ambient scope
+    /// (e.g. <c>HttpContext.Response.RegisterForDispose</c>) or a <c>using</c> for temporary elevation.
+    /// </summary>
+    IDisposable RunAs(Guid storeId, string reason);
 
     /// <summary>
-    /// Mark this scope as platform-wide (no store). Clears any store. Audited.
-    /// Cross-tenant sweeps and design-time paths use this; it does not make
-    /// <see cref="StoreId"/> readable.
+    /// Enter a platform-wide override (no store). Restores the previous state on dispose.
+    /// Audited at Information. Does not make <see cref="StoreId"/> readable.
+    /// Call sites must stay on the architecture-test allowlist.
     /// </summary>
-    void RunAsPlatform(string reason);
+    IDisposable RunAsPlatform(string reason);
 }

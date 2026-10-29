@@ -23,7 +23,7 @@ public sealed class TenantContext : ITenantContext
         _storeId ?? throw new InvalidOperationException(
             "No store tenant is set on ITenantContext. Call RunAs(storeId, reason) for a store scope, or RunAsPlatform(reason) for a platform-wide scope (StoreId remains unreadable in platform mode).");
 
-    public void RunAs(Guid storeId, string reason)
+    public IDisposable RunAs(Guid storeId, string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (storeId == Guid.Empty)
@@ -31,22 +31,71 @@ public sealed class TenantContext : ITenantContext
             throw new ArgumentException("Store id must be a non-empty Guid.", nameof(storeId));
         }
 
+        if (_storeId is Guid current && current != storeId)
+        {
+            throw new InvalidOperationException(
+                $"Cannot switch ITenantContext from store {current} to {storeId}. Nested RunAs is only allowed for the same store; use a disposable RunAsPlatform scope for cross-store work.");
+        }
+
+        var previousStoreId = _storeId;
+        var previousIsPlatform = _isPlatform;
+
         _storeId = storeId;
         _isPlatform = false;
-        _logger.LogInformation(
+        // Request JWT / subdomain paths: Debug. Platform elevation stays Information.
+        _logger.LogDebug(
             "AUDIT tenant-run-as: store {StoreId} reason {Reason}",
             storeId,
             reason);
+
+        return new TenantOverride(this, previousStoreId, previousIsPlatform);
     }
 
-    public void RunAsPlatform(string reason)
+    public IDisposable RunAsPlatform(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        var previousStoreId = _storeId;
+        var previousIsPlatform = _isPlatform;
 
         _storeId = null;
         _isPlatform = true;
         _logger.LogInformation(
             "AUDIT tenant-run-as-platform: reason {Reason}",
             reason);
+
+        return new TenantOverride(this, previousStoreId, previousIsPlatform);
+    }
+
+    private void Restore(Guid? storeId, bool isPlatform)
+    {
+        _storeId = storeId;
+        _isPlatform = isPlatform;
+    }
+
+    private sealed class TenantOverride : IDisposable
+    {
+        private readonly TenantContext _owner;
+        private readonly Guid? _previousStoreId;
+        private readonly bool _previousIsPlatform;
+        private bool _disposed;
+
+        public TenantOverride(TenantContext owner, Guid? previousStoreId, bool previousIsPlatform)
+        {
+            _owner = owner;
+            _previousStoreId = previousStoreId;
+            _previousIsPlatform = previousIsPlatform;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _owner.Restore(_previousStoreId, _previousIsPlatform);
+        }
     }
 }
