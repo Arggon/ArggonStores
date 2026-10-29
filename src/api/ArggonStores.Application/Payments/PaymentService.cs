@@ -32,9 +32,9 @@ public class PaymentService : IPaymentService
 
     public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
 
-    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId, storeId, cancellationToken);
     }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(
@@ -80,7 +80,7 @@ public class PaymentService : IPaymentService
         // (OrderService.DeductUnlessReservedAsync), so the stock rules still hold.
         EnsureRetryable(order);
 
-        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, storeId, cancellationToken);
 
         if (rows.Any(t => t.Status == PaymentStatus.Paid))
         {
@@ -167,9 +167,9 @@ public class PaymentService : IPaymentService
         return (result.InitPoint, result.PreferenceId);
     }
 
-    public async Task<bool> HasPaymentInReviewAsync(Guid orderId, CancellationToken cancellationToken = default)
+    public async Task<bool> HasPaymentInReviewAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, cancellationToken);
+        var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, storeId, cancellationToken);
         return rows.Any(IsInReview);
     }
 
