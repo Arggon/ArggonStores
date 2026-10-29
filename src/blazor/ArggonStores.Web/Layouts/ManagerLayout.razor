@@ -196,6 +196,7 @@
     {
         // Gate sidebar by caps (Designer P1): ops/catalog entries disable when the
         // store cannot use them; billing/export/meta stay for Suspended recovery.
+        // #1023: Exportar datos nav (dev) stays available whenever CanExport is true.
         var browse = StoreAccess.CanBrowseStorefront;
         var pos = StoreAccess.CanCreatePosSale;
         var billingOrBrowse = StoreAccess.CanUseBilling || browse;
@@ -211,6 +212,7 @@
             new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings", Disabled = !billingOrBrowse },
             new() { Icon = "group", Label = "Clientes", To = "/inventory/customers", Disabled = !browse },
             new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports", Disabled = !StoreAccess.CanExport },
+            new() { Icon = "download", Label = "Exportar datos", To = "/inventory/data-export", Disabled = !StoreAccess.CanExport },
         ];
     }
 
