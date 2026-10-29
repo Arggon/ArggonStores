@@ -116,6 +116,8 @@ public class CustomerAccountService : ICustomerAccountService
             {
                 var claimOrder = await _orderRepository.GetByIdAsync(guestOrderId.Value, cancellationToken);
                 claimOrder?.SetCustomer(customer.Id);
+                // Persist the claim under the order's store scope (Architect #1038 round 4).
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
         }
 

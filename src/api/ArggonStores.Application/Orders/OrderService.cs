@@ -372,8 +372,8 @@ public class OrderService : IOrderService
     }
 
     /// <summary>
-    /// Narrow platform lookup: order token → StoreId only. All further scoped work
-    /// must run under <c>RunAs(storeId)</c>.
+    /// Narrow platform lookup: equality on <c>EcommerceOrder.OrderToken</c> (stored token,
+    /// not a hash) → StoreId only. All further scoped work must run under <c>RunAs(storeId)</c>.
     /// </summary>
     public async Task<Guid?> ResolveStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
     {

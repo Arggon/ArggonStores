@@ -9,10 +9,11 @@ namespace ArggonStores.Api.Middleware;
 /// <summary>
 /// Sets <see cref="ITenantContext"/> once per request (ADR-0008 / #1006 S1).
 /// Storefront routes resolve the subdomain (query or host item) to a store and
-/// call <see cref="ITenantContext.RunAs"/>. Other authenticated routes use the
-/// JWT <c>StoreId</c> claim. Missing claim / unknown subdomain leaves the
-/// context unset (fail closed for later filters). Overrides are registered for
-/// dispose with the response so they last the request and restore afterward.
+/// call <see cref="ITenantContext.RunAs"/>. When no subdomain is present but the
+/// caller is authenticated with a JWT <c>StoreId</c> (staff order/attention APIs
+/// under <c>/api/storefront</c>), that claim is applied. Other authenticated routes
+/// use the JWT claim alone. Missing claim / unknown subdomain leaves the context
+/// unset (fail closed). Overrides are registered for dispose with the response.
 /// </summary>
 public sealed class TenantContextMiddleware
 {
@@ -41,6 +42,15 @@ public sealed class TenantContextMiddleware
         {
             var storeService = context.RequestServices.GetRequiredService<IStoreService>();
             await SetFromStorefrontSubdomainAsync(context, tenant, storeService);
+            // Staff JWT on /api/storefront/* without ?subdomain= (order list/status,
+            // attention, etc.): subdomain lookup left tenant unset — apply StoreId claim.
+            // Anonymous token-only paths stay unset and resolve via RunAsPlatform→RunAs.
+            if (!tenant.HasStore
+                && context.User.Identity?.IsAuthenticated == true
+                && context.User.GetStoreId() is Guid jwtStoreId)
+            {
+                context.Response.RegisterForDispose(tenant.RunAs(jwtStoreId, "jwt-store-id-claim"));
+            }
         }
         else if (context.User.Identity?.IsAuthenticated == true
                  && context.User.GetStoreId() is Guid storeId)

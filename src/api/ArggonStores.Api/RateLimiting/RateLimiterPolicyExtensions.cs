@@ -459,7 +459,8 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
         }
 
         // ADR-0008 / #1006 S2: rate-limit partition runs with no store subdomain.
-        // Narrow platform lookup of StoreId only — existence is StoreId != null.
+        // Narrow platform lookup: equality on EcommerceOrder.OrderToken (stored token,
+        // not a hash) → StoreId; existence is StoreId != null.
         var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
         var db = context.RequestServices.GetRequiredService<PosDbContext>();
         Guid? storeId;

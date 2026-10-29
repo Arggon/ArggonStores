@@ -45,7 +45,8 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public MultiTenantIsolationTests(PostgreSqlDatabaseFixture<MultiTenantIsolationTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        // Fail-closed production TenantContext (Security #1038 P2 / Architect round 4).
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

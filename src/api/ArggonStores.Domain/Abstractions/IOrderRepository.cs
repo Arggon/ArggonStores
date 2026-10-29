@@ -8,7 +8,8 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Narrow cross-store lookup: order token → owning <see cref="EcommerceOrder.StoreId"/> only
+    /// Narrow cross-store lookup: equality on <see cref="EcommerceOrder.OrderToken"/> (the stored
+    /// token column, not a hash) → owning <see cref="EcommerceOrder.StoreId"/> only
     /// (ADR-0008 / #1006 S2). Call under <c>RunAsPlatform</c>; do all further work under
     /// <c>RunAs(storeId)</c>.
     /// </summary>

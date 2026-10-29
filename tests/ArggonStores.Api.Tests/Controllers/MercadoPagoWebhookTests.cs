@@ -245,10 +245,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         async Task<ArggonStores.Application.Orders.WebhookEventProcessingResult> ProcessAsync(string paymentId)
         {
             using var scope = _factory.Services.CreateScope();
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
             var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", paymentId, "{}", DateTime.UtcNow, StoreId);
             webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
-            return await processor.ProcessAsync(webhookEvent);
+            return await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
         }
 
         var results = await Task.WhenAll(ProcessAsync("54321"), ProcessAsync("54322"));
@@ -280,19 +279,17 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         async Task WebhookAsync()
         {
             using var scope = _factory.Services.CreateScope();
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
             var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreId);
             webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
-            await processor.ProcessAsync(webhookEvent);
+            await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
         }
 
         async Task ManualAsync()
         {
             using var scope = _factory.Services.CreateScope();
-            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
             try
             {
-                await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+                await UpdateStatusUnderStoreAsync(scope.ServiceProvider, OrderId, nameof(EcommerceOrderStatus.Paid), StoreId);
             }
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
                                            or ArggonStores.Domain.Exceptions.InvalidStatusException)
@@ -337,10 +334,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private async Task<ArggonStores.Application.Orders.WebhookEventProcessingResult> ProcessEventAsync(string paymentId)
     {
         using var scope = _factory.Services.CreateScope();
-        var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
         var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", paymentId, "{}", DateTime.UtcNow, StoreId);
         webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
-        var result = await processor.ProcessAsync(webhookEvent);
+        var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
         Assert.True(result.Succeeded || result.IsRetryableFailure, webhookEvent.LastError);
         return result;
     }
@@ -364,8 +360,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         using (var scope = _factory.Services.CreateScope())
         {
-            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
-            var dto = await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+            var dto = await UpdateStatusUnderStoreAsync(scope.ServiceProvider, OrderId, nameof(EcommerceOrderStatus.Paid), StoreId);
             Assert.Equal(nameof(EcommerceOrderStatus.Paid), dto.Status.ToString());
         }
 
@@ -382,10 +377,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         async Task ManualAsync()
         {
             using var scope = _factory.Services.CreateScope();
-            var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
             try
             {
-                await orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId);
+                await UpdateStatusUnderStoreAsync(scope.ServiceProvider, OrderId, nameof(EcommerceOrderStatus.Paid), StoreId);
             }
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.InvalidStatusException
                                            or ArggonStores.Domain.Exceptions.OrderConcurrencyException)
@@ -424,10 +418,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         await using var factory = CancelBeforeLockFactory();
         using var scope = factory.Services.CreateScope();
-        var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
 
         await Assert.ThrowsAsync<ArggonStores.Domain.Exceptions.OrderConcurrencyException>(
-            () => orders.UpdateOrderStatusAsync(OrderId, nameof(EcommerceOrderStatus.Paid), null, StoreId));
+            () => UpdateStatusUnderStoreAsync(scope.ServiceProvider, OrderId, nameof(EcommerceOrderStatus.Paid), StoreId));
 
         await AssertStillCancelledNoSaleStockUnchangedAsync();
     }
@@ -437,11 +430,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         await using var factory = CancelBeforeLockFactory();
         using var scope = factory.Services.CreateScope();
-        var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
         var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreId);
         webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
 
-        var result = await processor.ProcessAsync(webhookEvent);
+        var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
 
         // #759: the refund flag is on the order; the event itself is Processed.
         Assert.True(result.Succeeded);
@@ -483,8 +475,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         {
             var webhookEvent = await ClaimPersistedEventAsync(scope.ServiceProvider, "54321");
             eventId = webhookEvent.Id;
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
-            Assert.True((await processor.ProcessAsync(webhookEvent)).Succeeded);
+            Assert.True((await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent)).Succeeded);
         }
 
         var stored = await LoadPersistedEventAsync(eventId);
@@ -502,8 +493,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         {
             var webhookEvent = await ClaimPersistedEventAsync(scope.ServiceProvider, "54321");
             eventId = webhookEvent.Id;
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
-            var result = await processor.ProcessAsync(webhookEvent);
+            var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
             Assert.False(result.IsRetryableFailure);
         }
 
@@ -550,10 +540,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             async Task<bool> RunAsync(string status)
             {
                 using var scope = _factory.Services.CreateScope();
-                var orders = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
                 try
                 {
-                    await orders.UpdateOrderStatusAsync(OrderId, status, null, StoreId);
+                    await UpdateStatusUnderStoreAsync(scope.ServiceProvider, OrderId, status, StoreId);
                     return true;
                 }
                 catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
@@ -604,11 +593,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         using (var scope = _factory.Services.CreateScope())
         {
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
             var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreBId);
             webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
 
-            var result = await processor.ProcessAsync(webhookEvent);
+            var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
 
             Assert.False(result.Succeeded);
             Assert.False(result.IsRetryableFailure);
@@ -626,11 +614,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         using (var scope = _factory.Services.CreateScope())
         {
-            var processor = scope.ServiceProvider.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
             var webhookEvent = new WebhookEvent(Guid.NewGuid(), "MercadoPago", "54321", "{}", DateTime.UtcNow, StoreId);
             webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
 
-            var result = await processor.ProcessAsync(webhookEvent);
+            var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
 
             Assert.True(result.Succeeded, webhookEvent.LastError);
         }
@@ -946,9 +933,11 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
     private async Task SeedStoreCredentialsAsync()
     {
+        // Options-only fixture context bypasses tenant filter for seed writes; HTTP act
+        // uses ProductionTenantTestFactory (fail-closed). Architect #1038 round 4.
+        await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var settings = new StoreSettings(Guid.NewGuid(), StoreId);
         settings.UpdateMercadoPagoCredentials(
@@ -1017,6 +1006,43 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await context.SaveChangesAsync();
     }
 
+
+    /// <summary>
+    /// Mirrors <c>WebhookEventProcessingService</c>: process under <c>RunAs(event.StoreId)</c>
+    /// while the HTTP factory stays fail-closed (Architect #1038 round 4).
+    /// </summary>
+
+    private static async Task<ArggonStores.Shared.Products.EcommerceOrderDto> UpdateStatusUnderStoreAsync(
+        IServiceProvider services,
+        Guid orderId,
+        string status,
+        Guid storeId)
+    {
+        var tenant = services.GetRequiredService<ITenantContext>();
+        var orders = services.GetRequiredService<ArggonStores.Application.Orders.IOrderService>();
+        using (tenant.RunAs(storeId, "test-manual-order-status"))
+        {
+            return await orders.UpdateOrderStatusAsync(orderId, status, null, storeId);
+        }
+    }
+
+    private static async Task<ArggonStores.Application.Orders.WebhookEventProcessingResult> ProcessUnderStoreAsync(
+        IServiceProvider services,
+        WebhookEvent webhookEvent)
+    {
+        var tenant = services.GetRequiredService<ITenantContext>();
+        var processor = services.GetRequiredService<ArggonStores.Application.Orders.IWebhookEventProcessor>();
+        if (webhookEvent.StoreId is not Guid storeId)
+        {
+            return await processor.ProcessAsync(webhookEvent);
+        }
+
+        using (tenant.RunAs(storeId, "test-webhook-process-event"))
+        {
+            return await processor.ProcessAsync(webhookEvent);
+        }
+    }
+
     private sealed class StubWebhookHttpClient(string content) : MercadoPago.Http.IHttpClient
     {
         public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
@@ -1034,7 +1060,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    private sealed class MercadoPagoWebhookTestFactory : TestingPlatformTenantTestFactory
+    private sealed class MercadoPagoWebhookTestFactory : ProductionTenantTestFactory
     {
         private readonly string _lockConnectionString;
         private readonly bool _cancelBeforeLock;

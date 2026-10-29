@@ -49,7 +49,8 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        // Fail-closed; storefront act uses subdomain/JWT RunAs (Security #1038 P2).
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -104,8 +105,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Equal("Pending", order.PaymentStatus);
         Assert.Equal(4.39m, order.Total);
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        await using var context = _fixture.CreateContext();
         var storedOrder = await context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
@@ -144,8 +144,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         var order = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(order);
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        await using var context = _fixture.CreateContext();
         var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
         Assert.Null(storedOrder.CustomerId);
     }
@@ -318,16 +317,18 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public async Task GetOrderById_OtherStoreOrder_Returns404()
     {
         var otherStoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Guid otherOrderId;
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
 
-        await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
+            var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
+            await context.EcommerceOrders.AddAsync(otherOrder);
+            await context.SaveChangesAsync();
+            otherOrderId = otherOrder.Id;
+        }
 
-        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
-        await context.EcommerceOrders.AddAsync(otherOrder);
-        await context.SaveChangesAsync();
-
-        var response = await _client.GetAsync($"/api/storefront/orders/{otherOrder.Id}");
+        var response = await _client.GetAsync($"/api/storefront/orders/{otherOrderId}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -336,21 +337,21 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public async Task GetOrderById_UserWithNoStore_Returns403()
     {
         var noStoreUserId = Guid.Parse("55555555-5555-5555-5555-555555555555");
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-
-        await context.Users.AddAsync(new User
+        await using (var context = _fixture.CreateContext())
         {
-            Id = noStoreUserId,
-            Username = "nostore",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "No Store User",
-            Role = UserRole.Cashier,
-            StoreId = null,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
+            await context.Users.AddAsync(new User
+            {
+                Id = noStoreUserId,
+                Username = "nostore",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+                FullName = "No Store User",
+                Role = UserRole.Cashier,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore", password = "Test123!" });
         loginResponse.EnsureSuccessStatusCode();
@@ -419,17 +420,19 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public async Task UpdateOrderStatus_OtherStoreOrder_Returns404()
     {
         var otherStoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Guid otherOrderId;
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
 
-        await context.Stores.AddAsync(new Store(otherStoreId, "Other Store", "Other Address", null, null, null, null, null, null, "other-store", DateTime.UtcNow));
-
-        var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
-        await context.EcommerceOrders.AddAsync(otherOrder);
-        await context.SaveChangesAsync();
+            var otherOrder = new EcommerceOrder(Guid.NewGuid(), otherStoreId, CartWithItemsId, null!, "Other Customer", "other@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 1.00m, 0.10m, 1.10m, DateTime.UtcNow, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, DateTime.UtcNow) { Items = [] };
+            await context.EcommerceOrders.AddAsync(otherOrder);
+            await context.SaveChangesAsync();
+            otherOrderId = otherOrder.Id;
+        }
 
         var response = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{otherOrder.Id}/status",
+            $"/api/storefront/orders/{otherOrderId}/status",
             new UpdateOrderStatusRequest { Status = "Paid" });
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -439,21 +442,21 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public async Task UpdateOrderStatus_UserWithNoStore_Returns403()
     {
         var noStoreUserId = Guid.Parse("66666666-6666-6666-6666-666666666666");
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-
-        await context.Users.AddAsync(new User
+        await using (var context = _fixture.CreateContext())
         {
-            Id = noStoreUserId,
-            Username = "nostore2",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "No Store User 2",
-            Role = UserRole.Manager,
-            StoreId = null,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
+            await context.Users.AddAsync(new User
+            {
+                Id = noStoreUserId,
+                Username = "nostore2",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+                FullName = "No Store User 2",
+                Role = UserRole.Manager,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore2", password = "Test123!" });
         loginResponse.EnsureSuccessStatusCode();

@@ -37,7 +37,7 @@ public class TenantContextMiddlewareTests
     public TenantContextMiddlewareTests(PostgreSqlDatabaseFixture<TenantContextMiddlewareTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = new ProductionTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -79,10 +79,9 @@ public class TenantContextMiddlewareTests
         var body = await probe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(body);
         Assert.False(body.HasStore);
-        // IntegrationTestFactory uses TestingDefaultPlatformTenantContext (starts as
-        // platform). Production TenantContext starts unset; middleware leaves it alone
-        // when the JWT has no StoreId, so HasStore stays false and RequireStore → 403.
-        Assert.True(body.IsPlatform);
+        // Production TenantContext starts unset; middleware leaves it alone when the JWT
+        // has no StoreId, so !HasStore && !IsPlatform and RequireStore → 403.
+        Assert.False(body.IsPlatform);
         Assert.Null(body.StoreId);
 
         // ProductsController is protected by [RequireStore]; missing claim → 403.
