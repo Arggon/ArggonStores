@@ -375,7 +375,38 @@ public class EcommerceOrderItem
     public decimal LineTaxTotal { get; private set; }
     public decimal LineTotal { get; private set; }
 
+    /// <summary>
+    /// Units of this line already restored to inventory (#749). Never exceeds
+    /// <see cref="Quantity"/>. Full-order restores (#823) and merchant-picked
+    /// PartialRefund resolves both advance it.
+    /// </summary>
+    public decimal QuantityRestored { get; private set; }
+
+    /// <summary>Units still eligible to restore for this line.</summary>
+    public decimal RemainingRestorable => Quantity - QuantityRestored;
+
     public EcommerceOrder Order { get; set; } = null!;
+
+    /// <summary>
+    /// Records that <paramref name="quantity"/> more units were restored (#749).
+    /// Returns false when quantity is not positive or would exceed what was sold.
+    /// </summary>
+    public bool TryRecordRestoredQuantity(decimal quantity)
+    {
+        if (quantity <= 0m || quantity > RemainingRestorable)
+        {
+            return false;
+        }
+
+        QuantityRestored += quantity;
+        return true;
+    }
+
+    /// <summary>Marks the line fully restored (full-order refund/cancel path).</summary>
+    public void MarkFullyRestored()
+    {
+        QuantityRestored = Quantity;
+    }
 }
 
 public class PaymentTransaction

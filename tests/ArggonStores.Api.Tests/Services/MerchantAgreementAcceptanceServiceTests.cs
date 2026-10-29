@@ -110,6 +110,33 @@ public class MerchantAgreementAcceptanceServiceTests
     }
 
     [Fact]
+    public async Task GetStatus_OnlyDraft744TermsAcceptance_TermsCurrentFalse()
+    {
+        // Security P3: a store that accepted only the superseded Terms draft-744
+        // must not report TermsCurrent while Options point at draft-1017.
+        var storeId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var at = DateTime.UtcNow;
+        var latest = new Dictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>
+        {
+            [MerchantAgreementDocumentType.Terms] = Acceptance(
+                storeId, userId, MerchantAgreementDocumentType.Terms, "2026-10-28-draft-744", at),
+        };
+        var (sut, repo, _, _, _) = Create();
+        repo.Setup(r => r.GetLatestByStoreAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(latest);
+
+        var status = await sut.GetStatusAsync(storeId);
+
+        Assert.Equal("2026-10-28-draft-744", status.AcceptedTermsVersion);
+        Assert.Equal(MerchantAgreementOptions.DefaultTermsVersion, status.CurrentTermsVersion);
+        Assert.NotEqual("2026-10-28-draft-744", MerchantAgreementOptions.DefaultTermsVersion);
+        Assert.False(status.TermsCurrent);
+        Assert.False(status.DpaCurrent);
+        Assert.False(status.AllCurrent);
+        Assert.False(await sut.HasAcceptedCurrentAsync(storeId));
+    }
+
+    [Fact]
     public async Task AcceptCurrent_NeitherFlag_ValidationError()
     {
         var (sut, _, _, uow, _) = Create();

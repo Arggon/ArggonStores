@@ -4,6 +4,8 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,14 +17,15 @@ namespace ArggonStores.Tests.Services;
 
 public class WebhookEventProcessingServiceTests
 {
-    private static WebhookEvent BuildClaimedWebhookEvent(int previousAttempts, string? providerReference = null)
+    private static WebhookEvent BuildClaimedWebhookEvent(int previousAttempts, string? providerReference = null, Guid? storeId = null)
     {
         var webhookEvent = new WebhookEvent(
             Guid.NewGuid(),
             "MercadoPago",
             providerReference ?? $"ref-{Guid.NewGuid():N}",
             "{}",
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            storeId);
 
         for (var attempt = 1; attempt <= previousAttempts; attempt++)
         {
@@ -54,6 +57,11 @@ public class WebhookEventProcessingServiceTests
         serviceProvider
             .Setup(p => p.GetService(typeof(IWebhookEventProcessor)))
             .Returns(processor.Object);
+        // Shared TenantContext across mock scopes is fine for unit tests: each RunAs/RunAsPlatform
+        // is disposed before the next (Architect M1 uses one real scope per event in production).
+        serviceProvider
+            .Setup(p => p.GetService(typeof(ITenantContext)))
+            .Returns(new TenantContext(NullLogger<TenantContext>.Instance));
 
         var scope = new Mock<IServiceScope>();
         scope.Setup(s => s.ServiceProvider).Returns(serviceProvider.Object);
@@ -243,6 +251,61 @@ public class WebhookEventProcessingServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    [Fact]
+    public async Task ProcessPendingBatchAsync_CreatesNewDiScopePerClaimedEvent()
+    {
+        // Architect M1: claim scope + one scope per event + purge scope (retentionCheckInterval = 0).
+        var repository = new Mock<IWebhookEventRepository>();
+        var processor = new Mock<IWebhookEventProcessor>();
+        processor
+            .Setup(p => p.ProcessAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()))
+            .Callback((WebhookEvent webhookEvent, CancellationToken _) => webhookEvent.MarkProcessed())
+            .ReturnsAsync(WebhookEventProcessingResult.Processed);
+        repository
+            .Setup(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var storeA = Guid.NewGuid();
+        var storeB = Guid.NewGuid();
+        var events = new List<WebhookEvent>
+        {
+            BuildClaimedWebhookEvent(0, storeId: storeA),
+            BuildClaimedWebhookEvent(0, storeId: storeB),
+        };
+        repository
+            .Setup(r => r.ClaimPendingAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(events);
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        var serviceProvider = new Mock<IServiceProvider>();
+        serviceProvider.Setup(p => p.GetService(typeof(IWebhookEventRepository))).Returns(repository.Object);
+        serviceProvider.Setup(p => p.GetService(typeof(IWebhookEventProcessor))).Returns(processor.Object);
+        serviceProvider.Setup(p => p.GetService(typeof(ITenantContext))).Returns(tenant);
+
+        var scope = new Mock<IServiceScope>();
+        scope.Setup(s => s.ServiceProvider).Returns(serviceProvider.Object);
+
+        var createCount = 0;
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        scopeFactory.Setup(f => f.CreateScope()).Returns(() =>
+        {
+            createCount++;
+            return scope.Object;
+        });
+
+        var service = new WebhookEventProcessingService(
+            scopeFactory.Object,
+            NullLogger<WebhookEventProcessingService>.Instance,
+            retentionCheckInterval: TimeSpan.Zero);
+
+        await service.ProcessPendingBatchAsync(CancellationToken.None);
+
+        // claim + 2 events + purge
+        Assert.Equal(4, createCount);
+        processor.Verify(p => p.ProcessAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
 }
 
 public class WebhookEventRepositoryRetentionTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventRepositoryRetentionTests>>

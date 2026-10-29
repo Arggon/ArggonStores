@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text only; **subject to review by a licensed Argentine lawyer**. Does not publish or bind until Legal reviews it and Gonzalo expressly approves.
 >
-> Draft version: `2026-10-28-draft-744`. Last updated: 28/10/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-29-draft-1017`. Last updated: 29/10/2026 (America/Buenos_Aires).
 >
 > The DPA is [Annex A — Data processing terms](data-processing-annex.md).
 
@@ -75,7 +75,7 @@ Details on instructions, security, sub-processors, retention and end of processi
 
 5.1. The Merchant accepts this Agreement and Annex A actively at onboarding (checkbox + version + timestamp), per #744.
 
-5.2. Acceptance is persisted append-only (`MerchantAgreementAcceptances`) with version, SHA-256 of the published text, locale, accepter role, checkbox-label version and a server UTC timestamp (#1004 / #1009). **TODO (lawyer):** state that the Manager who accepts (signup or re-acceptance) declares authority to bind the Merchant; the product has no separate Owner role.
+5.2. Acceptance is recorded immutably with the version and digital fingerprint (SHA-256) of the accepted text, the language, the role of the accepter, the checkbox-label version, and the server date and time. Whoever accepts this Agreement and Annex A on behalf of the Merchant declares that they have sufficient authority to bind the Merchant.
 
 ---
 

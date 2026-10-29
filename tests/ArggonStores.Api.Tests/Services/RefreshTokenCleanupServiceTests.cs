@@ -1,5 +1,8 @@
 using ArggonStores.Api.Services;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -31,6 +34,9 @@ public class RefreshTokenCleanupServiceTests
         serviceProvider
             .Setup(p => p.GetService(typeof(IUnitOfWork)))
             .Returns(unitOfWork.Object);
+        serviceProvider
+            .Setup(p => p.GetService(typeof(ITenantContext)))
+            .Returns(new TenantContext(NullLogger<TenantContext>.Instance));
 
         var scope = new Mock<IServiceScope>();
         scope.Setup(s => s.ServiceProvider).Returns(serviceProvider.Object);

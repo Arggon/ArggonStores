@@ -1,0 +1,71 @@
+using System.Text.RegularExpressions;
+
+namespace ArggonStores.Tests.Build;
+
+/// <summary>
+/// Security #1019 / ADR-0008: every <c>RunAsPlatform(</c> call site under <c>src/</c>
+/// must be on this allowlist. New call sites need an explicit Security/Architect review.
+/// </summary>
+public class RunAsPlatformAllowlistTests
+{
+    // Relative to repo root, forward slashes. Keep sorted.
+    private static readonly string[] AllowedRelativePaths =
+    [
+        "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
+        "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
+        "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
+        "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+        "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
+        "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+        "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
+    ];
+
+    private static readonly Regex CallSite = new(
+        @"\.RunAsPlatform\s*\(",
+        RegexOptions.Compiled);
+
+    // bin/Debug/net10.0 -> tests/ArggonStores.Api.Tests -> tests -> repo root
+    private static readonly string RepoRoot = Path.GetFullPath(
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+    [Fact]
+    public void RunAsPlatform_CallSites_AreAllowlisted()
+    {
+        var srcRoot = Path.Combine(RepoRoot, "src");
+        Assert.True(Directory.Exists(srcRoot), $"src/ not found under {RepoRoot}");
+
+        var offenders = new List<string>();
+        var allowed = new HashSet<string>(AllowedRelativePaths, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
+            var text = File.ReadAllText(file);
+            if (!CallSite.IsMatch(text))
+            {
+                continue;
+            }
+
+            if (!allowed.Contains(relative))
+            {
+                offenders.Add(relative);
+            }
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "RunAsPlatform call sites must be allowlisted (Security #1019 / ADR-0008). " +
+            "Add the path only after Architect/Security review:\n  - " +
+            string.Join("\n  - ", offenders));
+    }
+
+    [Fact]
+    public void Allowlist_Entries_ExistOnDisk()
+    {
+        foreach (var relative in AllowedRelativePaths)
+        {
+            var full = Path.Combine(RepoRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(full), $"Allowlist entry missing on disk: {relative}");
+        }
+    }
+}
