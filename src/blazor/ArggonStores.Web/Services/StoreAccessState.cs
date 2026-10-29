@@ -68,7 +68,7 @@ public sealed class StoreAccessState : IStoreAccessState
     public string BannerRole => Status is "Suspended" or "Cancelled" ? "alert" : "status";
 
     public string BillingCtaHref => DefaultBillingCtaHref;
-    public string BillingCtaLabel => "Ir a Facturación";
+    public string BillingCtaLabel => "Ir a Configuración";
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {

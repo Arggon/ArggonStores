@@ -156,7 +156,7 @@ public class PosLayoutTest : BunitContext
         access.SetupGet(a => a.BannerSeverity).Returns(allowPosSale ? "warning" : "error");
         access.SetupGet(a => a.BannerRole).Returns(allowPosSale ? "status" : "alert");
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/store-settings");
-        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Configuración");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(access.Object);
     }

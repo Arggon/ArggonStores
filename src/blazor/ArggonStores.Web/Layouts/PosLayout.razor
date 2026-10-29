@@ -134,7 +134,7 @@
                 <ChildContent>
                     @if (_accessChecked && !StoreAccess.CanCreatePosSale)
                     {
-                        <div class="flex flex-col items-center justify-center flex-1 gap-4 p-8 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest max-w-lg mx-auto my-8 min-w-0" role="status" data-testid="pos-access-restricted">
+                        <div class="flex flex-col items-center justify-center flex-1 gap-4 p-4 sm:p-8 w-full wrap-anywhere rounded-2xl border border-outline-variant/40 bg-surface-container-lowest max-w-lg mx-auto my-8 min-w-0" role="status" data-testid="pos-access-restricted">
                             <span class="material-symbols-outlined text-[48px] text-error" aria-hidden="true">point_of_sale</span>
                             <h1 class="text-xl font-extrabold font-headline text-on-surface text-center [overflow-wrap:anywhere]">POS no disponible</h1>
                             <p class="text-sm text-on-surface-variant text-center [overflow-wrap:anywhere]">

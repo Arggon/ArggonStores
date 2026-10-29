@@ -89,7 +89,7 @@ public class ManagerLayoutTest : BunitContext
         access.SetupGet(a => a.BannerSeverity).Returns(bannerSeverity);
         access.SetupGet(a => a.BannerRole).Returns(bannerRole);
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/store-settings");
-        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Configuración");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return access;
     }
@@ -580,7 +580,7 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("block", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
         var cta = cut.Find("[data-testid='store-access-banner-cta']");
         Assert.Equal("/inventory/store-settings", cta.GetAttribute("href"));
-        Assert.Contains("Ir a Facturación", cta.TextContent);
+        Assert.Contains("Ir a Configuración", cta.TextContent);
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
