@@ -20,19 +20,23 @@
     [Parameter] public string ArrepHref { get; set; } = DefaultArrepHref;
     [Parameter] public string HeadingId { get; set; } = "rights-h";
 
-    private string SafeBajaHref => LocalRelativeOrDefault(BajaHref, DefaultBajaHref);
-    private string SafeArrepHref => LocalRelativeOrDefault(ArrepHref, DefaultArrepHref);
+    private string SafeBajaHref => AllowlistedOrDefault(BajaHref, DefaultBajaHref);
+    private string SafeArrepHref => AllowlistedOrDefault(ArrepHref, DefaultArrepHref);
 
-    /// <summary>Local relative path only: starts with "/" but not "//", no scheme. Security P3 on #1020.</summary>
-    private static string LocalRelativeOrDefault(string? value, string fallback)
+    /// <summary>
+    /// Strict allowlist of known internal baja/arrepentimiento defaults only.
+    /// Rejects scheme, protocol-relative, encoded separators, whitespace, and any
+    /// path that is not an exact known default (Security P2 on #1020).
+    /// </summary>
+    internal static string AllowlistedOrDefault(string? value, string fallback)
     {
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
-        var v = value.Trim();
-        if (!v.StartsWith('/') || v.StartsWith("//", StringComparison.Ordinal))
-            return fallback;
-        if (v.Contains(':', StringComparison.Ordinal))
-            return fallback;
-        return v;
+
+        // Exact match only — no trim-then-accept of lookalikes with tabs/newlines.
+        if (value == DefaultBajaHref || value == DefaultArrepHref)
+            return value;
+
+        return fallback;
     }
 }

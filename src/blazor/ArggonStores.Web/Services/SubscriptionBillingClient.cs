@@ -53,7 +53,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         catch (ApiException ex) when (ex.StatusCode is 501 or 404)
         {
             var msg = string.IsNullOrWhiteSpace(ex.ResponseBody)
-                ? "Esta acción todavía no está disponible en el servidor (#973). La pantalla de #975 ya está lista."
+                ? "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h."
                 : TryMessage(ex.ResponseBody);
             return new SubscriptionActionResultDto { Ok = false, Message = msg };
         }

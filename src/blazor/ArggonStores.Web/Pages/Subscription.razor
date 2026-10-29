@@ -254,7 +254,18 @@
             <textarea id="baja-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
             @if (!string.IsNullOrEmpty(_actionError))
             {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">
+                    @if (IsUnavailableActionMessage(_actionError))
+                    {
+                        <text>Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a </text>
+                        <a class="underline font-semibold inline-flex items-center min-h-11" href="/contact">Contacto</a>
+                        <text> y lo gestionamos dentro de las 24 h.</text>
+                    }
+                    else
+                    {
+                        @_actionError
+                    }
+                </p>
             }
             <div class="flex flex-wrap gap-2">
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
@@ -285,7 +296,18 @@
             <textarea id="arrep-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
             @if (!string.IsNullOrEmpty(_actionError))
             {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">
+                    @if (IsUnavailableActionMessage(_actionError))
+                    {
+                        <text>Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a </text>
+                        <a class="underline font-semibold inline-flex items-center min-h-11" href="/contact">Contacto</a>
+                        <text> y lo gestionamos dentro de las 24 h.</text>
+                    }
+                    else
+                    {
+                        @_actionError
+                    }
+                </p>
             }
             <div class="flex flex-wrap gap-2">
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
@@ -357,6 +379,16 @@
             _busy = false;
         }
     }
+
+    /// <summary>
+    /// Legal #1020: when the API/client returns the unavailable-501 copy, rewrite
+    /// "Contacto" as a real /contact link in the markup above. Match on the stable
+    /// Spanish stem so a minor punctuation tweak still links.
+    /// </summary>
+    private static bool IsUnavailableActionMessage(string? message) =>
+        !string.IsNullOrEmpty(message)
+        && message.Contains("todavía no está disponible", StringComparison.Ordinal)
+        && message.Contains("Contacto", StringComparison.Ordinal);
 
     private static string FormatDate(DateTime? utc)
     {

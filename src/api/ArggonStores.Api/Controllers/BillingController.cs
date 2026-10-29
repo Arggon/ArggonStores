@@ -45,7 +45,7 @@ public sealed class BillingController : ControllerBase
         StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
-            Message = "La baja todavía no está cableada en el servidor (#973). La UI de #975 ya está lista.",
+            Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
         });
 
     /// <summary>BOTÓN DE ARREPENTIMIENTO — lifecycle write lands in #973.</summary>
@@ -56,6 +56,6 @@ public sealed class BillingController : ControllerBase
         StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
-            Message = "El arrepentimiento todavía no está cableado en el servidor (#973). La UI de #975 ya está lista.",
+            Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
         });
 }
