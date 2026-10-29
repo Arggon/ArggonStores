@@ -5,7 +5,11 @@ public sealed class MerchantDataExportDocument
 {
     public DateTime ExportedAtUtc { get; init; }
     public Guid StoreId { get; init; }
-    public string FormatVersion { get; init; } = "2";
+    public string FormatVersion { get; init; } = "3";
+
+    /// <summary>Per-section row counts and truncation flags (JSON + CSV # sections).</summary>
+    public List<MerchantDataExportSectionInfo> Sections { get; init; } = [];
+
     public MerchantStoreExportRow Store { get; init; } = new();
     public MerchantStoreConfigExportRow Config { get; init; } = new();
     public List<MerchantCatalogExportRow> Catalog { get; init; } = [];
@@ -13,10 +17,19 @@ public sealed class MerchantDataExportDocument
     public List<MerchantOrderExportRow> Orders { get; init; } = [];
     public List<MerchantOrderItemExportRow> OrderItems { get; init; } = [];
     public List<MerchantSaleExportRow> Sales { get; init; } = [];
+    public List<MerchantSaleItemExportRow> SaleItems { get; init; } = [];
+    public List<MerchantPaymentTransactionExportRow> PaymentTransactions { get; init; } = [];
     public List<MerchantStockMovementExportRow> StockMovements { get; init; } = [];
     public List<MerchantCashShiftExportRow> CashShifts { get; init; } = [];
     public List<MerchantStaffExportRow> Staff { get; init; } = [];
     public MerchantSubscriptionExportRow? Subscription { get; init; }
+}
+
+public sealed class MerchantDataExportSectionInfo
+{
+    public string Name { get; init; } = string.Empty;
+    public int RowCount { get; init; }
+    public bool Truncated { get; init; }
 }
 
 public sealed class MerchantStoreExportRow
@@ -104,6 +117,21 @@ public sealed class MerchantOrderExportRow
     public DateTime? PaidAt { get; init; }
 }
 
+public sealed class MerchantOrderItemExportRow
+{
+    public Guid Id { get; init; }
+    public Guid OrderId { get; init; }
+    public Guid ProductId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string Barcode { get; init; } = string.Empty;
+    public decimal UnitPrice { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal TaxRate { get; init; }
+    public decimal LineSubTotal { get; init; }
+    public decimal LineTaxTotal { get; init; }
+    public decimal LineTotal { get; init; }
+}
+
 public sealed class MerchantSaleExportRow
 {
     public Guid Id { get; init; }
@@ -120,19 +148,38 @@ public sealed class MerchantSaleExportRow
     public DateTime CreatedAt { get; init; }
 }
 
-public sealed class MerchantOrderItemExportRow
+public sealed class MerchantSaleItemExportRow
 {
     public Guid Id { get; init; }
-    public Guid OrderId { get; init; }
+    public Guid SaleId { get; init; }
     public Guid ProductId { get; init; }
     public string ProductName { get; init; } = string.Empty;
     public string Barcode { get; init; } = string.Empty;
     public decimal UnitPrice { get; init; }
     public decimal Quantity { get; init; }
     public decimal TaxRate { get; init; }
-    public decimal LineSubTotal { get; init; }
-    public decimal LineTaxTotal { get; init; }
     public decimal LineTotal { get; init; }
+    public decimal? Weight { get; init; }
+}
+
+/// <summary>
+/// Business fields only. Never includes raw payloads, init-point URLs, tokens, or card PAN.
+/// Card brand / last4 are omitted when the store has no such columns on PaymentTransaction.
+/// </summary>
+public sealed class MerchantPaymentTransactionExportRow
+{
+    public Guid Id { get; init; }
+    public Guid? OrderId { get; init; }
+    public Guid? SaleId { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public DateTime? CompletedAt { get; init; }
+    public decimal Amount { get; init; }
+    public string Currency { get; init; } = "ARS";
+    public string Method { get; init; } = string.Empty;
+    public string Status { get; init; } = string.Empty;
+    public string? ProviderOperationId { get; init; }
+    public decimal? RefundedAmount { get; init; }
+    public string? ProviderStatus { get; init; }
 }
 
 public sealed class MerchantStockMovementExportRow

@@ -453,6 +453,9 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ArggonStores.Application.Reports.IReportService, ArggonStores.Application.Reports.ReportService>();
+builder.Services.Configure<ArggonStores.Application.Export.MerchantDataExportOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Export.MerchantDataExportOptions.SectionName));
+builder.Services.AddSingleton<ArggonStores.Application.Export.IMerchantDataExportConcurrencyGate, ArggonStores.Application.Export.MerchantDataExportConcurrencyGate>();
 builder.Services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportService, ArggonStores.Application.Export.MerchantDataExportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();

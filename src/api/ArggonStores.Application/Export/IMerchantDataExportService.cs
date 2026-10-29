@@ -15,6 +15,18 @@ public sealed class MerchantDataExportDeniedException : Exception
     }
 }
 
+/// <summary>Process-wide export concurrency gate is full.</summary>
+public sealed class MerchantDataExportBusyException : Exception
+{
+    public int RetryAfterSeconds { get; }
+
+    public MerchantDataExportBusyException(int retryAfterSeconds)
+        : base("Export busy: too many concurrent exports on this instance.")
+    {
+        RetryAfterSeconds = retryAfterSeconds;
+    }
+}
+
 public sealed class MerchantDataExportResult
 {
     public required byte[] Content { get; init; }

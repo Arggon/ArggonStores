@@ -56,6 +56,11 @@ public sealed class MerchantDataExportController : ControllerBase
             var result = await _export.ExportAsync(storeId, parsed.Value, cancellationToken).ConfigureAwait(false);
             return File(result.Content, result.ContentType, result.FileName);
         }
+        catch (MerchantDataExportBusyException ex)
+        {
+            Response.Headers.RetryAfter = ex.RetryAfterSeconds.ToString();
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { detail = ex.Message, retryAfterSeconds = ex.RetryAfterSeconds });
+        }
         catch (MerchantDataExportDeniedException ex)
         {
             _logger.LogWarning(

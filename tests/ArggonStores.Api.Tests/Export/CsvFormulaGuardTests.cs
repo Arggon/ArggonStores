@@ -12,6 +12,7 @@ public class CsvFormulaGuardTests
     [InlineData("@SUM(A1)", "'@SUM(A1)")]
     [InlineData("\tCMD", "'\tCMD")]
     [InlineData("\rCMD", "'\rCMD")]
+    [InlineData("\nCMD", "'\nCMD")]
     [InlineData("safe", "safe")]
     [InlineData("", "")]
     [InlineData(null, "")]

@@ -5,11 +5,13 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Application.Export;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Export;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
@@ -35,6 +37,17 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private static readonly Guid ShiftA = Guid.Parse("10020000-0000-4000-8000-0000000000a6");
     private static readonly Guid ShiftB = Guid.Parse("10020000-0000-4000-8000-0000000000b6");
     private static readonly Guid TxA = Guid.Parse("10020000-0000-4000-8000-0000000000a7");
+    private static readonly Guid SaleA = Guid.Parse("10020000-0000-4000-8000-0000000000a8");
+    private static readonly Guid SaleItemA = Guid.Parse("10020000-0000-4000-8000-0000000000a9");
+    private static readonly Guid SaleB = Guid.Parse("10020000-0000-4000-8000-0000000000b8");
+    private static readonly Guid SaleItemB = Guid.Parse("10020000-0000-4000-8000-0000000000b9");
+    private static readonly Guid PayA = Guid.Parse("10020000-0000-4000-8000-0000000000c7");
+    private static readonly Guid PayB = Guid.Parse("10020000-0000-4000-8000-0000000000c8");
+    private static readonly Guid NullStoreMovement = Guid.Parse("10020000-0000-4000-8000-0000000000c9");
+    private static readonly Guid OrderC = Guid.Parse("10020000-0000-4000-8000-0000000000ca");
+    private static readonly Guid OrderItemC = Guid.Parse("10020000-0000-4000-8000-0000000000cb");
+    private static readonly Guid OrderD = Guid.Parse("10020000-0000-4000-8000-0000000000cd");
+    private static readonly Guid OrderItemD = Guid.Parse("10020000-0000-4000-8000-0000000000ce");
 
     private readonly PostgreSqlDatabaseFixture<MerchantDataExportTests> _fixture;
     private readonly IntegrationTestFactory _factory;
@@ -196,6 +209,53 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
             CreatedAt = now.AddHours(-2),
         });
 
+        var saleA = new Sale(
+            SaleA, Guid.Parse("10020000-0000-4000-8000-0000000000d8"), StoreA,
+            "R-A-1002", CashierA, "Cashier A", 100m, 21m, 121m, 121m, 0m,
+            SaleStatus.Completed, now.AddMinutes(-10), "pos", PaymentMethod.Cash)
+        {
+            Items =
+            [
+                new SaleItem(SaleItemA, SaleA, ProductA, "SecretA-Only", "1002000000001", 100m, 1m, 0.21m, lineTotal: 100m)
+            ]
+        };
+        var saleB = new Sale(
+            SaleB, Guid.Parse("10020000-0000-4000-8000-0000000000d9"), StoreB,
+            "R-B-1002", ManagerB, "Manager B", 200m, 42m, 242m, 242m, 0m,
+            SaleStatus.Completed, now.AddMinutes(-5), "pos", PaymentMethod.Cash)
+        {
+            Items =
+            [
+                new SaleItem(SaleItemB, SaleB, ProductB, "SecretB-Only", "1002000000002", 200m, 1m, 0.21m, lineTotal: 200m)
+            ]
+        };
+        ctx.Sales.Add(saleA);
+        ctx.Sales.Add(saleB);
+
+        ctx.PaymentTransactions.Add(new PaymentTransaction(
+            PayA, OrderA, "MercadoPago", 121m, PaymentStatus.Paid, now.AddMinutes(-25),
+            providerReference: "pref-A",
+            providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_A",
+            completedAt: now.AddMinutes(-25)));
+        ctx.PaymentTransactions.Add(new PaymentTransaction(
+            PayB, OrderB, "MercadoPago", 242m, PaymentStatus.Paid, now.AddMinutes(-15),
+            providerReference: "pref-B",
+            providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_B",
+            completedAt: now.AddMinutes(-15)));
+
+        ctx.StockMovements.Add(new StockMovement
+        {
+            Id = NullStoreMovement,
+            ProductId = ProductA,
+            StoreId = null,
+            Quantity = 9m,
+            Type = MovementType.Outbound,
+            CreatedAt = now.AddMinutes(-1),
+            UserId = ManagerA,
+            Notes = "null-store-must-exclude",
+            Reason = StockMovementReason.Unspecified,
+        });
+
         await ctx.SaveChangesAsync();
     }
 
@@ -237,6 +297,16 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Contains(doc.CashShifts, s => s.Id == ShiftA && s.Notes == "shift-A-only");
         Assert.DoesNotContain(doc.CashShifts, s => s.Id == ShiftB);
         Assert.Contains(doc.CashShifts.SelectMany(s => s.Transactions), tx => tx.Id == TxA);
+        Assert.Contains(doc.SaleItems, i => i.Id == SaleItemA && i.ProductName == "SecretA-Only");
+        Assert.DoesNotContain(doc.SaleItems, i => i.Id == SaleItemB);
+        Assert.Contains(doc.PaymentTransactions, t => t.Id == PayA && t.OrderId == OrderA);
+        Assert.DoesNotContain(doc.PaymentTransactions, t => t.Id == PayB);
+        Assert.DoesNotContain(doc.StockMovements, m => m.Id == NullStoreMovement);
+        Assert.DoesNotContain(doc.StockMovements, m => m.Notes == "null-store-must-exclude");
+        Assert.DoesNotContain("SECRET_INIT_POINT", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("ProviderInitPoint", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RawPayload", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(doc.Sections, s => s.Name == "orderItems");
         Assert.DoesNotContain("token-a-not-exported", body, StringComparison.Ordinal);
         Assert.DoesNotContain("token-b-not-exported", body, StringComparison.Ordinal);
     }
@@ -359,6 +429,126 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(status.ToString(), doc.Subscription?.Status);
     }
 
+
+    [Fact]
+    public async Task Export_FormatBogus_Returns400()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=bogus");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Export_OmitsPaymentInitPointAndNullStoreStockMovements()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("SECRET_INIT_POINT", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("null-store-must-exclude", body, StringComparison.Ordinal);
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.All(doc.PaymentTransactions, t => Assert.Equal("ARS", t.Currency));
+        Assert.Contains(doc.PaymentTransactions, t => t.ProviderOperationId == "pref-A" || t.Id == PayA);
+    }
+
+    [Fact]
+    public async Task Export_WithTinyCap_SignalsTruncation_AndScopesChildrenToExportedParents()
+    {
+        await using (var ctx = _fixture.CreateContext())
+        {
+            var now = DateTime.UtcNow;
+            ctx.EcommerceOrders.Add(new EcommerceOrder(
+                OrderC, StoreA, Guid.Parse("10020000-0000-4000-8000-0000000000cc"),
+                "token-c-not-exported", "Cliente C", "c@example.com", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null,
+                50m, 10.5m, 60.5m, now.AddMinutes(-5),
+                EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-4), now.AddMinutes(-4))
+            {
+                Items =
+                [
+                    new EcommerceOrderItem(OrderItemC, ProductA, "SecretA-Only", "1002000000001", 50m, 1m, 0.21m, 50m, 10.5m, 60.5m)
+                ]
+            });
+            ctx.EcommerceOrders.Add(new EcommerceOrder(
+                OrderD, StoreA, Guid.Parse("10020000-0000-4000-8000-0000000000cf"),
+                "token-d-not-exported", "Cliente D", "d@example.com", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null,
+                40m, 8.4m, 48.4m, now.AddMinutes(-3),
+                EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-2), now.AddMinutes(-2))
+            {
+                Items =
+                [
+                    new EcommerceOrderItem(OrderItemD, ProductA, "SecretA-Only", "1002000000001", 40m, 1m, 0.21m, 40m, 8.4m, 48.4m)
+                ]
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        using var tinyFactory = new IntegrationTestFactory(_fixture.ConnectionString, new Dictionary<string, string?>
+        {
+            ["MerchantDataExport:MaxRowsPerSection"] = "2",
+        }, services =>
+        {
+            services.PostConfigure<MerchantDataExportOptions>(o => o.MaxRowsPerSection = 2);
+        });
+        using var client = tinyFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(
+            await response.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+
+        Assert.True(doc.Orders.Count <= 2);
+        var ordersSection = Assert.Single(doc.Sections, s => s.Name == "orders");
+        Assert.True(ordersSection.Truncated);
+        Assert.Equal(doc.Orders.Count, ordersSection.RowCount);
+
+        var exportedOrderIds = doc.Orders.Select(o => o.Id).ToHashSet();
+        Assert.All(doc.OrderItems, i => Assert.Contains(i.OrderId, exportedOrderIds));
+        Assert.DoesNotContain(doc.OrderItems, i => i.Id == OrderItemB);
+
+        var csvResponse = await client.GetAsync("/api/export/merchant?format=csv");
+        var csv = await csvResponse.Content.ReadAsStringAsync();
+        Assert.Contains("# sections", csv, StringComparison.Ordinal);
+        Assert.Contains("orders", csv, StringComparison.Ordinal);
+        Assert.Contains("true", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Export_WhenConcurrencyGateFull_Returns429WithRetryAfter()
+    {
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, new Dictionary<string, string?>
+        {
+            ["MerchantDataExport:MaxConcurrentExports"] = "1",
+            ["MerchantDataExport:ConcurrencyRetryAfterSeconds"] = "17",
+        }, services =>
+        {
+            services.AddSingleton<IMerchantDataExportRepository>(new BlockingExportRepository(ready, release));
+        });
+
+        using var client1 = factory.CreateClient();
+        using var client2 = factory.CreateClient();
+        client1.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        client2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+
+        var first = client1.GetAsync("/api/export/merchant?format=json");
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var second = await client2.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal((HttpStatusCode)429, second.StatusCode);
+        Assert.True(second.Headers.TryGetValues("Retry-After", out var retryValues));
+        Assert.Equal("17", retryValues.First());
+        release.TrySetResult();
+        var firstResponse = await first;
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+    }
+
     private static void SetStatus(StoreSubscription sub, SubscriptionStatus status)
     {
         var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!;
@@ -394,5 +584,39 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
             expires: DateTime.UtcNow.AddHours(1),
             signingCredentials: credentials);
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+    private sealed class BlockingExportRepository : IMerchantDataExportRepository
+    {
+        private readonly TaskCompletionSource _ready;
+        private readonly TaskCompletionSource _release;
+
+        public BlockingExportRepository(TaskCompletionSource ready, TaskCompletionSource release)
+        {
+            _ready = ready;
+            _release = release;
+        }
+
+        public async Task<MerchantDataExportDocument?> BuildAsync(
+            Guid storeId,
+            DateTime exportedAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            _ready.TrySetResult();
+            await _release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new MerchantDataExportDocument
+            {
+                ExportedAtUtc = exportedAtUtc,
+                StoreId = storeId,
+                Store = new MerchantStoreExportRow
+                {
+                    Id = storeId,
+                    Name = "blocked",
+                    Address = "x",
+                    Subdomain = "blocked",
+                    CreatedAt = DateTime.UnixEpoch,
+                    UpdatedAt = DateTime.UnixEpoch,
+                },
+            };
+        }
     }
 }

@@ -1,7 +1,7 @@
 namespace ArggonStores.Application.Export;
 
 /// <summary>
-/// Neutralizes CSV formula injection (OWASP). Cells that start with = + - @ TAB or CR
+/// Neutralizes CSV formula injection (OWASP). Cells that start with = + - @ TAB, CR or LF
 /// are prefixed with a single quote so spreadsheet apps treat them as text.
 /// </summary>
 public static class CsvFormulaGuard
@@ -12,7 +12,7 @@ public static class CsvFormulaGuard
             return string.Empty;
 
         var first = value[0];
-        if (first is '=' or '+' or '-' or '@' or '\t' or '\r')
+        if (first is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n')
             return "'" + value;
 
         return value;

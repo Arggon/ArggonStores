@@ -23,6 +23,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     private readonly IStoreAccessEvaluator _accessEvaluator;
     private readonly BillingOptions _billing;
     private readonly TimeProvider _time;
+    private readonly IMerchantDataExportConcurrencyGate _concurrency;
+    private readonly MerchantDataExportOptions _exportOptions;
     private readonly ILogger<MerchantDataExportService> _logger;
 
     public MerchantDataExportService(
@@ -30,6 +32,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         IStoreSubscriptionRepository subscriptions,
         IStoreAccessEvaluator accessEvaluator,
         IOptions<BillingOptions> billing,
+        IOptions<MerchantDataExportOptions> exportOptions,
+        IMerchantDataExportConcurrencyGate concurrency,
         ILogger<MerchantDataExportService> logger,
         TimeProvider? time = null)
     {
@@ -37,6 +41,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         _subscriptions = subscriptions;
         _accessEvaluator = accessEvaluator;
         _billing = billing.Value;
+        _exportOptions = exportOptions.Value;
+        _concurrency = concurrency;
         _logger = logger;
         _time = time ?? TimeProvider.System;
     }
@@ -49,46 +55,58 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         if (storeId == Guid.Empty)
             throw new MerchantDataExportDeniedException("Store context required.");
 
-        await EnsureCanExportAsync(storeId, cancellationToken).ConfigureAwait(false);
+        if (!_concurrency.TryEnter(out var lease) || lease is null)
+            throw new MerchantDataExportBusyException(_exportOptions.ConcurrencyRetryAfterSeconds);
 
-        var now = _time.GetUtcNow().UtcDateTime;
-        var document = await _repository.BuildAsync(storeId, now, cancellationToken).ConfigureAwait(false);
-        if (document is null || document.StoreId != storeId)
-            throw new MerchantDataExportDeniedException("Store not found.");
-
-        if (document.Store.Id != storeId)
-            throw new MerchantDataExportDeniedException("Store scope mismatch.");
-
-        _logger.LogInformation(
-            "Merchant data export built. StoreId={StoreId} Format={Format} Catalog={CatalogCount} Customers={CustomerCount} Orders={OrderCount} OrderItems={OrderItemCount} Sales={SaleCount} StockMovements={StockMovementCount} CashShifts={CashShiftCount} Staff={StaffCount}",
-            storeId,
-            format,
-            document.Catalog.Count,
-            document.Customers.Count,
-            document.Orders.Count,
-            document.OrderItems.Count,
-            document.Sales.Count,
-            document.StockMovements.Count,
-            document.CashShifts.Count,
-            document.Staff.Count);
-
-        return format switch
+        try
         {
-            MerchantDataExportFormat.Csv => new MerchantDataExportResult
+            await EnsureCanExportAsync(storeId, cancellationToken).ConfigureAwait(false);
+
+            var now = _time.GetUtcNow().UtcDateTime;
+            var document = await _repository.BuildAsync(storeId, now, cancellationToken).ConfigureAwait(false);
+            if (document is null || document.StoreId != storeId)
+                throw new MerchantDataExportDeniedException("Store not found.");
+
+            if (document.Store.Id != storeId)
+                throw new MerchantDataExportDeniedException("Store scope mismatch.");
+
+            _logger.LogInformation(
+                "Merchant data export built. StoreId={StoreId} Format={Format} Catalog={CatalogCount} Customers={CustomerCount} Orders={OrderCount} OrderItems={OrderItemCount} Sales={SaleCount} SaleItems={SaleItemCount} PaymentTransactions={PaymentTxCount} StockMovements={StockMovementCount} CashShifts={CashShiftCount} Staff={StaffCount}",
+                storeId,
+                format,
+                document.Catalog.Count,
+                document.Customers.Count,
+                document.Orders.Count,
+                document.OrderItems.Count,
+                document.Sales.Count,
+                document.SaleItems.Count,
+                document.PaymentTransactions.Count,
+                document.StockMovements.Count,
+                document.CashShifts.Count,
+                document.Staff.Count);
+
+            return format switch
             {
-                Content = Encoding.UTF8.GetBytes(ToCsv(document)),
-                ContentType = "text/csv; charset=utf-8",
-                FileName = $"arggonstores-export-{storeId:N}-{now:yyyyMMddHHmmss}.csv",
-                Document = document,
-            },
-            _ => new MerchantDataExportResult
-            {
-                Content = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions),
-                ContentType = "application/json; charset=utf-8",
-                FileName = $"arggonstores-export-{storeId:N}-{now:yyyyMMddHHmmss}.json",
-                Document = document,
-            },
-        };
+                MerchantDataExportFormat.Csv => new MerchantDataExportResult
+                {
+                    Content = Encoding.UTF8.GetBytes(ToCsv(document)),
+                    ContentType = "text/csv; charset=utf-8",
+                    FileName = $"arggonstores-export-{storeId:N}-{now:yyyyMMddHHmmss}.csv",
+                    Document = document,
+                },
+                _ => new MerchantDataExportResult
+                {
+                    Content = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions),
+                    ContentType = "application/json; charset=utf-8",
+                    FileName = $"arggonstores-export-{storeId:N}-{now:yyyyMMddHHmmss}.json",
+                    Document = document,
+                },
+            };
+        }
+        finally
+        {
+            lease.Dispose();
+        }
     }
 
     private async Task EnsureCanExportAsync(Guid storeId, CancellationToken cancellationToken)
@@ -115,6 +133,16 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
             CsvFormulaGuard.Cell(doc.ExportedAtUtc.ToString("O")),
             CsvFormulaGuard.Cell(doc.StoreId.ToString()),
             CsvFormulaGuard.Cell(doc.FormatVersion)));
+
+        sb.AppendLine("# sections");
+        sb.AppendLine(string.Join(',', "name", "rowCount", "truncated"));
+        foreach (var section in doc.Sections)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(section.Name),
+                CsvFormulaGuard.Cell(section.RowCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(section.Truncated ? "true" : "false")));
+        }
 
         sb.AppendLine("# store");
         sb.AppendLine(string.Join(',', "id", "name", "address", "phone", "email", "hours", "subdomain", "cuit", "legalName", "ivaCondition", "grossIncomeNumber", "activityStartDate", "isActive", "createdAt", "updatedAt"));
@@ -247,6 +275,43 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 CsvFormulaGuard.Cell(row.CustomerName),
                 CsvFormulaGuard.Cell(row.CustomerDocument),
                 CsvFormulaGuard.Cell(row.CreatedAt.ToString("O"))));
+        }
+
+
+        sb.AppendLine("# saleItems");
+        sb.AppendLine(string.Join(',', "id", "saleId", "productId", "productName", "barcode", "unitPrice", "quantity", "taxRate", "lineTotal", "weight"));
+        foreach (var row in doc.SaleItems)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.SaleId.ToString()),
+                CsvFormulaGuard.Cell(row.ProductId.ToString()),
+                CsvFormulaGuard.Cell(row.ProductName),
+                CsvFormulaGuard.Cell(row.Barcode),
+                CsvFormulaGuard.Cell(row.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.TaxRate.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.LineTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Weight?.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        sb.AppendLine("# paymentTransactions");
+        sb.AppendLine(string.Join(',', "id", "orderId", "saleId", "createdAt", "completedAt", "amount", "currency", "method", "status", "providerOperationId", "refundedAmount", "providerStatus"));
+        foreach (var row in doc.PaymentTransactions)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.OrderId?.ToString()),
+                CsvFormulaGuard.Cell(row.SaleId?.ToString()),
+                CsvFormulaGuard.Cell(row.CreatedAt.ToString("O")),
+                CsvFormulaGuard.Cell(row.CompletedAt?.ToString("O")),
+                CsvFormulaGuard.Cell(row.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Currency),
+                CsvFormulaGuard.Cell(row.Method),
+                CsvFormulaGuard.Cell(row.Status),
+                CsvFormulaGuard.Cell(row.ProviderOperationId),
+                CsvFormulaGuard.Cell(row.RefundedAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.ProviderStatus)));
         }
 
         sb.AppendLine("# stockMovements");
