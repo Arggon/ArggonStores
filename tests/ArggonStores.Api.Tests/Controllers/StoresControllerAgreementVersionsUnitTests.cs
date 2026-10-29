@@ -36,8 +36,6 @@ public class StoresControllerAgreementVersionsUnitTests
             Mock.Of<IMercadoPagoOAuthService>(),
             Mock.Of<IMercadoPagoOAuthStateStore>(),
             Options.Create(new MercadoPagoApplicationSettings()),
-            Mock.Of<Microsoft.Extensions.Configuration.IConfiguration>(),
-            Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(),
             NullLogger<StoresController>.Instance);
         controller.ControllerContext = new ControllerContext
         {
