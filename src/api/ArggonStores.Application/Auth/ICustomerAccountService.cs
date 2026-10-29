@@ -10,8 +10,8 @@ public interface ICustomerAccountService
 {
     /// <summary>
     /// Registers a customer: validates input, enforces case-insensitive email uniqueness,
-    /// stores a password hash, claims the most recent unclaimed guest order with a matching
-    /// email and issues an authenticated session.
+    /// stores a password hash, and issues an authenticated session. Guest-order auto-claim
+    /// at register is disabled (#1045); verified-email linking is owned separately.
     /// </summary>
     Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default);
 
