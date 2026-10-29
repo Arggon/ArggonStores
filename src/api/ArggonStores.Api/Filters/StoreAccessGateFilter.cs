@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Filters;
@@ -21,18 +22,15 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
         "Manager", "Cashier"
     };
 
-    private readonly IStoreSubscriptionAccessCache _accessCache;
     private readonly IStoreAccessEvaluator _evaluator;
     private readonly BillingOptions _options;
     private readonly TimeProvider _time;
 
     public StoreAccessGateFilter(
-        IStoreSubscriptionAccessCache accessCache,
         IStoreAccessEvaluator evaluator,
         IOptions<BillingOptions> options,
         TimeProvider time)
     {
-        _accessCache = accessCache;
         _evaluator = evaluator;
         _options = options.Value;
         _time = time;
@@ -40,6 +38,8 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
+        // Short-circuit BEFORE resolving DB-backed services so anonymous /
+        // flag-off hosts without PosDbContext (e.g. FeaturesConfigTests) never 500.
         if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             await next();
@@ -77,7 +77,10 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
             return;
         }
 
-        var view = await _accessCache.GetAsync(storeId.Value, context.HttpContext.RequestAborted);
+        // Lazy: only staff+store paths need the subscription cache / PosDbContext.
+        var accessCache = context.HttpContext.RequestServices
+            .GetRequiredService<IStoreSubscriptionAccessCache>();
+        var view = await accessCache.GetAsync(storeId.Value, context.HttpContext.RequestAborted);
         // Missing subscription when flag ON → deny-mutating (BillingSupportExportOnly).
         view ??= StoreSubscriptionView.FromRaw(
             SubscriptionStatus.Cancelled,
