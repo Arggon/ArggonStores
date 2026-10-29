@@ -1,0 +1,96 @@
+# Inventario de bases / tablas con datos personales (Ley 25.326) (borrador)
+
+> **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
+>
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 28/10/2026 (America/Buenos_Aires).
+>
+> Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
+
+**Esto no constituye asesoramiento legal.** El n.º de inscripción AAIP y el titular del CUIT siguen **TODO (#741 / #739)**.
+
+---
+
+## Ubicación del almacenamiento
+
+| Recurso | Evidencia en repo | Región / nota |
+|---|---|---|
+| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; runbook `ArggonManager/docs/runbooks/prod-deploy-strategy.md`; `ArggonManager/docs/azure-deploy.md` | **Brazil South** (`ArggonStoresProd`). Brasil **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12). |
+| Azure Container Apps (API / Web) | Hostnames `*.brazilsouth.azurecontainerapps.io` | Brazil South |
+| Backup geo-redundante Postgres | Política #940 / `prod-deploy-strategy.md` | **Deshabilitado** («geo-redundant backup off»). No hay geo-restore a South Central US. |
+| Mercado Pago | OAuth / Checkout / preapproval; sin PAN/CVV en infra propia | Infraestructura de Mercado Pago (subencargado / destinatario) |
+
+**TODO (infra):** confirmar si logs de Application Insights / Log Analytics u otros sinks de Azure retienen PII fuera de Brazil South.
+
+---
+
+## Cómo leer la tabla
+
+- **Rol ArggonStores:** *Responsable* (bases propias) o *Encargado* (datos del Comercio bajo el [Anexo A / DPA](anexo-encargado-tratamiento.md), #744 / PR #998).
+- **Base jurídica (provisional):** pendiente de abogado; se anota la hipótesis operativa alineada a Terms/Privacy.
+- **Conservación:** lo documentado en `/privacy` y `/terms` (PR #987+) o **TODO** si el código no implementa el borrado.
+
+---
+
+## Inventario (tablas con datos personales o identificadores ligados)
+
+| Tabla EF | Campos personales / sensibles (código) | Titular | Rol ArggonStores | Finalidad | Base jurídica (provisional) | Conservación | Notas |
+|---|---|---|---|---|---|---|---|
+| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); **TODO (eng):** no hay job de borrado de cuenta (#742) | Marketplace `Customer`, no cliente POS |
+| `CustomerAddresses` | `Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?` | Comprador marketplace | **Responsable** | Direcciones de entrega de la cuenta | Idem | Idem cuenta | Ligado a `CustomerId` |
+| `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Comprador / invitado | **Responsable** (carrito marketplace) | Carrito previo al checkout | Idem | **TODO:** retención de carritos abandonados no documentada en código | Puede existir sin cuenta |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); **TODO:** purge job (#1003); export Comercio ausente (#1002) | `StoreId` aísla por tienda |
+| `EcommerceOrderItems` | `ProductName` (no PII de persona) | — | — | Detalle de pedido | — | Con el pedido | Sin datos de persona humana |
+| `PaymentTransactions` | `Provider`, `ProviderReference?`, `ProviderPaymentId?`, `Amount`, estados; **sin PAN/CVV** | Relacionados al pedido | **Encargado** / metadatos de pago | Cobro vía Mercado Pago | Instrucciones + obligación de traza de pago | Con el pedido / archivo fiscal plataforma cuando aplique | Entidad en `EcommerceOrder.cs` |
+| `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Cliente del Comercio (POS / lista) | **Encargado** | CRM / ventas POS del Comercio | Instrucciones del Comercio (art. 25) | Idem operativa Comercio | Alta por el Comercio |
+| `Sales` | `CustomerName?`, `CustomerDocument?`, `CustomerId?` (→ StoreCustomer), `CashierName?`, `CashierId?` | Cliente del Comercio; cajero (staff) | **Encargado** (cliente); staff = cuenta tienda | Ticket / asociación venta–cliente | Instrucciones / prestación | Idem operativa + posibles deberes fiscales del Comercio (**TODO abogado** §DPA A.8.3) | |
+| `Users` | `Username`, `FullName`, `PasswordHash`, `Role` (Cashier/Manager), `StoreId?` | Personal de tienda (staff) | **Responsable** (cuenta de acceso a la Plataforma) | Autenticación Manager/POS | Contrato / prestación SaaS | Mientras la cuenta esté activa; **TODO:** política de baja de usuarios de tienda | No hay rol PlatformAdmin en el enum `UserRole` actual |
+| `RefreshTokens` | `TokenHash`, `UserId?` / `CustomerId?`, `DeviceFingerprint?` | Staff o comprador | **Responsable** | Sesión / refresh | Prestación del servicio | Hasta expiración / revocación | Huella de dispositivo = identificador |
+| `Stores` | `Name`, `Address`, `Phone?`, `Email?`, `Cuit?`, `LegalName?`, geo `Latitude/Longitude?`, `Subdomain` | Comercio (persona humana/jurídica titular) | **Responsable** (relación SaaS) | Alta de tienda, storefront, facturación de suscripción | Contrato SaaS | 90 días post-suspensión operativa + archivo fiscal 10 años (Factura C plataforma) | CUIT del Comercio lo carga El Comercio |
+| `StoreSettings` | `MercadoPagoSellerEmail?`, tokens MP cifrados, `MercadoPagoUserId?`, `MercadoPagoCollectorId?` | Comercio / vendedor MP | **Responsable** (credenciales de integración) | Cobros del Comercio vía MP | Contrato + instrucción | Con la tienda | Secretos cifrados; email de vendedor MP es PII/contacto |
+| `StoreSubscriptions` | `MpPayerId?`, `MpCardIdLast4?`, `MpPreapprovalId?`, estados de acceso | Comercio (pagador suscripción) | **Responsable** | Suscripción SaaS | Contrato | Con la suscripción + archivo fiscal | Last4 de tarjeta (no PAN completo) |
+| `StoreSubscriptionEvents` | Eventos ligados a `StoreId` / suscripción | Comercio | **Responsable** | Auditoría de suscripción | Contrato / deber de traza | **TODO:** retención de eventos no fijada en código | |
+| `SubscriptionCharges` | `AmountArs`, `ProviderPaymentId?`, `StoreId` | Comercio | **Responsable** | Cobros de cuota | Contrato / fiscal | Archivo fiscal 10 años (política) | |
+| `SubscriptionInvoiceHooks` | `AuthorizedPaymentId`, montos, `StoreId` | Comercio | **Responsable** | Enganche a Factura C plataforma | Obligación fiscal (hipótesis) | Archivo fiscal 10 años | Emisión ARCA plataforma aún en curso (#739+) |
+| `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes de ticket/state | Staff que autoriza MP | **Responsable** | Flujo OAuth MP | Prestación | TTL corto (`ExpiresAt`) | |
+| `WebhookEvents` | `RawPayload` (JSON del proveedor; **puede incluir PII** de pagador/pedido), `StoreId?` | Variable | **Responsable** / **Encargado** según evento | Inbox de webhooks MP | Prestación / seguridad | **TODO (sorpresa):** retención de `RawPayload` no documentada; puede conservar PII más allá de la política de pedidos | Revisar purga |
+| `CashShifts` / `CashTransactions` | `CashierId`, aprobadores, notas | Staff | **Responsable** | Caja POS | Prestación | Con la tienda | Sin DNI del cajero aparte de `Users` |
+| `OrderAttentionHistory` | `resolvedBy` (user id), motivos | Staff / ops | **Responsable** | Atención de pedidos pagos | Prestación / seguridad | **TODO:** retención | |
+
+Tablas de catálogo (`Products`, `Categories`, `StoreProducts`, inventarios, precios) **no** se listan como bases de datos personales salvo que un campo libre contenga PII (**TODO producto:** revisar notas libres).
+
+---
+
+## Bases propias vs bases del Comercio (inscripción AAIP)
+
+| Base (agrupación sugerida para TAD) | Quién inscribe (provisional) | Fuente |
+|---|---|---|
+| Cuentas de comprador marketplace + direcciones + sesiones | ArggonStores como **responsable** | Comment #741 / `06-741-aaip-registro.md` |
+| Cuentas de personal de tienda + tienda + suscripción / facturación SaaS | ArggonStores como **responsable** | Idem |
+| Clientes POS (`StoreCustomers`), pedidos storefront y ventas del Comercio | **El Comercio** como responsable; ArggonStores **encargado** (DPA) | art. 25; #744 |
+| ¿Debe el encargado declararse también? | **TODO (abogado)** | Preguntas en comment del issue |
+
+---
+
+## Medidas de seguridad (referencia Res. AAIP 47/2018)
+
+Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo A §A.5](anexo-encargado-tratamiento.md) y ADR-0008 (**Proposed**). **TODO (seguridad):** paquete de evidencias para la declaración AAIP.
+
+---
+
+## Sorpresas / gaps de ingeniería (no bloquean este borrador)
+
+1. No hay endpoint/UI de exportación del Comercio pese a Terms (#1002).
+2. No hay job de purge a 90 días (#1003).
+3. No hay persistencia de aceptación Terms/DPA (#1004).
+4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
+5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
+6. Export/delete de comprador marketplace incompleto (#742).
+7. N.º AAIP y titular CUIT: **TODO (#741 / #739)**.
+
+---
+
+## Preguntas abiertas para el profesional
+
+1. Agrupación exacta de “bases” a declarar en TAD (¿una por dominio funcional o una sola base “ArggonStores”?).
+2. Base jurídica campo a campo (art. 5–6) para teléfono opcional, notas y huella de dispositivo.
+3. Si el encargado debe figurar en el Registro además del responsable Comercio.
