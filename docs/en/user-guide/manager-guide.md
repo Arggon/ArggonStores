@@ -85,7 +85,7 @@ The **Necesita atención** button filters orders with an alert. The number is th
 | **Reembolso pendiente** | "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago." | Refund the payment in Mercado Pago. |
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Refund the extra payment in Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Answer the dispute in Mercado Pago. |
-| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Fix the stock manually if needed. |
+| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock." | When you mark it resolved, pick the returned lines and quantities to restore. Leave everything at 0 to clear the alert without changing stock. |
 | **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
 | **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
 
@@ -100,7 +100,7 @@ The app learns about refunds, chargebacks and mediations from Mercado Pago's not
 | Full refund or chargeback of a **Completada** order | Only the alert appears and the refunded amount is recorded. Status and stock don't change: you decide what to do with returned goods. |
 | Order paid twice (**Cobro duplicado**) and one payment is refunded | The **Reembolsado** alert replaces **Cobro duplicado**, so the "Cobro duplicado" label is no longer shown. The order stays **Pagada** because the other payment covers it, and stock doesn't change. |
 | **Anulada** order with **Reembolso pendiente**, then refunded | The app records the refund on the payment and the **Reembolso pendiente** alert resolves itself. Stock doesn't change (it was restored on cancel). |
-| **Reembolso parcial** (partial refund) | Alert only, for manual review. Status and stock don't change on their own. TODO: update if the partial-refund decision changes. |
+| **Reembolso parcial** (partial refund) | Alert only (status stays Paid). When resolving, you pick which returned lines/quantities to restore; the default is restore nothing. A later full refund restores only what is still outstanding. |
 | **En mediación** (in mediation) | Alert only. Status and stock don't change. |
 
 > **Watch the alert text:** the **Reembolsado** and **Contracargo** alerts currently always say "El pedido quedó como Reembolsado." ("The order is now Refunded"), even for **Completada** and double-charge orders, which don't become **Reembolsado**. This is a known copy bug. Check the order's **Estado**: if it's still **Pagada** or **Completada**, ignore that sentence.
