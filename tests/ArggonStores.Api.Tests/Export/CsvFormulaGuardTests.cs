@@ -27,7 +27,7 @@ public class CsvFormulaGuardTests
     }
 
     [Fact]
-    public void ToCsv_NeutralizesCustomerNameStartingWithEquals()
+    public void ToCsv_NeutralizesFormulaInjectionAcrossNewSections()
     {
         var doc = new MerchantDataExportDocument
         {
@@ -52,10 +52,75 @@ public class CsvFormulaGuardTests
                     UpdatedAt = DateTime.UnixEpoch,
                 }
             ],
+            OrderItems =
+            [
+                new MerchantOrderItemExportRow
+                {
+                    Id = Guid.Parse("10020000-0000-4000-8000-0000000000a1"),
+                    OrderId = Guid.Parse("10020000-0000-4000-8000-0000000000a2"),
+                    ProductId = Guid.Parse("10020000-0000-4000-8000-0000000000a3"),
+                    ProductName = "=CMD|'/C calc'!A0",
+                    Barcode = "123",
+                    UnitPrice = 1m,
+                    Quantity = 1m,
+                    TaxRate = 0.21m,
+                    LineSubTotal = 1m,
+                    LineTaxTotal = 0.21m,
+                    LineTotal = 1.21m,
+                }
+            ],
+            StockMovements =
+            [
+                new MerchantStockMovementExportRow
+                {
+                    Id = Guid.Parse("10020000-0000-4000-8000-0000000000b1"),
+                    ProductId = Guid.Parse("10020000-0000-4000-8000-0000000000a3"),
+                    Quantity = 1m,
+                    Type = "Outbound",
+                    Reason = "Unspecified",
+                    Notes = "+1-555-STOCK",
+                    CreatedAt = DateTime.UnixEpoch,
+                }
+            ],
+            CashShifts =
+            [
+                new MerchantCashShiftExportRow
+                {
+                    Id = Guid.Parse("10020000-0000-4000-8000-0000000000c2"),
+                    CashierId = Guid.Parse("10020000-0000-4000-8000-0000000000c3"),
+                    OpenedAt = DateTime.UnixEpoch,
+                    OpeningBalance = 100m,
+                    ExpectedBalance = 100m,
+                    Status = "Open",
+                    ReconciliationStatus = "Pending",
+                    Notes = "@SUM(A1)",
+                    Transactions =
+                    [
+                        new MerchantCashTransactionExportRow
+                        {
+                            Id = Guid.Parse("10020000-0000-4000-8000-0000000000c4"),
+                            CashShiftId = Guid.Parse("10020000-0000-4000-8000-0000000000c2"),
+                            Type = "Opening",
+                            Amount = 100m,
+                            Notes = "-100",
+                            CreatedAt = DateTime.UnixEpoch,
+                        }
+                    ],
+                }
+            ],
         };
 
         var csv = MerchantDataExportService.ToCsv(doc);
+        Assert.Contains("# orderItems", csv, StringComparison.Ordinal);
+        Assert.Contains("# stockMovements", csv, StringComparison.Ordinal);
+        Assert.Contains("# cashShifts", csv, StringComparison.Ordinal);
+        Assert.Contains("# cashTransactions", csv, StringComparison.Ordinal);
         Assert.Contains("'=HYPERLINK", csv, StringComparison.Ordinal);
+        Assert.Contains("'=CMD|'/C calc'!A0", csv, StringComparison.Ordinal);
+        Assert.Contains("'+1-555-STOCK", csv, StringComparison.Ordinal);
+        Assert.Contains("'@SUM(A1)", csv, StringComparison.Ordinal);
+        Assert.Contains("'-100", csv, StringComparison.Ordinal);
         Assert.DoesNotContain("\n=HYPERLINK", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n=CMD", csv, StringComparison.Ordinal);
     }
 }

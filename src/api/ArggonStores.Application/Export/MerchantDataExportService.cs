@@ -60,13 +60,16 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
             throw new MerchantDataExportDeniedException("Store scope mismatch.");
 
         _logger.LogInformation(
-            "Merchant data export built. StoreId={StoreId} Format={Format} Catalog={CatalogCount} Customers={CustomerCount} Orders={OrderCount} Sales={SaleCount} Staff={StaffCount}",
+            "Merchant data export built. StoreId={StoreId} Format={Format} Catalog={CatalogCount} Customers={CustomerCount} Orders={OrderCount} OrderItems={OrderItemCount} Sales={SaleCount} StockMovements={StockMovementCount} CashShifts={CashShiftCount} Staff={StaffCount}",
             storeId,
             format,
             document.Catalog.Count,
             document.Customers.Count,
             document.Orders.Count,
+            document.OrderItems.Count,
             document.Sales.Count,
+            document.StockMovements.Count,
+            document.CashShifts.Count,
             document.Staff.Count);
 
         return format switch
@@ -209,6 +212,24 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 CsvFormulaGuard.Cell(row.PaidAt?.ToString("O"))));
         }
 
+        sb.AppendLine("# orderItems");
+        sb.AppendLine(string.Join(',', "id", "orderId", "productId", "productName", "barcode", "unitPrice", "quantity", "taxRate", "lineSubTotal", "lineTaxTotal", "lineTotal"));
+        foreach (var row in doc.OrderItems)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.OrderId.ToString()),
+                CsvFormulaGuard.Cell(row.ProductId.ToString()),
+                CsvFormulaGuard.Cell(row.ProductName),
+                CsvFormulaGuard.Cell(row.Barcode),
+                CsvFormulaGuard.Cell(row.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.TaxRate.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.LineSubTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.LineTaxTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.LineTotal.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
         sb.AppendLine("# sales");
         sb.AppendLine(string.Join(',', "id", "receiptNumber", "cashierName", "subTotal", "taxTotal", "total", "status", "paymentMethod", "source", "customerName", "customerDocument", "createdAt"));
         foreach (var row in doc.Sales)
@@ -225,6 +246,60 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 CsvFormulaGuard.Cell(row.Source),
                 CsvFormulaGuard.Cell(row.CustomerName),
                 CsvFormulaGuard.Cell(row.CustomerDocument),
+                CsvFormulaGuard.Cell(row.CreatedAt.ToString("O"))));
+        }
+
+        sb.AppendLine("# stockMovements");
+        sb.AppendLine(string.Join(',', "id", "productId", "quantity", "type", "reason", "userId", "notes", "ecommerceOrderId", "createdAt"));
+        foreach (var row in doc.StockMovements)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.ProductId.ToString()),
+                CsvFormulaGuard.Cell(row.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Type),
+                CsvFormulaGuard.Cell(row.Reason),
+                CsvFormulaGuard.Cell(row.UserId?.ToString()),
+                CsvFormulaGuard.Cell(row.Notes),
+                CsvFormulaGuard.Cell(row.EcommerceOrderId?.ToString()),
+                CsvFormulaGuard.Cell(row.CreatedAt.ToString("O"))));
+        }
+
+        sb.AppendLine("# cashShifts");
+        sb.AppendLine(string.Join(',', "id", "cashierId", "openedAt", "closedAt", "openingBalance", "closingBalance", "expectedBalance", "difference", "status", "reconciliationStatus", "approvedByUserId", "approvedAt", "adjustedByUserId", "adjustedAt", "adjustmentNote", "notes"));
+        foreach (var row in doc.CashShifts)
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.CashierId.ToString()),
+                CsvFormulaGuard.Cell(row.OpenedAt.ToString("O")),
+                CsvFormulaGuard.Cell(row.ClosedAt?.ToString("O")),
+                CsvFormulaGuard.Cell(row.OpeningBalance.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.ClosingBalance?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.ExpectedBalance.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Difference?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.Status),
+                CsvFormulaGuard.Cell(row.ReconciliationStatus),
+                CsvFormulaGuard.Cell(row.ApprovedByUserId?.ToString()),
+                CsvFormulaGuard.Cell(row.ApprovedAt?.ToString("O")),
+                CsvFormulaGuard.Cell(row.AdjustedByUserId?.ToString()),
+                CsvFormulaGuard.Cell(row.AdjustedAt?.ToString("O")),
+                CsvFormulaGuard.Cell(row.AdjustmentNote),
+                CsvFormulaGuard.Cell(row.Notes)));
+        }
+
+        sb.AppendLine("# cashTransactions");
+        sb.AppendLine(string.Join(',', "id", "cashShiftId", "type", "amount", "referenceType", "referenceId", "notes", "createdAt"));
+        foreach (var row in doc.CashShifts.SelectMany(s => s.Transactions))
+        {
+            sb.AppendLine(string.Join(',',
+                CsvFormulaGuard.Cell(row.Id.ToString()),
+                CsvFormulaGuard.Cell(row.CashShiftId.ToString()),
+                CsvFormulaGuard.Cell(row.Type),
+                CsvFormulaGuard.Cell(row.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                CsvFormulaGuard.Cell(row.ReferenceType),
+                CsvFormulaGuard.Cell(row.ReferenceId?.ToString()),
+                CsvFormulaGuard.Cell(row.Notes),
                 CsvFormulaGuard.Cell(row.CreatedAt.ToString("O"))));
         }
 

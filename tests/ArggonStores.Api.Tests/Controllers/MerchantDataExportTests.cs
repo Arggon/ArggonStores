@@ -26,6 +26,15 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private static readonly Guid ProductB = Guid.Parse("10020000-0000-4000-8000-0000000000e2");
     private static readonly Guid CustomerA = Guid.Parse("10020000-0000-4000-8000-0000000000d1");
     private static readonly Guid CustomerB = Guid.Parse("10020000-0000-4000-8000-0000000000d2");
+    private static readonly Guid OrderA = Guid.Parse("10020000-0000-4000-8000-0000000000aa");
+    private static readonly Guid OrderB = Guid.Parse("10020000-0000-4000-8000-0000000000bb");
+    private static readonly Guid OrderItemA = Guid.Parse("10020000-0000-4000-8000-0000000000a4");
+    private static readonly Guid OrderItemB = Guid.Parse("10020000-0000-4000-8000-0000000000b4");
+    private static readonly Guid MovementA = Guid.Parse("10020000-0000-4000-8000-0000000000a5");
+    private static readonly Guid MovementB = Guid.Parse("10020000-0000-4000-8000-0000000000b5");
+    private static readonly Guid ShiftA = Guid.Parse("10020000-0000-4000-8000-0000000000a6");
+    private static readonly Guid ShiftB = Guid.Parse("10020000-0000-4000-8000-0000000000b6");
+    private static readonly Guid TxA = Guid.Parse("10020000-0000-4000-8000-0000000000a7");
 
     private readonly PostgreSqlDatabaseFixture<MerchantDataExportTests> _fixture;
     private readonly IntegrationTestFactory _factory;
@@ -97,6 +106,96 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var subB = StoreSubscription.CreateTrial(StoreB, DateTime.UtcNow, SubscriptionPlan.SeedIds.B0);
         ctx.StoreSubscriptions.Add(subA);
         ctx.StoreSubscriptions.Add(subB);
+
+        var now = DateTime.UtcNow;
+        var orderA = new EcommerceOrder(
+            OrderA, StoreA, Guid.Parse("10020000-0000-4000-8000-0000000000c5"),
+            "token-a-not-exported", "Cliente A", "a@example.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null,
+            100m, 21m, 121m, now.AddMinutes(-30),
+            EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-25), now.AddMinutes(-25))
+        {
+            Items =
+            [
+                new EcommerceOrderItem(OrderItemA, ProductA, "SecretA-Only", "1002000000001", 100m, 1m, 0.21m, 100m, 21m, 121m)
+            ]
+        };
+        var orderB = new EcommerceOrder(
+            OrderB, StoreB, Guid.Parse("10020000-0000-4000-8000-0000000000c6"),
+            "token-b-not-exported", "Cliente B", "b@example.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null,
+            200m, 42m, 242m, now.AddMinutes(-20),
+            EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-15), now.AddMinutes(-15))
+        {
+            Items =
+            [
+                new EcommerceOrderItem(OrderItemB, ProductB, "SecretB-Only", "1002000000002", 200m, 1m, 0.21m, 200m, 42m, 242m)
+            ]
+        };
+        ctx.EcommerceOrders.Add(orderA);
+        ctx.EcommerceOrders.Add(orderB);
+
+        ctx.StockMovements.Add(new StockMovement
+        {
+            Id = MovementA,
+            ProductId = ProductA,
+            StoreId = StoreA,
+            Quantity = 1m,
+            Type = MovementType.Outbound,
+            CreatedAt = now.AddMinutes(-25),
+            UserId = ManagerA,
+            Notes = "mov-A-only",
+            EcommerceOrderId = OrderA,
+            Reason = StockMovementReason.Unspecified,
+        });
+        ctx.StockMovements.Add(new StockMovement
+        {
+            Id = MovementB,
+            ProductId = ProductB,
+            StoreId = StoreB,
+            Quantity = 2m,
+            Type = MovementType.Outbound,
+            CreatedAt = now.AddMinutes(-15),
+            UserId = ManagerB,
+            Notes = "mov-B-only",
+            EcommerceOrderId = OrderB,
+            Reason = StockMovementReason.Unspecified,
+        });
+
+        ctx.CashShifts.Add(new CashShift
+        {
+            Id = ShiftA,
+            StoreId = StoreA,
+            CashierId = CashierA,
+            OpenedAt = now.AddHours(-2),
+            OpeningBalance = 500m,
+            ExpectedBalance = 500m,
+            Status = CashShiftStatus.Open,
+            ReconciliationStatus = CashReconciliationStatus.Pending,
+            Notes = "shift-A-only",
+        });
+        ctx.CashShifts.Add(new CashShift
+        {
+            Id = ShiftB,
+            StoreId = StoreB,
+            CashierId = ManagerB,
+            OpenedAt = now.AddHours(-1),
+            OpeningBalance = 800m,
+            ExpectedBalance = 800m,
+            Status = CashShiftStatus.Open,
+            ReconciliationStatus = CashReconciliationStatus.Pending,
+            Notes = "shift-B-only",
+        });
+        ctx.CashTransactions.Add(new CashTransaction
+        {
+            Id = TxA,
+            CashShiftId = ShiftA,
+            Type = CashTransactionType.Opening,
+            Amount = 500m,
+            Notes = "tx-A-only",
+            CreatedAt = now.AddHours(-2),
+        });
+
         await ctx.SaveChangesAsync();
     }
 
@@ -131,6 +230,15 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.DoesNotContain(doc.Customers, c => c.FullName == "Cliente B");
         Assert.True(doc.Config.MercadoPagoConfigured);
         Assert.Equal("seller-a@example.com", doc.Config.MercadoPagoSellerEmail);
+        Assert.Contains(doc.OrderItems, i => i.Id == OrderItemA && i.ProductName == "SecretA-Only");
+        Assert.DoesNotContain(doc.OrderItems, i => i.Id == OrderItemB);
+        Assert.Contains(doc.StockMovements, m => m.Id == MovementA && m.Notes == "mov-A-only");
+        Assert.DoesNotContain(doc.StockMovements, m => m.Id == MovementB);
+        Assert.Contains(doc.CashShifts, s => s.Id == ShiftA && s.Notes == "shift-A-only");
+        Assert.DoesNotContain(doc.CashShifts, s => s.Id == ShiftB);
+        Assert.Contains(doc.CashShifts.SelectMany(s => s.Transactions), tx => tx.Id == TxA);
+        Assert.DoesNotContain("token-a-not-exported", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("token-b-not-exported", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -152,6 +260,31 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var csv = await response.Content.ReadAsStringAsync();
         Assert.Contains("'=1+2", csv, StringComparison.Ordinal);
+        Assert.Contains("# orderItems", csv, StringComparison.Ordinal);
+        Assert.Contains("# stockMovements", csv, StringComparison.Ordinal);
+        Assert.Contains("# cashShifts", csv, StringComparison.Ordinal);
+        Assert.Contains("SecretA-Only", csv, StringComparison.Ordinal);
+        Assert.Contains("mov-A-only", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("SecretB-Only", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("mov-B-only", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("token-a-not-exported", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Export_Json_IncludesOrderLineItemsForCallerStoreOnly()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(
+            await response.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Single(doc.OrderItems);
+        Assert.Equal(OrderItemA, doc.OrderItems[0].Id);
+        Assert.Equal(OrderA, doc.OrderItems[0].OrderId);
+        Assert.Equal("SecretA-Only", doc.OrderItems[0].ProductName);
+        Assert.Equal(121m, doc.OrderItems[0].LineTotal);
     }
 
     [Fact]
@@ -182,6 +315,20 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.DoesNotContain("SecretA-Only", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Cliente A", body, StringComparison.Ordinal);
         Assert.Contains("SecretB-Only", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("mov-A-only", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("shift-A-only", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(OrderItemA.ToString(), body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("mov-B-only", body, StringComparison.Ordinal);
+        Assert.Contains("shift-B-only", body, StringComparison.Ordinal);
+
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(
+            body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Contains(doc.OrderItems, i => i.Id == OrderItemB);
+        Assert.DoesNotContain(doc.OrderItems, i => i.Id == OrderItemA);
+        Assert.Contains(doc.StockMovements, m => m.Id == MovementB);
+        Assert.DoesNotContain(doc.StockMovements, m => m.Id == MovementA);
+        Assert.Contains(doc.CashShifts, s => s.Id == ShiftB);
+        Assert.DoesNotContain(doc.CashShifts, s => s.Id == ShiftA);
     }
 
     [Theory]

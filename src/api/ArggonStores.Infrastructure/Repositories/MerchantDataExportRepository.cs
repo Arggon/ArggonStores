@@ -149,6 +149,124 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // Order line items: scoped via parent order StoreId (Legal A.8 — required).
+        var orderItems = await (
+            from item in _db.EcommerceOrderItems.AsNoTracking()
+            join o in _db.EcommerceOrders.AsNoTracking() on item.EcommerceOrderId equals o.Id
+            where o.StoreId == storeId
+            orderby o.CreatedAt descending, item.Id
+            select new MerchantOrderItemExportRow
+            {
+                Id = item.Id,
+                OrderId = item.EcommerceOrderId,
+                ProductId = item.ProductId,
+                ProductName = item.ProductName,
+                Barcode = item.Barcode,
+                UnitPrice = item.UnitPrice,
+                Quantity = item.Quantity,
+                TaxRate = item.TaxRate,
+                LineSubTotal = item.LineSubTotal,
+                LineTaxTotal = item.LineTaxTotal,
+                LineTotal = item.LineTotal,
+            })
+            .Take(MaxRowsPerSection)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Stock movements: StoreId column (nullable) — only this tenant's rows.
+        var stockMovements = await _db.StockMovements.AsNoTracking()
+            .Where(m => m.StoreId == storeId)
+            .OrderByDescending(m => m.CreatedAt)
+            .Take(MaxRowsPerSection)
+            .Select(m => new MerchantStockMovementExportRow
+            {
+                Id = m.Id,
+                ProductId = m.ProductId,
+                Quantity = m.Quantity,
+                Type = m.Type.ToString(),
+                Reason = m.Reason.ToString(),
+                UserId = m.UserId,
+                Notes = m.Notes,
+                EcommerceOrderId = m.EcommerceOrderId,
+                CreatedAt = m.CreatedAt,
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var cashShifts = await _db.CashShifts.AsNoTracking()
+            .Where(s => s.StoreId == storeId)
+            .OrderByDescending(s => s.OpenedAt)
+            .Take(MaxRowsPerSection)
+            .Select(s => new MerchantCashShiftExportRow
+            {
+                Id = s.Id,
+                CashierId = s.CashierId,
+                OpenedAt = s.OpenedAt,
+                ClosedAt = s.ClosedAt,
+                OpeningBalance = s.OpeningBalance,
+                ClosingBalance = s.ClosingBalance,
+                ExpectedBalance = s.ExpectedBalance,
+                Difference = s.Difference,
+                Status = s.Status.ToString(),
+                ReconciliationStatus = s.ReconciliationStatus.ToString(),
+                ApprovedByUserId = s.ApprovedByUserId,
+                ApprovedAt = s.ApprovedAt,
+                AdjustedByUserId = s.AdjustedByUserId,
+                AdjustedAt = s.AdjustedAt,
+                AdjustmentNote = s.AdjustmentNote,
+                Notes = s.Notes,
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Nested cash transactions for the shifts we exported (same 50k cap).
+        if (cashShifts.Count > 0)
+        {
+            var shiftIds = cashShifts.Select(s => s.Id).ToList();
+            var txRows = await _db.CashTransactions.AsNoTracking()
+                .Where(t => shiftIds.Contains(t.CashShiftId))
+                .OrderBy(t => t.CreatedAt)
+                .Take(MaxRowsPerSection)
+                .Select(t => new MerchantCashTransactionExportRow
+                {
+                    Id = t.Id,
+                    CashShiftId = t.CashShiftId,
+                    Type = t.Type.ToString(),
+                    Amount = t.Amount,
+                    ReferenceType = t.ReferenceType,
+                    ReferenceId = t.ReferenceId,
+                    Notes = t.Notes,
+                    CreatedAt = t.CreatedAt,
+                })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var byShift = txRows.GroupBy(t => t.CashShiftId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            cashShifts = cashShifts
+                .Select(s => new MerchantCashShiftExportRow
+                {
+                    Id = s.Id,
+                    CashierId = s.CashierId,
+                    OpenedAt = s.OpenedAt,
+                    ClosedAt = s.ClosedAt,
+                    OpeningBalance = s.OpeningBalance,
+                    ClosingBalance = s.ClosingBalance,
+                    ExpectedBalance = s.ExpectedBalance,
+                    Difference = s.Difference,
+                    Status = s.Status,
+                    ReconciliationStatus = s.ReconciliationStatus,
+                    ApprovedByUserId = s.ApprovedByUserId,
+                    ApprovedAt = s.ApprovedAt,
+                    AdjustedByUserId = s.AdjustedByUserId,
+                    AdjustedAt = s.AdjustedAt,
+                    AdjustmentNote = s.AdjustmentNote,
+                    Notes = s.Notes,
+                    Transactions = byShift.TryGetValue(s.Id, out var txs) ? txs : [],
+                })
+                .ToList();
+        }
+
         var subscription = await _db.StoreSubscriptions.AsNoTracking()
             .Where(s => s.StoreId == storeId)
             .Select(s => new MerchantSubscriptionExportRow
@@ -169,7 +287,7 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         {
             ExportedAtUtc = exportedAtUtc,
             StoreId = storeId,
-            FormatVersion = "1",
+            FormatVersion = "2",
             Store = new MerchantStoreExportRow
             {
                 Id = store.Id,
@@ -208,7 +326,10 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             Catalog = catalog,
             Customers = customers,
             Orders = orders,
+            OrderItems = orderItems,
             Sales = sales,
+            StockMovements = stockMovements,
+            CashShifts = cashShifts,
             Staff = staff,
             Subscription = subscription,
         };

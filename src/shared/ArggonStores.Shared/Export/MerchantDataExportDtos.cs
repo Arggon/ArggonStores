@@ -5,13 +5,16 @@ public sealed class MerchantDataExportDocument
 {
     public DateTime ExportedAtUtc { get; init; }
     public Guid StoreId { get; init; }
-    public string FormatVersion { get; init; } = "1";
+    public string FormatVersion { get; init; } = "2";
     public MerchantStoreExportRow Store { get; init; } = new();
     public MerchantStoreConfigExportRow Config { get; init; } = new();
     public List<MerchantCatalogExportRow> Catalog { get; init; } = [];
     public List<MerchantCustomerExportRow> Customers { get; init; } = [];
     public List<MerchantOrderExportRow> Orders { get; init; } = [];
+    public List<MerchantOrderItemExportRow> OrderItems { get; init; } = [];
     public List<MerchantSaleExportRow> Sales { get; init; } = [];
+    public List<MerchantStockMovementExportRow> StockMovements { get; init; } = [];
+    public List<MerchantCashShiftExportRow> CashShifts { get; init; } = [];
     public List<MerchantStaffExportRow> Staff { get; init; } = [];
     public MerchantSubscriptionExportRow? Subscription { get; init; }
 }
@@ -114,6 +117,67 @@ public sealed class MerchantSaleExportRow
     public string? Source { get; init; }
     public string? CustomerName { get; init; }
     public string? CustomerDocument { get; init; }
+    public DateTime CreatedAt { get; init; }
+}
+
+public sealed class MerchantOrderItemExportRow
+{
+    public Guid Id { get; init; }
+    public Guid OrderId { get; init; }
+    public Guid ProductId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string Barcode { get; init; } = string.Empty;
+    public decimal UnitPrice { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal TaxRate { get; init; }
+    public decimal LineSubTotal { get; init; }
+    public decimal LineTaxTotal { get; init; }
+    public decimal LineTotal { get; init; }
+}
+
+public sealed class MerchantStockMovementExportRow
+{
+    public Guid Id { get; init; }
+    public Guid ProductId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Type { get; init; } = string.Empty;
+    public string Reason { get; init; } = string.Empty;
+    public Guid? UserId { get; init; }
+    public string? Notes { get; init; }
+    public Guid? EcommerceOrderId { get; init; }
+    public DateTime CreatedAt { get; init; }
+}
+
+public sealed class MerchantCashShiftExportRow
+{
+    public Guid Id { get; init; }
+    public Guid CashierId { get; init; }
+    public DateTime OpenedAt { get; init; }
+    public DateTime? ClosedAt { get; init; }
+    public decimal OpeningBalance { get; init; }
+    public decimal? ClosingBalance { get; init; }
+    public decimal ExpectedBalance { get; init; }
+    public decimal? Difference { get; init; }
+    public string Status { get; init; } = string.Empty;
+    public string ReconciliationStatus { get; init; } = string.Empty;
+    public Guid? ApprovedByUserId { get; init; }
+    public DateTime? ApprovedAt { get; init; }
+    public Guid? AdjustedByUserId { get; init; }
+    public DateTime? AdjustedAt { get; init; }
+    public string? AdjustmentNote { get; init; }
+    public string? Notes { get; init; }
+    public List<MerchantCashTransactionExportRow> Transactions { get; init; } = [];
+}
+
+public sealed class MerchantCashTransactionExportRow
+{
+    public Guid Id { get; init; }
+    public Guid CashShiftId { get; init; }
+    public string Type { get; init; } = string.Empty;
+    public decimal Amount { get; init; }
+    public string? ReferenceType { get; init; }
+    public Guid? ReferenceId { get; init; }
+    public string? Notes { get; init; }
     public DateTime CreatedAt { get; init; }
 }
 
