@@ -583,6 +583,20 @@ builder.Services.AddHsts(options =>
     options.Preload = false;
 });
 
+
+// ADR-0008 / #1006 S1 Security P3: the Testing env enables the tenant probe and skips
+// real JWT setup. Refuse to boot if Testing is set under Azure Container Apps (or any
+// host that advertises CONTAINER_APP_NAME / WEBSITE_SITE_NAME).
+if (builder.Environment.IsEnvironment("Testing")
+    && (Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("CONTAINER_APP_HOSTNAME") is { Length: > 0 }))
+{
+    throw new InvalidOperationException(
+        "ASPNETCORE_ENVIRONMENT=Testing is not allowed on Azure Container Apps / App Service. " +
+        "The Testing environment enables diagnostic endpoints and relaxed auth for integration tests only.");
+}
+
 var app = builder.Build();
 
 app.UseAppForwardedHeaders();
@@ -628,6 +642,9 @@ app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+// ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
+// resolves subdomain → ITenantContext.RunAs.
+app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -659,6 +676,19 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
     ResponseWriter = WriteSanitizedResponse
 });
+
+if (app.Environment.IsEnvironment("Testing"))
+{
+    app.MapGet("/__test/tenant-context", (ArggonStores.Domain.Tenancy.ITenantContext tenant) =>
+    {
+        return Results.Json(new
+        {
+            hasStore = tenant.HasStore,
+            isPlatform = tenant.IsPlatform,
+            storeId = tenant.HasStore ? tenant.StoreId : (Guid?)null
+        });
+    });
+}
 
 app.MapControllers();
 app.MapHub<OrdersHub>("/hubs/orders");

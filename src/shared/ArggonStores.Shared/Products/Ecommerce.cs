@@ -64,6 +64,8 @@ public record CreateOrUpdateCartRequest
 /// <summary>Individual item within an ecommerce order.</summary>
 public record EcommerceOrderItemDto
 {
+    /// <summary>Identifier of this order line.</summary>
+    public Guid Id { get; init; }
     /// <summary>Identifier of the ordered product.</summary>
     public Guid ProductId { get; init; }
     /// <summary>Display name of the product at the time of order.</summary>
@@ -74,6 +76,12 @@ public record EcommerceOrderItemDto
     public decimal UnitPrice { get; init; }
     /// <summary>Quantity ordered.</summary>
     public decimal Quantity { get; init; }
+    /// <summary>
+    /// Units already restored to inventory for this line (#749). Omitted when zero so
+    /// customer-facing payloads stay unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public decimal QuantityRestored { get; init; }
     /// <summary>Tax rate applied to this line item.</summary>
     public decimal TaxRate { get; init; }
     /// <summary>Subtotal for this line before tax.</summary>
@@ -341,4 +349,20 @@ public record ResolveAttentionRequest
 {
     public string ExpectedReason { get; init; } = string.Empty;
     public DateTimeOffset? ExpectedRaisedAt { get; init; }
+
+    /// <summary>
+    /// Optional returned lines when resolving a PartialRefund attention item (#749 option B).
+    /// Null or empty restores nothing (default). Ignored for other reasons (server rejects
+    /// non-empty picks on non-PartialRefund resolves).
+    /// </summary>
+    public List<PartialRefundStockRestoreLine>? StockRestores { get; init; }
+}
+
+/// <summary>One order line and quantity to restore when resolving a PartialRefund (#749).</summary>
+public record PartialRefundStockRestoreLine
+{
+    /// <summary>EcommerceOrderItem.Id of the returned line.</summary>
+    public Guid OrderItemId { get; init; }
+    /// <summary>Units to restore; must be &gt; 0 and ≤ remaining unrestored on that line.</summary>
+    public decimal Quantity { get; init; }
 }

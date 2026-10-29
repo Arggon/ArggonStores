@@ -54,7 +54,16 @@ public interface IOrderService
     /// </summary>
     /// <paramref name="expectedReason"/> and <paramref name="expectedRaisedAt"/> name the flag the
     /// Manager saw; a different active flag is a 409 (#790 P2-1).
-    Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, OrderAttentionReason expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken cancellationToken = default);
+    /// <paramref name="stockRestores"/> is optional (#749): when resolving PartialRefund, the
+    /// Manager may name returned lines/quantities to restore; null or empty restores nothing.
+    Task<EcommerceOrderDto> ResolveAttentionAsync(
+        Guid orderId,
+        Guid storeId,
+        Guid resolvedBy,
+        OrderAttentionReason expectedReason,
+        DateTimeOffset expectedRaisedAt,
+        IReadOnlyList<PartialRefundStockRestoreLine>? stockRestores = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Cancels pending orders whose stock reservation outlived its TTL, releasing the stock. Returns how many were cancelled.</summary>
     Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default);

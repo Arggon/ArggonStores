@@ -18,7 +18,7 @@ public class StockMovement
 
     public StockMovementReason Reason { get; set; } = StockMovementReason.Unspecified;
 
-    /// <summary>Name of the partial unique index that backstops a double restore.</summary>
+    /// <summary>Name of the partial unique index that backstops a full-order double restore.</summary>
     public const string OrderStockRestoreUniqueIndexName = "IX_StockMovements_EcommerceOrderId_ProductId_Reason";
 
     public Product Product { get; set; } = null!;
