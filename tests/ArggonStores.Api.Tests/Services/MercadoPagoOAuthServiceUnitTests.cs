@@ -182,6 +182,81 @@ public class MercadoPagoOAuthServiceUnitTests
         Assert.True(added.Value.MercadoPagoEnabled);
     }
 
+    [Fact]
+    public async Task HandleAuthorizationCallback_MpUserAlreadyLinkedToOtherStore_ReturnsConflict_AndDoesNotPersist()
+    {
+        var otherStoreId = Guid.Parse("bbbbbbbb-1111-2222-3333-444444444444");
+        var other = new StoreSettings(Guid.NewGuid(), otherStoreId);
+        other.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: "ENC:OTHER",
+            publicKey: "TEST-other",
+            webhookSecretEncrypted: null,
+            mode: "sandbox",
+            collectorId: "3351884554",
+            userId: "3351884554",
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow,
+            sellerEmail: "other@testuser.com");
+
+        var settings = NewSettings(useTestToken: true);
+        var restHandler = new FakeHttpMessageHandler(RouteResponses);
+        var (service, added) = CreateServiceWithCapture(settings, new HttpClient(restHandler), new OAuthClient(), [other]);
+
+        var result = await service.HandleAuthorizationCallbackAsync(StoreId, "auth-code-123");
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+        Assert.Contains("otra tienda", result.FirstError.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(added.Value);
+        // Code exchange happened (needed user_id); no SaveChanges-driven add.
+        Assert.Contains(restHandler.Requests, r => r.Uri.Contains("/oauth/token", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task HandleAuthorizationCallback_MpUserAlreadyLinkedToSameStore_AllowsRelink()
+    {
+        var existing = new StoreSettings(Guid.NewGuid(), StoreId);
+        existing.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: "ENC:OLD",
+            publicKey: "TEST-old",
+            webhookSecretEncrypted: null,
+            mode: "sandbox",
+            collectorId: "3351884554",
+            userId: "3351884554",
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow.AddDays(-1),
+            sellerEmail: "old@testuser.com");
+
+        var settings = NewSettings(useTestToken: true);
+        var restHandler = new FakeHttpMessageHandler(RouteResponses);
+        var (service, added) = CreateServiceWithCapture(settings, new HttpClient(restHandler), new OAuthClient(), [existing]);
+
+        var result = await service.HandleAuthorizationCallbackAsync(StoreId, "auth-code-123");
+
+        Assert.True(result.IsSuccess);
+        // Re-link updates the tracked entity in place (no Add).
+        Assert.Null(added.Value);
+        Assert.Equal("ENC:TEST-ACCESS-TOKEN", existing.MercadoPagoAccessTokenEncrypted);
+        Assert.Equal("seller-test@testuser.com", existing.MercadoPagoSellerEmail);
+    }
+
+    [Fact]
+    public async Task HandleAuthorizationCallback_HappyPath_LinksNewMpUser()
+    {
+        var settings = NewSettings(useTestToken: true);
+        var restHandler = new FakeHttpMessageHandler(RouteResponses);
+        var (service, added) = CreateServiceWithCapture(settings, new HttpClient(restHandler), new OAuthClient());
+
+        var result = await service.HandleAuthorizationCallbackAsync(StoreId, "auth-code-123");
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(added.Value);
+        Assert.Equal("3351884554", added.Value!.MercadoPagoUserId);
+        Assert.Equal("seller-test@testuser.com", added.Value.MercadoPagoSellerEmail);
+    }
+
     // ── Fixture helpers ───────────────────────────────────────────────────────
 
     private static MercadoPagoApplicationSettings NewSettings(bool useTestToken) => new()
@@ -196,13 +271,15 @@ public class MercadoPagoOAuthServiceUnitTests
     private static MercadoPagoOAuthService CreateService(
         MercadoPagoApplicationSettings settings,
         HttpClient httpClient,
-        OAuthClient oauthClient)
-        => CreateServiceWithCapture(settings, httpClient, oauthClient).Service;
+        OAuthClient oauthClient,
+        IEnumerable<StoreSettings>? seed = null)
+        => CreateServiceWithCapture(settings, httpClient, oauthClient, seed).Service;
 
     private static (MercadoPagoOAuthService Service, Box<StoreSettings> Added) CreateServiceWithCapture(
         MercadoPagoApplicationSettings settings,
         HttpClient httpClient,
-        OAuthClient oauthClient)
+        OAuthClient oauthClient,
+        IEnumerable<StoreSettings>? seed = null)
     {
         var protector = new Mock<IStoreCredentialProtector>();
         protector
@@ -211,7 +288,7 @@ public class MercadoPagoOAuthServiceUnitTests
 
         var options = new DbContextOptionsBuilder<PosDbContext>().Options;
         var dbContext = new Mock<PosDbContext>(options);
-        var dbSet = DbSetMock.Create<StoreSettings>(Array.Empty<StoreSettings>());
+        var dbSet = DbSetMock.Create<StoreSettings>(seed ?? Array.Empty<StoreSettings>());
         var added = new Box<StoreSettings>();
         dbSet.Setup(d => d.Add(It.IsAny<StoreSettings>())).Callback<StoreSettings>(s => added.Value = s);
         dbContext.Setup(c => c.Set<StoreSettings>()).Returns(dbSet.Object);

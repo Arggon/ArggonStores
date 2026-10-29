@@ -20,7 +20,7 @@ public interface IStoreAccessState
     string BannerSeverity { get; }
     /// <summary>"status" for soft states; "alert" for Suspended / Cancelled.</summary>
     string BannerRole { get; }
-    /// <summary>CTA href for regularizing billing (store-settings until #1020 lands).</summary>
+    /// <summary>CTA href for regularizing billing (/inventory/subscription — Mi suscripción).</summary>
     string BillingCtaHref { get; }
     string BillingCtaLabel { get; }
     Task EnsureLoadedAsync(CancellationToken cancellationToken = default);

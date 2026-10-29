@@ -45,6 +45,12 @@ public class StoreCrudService : IStoreCrudService
         return _apiClient.PublicPostAsync<RegisterStoreResponseDto>("/api/stores/register", request, ct);
     }
 
+    public Task<MerchantAgreementCurrentVersionsDto> GetAgreementVersionsAsync(string? locale = null, CancellationToken ct = default)
+    {
+        var q = string.IsNullOrWhiteSpace(locale) ? "" : $"?locale={Uri.EscapeDataString(locale)}";
+        return _apiClient.PublicGetAsync<MerchantAgreementCurrentVersionsDto>($"/api/stores/agreement-versions{q}", ct);
+    }
+
     public Task<StoreDto> UpdateStoreAsync(Guid id, UpdateStoreDto request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("stores");

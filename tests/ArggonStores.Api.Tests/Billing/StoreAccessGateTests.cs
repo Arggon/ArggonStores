@@ -103,6 +103,20 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(SubscriptionStatus.ReadOnly, null)]
+    [InlineData(SubscriptionStatus.Suspended, null)]
+    [InlineData(SubscriptionStatus.AwaitingPaymentMethod, SubscriptionAccessMode.BillingOnly)]
+    public async Task T_gate_3c_BillingGetSubscription_Succeeds_On_Restricted(
+        SubscriptionStatus status, SubscriptionAccessMode? accessMode)
+    {
+        // #1020 Mi suscripción page must not be a dead end under restricted access.
+        await SeedSubscriptionAsync(status, accessMode);
+        using var client = AuthedClient();
+        var response = await client.GetAsync("/api/billing/subscription");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task T_gate_4_BillingOnly_PutProduct_403_GetReports_And_StoreMeta_200()
     {

@@ -76,8 +76,8 @@ public class CheckoutPageTest : BunitContext
         access.SetupGet(x => x.BannerIcon).Returns("info");
         access.SetupGet(x => x.BannerSeverity).Returns("warning");
         access.SetupGet(x => x.BannerRole).Returns("status");
-        access.SetupGet(x => x.BillingCtaHref).Returns("/inventory/store-settings");
-        access.SetupGet(x => x.BillingCtaLabel).Returns("Ir a Configuración");
+        access.SetupGet(x => x.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(x => x.BillingCtaLabel).Returns("Ir a Facturación");
         access.Setup(x => x.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(access.Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);

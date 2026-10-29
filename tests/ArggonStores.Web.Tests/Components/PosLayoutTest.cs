@@ -155,8 +155,8 @@ public class PosLayoutTest : BunitContext
         access.SetupGet(a => a.BannerIcon).Returns(allowPosSale ? "info" : "block");
         access.SetupGet(a => a.BannerSeverity).Returns(allowPosSale ? "warning" : "error");
         access.SetupGet(a => a.BannerRole).Returns(allowPosSale ? "status" : "alert");
-        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/store-settings");
-        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Configuración");
+        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(access.Object);
     }
@@ -518,6 +518,7 @@ public class PosLayoutTest : BunitContext
         Assert.Contains("POS no disponible", panel.TextContent);
         Assert.Contains("suspendida", panel.TextContent);
         var cta = cut.Find("[data-testid='pos-access-cta']");
-        Assert.Equal("/inventory/store-settings", cta.GetAttribute("href"));
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
     }
 }

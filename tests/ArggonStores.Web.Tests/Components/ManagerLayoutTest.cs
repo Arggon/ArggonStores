@@ -88,8 +88,8 @@ public class ManagerLayoutTest : BunitContext
         access.SetupGet(a => a.BannerIcon).Returns(bannerIcon);
         access.SetupGet(a => a.BannerSeverity).Returns(bannerSeverity);
         access.SetupGet(a => a.BannerRole).Returns(bannerRole);
-        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/store-settings");
-        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Configuración");
+        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return access;
     }
@@ -579,11 +579,14 @@ public class ManagerLayoutTest : BunitContext
         Assert.Contains("bg-error-container", banner.ClassName!);
         Assert.Equal("block", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
         var cta = cut.Find("[data-testid='store-access-banner-cta']");
-        Assert.Equal("/inventory/store-settings", cta.GetAttribute("href"));
-        Assert.Contains("Ir a Configuración", cta.TextContent);
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+        // #1020 Mi suscripción stays reachable under Suspended (CanUseBilling).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
         // #1023 Exportar datos stays reachable under Suspended (CanExport).
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
         Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));

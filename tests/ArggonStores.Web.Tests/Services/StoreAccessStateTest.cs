@@ -6,6 +6,15 @@ namespace ArggonStores.Web.Tests.Services;
 public class StoreAccessStateTest
 {
     [Fact]
+    public void BillingCta_PointsAtSubscriptionFacturacion()
+    {
+        var state = new StoreAccessState(Mock.Of<IApiClient>(), MockAuth(false));
+        Assert.Equal("/inventory/subscription", StoreAccessState.DefaultBillingCtaHref);
+        Assert.Equal("/inventory/subscription", state.BillingCtaHref);
+        Assert.Equal("Ir a Facturación", state.BillingCtaLabel);
+    }
+
+    [Fact]
     public async Task L3_EnsureLoaded_Failure_DoesNotMarkLoaded_AndAllowsRetry()
     {
         AlwaysThrowApi.Calls = 0;

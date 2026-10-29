@@ -4,8 +4,8 @@ namespace ArggonStores.Web.Services;
 
 public sealed class StoreAccessState : IStoreAccessState
 {
-    // #1020 Subscription page is not on origin/dev yet; store-settings holds MP connect.
-    public const string DefaultBillingCtaHref = "/inventory/store-settings";
+    // #1020 Mi suscripción (Facturación / rights) — recovery CTA for restricted stores.
+    public const string DefaultBillingCtaHref = "/inventory/subscription";
 
     private readonly IApiClient _api;
     private readonly IAuthState _authState;
@@ -68,7 +68,7 @@ public sealed class StoreAccessState : IStoreAccessState
     public string BannerRole => Status is "Suspended" or "Cancelled" ? "alert" : "status";
 
     public string BillingCtaHref => DefaultBillingCtaHref;
-    public string BillingCtaLabel => "Ir a Configuración";
+    public string BillingCtaLabel => "Ir a Facturación";
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {
