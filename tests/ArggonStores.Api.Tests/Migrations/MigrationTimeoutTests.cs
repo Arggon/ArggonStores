@@ -12,8 +12,16 @@ namespace ArggonStores.Tests.Migrations;
 /// yields to a migration's own <c>SET lock_timeout = 0</c> (CREATE INDEX CONCURRENTLY, #799/#800)
 /// and comes back on <c>RESET</c>.
 /// </summary>
-public class MigrationTimeoutTests
+public class MigrationTimeoutTests : IAsyncLifetime
 {
+    public Task InitializeAsync()
+    {
+        SharedPostgreSqlContainer.Retain();
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync() => SharedPostgreSqlContainer.ReleaseAsync();
+
     [Theory]
     [InlineData("Host=h;Database=d", 0)]
     [InlineData("Host=h;Database=d;Command Timeout=0", 0)]

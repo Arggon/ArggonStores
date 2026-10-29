@@ -43,19 +43,35 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
 
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
-        await context.Database.MigrateAsync(GetMigrationBefore(context));
-        await SeedLegacyCatalogAsync();
-        await context.Database.MigrateAsync();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+            await context.Database.MigrateAsync(GetMigrationBefore(context));
+            await SeedLegacyCatalogAsync();
+            await context.Database.MigrateAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     [Fact]
