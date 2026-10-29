@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Mail;
 using ArggonStores.Application.Email;
 using Microsoft.Extensions.Logging;
@@ -13,6 +12,7 @@ namespace ArggonStores.Infrastructure.Emailing;
 /// </summary>
 public sealed class SmtpEmailSender(
     IOptions<EmailOptions> options,
+    ISmtpClientFactory smtpClientFactory,
     ILogger<SmtpEmailSender> logger) : IEmailSender
 {
     public async Task<EmailSendResult> SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
@@ -27,39 +27,12 @@ public sealed class SmtpEmailSender(
 
         try
         {
-            using var mail = new MailMessage
-            {
-                From = string.IsNullOrWhiteSpace(opts.FromDisplayName)
-                    ? new MailAddress(fromAddress)
-                    : new MailAddress(fromAddress, opts.FromDisplayName),
-                Subject = message.Subject,
-                Body = message.HtmlBody,
-                IsBodyHtml = true,
-            };
-            mail.To.Add(new MailAddress(message.To));
-            if (!string.IsNullOrWhiteSpace(message.TextBody))
-            {
-                var plain = AlternateView.CreateAlternateViewFromString(
-                    message.TextBody,
-                    null,
-                    "text/plain");
-                mail.AlternateViews.Add(plain);
-            }
+            using var mail = BuildMailMessage(message, fromAddress, opts.FromDisplayName);
 
-            using var client = new SmtpClient(opts.Smtp.Host, opts.Smtp.Port)
-            {
-                EnableSsl = opts.Smtp.UseStartTls,
-                DeliveryMethod = SmtpDeliveryMethod.Network,
-            };
+            using var client = smtpClientFactory.Create(opts.Smtp);
 
-            if (!string.IsNullOrWhiteSpace(opts.Smtp.Username))
-            {
-                client.Credentials = new NetworkCredential(opts.Smtp.Username, opts.Smtp.Password ?? string.Empty);
-            }
-
-            // SmtpClient has no native CancellationToken; honor cancel before the blocking send.
             cancellationToken.ThrowIfCancellationRequested();
-            await client.SendMailAsync(mail).WaitAsync(cancellationToken).ConfigureAwait(false);
+            await client.SendMailAsync(mail, cancellationToken).ConfigureAwait(false);
 
             logger.LogInformation("SMTP email accepted for To={To} Subject={Subject}", message.To, message.Subject);
             return EmailSendResult.Ok();
@@ -69,5 +42,53 @@ public sealed class SmtpEmailSender(
             logger.LogError(ex, "SMTP email failed for To={To} Subject={Subject}", message.To, message.Subject);
             return EmailSendResult.Fail(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// When both HTML and text are present, emit both as AlternateViews
+    /// (text/plain + text/html). Setting Body + IsBodyHtml and then adding only a
+    /// text/plain AlternateView collapses the HTML part to text/plain in System.Net.Mail.
+    /// </summary>
+    internal static MailMessage BuildMailMessage(EmailMessage message, string fromAddress, string? fromDisplayName)
+    {
+        var mail = new MailMessage
+        {
+            From = string.IsNullOrWhiteSpace(fromDisplayName)
+                ? new MailAddress(fromAddress)
+                : new MailAddress(fromAddress, fromDisplayName),
+            Subject = message.Subject,
+        };
+        mail.To.Add(new MailAddress(message.To));
+
+        var hasHtml = !string.IsNullOrWhiteSpace(message.HtmlBody);
+        var hasText = !string.IsNullOrWhiteSpace(message.TextBody);
+
+        if (hasHtml && hasText)
+        {
+            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                message.TextBody!,
+                null,
+                "text/plain"));
+            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                message.HtmlBody,
+                null,
+                "text/html"));
+        }
+        else if (hasHtml)
+        {
+            mail.Body = message.HtmlBody;
+            mail.IsBodyHtml = true;
+        }
+        else if (hasText)
+        {
+            mail.Body = message.TextBody;
+            mail.IsBodyHtml = false;
+        }
+        else
+        {
+            mail.Body = string.Empty;
+        }
+
+        return mail;
     }
 }

@@ -17,6 +17,9 @@ public static class EmailServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddOptions<EmailOptions>().ValidateOnStart();
 
+        services.AddSingleton<ISmtpClientFactory, SystemNetSmtpClientFactory>();
+        services.AddHostedService<EmailProviderOffWarningService>();
+
         services.AddSingleton<IEmailSender>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;

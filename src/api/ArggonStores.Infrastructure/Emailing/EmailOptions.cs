@@ -52,6 +52,26 @@ public sealed class EmailOptions
             {
                 failures.Add($"{SectionName}:Smtp:Port must be between 1 and 65535 (got {Smtp.Port}).");
             }
+
+            if (Smtp.TimeoutSeconds is < 1 or > 300)
+            {
+                failures.Add($"{SectionName}:Smtp:TimeoutSeconds must be between 1 and 300 (got {Smtp.TimeoutSeconds}).");
+            }
+
+            var hasUsername = !string.IsNullOrWhiteSpace(Smtp.Username);
+            var hasPassword = !string.IsNullOrWhiteSpace(Smtp.Password);
+
+            // P2: never send SMTP credentials without STARTTLS (plaintext AUTH).
+            if (hasUsername && !Smtp.UseStartTls)
+            {
+                failures.Add($"{SectionName}:Smtp:UseStartTls must be true when Smtp:Username is set (credentials must not be sent in plaintext).");
+            }
+
+            // P3: Username and Password must be supplied together.
+            if (hasUsername != hasPassword)
+            {
+                failures.Add($"{SectionName}:Smtp:Username and Smtp:Password must both be set, or both omitted.");
+            }
         }
 
         return failures;
@@ -79,4 +99,10 @@ public sealed class SmtpEmailOptions
     /// (<c>Email__Smtp__Password</c>) / Key Vault — never commit a real value.
     /// </summary>
     public string? Password { get; set; }
+
+    /// <summary>
+    /// Bounded SMTP client timeout in seconds (default 30). Prevents a hung relay
+    /// from blocking a request/worker for the 100s System.Net.Mail default.
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 30;
 }
