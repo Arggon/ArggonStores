@@ -147,6 +147,8 @@ stages:
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
+        - bash: ./scripts/tests/cleanup-testcontainers.test.sh
+          displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
 
@@ -451,6 +453,15 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
+        # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
+        # singleton never DisposeAsync'd before this fix — orphans accumulate. Remove ONLY
+        # containers labeled arggon.testcontainers=1 for this build (never ado-agent-*).
+        - bash: scripts/ci/cleanup-testcontainers.sh
+          displayName: Remove Api.Tests Testcontainers (labeled)
+          condition: always()
+          env:
+            BUILD_BUILDID: $(Build.BuildId)
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)

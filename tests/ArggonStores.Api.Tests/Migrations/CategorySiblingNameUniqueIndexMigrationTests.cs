@@ -35,25 +35,41 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
 
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
 
-        // Stage 1: everything up to (but excluding) the migration under test.
-        await context.Database.MigrateAsync(GetMigrationBeforeIndex(context));
+            // Stage 1: everything up to (but excluding) the migration under test.
+            await context.Database.MigrateAsync(GetMigrationBeforeIndex(context));
 
-        await SeedDuplicateSiblingsAsync();
+            await SeedDuplicateSiblingsAsync();
 
-        // Stage 2: the migration under test — merge pre-existing duplicate siblings,
-        // then create the unique expression index.
-        await context.Database.MigrateAsync();
+            // Stage 2: the migration under test — merge pre-existing duplicate siblings,
+            // then create the unique expression index.
+            await context.Database.MigrateAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     [Fact]
