@@ -584,6 +584,9 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+        // #1023 Exportar datos stays reachable under Suspended (CanExport).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));
     }
 
     [Fact]

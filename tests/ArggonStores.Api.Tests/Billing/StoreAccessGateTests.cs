@@ -136,6 +136,28 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     }
 
     [Fact]
+    public async Task T_gate_6b_Suspended_MerchantDataExport_200()
+    {
+        // #1023 Export stays available under Suspended (BillingSupportExportOnly).
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_6c_BillingOnly_MerchantDataExport_200()
+    {
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.AwaitingPaymentMethod,
+            SubscriptionAccessMode.BillingOnly);
+        using var client = AuthedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody())).StatusCode);
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task T_gate_7_Trial_Mutate_200()
     {
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);

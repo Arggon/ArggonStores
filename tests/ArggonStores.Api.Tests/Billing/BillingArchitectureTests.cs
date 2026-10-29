@@ -76,6 +76,7 @@ public class BillingArchitectureTests
         Assert.True(Directory.Exists(controllersDir));
         Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "ReportsController.cs")));
         Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "BillingController.cs")));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "MerchantDataExportController.cs")));
 
         // Public / marketplace must stay outside the gate for staff JWTs (M1/M2).
         Assert.Contains("AllowAnonymous", File.ReadAllText(Path.Combine(controllersDir, "PublicController.cs")));
