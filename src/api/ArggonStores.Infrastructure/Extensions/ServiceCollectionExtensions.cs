@@ -12,6 +12,7 @@ using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.MercadoPago;
 using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Infrastructure.Emailing;
 using ArggonStores.Infrastructure.Security;
 using Azure.Identity;
 using MercadoPago.Client.OAuth;
@@ -73,6 +74,7 @@ public static class ServiceCollectionExtensions
         services.AddDistributedMemoryCache();
         services.AddRepositories();
         services.AddSecurityServices(configuration);
+        services.AddEmailSender(configuration);
 
         // Tax kill-switch (task-flag-disable-taxes): configuration-bound policy read
         // by SaleService/CartService/ReceiptService. Singleton: the underlying
@@ -154,6 +156,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+        services.AddScoped<IMerchantAgreementAcceptanceRepository, MerchantAgreementAcceptanceRepository>();
+        services.AddScoped<IMerchantAgreementDocumentRepository, MerchantAgreementDocumentRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();

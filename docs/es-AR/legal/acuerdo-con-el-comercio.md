@@ -73,7 +73,7 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 
 5.1. El Comercio acepta este Acuerdo y el Anexo A de forma activa al onboarding (casilla + versión + marca de tiempo), según el requisito de #744.
 
-5.2. **TODO (producto / ingeniería):** capturar y persistir versión + timestamp de aceptación. En el código actual de `dev` **no** hay entidad ni flujo de `TermsAccepted` / `DpaAccepted` verificado.
+5.2. La aceptación se persiste de forma append-only (`MerchantAgreementAcceptances`) con versión, SHA-256 del texto publicado, locale, rol del aceptante, versión del texto de la casilla y marca de tiempo UTC del servidor (#1004 / #1009). **TODO (abogado):** declarar que el Manager que acepta (alta o re-aceptación) manifiesta autoridad para vincular a El Comercio; no existe un rol Owner separado en el producto.
 
 ---
 

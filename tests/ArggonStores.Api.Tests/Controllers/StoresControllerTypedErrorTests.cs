@@ -68,7 +68,9 @@ public class StoresControllerTypedErrorTests
             Address = "2 Other St",
             Subdomain = "typederr-new",
             OwnerUsername = "typederr-owner",
-            OwnerPassword = "TypedErrPass123!"
+            OwnerPassword = "TypedErrPass123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         }, JsonOptions);
 
         Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
@@ -91,7 +93,9 @@ public class StoresControllerTypedErrorTests
             Address = "4 Register St",
             Subdomain = "typederr-register",
             OwnerUsername = "typederr-registrant",
-            OwnerPassword = "TypedErrPass123!"
+            OwnerPassword = "TypedErrPass123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         }, JsonOptions);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -114,7 +118,9 @@ public class StoresControllerTypedErrorTests
             Address = "2 Other St",
             Subdomain = "typederr-dup",
             OwnerUsername = "typederr-owner",
-            OwnerPassword = "TypedErrPass123!"
+            OwnerPassword = "TypedErrPass123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         }, JsonOptions);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

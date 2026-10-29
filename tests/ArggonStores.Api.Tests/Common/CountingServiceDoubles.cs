@@ -48,10 +48,10 @@ public sealed class CountingStoreService(IStoreService inner, QueryCounter count
         return inner.GetBySubdomainAsync(subdomain, cancellationToken);
     }
 
-    public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
         counter.Increment();
-        return inner.RegisterAsync(request, cancellationToken);
+        return inner.RegisterAsync(request, clientIpAddress, clientUserAgent, cancellationToken);
     }
 
     public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

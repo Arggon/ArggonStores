@@ -455,6 +455,9 @@ builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ArggonStores.Application.Reports.IReportService, ArggonStores.Application.Reports.ReportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.Configure<MerchantAgreementOptions>(
+    builder.Configuration.GetSection(MerchantAgreementOptions.SectionName));
+builder.Services.AddScoped<ArggonStores.Application.Legal.IMerchantAgreementAcceptanceService, ArggonStores.Application.Legal.MerchantAgreementAcceptanceService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();
 builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
