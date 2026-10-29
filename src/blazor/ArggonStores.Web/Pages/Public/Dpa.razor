@@ -1,14 +1,13 @@
 @page "/dpa"
 @layout Layouts.PublicLayout
-@using System.Reflection
 @using System.Text
+@inject IStoreCrudService StoreService
 
 <PageTitle>Anexo A — Encargado de tratamiento (DPA) - ArggonStores</PageTitle>
 
-@* Reviewer on #1020: body is the embedded public doc
-   docs/es-AR/legal/anexo-encargado-tratamiento.md — same path
-   PublishedLegalSnapshotDriftTests (#1009) pin against Legal/Published.
-   No in-page copy of the annex that could drift. *@
+@* Body is the embedded public annex (docs/es-AR/legal/anexo-encargado-tratamiento.md),
+   same path PublishedLegalSnapshotDriftTests pin against Legal/Published.
+   Draft vs final chrome uses GetAgreementVersionsAsync — never show the raw version id. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -29,12 +28,29 @@
     <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
         <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words wrap-anywhere">
-            <p>
-                <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
-                Este anexo se publica con el Acuerdo. El texto debajo es el documento público en
-                <span class="font-medium text-on-surface">docs/es-AR/legal/anexo-encargado-tratamiento.md</span>
-                (misma fuente que el snapshot embebido de Legal).
-            </p>
+            @if (_versions is null && !_versionsFailed)
+            {
+                <p role="status">Cargando versión del anexo…</p>
+            }
+            else if (_versionsFailed || _versions is null || MerchantAgreementVersionDisplay.FormatUserFacingLabel(_versions.DpaVersion) is not { } versionLabel)
+            {
+                <p class="text-error" role="alert">No pudimos cargar la versión del anexo.</p>
+            }
+            else if (MerchantAgreementVersionDisplay.IsDraftVersion(_versions.DpaVersion))
+            {
+                <p>
+                    Borrador. Este Anexo A está en revisión y todavía no está vigente. Publicaremos la versión definitiva en esta página y te avisaremos por correo electrónico antes de que entre en vigencia.
+                </p>
+                <p>
+                    <span class="font-medium text-on-surface">@versionLabel</span>
+                </p>
+            }
+            else
+            {
+                <p>
+                    <span class="font-medium text-on-surface">@versionLabel</span>
+                </p>
+            }
             <p>
                 Revisá también los
                 <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/terms">Términos</a>
@@ -62,13 +78,23 @@
     private const string EmbeddedName = "ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md";
 
     private string? _body;
+    private MerchantAgreementCurrentVersionsDto? _versions;
+    private bool _versionsFailed;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         _body = ReadEmbeddedAnnex();
+        try
+        {
+            _versions = await StoreService.GetAgreementVersionsAsync("es-AR");
+        }
+        catch
+        {
+            _versionsFailed = true;
+        }
     }
 
-    /// <summary>Reads the embedded public annex bytes (same file path the #1009 drift tests pin).</summary>
+    /// <summary>Reads the embedded public annex bytes (same file path the drift tests pin).</summary>
     internal static string? ReadEmbeddedAnnex()
     {
         var asm = typeof(App).Assembly;

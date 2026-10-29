@@ -153,7 +153,7 @@
                     <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
                     <span class="[overflow-wrap:anywhere]">
                         Acepto el <a class="underline" href="/terms" target="_blank" rel="noopener">Acuerdo con el Comercio (Términos)</a>
-                        <span class="text-on-surface-variant">versión @_agreementVersions.TermsVersion</span>
+                        <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.TermsVersion)</span>
                         y declaro tener autoridad para vincular a la tienda.
                     </span>
                 </label>
@@ -161,7 +161,7 @@
                     <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
                     <span class="[overflow-wrap:anywhere]">
                         Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)</a>
-                        <span class="text-on-surface-variant">versión @_agreementVersions.DpaVersion</span>.
+                        <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.DpaVersion)</span>.
                     </span>
                 </label>
             }
