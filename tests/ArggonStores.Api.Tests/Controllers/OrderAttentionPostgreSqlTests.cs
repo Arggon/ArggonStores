@@ -317,7 +317,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     {
         private bool _changed;
 
-        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
         {
             if (!_changed)
             {
@@ -329,7 +329,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
                     cancellationToken);
             }
 
-            return await base.LockStatusForUpdateAsync(orderId, cancellationToken);
+            return await base.LockStatusForUpdateAsync(orderId, storeId, cancellationToken);
         }
     }
 }
