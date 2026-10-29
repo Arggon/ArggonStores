@@ -73,7 +73,7 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 
 5.1. El Comercio acepta este Acuerdo y el Anexo A de forma activa al onboarding (casilla + versión + marca de tiempo), según el requisito de #744.
 
-5.2. **TODO (producto / ingeniería):** capturar y persistir versión + timestamp de aceptación. En el código actual de `dev` **no** hay entidad ni flujo de `TermsAccepted` / `DpaAccepted` verificado.
+5.2. Quien acepta este Acuerdo y el Anexo A en nombre de El Comercio declara contar con facultades suficientes para obligarlo.
 
 ---
 

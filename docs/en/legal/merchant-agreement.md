@@ -75,7 +75,7 @@ Details on instructions, security, sub-processors, retention and end of processi
 
 5.1. The Merchant accepts this Agreement and Annex A actively at onboarding (checkbox + version + timestamp), per #744.
 
-5.2. **TODO (product / eng):** persist version + timestamp. No `TermsAccepted` / `DpaAccepted` entity or flow was found on `dev`.
+5.2. Whoever accepts this Agreement and Annex A on behalf of the Merchant declares that they have sufficient authority to bind the Merchant.
 
 ---
 
