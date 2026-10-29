@@ -36,7 +36,7 @@ public class OrderService : IOrderService
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
-    private readonly ITenantContext? _tenantContext;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
@@ -52,10 +52,11 @@ public class OrderService : IOrderService
         IStockVersionService stockVersionService,
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
+        ITenantContext tenantContext,
         ITaxPolicy? taxPolicy = null,
-        ITenantContext? tenantContext = null,
         ILogger<OrderService>? logger = null)
     {
+        ArgumentNullException.ThrowIfNull(tenantContext);
         _logger = logger ?? NullLogger<OrderService>.Instance;
         _tenantContext = tenantContext;
         _orderRepository = orderRepository;
@@ -1656,16 +1657,9 @@ public class OrderService : IOrderService
                 _unitOfWork.ClearChangeTracker();
                 // ADR-0008 / #1006 S2: per-order RunAs so inventory/order writes are store-scoped.
                 // Nested RunAs under an outer RunAsPlatform restores platform on dispose.
-                if (_tenantContext is null)
+                using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
                 {
                     await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
-                }
-                else
-                {
-                    using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
-                    {
-                        await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
-                    }
                 }
 
                 cancelled++;

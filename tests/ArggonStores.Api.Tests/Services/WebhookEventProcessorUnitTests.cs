@@ -1,3 +1,4 @@
+using ArggonStores.Infrastructure.Tenancy;
 using Microsoft.Extensions.Logging;
 using ArggonStores.Tests.Common;
 using ArggonStores.Application.Orders;
@@ -643,7 +644,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             stockVersionService.Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
 
         var processor = NewProcessor(paymentReader.Object, realOrderService, webhookEventRepository.Object);
 
@@ -1099,7 +1101,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         return (service, orderRepository, unitOfWork, saleService);
     }
 

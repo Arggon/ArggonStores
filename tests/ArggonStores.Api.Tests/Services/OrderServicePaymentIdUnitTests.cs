@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
@@ -49,7 +51,8 @@ public class OrderServicePaymentIdUnitTests
                 Sales.Object,
                 new Mock<IStockVersionService>().Object,
                 new Mock<IOrderChangedPublisher>().Object,
-                Inspector.Object);
+                Inspector.Object,
+                new TenantContext(NullLogger<TenantContext>.Instance));
         }
     }
 

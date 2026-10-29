@@ -236,8 +236,13 @@ public class MercadoPagoWebhookController : ControllerBase
         var cliente = Request.Query["cliente"].ToString().Trim();
         if (Guid.TryParse(cliente, out var storeIdFromQuery))
         {
-            var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
-            return credentials is null ? null : (storeIdFromQuery, credentials);
+            // Store known from cliente — RunAs that store before StoreSettings (ITenantScoped).
+            // Do not use RunAsPlatform here; platform is only for the cross-store user_id lookup.
+            using (_tenantContext.RunAs(storeIdFromQuery, "webhook-resolve-store-by-cliente"))
+            {
+                var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
+                return credentials is null ? null : (storeIdFromQuery, credentials);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(notification?.UserId))
@@ -246,7 +251,7 @@ public class MercadoPagoWebhookController : ControllerBase
         }
 
         // ADR-0008 / #1006 S2: StoreSettings is filtered; anonymous webhook resolution
-        // must elevate to platform to match collector/user id across stores.
+        // must elevate to platform only to match collector/user id across stores.
         Guid? storeIdFromUser;
         using (_tenantContext.RunAsPlatform("webhook-resolve-store-by-mp-user"))
         {
@@ -257,8 +262,12 @@ public class MercadoPagoWebhookController : ControllerBase
             return null;
         }
 
-        var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
-        return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        // Once the store is known, resolve credentials under that store (not platform).
+        using (_tenantContext.RunAs(storeIdFromUser.Value, "webhook-resolve-credentials-after-user-id"))
+        {
+            var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
+            return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        }
     }
 
     private bool IsFresh(string signedTimestamp)
