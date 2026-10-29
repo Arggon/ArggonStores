@@ -8,27 +8,50 @@ using ArggonStores.Infrastructure.Data.Configurations.Billing;
 
 namespace ArggonStores.Infrastructure.Data;
 
+/// <summary>
+/// POS DbContext. ADR-0008 / #1006: S1 wires optional <see cref="ITenantContext"/>;
+/// S2 will apply <c>HasQueryFilter</c> against it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>S2 fail-closed invariant:</b> a null or unset tenant must <b>throw</b> (refuse the
+/// query), never mean "skip the filter" or return all rows. Filter wiring must use a
+/// fail-closed accessor — never <c>if (_tenant is null) /* no filter */</c>.
+/// </para>
+/// <para>
+/// The options-only constructor is <c>internal</c> (design-time factory + tests via
+/// InternalsVisibleTo). Application code and the API host resolve the public two-arg
+/// constructor through DI so <see cref="TenantContext"/> is non-null at runtime.
+/// </para>
+/// </remarks>
 public class PosDbContext : DbContext
 {
-    // Held for ADR-0008 S2 HasQueryFilter. S1 does not apply filters; optional so
-    // design-time PosDbContextFactory and tests that new PosDbContext(options) keep working.
+    // Held for ADR-0008 S2 HasQueryFilter. S1 does not apply filters.
     private readonly ITenantContext? _tenant;
 
-    // Options-only ctor kept for Moq proxies, design-time factory, and tests that
-    // construct PosDbContext without a tenant. Runtime DI prefers the two-arg ctor
-    // when ITenantContext is registered (most-specific resolvable constructor).
-    public PosDbContext(DbContextOptions<PosDbContext> options)
+    /// <summary>
+    /// Design-time / test / Moq construction without a tenant. Internal so app code
+    /// cannot obtain a null-tenant context at runtime (Architect Major / Security P3 on #1019).
+    /// </summary>
+    internal PosDbContext(DbContextOptions<PosDbContext> options)
         : this(options, tenant: null)
     {
     }
 
+    /// <summary>
+    /// Runtime DI constructor. Preferred when <see cref="ITenantContext"/> is registered.
+    /// </summary>
     public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext? tenant)
         : base(options)
     {
         _tenant = tenant;
     }
 
-    /// <summary>Optional tenant for this DbContext instance (ADR-0008 S2 filter wiring).</summary>
+    /// <summary>
+    /// Tenant for this DbContext instance (ADR-0008 S2 filter wiring). Non-null when
+    /// resolved from the API host DI; may be null only for design-time/tests using the
+    /// internal options-only constructor.
+    /// </summary>
     internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();

@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ArggonStores.Tests" />
+    <!-- Moq/Castle proxies the internal options-only PosDbContext ctor. -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
   <ItemGroup>
