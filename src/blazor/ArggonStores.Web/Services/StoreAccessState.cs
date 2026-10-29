@@ -4,6 +4,9 @@ namespace ArggonStores.Web.Services;
 
 public sealed class StoreAccessState : IStoreAccessState
 {
+    // #1020 Subscription page is not on origin/dev yet; store-settings holds MP connect.
+    public const string DefaultBillingCtaHref = "/inventory/store-settings";
+
     private readonly IApiClient _api;
     private readonly IAuthState _authState;
     private bool _loaded;
@@ -29,14 +32,43 @@ public sealed class StoreAccessState : IStoreAccessState
         SubscriptionsEnabled
         && Status is "ReadOnly" or "AwaitingPaymentMethod" or "Suspended" or "Cancelled" or "PastDue";
 
-    public string BannerText => Status switch
+    public string BannerText => (Status, AccessMode) switch
     {
-        "ReadOnly" => "Tu tienda está en modo lectura — regularizá el pago para volver a editar.",
-        "AwaitingPaymentMethod" => "Tu tienda está en solo facturación / gracia — regularizá el pago.",
-        "Suspended" or "Cancelled" => "Tu tienda está suspendida — solo facturación, soporte y export.",
-        "PastDue" => "Hay un pago pendiente — regularizá antes de que se restrinja el acceso.",
-        _ => "Revisá el estado de tu suscripción en Facturación.",
+        ("ReadOnly", _) =>
+            "Tu tienda está en solo lectura — regularizá el pago para volver a editar.",
+        ("AwaitingPaymentMethod", "BillingOnly") =>
+            "Tu tienda está en solo facturación, soporte y exportación hasta verificar el primer cobro.",
+        ("AwaitingPaymentMethod", _) =>
+            "Tu prueba terminó — conectá un medio de pago. Todavía tenés acceso; después pasás a solo lectura.",
+        ("Suspended", _) =>
+            "Tu tienda está suspendida: no está visible para compradores. Podés iniciar sesión y exportar. Conservamos la cuenta 90 días; aviso ≥7 días antes del borrado.",
+        ("Cancelled", _) =>
+            "Tu suscripción está cancelada. Podés iniciar sesión y exportar tus datos, o reactivar con un medio de pago.",
+        ("PastDue", _) =>
+            "Hay un pago pendiente — regularizá antes de que se restrinja el acceso.",
+        _ => "Revisá el estado de tu suscripción.",
     };
+
+    public string BannerIcon => Status switch
+    {
+        "PastDue" or "AwaitingPaymentMethod" => "warning",
+        "ReadOnly" => "lock",
+        "Suspended" => "block",
+        "Cancelled" => "cancel",
+        _ => "info",
+    };
+
+    public string BannerSeverity => Status switch
+    {
+        "PastDue" or "AwaitingPaymentMethod" => "warning",
+        "ReadOnly" or "Suspended" or "Cancelled" => "error",
+        _ => "warning",
+    };
+
+    public string BannerRole => Status is "Suspended" or "Cancelled" ? "alert" : "status";
+
+    public string BillingCtaHref => DefaultBillingCtaHref;
+    public string BillingCtaLabel => "Ir a Facturación";
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {
@@ -58,13 +90,14 @@ public sealed class StoreAccessState : IStoreAccessState
                 CanUseBilling = c.CanUseBilling;
                 CanExport = c.CanExport;
             }
+
+            _loaded = true;
         }
         catch
         {
             // Fail open in UI only; API remains authoritative.
+            // L3: do not mark loaded on failure so a later EnsureLoadedAsync can retry.
         }
-
-        _loaded = true;
     }
 
     public void Invalidate() => _loaded = false;

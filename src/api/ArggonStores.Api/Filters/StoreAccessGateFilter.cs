@@ -174,8 +174,9 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
         return controller switch
         {
-            "Products" or "Categories" or "Customers" or "Stores" or "Storefront" or "WebhookEventsAdmin"
+            "Products" or "Categories" or "Customers" or "Stores" or "Storefront"
                 => [StoreAccessAllowKind.CatalogMutate],
+            "WebhookEventsAdmin" => [StoreAccessAllowKind.Support],
             "Sales" or "Cash" => [StoreAccessAllowKind.PosSale],
             "Billing" => [StoreAccessAllowKind.Billing],
             "Reports" => [StoreAccessAllowKind.Export],

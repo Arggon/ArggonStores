@@ -68,8 +68,13 @@
 
     @if (StoreAccess.ShowAccessBanner)
     {
-        <div class="bg-warning-container text-on-warning-container px-4 py-2 text-sm" role="status" data-testid="store-access-banner">
-            @StoreAccess.BannerText
+        var bannerChrome = StoreAccess.BannerSeverity == "error"
+            ? "bg-error-container text-on-surface"
+            : "bg-warning-container text-on-warning-container";
+        <div class="@bannerChrome px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="@StoreAccess.BannerRole" data-testid="store-access-banner" data-severity="@StoreAccess.BannerSeverity">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true" data-testid="store-access-banner-icon">@StoreAccess.BannerIcon</span>
+            <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@StoreAccess.BannerText</p>
+            <a href="@StoreAccess.BillingCtaHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="store-access-banner-cta">@StoreAccess.BillingCtaLabel</a>
         </div>
     }
 
@@ -185,21 +190,31 @@
         public bool Disabled { get; set; }
     }
 
-    private readonly List<NavItem> NavItems = new()
-    {
-        new() { Icon = "dashboard", Label = "Panel", To = "/inventory" },
-        new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
-        new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
-        new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
-        new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts" },
-        new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation" },
-        new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details" },
-        new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings" },
-        new() { Icon = "group", Label = "Clientes", To = "/inventory/customers" },
-        new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports" },
-    };
+    private List<NavItem> NavItems => BuildNavItems();
 
-private static bool IsGroupDivider(int index) => index == 4;
+    private List<NavItem> BuildNavItems()
+    {
+        // Gate sidebar by caps (Designer P1): ops/catalog entries disable when the
+        // store cannot use them; billing/export/meta stay for Suspended recovery.
+        var browse = StoreAccess.CanBrowseStorefront;
+        var pos = StoreAccess.CanCreatePosSale;
+        var billingOrBrowse = StoreAccess.CanUseBilling || browse;
+        return
+        [
+            new() { Icon = "dashboard", Label = "Panel", To = "/inventory", Disabled = !browse },
+            new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products", Disabled = !browse },
+            new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders", Disabled = !browse },
+            new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history", Disabled = !pos && !browse },
+            new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts", Disabled = !pos },
+            new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation", Disabled = !pos },
+            new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details", Disabled = !billingOrBrowse },
+            new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings", Disabled = !billingOrBrowse },
+            new() { Icon = "group", Label = "Clientes", To = "/inventory/customers", Disabled = !browse },
+            new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports", Disabled = !StoreAccess.CanExport },
+        ];
+    }
+
+    private static bool IsGroupDivider(int index) => index == 4;
 
     private void ToggleMobileSidebar()
     {

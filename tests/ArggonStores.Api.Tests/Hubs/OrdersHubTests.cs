@@ -2,6 +2,13 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using ArggonStores.Api.Hubs;
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Orders;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,7 +21,7 @@ namespace ArggonStores.Tests.Hubs;
 
 public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private WebApplicationFactory<Program> _factory = null!;
 
     private static readonly Guid StoreId = Guid.Parse("77777777-7777-7777-7777-777777777777");
 
@@ -23,12 +30,26 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
     public OrdersHubTests(PostgreSqlDatabaseFixture<OrdersHubTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     // #928: staff tokens are only honoured while their store exists and is active.
-    public Task InitializeAsync() =>
-        new TestDataBuilder().WithStore(StoreId, "Hub Store", "Addr", "orders-hub-store").SaveAsync(_fixture.ConnectionString);
+    public async Task InitializeAsync()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await new TestDataBuilder().WithStore(StoreId, "Hub Store", "Addr", "orders-hub-store").SaveAsync(_fixture.ConnectionString);
+        await SeedB0AndTrialAsync();
+        _factory = new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Billing:SubscriptionsEnabled"] = "true",
+                    });
+                });
+            });
+    }
 
     public async Task DisposeAsync()
     {
@@ -97,6 +118,93 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         Assert.Equal("cashier-hello", payload);
 
         await connection.DisposeAsync();
+    }
+
+
+    [Fact]
+    public async Task Connect_WhenSuspended_AbortsConnection()
+    {
+        await SetSubscriptionStatusAsync(SubscriptionStatus.Suspended);
+        var token = GenerateTestToken("Manager", StoreId);
+        var connection = BuildConnection(accessToken: token);
+
+        var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
+
+        try
+        {
+            await connection.StartAsync();
+        }
+        catch (Exception)
+        {
+            // Abort may surface as a failed handshake or a closed connection.
+        }
+
+        // Must not stay connected with a completed group join.
+        var joined = await Task.WhenAny(storeJoined.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+        Assert.NotSame(storeJoined.Task, joined);
+        Assert.NotEqual(HubConnectionState.Connected, connection.State);
+        await connection.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Publish_AfterCapsDrop_DoesNotDeliverOrderChanged()
+    {
+        await SetSubscriptionStatusAsync(SubscriptionStatus.Trial);
+        var token = GenerateTestToken("Manager", StoreId);
+        var connection = BuildConnection(accessToken: token);
+
+        var received = new TaskCompletionSource<(Guid, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On<Guid, string>("OrderChanged", (id, status) => received.TrySetResult((id, status)));
+        var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
+
+        await connection.StartAsync();
+        await storeJoined.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Drop caps while connection stays open (Security P2).
+        await SetSubscriptionStatusAsync(SubscriptionStatus.Suspended);
+
+        var publisher = _factory.Services.GetRequiredService<IOrderChangedPublisher>();
+        await publisher.PublishAsync(StoreId, Guid.NewGuid(), "PendingPayment");
+
+        var completed = await Task.WhenAny(received.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+        Assert.NotSame(received.Task, completed);
+        Assert.False(received.Task.IsCompletedSuccessfully);
+
+        await connection.DisposeAsync();
+    }
+
+    private async Task SeedB0AndTrialAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        if (!await context.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+        {
+            context.SubscriptionPlans.Add(SubscriptionPlan.Create(
+                SubscriptionPlan.SeedIds.B0, "B0", "Emprendedor", 19999.00m, 0m, 1_500_001m,
+                isSelfServe: true, DateTime.UtcNow));
+            await context.SaveChangesAsync();
+        }
+        await SetSubscriptionStatusAsync(SubscriptionStatus.Trial, context);
+    }
+
+    private async Task SetSubscriptionStatusAsync(SubscriptionStatus status, PosDbContext? existing = null)
+    {
+        await using var owned = existing is null ? _fixture.CreateContext() : null;
+        var context = existing ?? owned!;
+        var row = await context.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
+        if (row is not null)
+            context.StoreSubscriptions.Remove(row);
+        await context.SaveChangesAsync();
+        var sub = StoreSubscription.CreateTrial(StoreId, DateTime.UtcNow, SubscriptionPlan.SeedIds.B0);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status))!.SetValue(sub, status);
+        context.StoreSubscriptions.Add(sub);
+        await context.SaveChangesAsync();
+        if (_factory is not null)
+        {
+            using var scope = _factory.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+        }
     }
 
     private HubConnection BuildConnection(string? accessToken)

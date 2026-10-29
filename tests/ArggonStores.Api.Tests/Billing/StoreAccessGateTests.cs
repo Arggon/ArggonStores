@@ -190,6 +190,119 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         Assert.Equal(SubscriptionStatus.ReadOnly, fresh!.Status);
     }
 
+
+    [Fact]
+    public async Task T_gate_1_FlagOff_ReadOnly_PutStillSucceeds()
+    {
+        // Separate factory with flag off.
+        await using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Billing:SubscriptionsEnabled"] = "false",
+                    });
+                });
+            });
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+        var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_M1_PublicStore_WithManagerToken_200()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        var response = await client.GetAsync("/api/public/stores/gate-973-s2");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_M2_MarketplaceGetProductStores_WithManagerToken_200()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        var response = await client.GetAsync($"/api/marketplace/products/{ProductId}/stores");
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_M3_Suspended_WebhookRequeue_NotStoreAccessDenied()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        // Unknown id → 404 from controller after gate allows Support.
+        var response = await client.PostAsync($"/api/webhooks/events/{Guid.NewGuid()}/requeue", content: null);
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("store_access_denied", body);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_L5_Suspended_AgreementAcceptance_403_CatalogMutate()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync(
+            $"/api/stores/{StoreId}/agreement-acceptance",
+            new { acceptTerms = true, acceptDpa = true });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await AssertStoreAccessDeniedAsync(response);
+    }
+
+    [Fact]
+    public async Task T_auth_2_StaffWithoutStoreId_403()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestTokenWithoutStore(ManagerId, "Manager"));
+        var response = await client.GetAsync($"/api/products/{ProductId}");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_gate_Suspended_GetProduct_403()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
+        using var client = AuthedClient();
+        var response = await client.GetAsync($"/api/products/{ProductId}");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await AssertStoreAccessDeniedAsync(response);
+    }
+
+    private static string GenerateTestTokenWithoutStore(Guid userId, string role)
+    {
+        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var claims = new List<Claim>
+        {
+            new("UserId", userId.ToString()),
+            new("Username", $"user-{userId:N}"),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Sub, $"user-{userId:N}"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+        };
+        var token = new JwtSecurityToken(
+            issuer: "ArggonStores",
+            audience: "ArggonStores",
+            claims: claims,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: credentials);
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
     private HttpClient AuthedClient()
     {
         var client = _factory.CreateClient();

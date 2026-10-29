@@ -323,6 +323,7 @@ public class StoresController : ControllerBase
     [HttpPost("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id")]
+    [StoreAccessAllow(StoreAccessAllowKind.CatalogMutate)]
     [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> AcceptAgreement(
