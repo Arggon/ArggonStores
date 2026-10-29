@@ -1,16 +1,20 @@
-using System.Security.Cryptography;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Infrastructure.Data;
 
 namespace ArggonStores.Tests.Legal;
 
 /// <summary>
-/// Legal #1009 follow-up: embedded click-wrap snapshots under
+/// Legal #1009 follow-up / Reviewer M1: embedded click-wrap snapshots under
 /// <c>Infrastructure/Legal/Published/</c> must match the publicly rendered
-/// Terms/DPA markdown under <c>docs/{locale}/legal/</c>. A text change without
-/// bumping version + snapshot + SHA-256 fails this test.
+/// Terms/DPA markdown under <c>docs/{locale}/legal/</c>, byte-for-byte.
+/// Hashes are over the raw UTF-8 LF bytes (no <c>\r\n</c> normalization) so they
+/// match the migration seed and
+/// <see cref="MerchantAgreementDocument.ComputeSha256Hex(ReadOnlySpan{byte})"/>.
+/// A text change without bumping version + snapshot + SHA-256 fails this test.
 /// </summary>
 public class PublishedLegalSnapshotDriftTests
 {
@@ -25,9 +29,6 @@ public class PublishedLegalSnapshotDriftTests
         Assert.NotNull(dir);
         return dir!.FullName;
     }
-
-    private static string Sha256HexUtf8(string text) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     private static string PublicDocPath(string repoRoot, string locale, string name) =>
         (locale, name) switch
@@ -46,6 +47,18 @@ public class PublishedLegalSnapshotDriftTests
             "Dpa" => MerchantAgreementOptions.DefaultDpaVersion,
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
+
+    private static byte[] ReadEmbeddedResourceBytes(string file)
+    {
+        var asm = typeof(PosDbContext).Assembly;
+        var resourceName = asm.GetManifestResourceNames()
+            .Single(n => n.EndsWith(file, StringComparison.Ordinal));
+        using var stream = asm.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {file}");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
 
     [Fact]
     public void EmbeddedSnapshots_MatchPublicDocs_AndManifestSha_UnlessVersionBumped()
@@ -80,23 +93,32 @@ public class PublishedLegalSnapshotDriftTests
             var publicPath = PublicDocPath(root, locale, name);
             Assert.True(File.Exists(publicPath), $"missing public doc {publicPath}");
 
-            // Normalize to LF so Windows checkouts don't false-fail on CRLF.
-            var embedded = File.ReadAllText(embeddedPath).Replace("\r\n", "\n");
-            var publicText = File.ReadAllText(publicPath).Replace("\r\n", "\n");
-
-            var embeddedSha = Sha256HexUtf8(embedded);
-            var publicSha = Sha256HexUtf8(publicText);
-            var domainSha = MerchantAgreementDocument.ComputeSha256Hex(embedded);
+            // Raw bytes only — no CRLF normalization. Seed/runtime/manifest must agree.
+            var diskBytes = File.ReadAllBytes(embeddedPath);
+            var publicBytes = File.ReadAllBytes(publicPath);
+            var resourceBytes = ReadEmbeddedResourceBytes(file);
 
             Assert.True(
-                string.Equals(embedded, publicText, StringComparison.Ordinal),
+                diskBytes.AsSpan().SequenceEqual(publicBytes),
                 $"Embedded snapshot {file} differs from public {publicPath}. " +
                 "Bump MerchantAgreementOptions version, copy the public text into Legal/Published, " +
                 "update published-manifest.json + seed SHAs, then re-seed.");
 
-            Assert.Equal(sha, embeddedSha);
+            Assert.True(
+                diskBytes.AsSpan().SequenceEqual(resourceBytes),
+                $"On-disk {file} differs from the embedded resource bytes the seed hashes.");
+
+            Assert.DoesNotContain(diskBytes, b => b == (byte)'\r');
+
+            var diskSha = MerchantAgreementDocument.ComputeSha256Hex(diskBytes);
+            var publicSha = MerchantAgreementDocument.ComputeSha256Hex(publicBytes);
+            var resourceSha = MerchantAgreementDocument.ComputeSha256Hex(resourceBytes);
+            var stringSha = MerchantAgreementDocument.ComputeSha256Hex(Encoding.UTF8.GetString(diskBytes));
+
+            Assert.Equal(sha, diskSha);
             Assert.Equal(sha, publicSha);
-            Assert.Equal(sha, domainSha);
+            Assert.Equal(sha, resourceSha);
+            Assert.Equal(sha, stringSha);
 
             Assert.True(seen.Add($"{locale}:{name}:{version}"), $"duplicate manifest entry {locale}/{name}/{version}");
         }

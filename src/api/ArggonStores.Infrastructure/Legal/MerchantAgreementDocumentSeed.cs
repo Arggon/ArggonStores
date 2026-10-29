@@ -1,14 +1,15 @@
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
+using ArggonStores.Domain.Entities;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Legal;
 
 /// <summary>
 /// Seeds append-only <c>MerchantAgreementDocuments</c> from embedded UTF-8 LF snapshots
-/// under <c>Legal/Published/</c>. Hashes are verified at seed time so a mismatched
-/// resource fails the migration instead of publishing a wrong digest.
+/// under <c>Legal/Published/</c>. Hashes are verified against the raw embedded bytes
+/// (same digest the runtime and drift test use) so a mismatched resource fails the
+/// migration instead of publishing a wrong digest.
 /// </summary>
 internal static class MerchantAgreementDocumentSeed
 {
@@ -31,14 +32,18 @@ internal static class MerchantAgreementDocumentSeed
                 .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
             using var stream = asm.GetManifestResourceStream(resourceName)
                 ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
-            var body = reader.ReadToEnd();
-            var actual = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
             if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
             }
+
+            // BodyText is the UTF-8 decode of the same bytes we hashed (LF, no BOM).
+            var body = Encoding.UTF8.GetString(bytes);
 
             migrationBuilder.InsertData(
                 table: "MerchantAgreementDocuments",

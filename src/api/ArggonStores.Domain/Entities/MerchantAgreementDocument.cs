@@ -78,8 +78,14 @@ public sealed class MerchantAgreementDocument
 
     public static string ComputeSha256Hex(string bodyText)
     {
-        var bytes = Encoding.UTF8.GetBytes(bodyText);
-        var hash = SHA256.HashData(bytes);
+        ArgumentNullException.ThrowIfNull(bodyText);
+        return ComputeSha256Hex(Encoding.UTF8.GetBytes(bodyText));
+    }
+
+    /// <summary>Lowercase hex SHA-256 of the exact UTF-8 bytes (no normalization).</summary>
+    public static string ComputeSha256Hex(ReadOnlySpan<byte> utf8Body)
+    {
+        var hash = SHA256.HashData(utf8Body);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 }
