@@ -73,7 +73,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(true);
         // The paid transition re-checks the committed status under the row lock (#746).
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         var service = new OrderService(
@@ -147,7 +147,7 @@ public class OrderServiceUnitTests
         // Every transition re-checks the committed status under the row lock (#746
         // round 4); the mocked row holds the order's current status.
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.Status);
     }
 

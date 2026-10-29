@@ -1111,7 +1111,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         private bool _cancelled;
 
-        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
         {
             if (!_cancelled)
             {
@@ -1123,7 +1123,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
                     cancellationToken);
             }
 
-            return await base.LockStatusForUpdateAsync(orderId, cancellationToken);
+            return await base.LockStatusForUpdateAsync(orderId, storeId, cancellationToken);
         }
     }
 

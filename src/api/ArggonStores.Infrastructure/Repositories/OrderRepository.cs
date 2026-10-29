@@ -57,24 +57,19 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     }
 
     // Virtual so the real-Postgres race test can commit a cancel just before the lock.
-    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        var statuses = await _context.Database
-            .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} FOR UPDATE")
-            .ToListAsync(cancellationToken);
-
-        return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
-    }
-
-    public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
-    {
-        // Tenant predicate inside the FOR UPDATE: another store's row is never locked (#790 P3-1).
+        // Tenant predicate inside the FOR UPDATE (#1035 / #790 P3-1): another store's row
+        // is never locked. Raw SqlQuery ignores EF HasQueryFilter, so StoreId must be here.
         var statuses = await _context.Database
             .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} AND \"StoreId\" = {storeId} FOR UPDATE")
             .ToListAsync(cancellationToken);
 
         return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
     }
+
+    public virtual Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
+        => LockStatusForUpdateAsync(orderId, storeId, cancellationToken);
 
     public async Task<List<(Guid OrderId, Guid StoreId)>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {

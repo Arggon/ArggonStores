@@ -115,6 +115,29 @@ public static class RateLimiterPolicyExtensions
             options.AddPolicy(RateLimitPolicies.Webhook, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Webhook", 100, 60));
 
+            // Merchant data export (#1002): expensive, sensitive dump. Strict per-store
+            // (fallback IP) budget — 5 exports / 15 minutes. Protects against scraping
+            // while leaving room for a Manager who retries a download.
+            options.AddPolicy(RateLimitPolicies.DataExport, context =>
+            {
+                var section = ResolveConfig(context).GetSection("RateLimiting:DataExport");
+                var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits: 5, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
+                var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+                var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
+                var storeId = context.User?.FindFirst("StoreId")?.Value;
+                var key = !string.IsNullOrEmpty(storeId) ? "store:" + storeId : "ip:" + ResolveClientIp(context);
+                return RateLimitPartition.Get(
+                    key,
+                    _ => new TimeProviderFixedWindowRateLimiter(
+                        new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = pl,
+                            Window = window,
+                            QueueLimit = 0
+                        },
+                        timeProvider));
+            });
+
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var policyName = context.HttpContext.GetEndpoint()?.Metadata

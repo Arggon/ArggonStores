@@ -1,14 +1,17 @@
 using ArggonStores.Application.Cart;
+using ArggonStores.Application.Export;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Common;
 
@@ -24,10 +27,17 @@ namespace ArggonStores.Tests.Common;
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
+    private readonly IReadOnlyDictionary<string, string?>? _extraConfig;
+    private readonly Action<IServiceCollection>? _configureTestServices;
 
-    public IntegrationTestFactory(string connectionString)
+    public IntegrationTestFactory(
+        string connectionString,
+        IReadOnlyDictionary<string, string?>? extraConfig = null,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         _connectionString = connectionString;
+        _extraConfig = extraConfig;
+        _configureTestServices = configureTestServices;
     }
 
     /// <summary>
@@ -49,6 +59,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
                 ["Jwt:ExpiryHours"] = "8",
                 ["ConnectionStrings:DefaultConnection"] = _connectionString
             };
+            if (_extraConfig is not null)
+            {
+                foreach (var (k, v) in _extraConfig)
+                    testConfig[k] = v;
+            }
             config.AddInMemoryCollection(testConfig);
         });
 
@@ -75,6 +90,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ICashShiftRepository, CashShiftRepository>();
             services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
             services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+            services.AddOptions<MerchantDataExportOptions>()
+                .BindConfiguration(MerchantDataExportOptions.SectionName);
+            services.AddSingleton<IMerchantDataExportConcurrencyGate, MerchantDataExportConcurrencyGate>();
+            services.AddScoped<IMerchantDataExportRepository, MerchantDataExportRepository>();
+            services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
@@ -92,5 +112,10 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
 
             services.AddScoped<ITenantContext, TenantContext>();
         });
+
+        if (_configureTestServices is not null)
+        {
+            builder.ConfigureTestServices(_configureTestServices);
+        }
     }
 }

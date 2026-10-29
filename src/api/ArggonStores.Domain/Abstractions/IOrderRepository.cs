@@ -61,14 +61,16 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
 
     /// <summary>
     /// Locks the order row (<c>SELECT … FOR UPDATE</c>) inside the caller's transaction
-    /// and returns its committed status, or null when the order does not exist.
+    /// and returns its committed status, or null when the order does not exist <b>or</b>
+    /// does not belong to <paramref name="storeId"/>. The store predicate is part of the
+    /// raw SQL so EF query filters cannot be bypassed (#1035 / ADR-0008).
     /// Serializes concurrent paid transitions (Security P2-1, #746).
     /// </summary>
-    Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default);
+    Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Same FOR UPDATE row lock as <see cref="LockStatusForUpdateAsync"/>, but only when the
-    /// order belongs to <paramref name="storeId"/>; returns null (and locks nothing) otherwise.
+    /// Alias of <see cref="LockStatusForUpdateAsync"/> (kept for call-site clarity on
+    /// staff paths that already named the store explicitly, e.g. attention resolve #790).
     /// </summary>
     Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
 
