@@ -5,6 +5,10 @@ namespace ArggonStores.Domain.Abstractions;
 
 public interface IOrderRepository : IRepository<EcommerceOrder>
 {
+    /// <summary>
+    /// Full-row read by order token under the current tenant. Prefer
+    /// <see cref="FindStoreIdByOrderTokenAsync"/> for the only platform select (#1038 L5).
+    /// </summary>
     Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>

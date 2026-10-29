@@ -103,6 +103,19 @@ public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<Ten
         }
     }
 
+    [Fact]
+    public async Task AsStoreA_OrderAttentionHistory_HidesStoreB_Rows()
+    {
+        var tenant = NewTenant();
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreAId, "leak-attention-a"))
+        {
+            Assert.Equal(1, await ctx.OrderAttentionHistory.CountAsync());
+            Assert.Equal(StoreAId, (await ctx.OrderAttentionHistory.SingleAsync()).StoreId);
+            Assert.Empty(await ctx.OrderAttentionHistory.Where(s => s.StoreId == StoreBId).ToListAsync());
+        }
+    }
+
     private static TenantContext NewTenant() => new(NullLogger<TenantContext>.Instance);
 
     private static async Task SeedAsync(PosDbContext ctx)
@@ -206,6 +219,24 @@ public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<Ten
                 null,
                 now));
         }
+
+        var orderAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa11");
+        var orderBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb11");
+        var cartAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa22");
+        var cartBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb22");
+        var orderA = new EcommerceOrder(
+            orderAId, StoreAId, cartAId, null, "Leak A Cust", "leak-a@test.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null,
+            10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        var orderB = new EcommerceOrder(
+            orderBId, StoreBId, cartBId, null, "Leak B Cust", "leak-b@test.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null,
+            10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        ctx.EcommerceOrders.AddRange(orderA, orderB);
+        ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(
+            orderA, OrderAttentionReason.InMediation, "leak-pay-a", now));
+        ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(
+            orderB, OrderAttentionReason.InMediation, "leak-pay-b", now));
 
         // MerchantAgreementDocuments survive ResetDatabaseAsync (migration seed).
         // Reuse the draft-744 Terms es-AR snapshot instead of inserting a duplicate.

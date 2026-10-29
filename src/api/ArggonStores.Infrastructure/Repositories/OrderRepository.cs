@@ -86,6 +86,12 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return rows.Select(r => (r.Id, r.StoreId)).ToList();
     }
 
+    /// <summary>
+    /// Full-row token read under the current tenant filter. Callers that need a
+    /// cross-store resolve must use <see cref="FindStoreIdByOrderTokenAsync"/> under
+    /// <c>RunAsPlatform</c>, then <c>RunAs(storeId)</c> before this method - do not add new
+    /// platform callers of <c>GetByTokenAsync</c> (#1038 Reviewer L5).
+    /// </summary>
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders
