@@ -198,7 +198,7 @@ public class OrderServicePaymentIdUnitTests
     private static ArggonStores.Application.Payments.PaymentService RetryPaymentService(EcommerceOrder order, out Mock<IPaymentTransactionRepository> rows)
     {
         rows = new Mock<IPaymentTransactionRepository>();
-        rows.Setup(r => r.ListByOrderIdAsync(order.Id, It.IsAny<CancellationToken>()))
+        rows.Setup(r => r.ListByOrderIdAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.PaymentTransactions.OrderBy(t => t.CreatedAt).ToList());
         rows.Setup(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()))
             .Callback<PaymentTransaction, CancellationToken>((t, _) => order.PaymentTransactions.Add(t))
@@ -266,7 +266,7 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(row);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.True(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.True(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() => payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda"));
         Assert.Equal(ArggonStores.Application.Payments.PaymentRetryPolicy.InReviewMessage, ex.Message);
         Assert.Equal("pref-1", row.ProviderReference);
@@ -283,7 +283,7 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(ticket);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.False(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.False(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
         var (initPoint, _) = await payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda");
 
         Assert.Contains("pref-2", initPoint);
@@ -302,6 +302,6 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(rejected);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.False(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.False(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
     }
 }

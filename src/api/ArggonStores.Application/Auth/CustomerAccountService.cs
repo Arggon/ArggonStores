@@ -473,7 +473,7 @@ public class CustomerAccountService : ICustomerAccountService
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
         return ToDetailDto(order, store) with
         {
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, cancellationToken)
+            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, order.StoreId, cancellationToken)
         };
     }
 
