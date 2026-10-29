@@ -181,11 +181,33 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         var userId = credential.UserId == 0 ? string.Empty : credential.UserId.ToString();
         var mode = credential.LiveMode ? ProdMode : SandboxMode;
 
-        // Resolve the seller's email (GET /users/me) so the gateway can send a valid
+        // Security #752: refuse linking an MP user_id that already belongs to another store.
+        // Same-store re-link (token refresh / re-authorize) is allowed. Log ids only — never tokens.
+        if (!string.IsNullOrEmpty(userId))
+        {
+            var alreadyLinked = await _dbContext.StoreSettings
+                .FirstOrDefaultAsync(
+                    s => s.StoreId != storeId
+                        && (s.MercadoPagoUserId == userId || s.MercadoPagoCollectorId == userId),
+                    cancellationToken);
+
+            if (alreadyLinked is not null)
+            {
+                _logger.LogWarning(
+                    "Refused MercadoPago OAuth link: MP user {MercadoPagoUserId} already linked to store {ExistingStoreId}; requested store {StoreId}.",
+                    userId, alreadyLinked.StoreId, storeId);
+                return Error.Conflict(
+                    description: "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.");
+            }
+        }
+
+        // Resolve the seller's email/nickname (GET /users/me) so the gateway can send a valid
         // test/real payer when the request does not carry a PayerEmail. In sandbox the
         // seller email is a @testuser.com address (a valid test payer); in prod it is the
         // seller's real email. Failure is non-blocking — the email is only a payer fallback.
-        var sellerEmail = await GetSellerEmailAsync(credential.AccessToken, cancellationToken);
+        // Nickname is audit-only (#752); never log access/refresh tokens.
+        var sellerProfile = await GetSellerProfileAsync(credential.AccessToken, cancellationToken);
+        var sellerEmail = sellerProfile.Email;
 
         var settings = await _dbContext.StoreSettings
             .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
@@ -218,8 +240,8 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         }
 
         _logger.LogInformation(
-            "Linked MercadoPago seller account {UserId} to store {StoreId} (mode {Mode}).",
-            userId, storeId, mode);
+            "Linked MercadoPago seller account {UserId} (nickname {Nickname}) to store {StoreId} (mode {Mode}).",
+            userId, sellerProfile.Nickname ?? "(none)", storeId, mode);
 
         return Result.Success;
     }
@@ -468,7 +490,9 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         }
     }
 
-    private async Task<string?> GetSellerEmailAsync(string accessToken, CancellationToken cancellationToken)
+    private sealed record SellerProfile(string? Email, string? Nickname);
+
+    private async Task<SellerProfile> GetSellerProfileAsync(string accessToken, CancellationToken cancellationToken)
     {
         // Do not dispose the injected HttpClient — it is shared with the OAuth exchange.
         var ownsClient = _httpClient is null;
@@ -484,26 +508,39 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning(
-                    "MercadoPago GET /users/me failed for seller lookup (status {StatusCode}). Falling back to no seller email.",
+                    "MercadoPago GET /users/me failed for seller lookup (status {StatusCode}). Falling back to no seller profile.",
                     (int)response.StatusCode);
-                return null;
+                return new SellerProfile(null, null);
             }
 
             using var document = JsonDocument.Parse(body);
-            if (document.RootElement.TryGetProperty("email", out var email)
-                && email.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(email.GetString()))
+            string? email = null;
+            string? nickname = null;
+            if (document.RootElement.TryGetProperty("email", out var emailEl)
+                && emailEl.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(emailEl.GetString()))
             {
-                return email.GetString();
+                email = emailEl.GetString();
             }
 
-            _logger.LogWarning("MercadoPago GET /users/me returned no seller email. Falling back to no seller email.");
-            return null;
+            if (document.RootElement.TryGetProperty("nickname", out var nickEl)
+                && nickEl.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(nickEl.GetString()))
+            {
+                nickname = nickEl.GetString();
+            }
+
+            if (email is null)
+            {
+                _logger.LogWarning("MercadoPago GET /users/me returned no seller email. Falling back to no seller email.");
+            }
+
+            return new SellerProfile(email, nickname);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MercadoPago GET /users/me failed for seller lookup. Falling back to no seller email.");
-            return null;
+            _logger.LogWarning(ex, "MercadoPago GET /users/me failed for seller lookup. Falling back to no seller profile.");
+            return new SellerProfile(null, null);
         }
         finally
         {

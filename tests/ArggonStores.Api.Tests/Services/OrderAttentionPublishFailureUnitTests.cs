@@ -37,7 +37,7 @@ public class OrderAttentionPublishFailureUnitTests
         orders.Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         orders.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lockedStatus);
+        orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(lockedStatus);
         publisher
             .Setup(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(publishError ?? new InvalidOperationException("hub down"));

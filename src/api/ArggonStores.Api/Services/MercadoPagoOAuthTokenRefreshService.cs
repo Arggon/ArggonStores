@@ -1,6 +1,7 @@
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -67,19 +68,26 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
     {
         try
         {
-            using var scope = _scopeFactory.CreateScope();
-            var oauthService = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthService>();
-            var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            // Architect M1 / ADR-0008: platform sweep lists store ids, then each store gets
+            // its own DI scope (new PosDbContext + ITenantContext + RunAs).
+            List<Guid> dueStores;
+            using (var sweepScope = _scopeFactory.CreateScope())
+            {
+                var tenant = sweepScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                using (tenant.RunAsPlatform("mercadopago-oauth-token-refresh-sweep"))
+                {
+                    var dbContext = sweepScope.ServiceProvider.GetRequiredService<PosDbContext>();
+                    var rotationCutoff = DateTime.UtcNow.AddDays(-_refreshBeforeDays);
 
-            var rotationCutoff = DateTime.UtcNow.AddDays(-_refreshBeforeDays);
-
-            var dueStores = await dbContext.StoreSettings
-                .AsNoTracking()
-                .Where(s => s.MercadoPagoEnabled == true
-                    && s.MercadoPagoRefreshTokenEncrypted != null
-                    && (s.MercadoPagoUpdatedAt == null || s.MercadoPagoUpdatedAt < rotationCutoff))
-                .Select(s => s.StoreId)
-                .ToListAsync(stoppingToken);
+                    dueStores = await dbContext.StoreSettings
+                        .AsNoTracking()
+                        .Where(s => s.MercadoPagoEnabled == true
+                            && s.MercadoPagoRefreshTokenEncrypted != null
+                            && (s.MercadoPagoUpdatedAt == null || s.MercadoPagoUpdatedAt < rotationCutoff))
+                        .Select(s => s.StoreId)
+                        .ToListAsync(stoppingToken);
+                }
+            }
 
             if (dueStores.Count == 0)
             {
@@ -91,7 +99,13 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
             foreach (var storeId in dueStores)
             {
                 stoppingToken.ThrowIfCancellationRequested();
-                await RefreshStoreAsync(oauthService, storeId, stoppingToken);
+                using var storeScope = _scopeFactory.CreateScope();
+                var tenant = storeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                using (tenant.RunAs(storeId, "mercadopago-oauth-token-refresh-store"))
+                {
+                    var oauthService = storeScope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthService>();
+                    await RefreshStoreAsync(oauthService, storeId, stoppingToken);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
@@ -109,11 +123,15 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var stateStore = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
-            var purged = await stateStore.PurgeExpiredAsync(stoppingToken);
-            if (purged > 0)
+            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("mercadopago-oauth-state-purge"))
             {
-                _logger.LogInformation("Purged {Count} expired MercadoPago OAuth link states", purged);
+                var stateStore = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
+                var purged = await stateStore.PurgeExpiredAsync(stoppingToken);
+                if (purged > 0)
+                {
+                    _logger.LogInformation("Purged {Count} expired MercadoPago OAuth link states", purged);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)

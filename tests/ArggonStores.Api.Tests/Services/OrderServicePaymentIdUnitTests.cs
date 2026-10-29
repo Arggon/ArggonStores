@@ -34,7 +34,7 @@ public class OrderServicePaymentIdUnitTests
             Orders.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
+            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
             Inventory
                 .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
@@ -91,7 +91,7 @@ public class OrderServicePaymentIdUnitTests
         var second = Assert.Single(order.PaymentTransactions, t => t.ProviderPaymentId == "222");
         Assert.Equal(PaymentStatus.Paid, second.Status);
         h.Orders.Verify(r => r.AddPaymentTransaction(It.Is<PaymentTransaction>(t => t.ProviderPaymentId == "222")), Times.Once);
-        h.Orders.Verify(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()), Times.Once);
+        h.Orders.Verify(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>()), Times.Once);
         h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -195,7 +195,7 @@ public class OrderServicePaymentIdUnitTests
     private static ArggonStores.Application.Payments.PaymentService RetryPaymentService(EcommerceOrder order, out Mock<IPaymentTransactionRepository> rows)
     {
         rows = new Mock<IPaymentTransactionRepository>();
-        rows.Setup(r => r.ListByOrderIdAsync(order.Id, It.IsAny<CancellationToken>()))
+        rows.Setup(r => r.ListByOrderIdAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.PaymentTransactions.OrderBy(t => t.CreatedAt).ToList());
         rows.Setup(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()))
             .Callback<PaymentTransaction, CancellationToken>((t, _) => order.PaymentTransactions.Add(t))
@@ -263,7 +263,7 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(row);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.True(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.True(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() => payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda"));
         Assert.Equal(ArggonStores.Application.Payments.PaymentRetryPolicy.InReviewMessage, ex.Message);
         Assert.Equal("pref-1", row.ProviderReference);
@@ -280,7 +280,7 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(ticket);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.False(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.False(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
         var (initPoint, _) = await payments.CreatePaymentPreferenceAsync(order.Id, order, "mi-tienda");
 
         Assert.Contains("pref-2", initPoint);
@@ -299,6 +299,6 @@ public class OrderServicePaymentIdUnitTests
         order.PaymentTransactions.Add(rejected);
         var payments = RetryPaymentService(order, out _);
 
-        Assert.False(await payments.HasPaymentInReviewAsync(order.Id));
+        Assert.False(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
     }
 }

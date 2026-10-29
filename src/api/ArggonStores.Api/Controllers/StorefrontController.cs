@@ -1,4 +1,5 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Payment;
@@ -10,6 +11,7 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
@@ -40,6 +42,7 @@ public class StorefrontController : ControllerBase
     private readonly IStoreService _storeService;
     private readonly IStoreSettingsService _storeSettingsService;
     private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -50,6 +53,7 @@ public class StorefrontController : ControllerBase
         IStoreService storeService,
         IStoreSettingsService storeSettingsService,
         IStoreMercadoPagoResolver mercadoPagoResolver,
+        ITenantContext tenantContext,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -59,6 +63,7 @@ public class StorefrontController : ControllerBase
         _storeService = storeService;
         _storeSettingsService = storeSettingsService;
         _mercadoPagoResolver = mercadoPagoResolver;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -275,6 +280,32 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
+
+        // ADR-0008 / #1006 S1: middleware already resolved subdomain → ITenantContext.
+        // Prefer that; keep the explicit subdomain param for request validation / cache keys.
+        if (_tenantContext.HasStore)
+        {
+            var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
+            if (fromMiddleware is not null
+                && !string.Equals(fromMiddleware, normalizedSubdomain, StringComparison.Ordinal))
+            {
+                return (null, null, BadRequest("Subdomain does not match the resolved storefront tenant."));
+            }
+
+            return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
+        }
+
+        // Middleware already looked up this subdomain and left tenant unset → unknown/inactive.
+        // Do not hit the DB a second time (PublicReadCachingTests / store-query counters).
+        var lookedUp = HttpContext.Items[TenantContextMiddleware.StorefrontLookupSubdomainItemKey] as string;
+        if (lookedUp is not null
+            && string.Equals(lookedUp, normalizedSubdomain, StringComparison.Ordinal))
+        {
+            return (null, null, NotFound("Store not found."));
+        }
+
+        // Fallback when middleware left the context unset (unit tests that construct
+        // the controller without the HTTP pipeline).
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
@@ -386,6 +417,14 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
+        // Entity path so StoreId is available for the payment-row store scope (#1036);
+        // EcommerceOrderDto intentionally omits StoreId from the public surface.
+        var orderEntity = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
+        if (orderEntity is null)
+        {
+            return NotFound();
+        }
+
         var order = await _orderService.GetOrderByTokenAsync(token, HttpContext.RequestAborted);
         if (order is null)
         {
@@ -401,7 +440,7 @@ public class StorefrontController : ControllerBase
             CreatedAt = order.CreatedAt,
             PaidAt = order.PaidAt,
             Items = order.Items,
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, HttpContext.RequestAborted)
+            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, orderEntity.StoreId, HttpContext.RequestAborted)
         };
 
         return Ok(publicOrder);
@@ -544,11 +583,22 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, expectedReason, request.ExpectedRaisedAt.Value, HttpContext.RequestAborted));
+            return Ok(await _orderService.ResolveAttentionAsync(
+                id,
+                storeId.Value,
+                userId.Value,
+                expectedReason,
+                request.ExpectedRaisedAt.Value,
+                request.StockRestores,
+                HttpContext.RequestAborted));
         }
         catch (OrderNotFoundException)
         {
             return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
         }
         catch (OrderConcurrencyException ex)
         {
