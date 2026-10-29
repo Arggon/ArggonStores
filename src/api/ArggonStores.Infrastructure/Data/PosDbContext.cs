@@ -9,7 +9,7 @@ using ArggonStores.Infrastructure.Data.Configurations.Billing;
 namespace ArggonStores.Infrastructure.Data;
 
 /// <summary>
-/// POS DbContext. ADR-0008 / #1006: S1 wires optional <see cref="ITenantContext"/>;
+/// POS DbContext. ADR-0008 / #1006: S1 wires required <see cref="ITenantContext"/> for DI;
 /// S2 will apply <c>HasQueryFilter</c> against it.
 /// </summary>
 /// <remarks>
@@ -32,18 +32,22 @@ public class PosDbContext : DbContext
     /// <summary>
     /// Design-time / test / Moq construction without a tenant. Internal so app code
     /// cannot obtain a null-tenant context at runtime (Architect Major / Security P3 on #1019).
+    /// Own body — must not chain to the public ctor with a null tenant.
     /// </summary>
     internal PosDbContext(DbContextOptions<PosDbContext> options)
-        : this(options, tenant: null)
+        : base(options)
     {
+        _tenant = null;
     }
 
     /// <summary>
-    /// Runtime DI constructor. Preferred when <see cref="ITenantContext"/> is registered.
+    /// Runtime DI constructor. <paramref name="tenant"/> is required and non-null.
     /// </summary>
-    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext? tenant)
+    /// <exception cref="ArgumentNullException">When <paramref name="tenant"/> is null.</exception>
+    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext tenant)
         : base(options)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
         _tenant = tenant;
     }
 
