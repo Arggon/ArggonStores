@@ -6,6 +6,14 @@ namespace ArggonStores.Domain.Abstractions;
 public interface IOrderRepository : IRepository<EcommerceOrder>
 {
     Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Narrow cross-store lookup: order token → owning <see cref="EcommerceOrder.StoreId"/> only
+    /// (ADR-0008 / #1006 S2). Call under <c>RunAsPlatform</c>; do all further work under
+    /// <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task<Guid?> FindStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default);
+
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetOrdersPaginatedAsync(string? status, int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);

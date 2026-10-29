@@ -1,9 +1,11 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Auth;
 using ErrorOr;
 using Moq;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
@@ -62,7 +64,16 @@ public class CustomerAccountServiceUnitTests
             _tokenGenerator.Object,
             _refreshTokenService.Object,
             _unitOfWork.Object,
-            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
+            CreateNoOpTenantContext());
+    }
+
+    private static ITenantContext CreateNoOpTenantContext()
+    {
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        tenant.Setup(t => t.RunAsPlatform(It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        return tenant.Object;
     }
 
     private static CustomerRegisterRequest BuildRegisterRequest(
@@ -117,10 +128,17 @@ public class CustomerAccountServiceUnitTests
     public async Task register_claims_most_recent_unclaimed_guest_order_matching_email()
     {
         var service = CreateService();
-        var order = new EcommerceOrder();
+        var storeId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var order = new EcommerceOrder(
+            orderId, storeId, Guid.NewGuid(), "guest-token", "Guest", "shopper@example.com", null,
+            FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, DateTime.UtcNow);
         Customer? added = null;
         _orderRepository
             .Setup(r => r.GetLatestUnclaimedByEmailAsync("shopper@example.com", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        _orderRepository
+            .Setup(r => r.GetByIdAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
         _customerRepository
             .Setup(r => r.AddAsync(It.IsAny<Customer>(), It.IsAny<CancellationToken>()))

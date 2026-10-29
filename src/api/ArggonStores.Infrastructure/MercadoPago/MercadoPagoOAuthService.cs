@@ -250,114 +250,114 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         // RunAs is allowed and keeps this path safe if invoked without a tenant.
         using (_tenantContext.RunAs(storeId, "mercadopago-oauth-refresh"))
         {
-        // Single-flight per store: the SELECT ... FOR UPDATE row lock on the
-        // store settings row prevents concurrent rotations from racing on a
-        // stale refresh token. The rotated tokens are persisted atomically
-        // within the same transaction.
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            // Single-flight per store: the SELECT ... FOR UPDATE row lock on the
+            // store settings row prevents concurrent rotations from racing on a
+            // stale refresh token. The rotated tokens are persisted atomically
+            // within the same transaction.
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        var settings = await _dbContext.StoreSettings
-            .FromSql($"""SELECT * FROM "StoreSettings" WHERE "StoreId" = {storeId} FOR UPDATE""")
-            .SingleOrDefaultAsync(cancellationToken);
+            var settings = await _dbContext.StoreSettings
+                .FromSql($"""SELECT * FROM "StoreSettings" WHERE "StoreId" = {storeId} FOR UPDATE""")
+                .SingleOrDefaultAsync(cancellationToken);
 
-        if (settings is null
-            || settings.MercadoPagoEnabled != true
-            || string.IsNullOrWhiteSpace(settings.MercadoPagoRefreshTokenEncrypted))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(Refreshed: false, RequiresReAuthorization: false);
-        }
+            if (settings is null
+                || settings.MercadoPagoEnabled != true
+                || string.IsNullOrWhiteSpace(settings.MercadoPagoRefreshTokenEncrypted))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(Refreshed: false, RequiresReAuthorization: false);
+            }
 
-        string refreshToken;
-        try
-        {
-            refreshToken = await _protector.DecryptAsync(settings.MercadoPagoRefreshTokenEncrypted, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to decrypt MercadoPago refresh token for store {StoreId}.", storeId);
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(
-                Refreshed: false,
-                RequiresReAuthorization: true,
-                Error: "No se pudo descifrar el refresh token.");
-        }
+            string refreshToken;
+            try
+            {
+                refreshToken = await _protector.DecryptAsync(settings.MercadoPagoRefreshTokenEncrypted, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to decrypt MercadoPago refresh token for store {StoreId}.", storeId);
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(
+                    Refreshed: false,
+                    RequiresReAuthorization: true,
+                    Error: "No se pudo descifrar el refresh token.");
+            }
 
-        // The SDK forwards RequestOptions.AccessToken as the client_secret in
-        // the refresh request; pass the marketplace app's client secret so the
-        // platform can rotate the seller token (never the global static).
-        var requestOptions = new RequestOptions { AccessToken = app.ClientSecret };
+            // The SDK forwards RequestOptions.AccessToken as the client_secret in
+            // the refresh request; pass the marketplace app's client secret so the
+            // platform can rotate the seller token (never the global static).
+            var requestOptions = new RequestOptions { AccessToken = app.ClientSecret };
 
-        OAuthTokenResult credential;
-        try
-        {
-            credential = await RefreshAsync(app, refreshToken, requestOptions, cancellationToken);
-        }
-        catch (MercadoPagoApiException ex)
-        {
-            var requiresReAuthorization = ex.StatusCode == 400
-                || string.Equals(ex.ApiError?.Error, InvalidGrant, StringComparison.OrdinalIgnoreCase);
-            _logger.LogWarning(ex,
-                "MercadoPago OAuth refresh failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}, RequiresReAuthorization: {RequiresReAuthorization}",
-                storeId, ex.StatusCode, ex.ApiError?.Error, requiresReAuthorization);
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(
-                Refreshed: false,
-                RequiresReAuthorization: requiresReAuthorization,
-                Error: ex.ApiError?.Error ?? ex.Message);
-        }
-        catch (OAuthTokenAcquisitionException ex)
-        {
-            var requiresReAuthorization = ex.StatusCode == 400
-                || string.Equals(ex.ErrorCode, InvalidGrant, StringComparison.OrdinalIgnoreCase);
-            _logger.LogWarning(ex.InnerException ?? ex,
-                "MercadoPago OAuth refresh failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}, RequiresReAuthorization: {RequiresReAuthorization}",
-                storeId, ex.StatusCode, ex.ErrorCode, requiresReAuthorization);
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(
-                Refreshed: false,
-                RequiresReAuthorization: requiresReAuthorization,
-                Error: ex.ErrorCode ?? (ex.InnerException?.Message ?? ex.Message));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error refreshing MercadoPago OAuth token for store {StoreId}.", storeId);
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(Refreshed: false, RequiresReAuthorization: false, Error: ex.Message);
-        }
+            OAuthTokenResult credential;
+            try
+            {
+                credential = await RefreshAsync(app, refreshToken, requestOptions, cancellationToken);
+            }
+            catch (MercadoPagoApiException ex)
+            {
+                var requiresReAuthorization = ex.StatusCode == 400
+                    || string.Equals(ex.ApiError?.Error, InvalidGrant, StringComparison.OrdinalIgnoreCase);
+                _logger.LogWarning(ex,
+                    "MercadoPago OAuth refresh failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}, RequiresReAuthorization: {RequiresReAuthorization}",
+                    storeId, ex.StatusCode, ex.ApiError?.Error, requiresReAuthorization);
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(
+                    Refreshed: false,
+                    RequiresReAuthorization: requiresReAuthorization,
+                    Error: ex.ApiError?.Error ?? ex.Message);
+            }
+            catch (OAuthTokenAcquisitionException ex)
+            {
+                var requiresReAuthorization = ex.StatusCode == 400
+                    || string.Equals(ex.ErrorCode, InvalidGrant, StringComparison.OrdinalIgnoreCase);
+                _logger.LogWarning(ex.InnerException ?? ex,
+                    "MercadoPago OAuth refresh failed for store {StoreId}. StatusCode: {StatusCode}, Error: {Error}, RequiresReAuthorization: {RequiresReAuthorization}",
+                    storeId, ex.StatusCode, ex.ErrorCode, requiresReAuthorization);
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(
+                    Refreshed: false,
+                    RequiresReAuthorization: requiresReAuthorization,
+                    Error: ex.ErrorCode ?? (ex.InnerException?.Message ?? ex.Message));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unexpected error refreshing MercadoPago OAuth token for store {StoreId}.", storeId);
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(Refreshed: false, RequiresReAuthorization: false, Error: ex.Message);
+            }
 
-        if (credential is null || string.IsNullOrWhiteSpace(credential.AccessToken))
-        {
-            _logger.LogWarning("MercadoPago OAuth refresh returned no credential for store {StoreId}.", storeId);
-            await transaction.RollbackAsync(cancellationToken);
-            return new MercadoPagoOAuthRefreshResult(
-                Refreshed: false,
-                RequiresReAuthorization: true,
-                Error: "Mercado Pago no devolvió credenciales al refrescar.");
-        }
+            if (credential is null || string.IsNullOrWhiteSpace(credential.AccessToken))
+            {
+                _logger.LogWarning("MercadoPago OAuth refresh returned no credential for store {StoreId}.", storeId);
+                await transaction.RollbackAsync(cancellationToken);
+                return new MercadoPagoOAuthRefreshResult(
+                    Refreshed: false,
+                    RequiresReAuthorization: true,
+                    Error: "Mercado Pago no devolvió credenciales al refrescar.");
+            }
 
-        var newAccessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
-        var newRefreshTokenEncrypted = string.IsNullOrWhiteSpace(credential.RefreshToken)
-            ? settings.MercadoPagoRefreshTokenEncrypted
-            : await _protector.EncryptAsync(credential.RefreshToken, cancellationToken);
+            var newAccessTokenEncrypted = await _protector.EncryptAsync(credential.AccessToken, cancellationToken);
+            var newRefreshTokenEncrypted = string.IsNullOrWhiteSpace(credential.RefreshToken)
+                ? settings.MercadoPagoRefreshTokenEncrypted
+                : await _protector.EncryptAsync(credential.RefreshToken, cancellationToken);
 
-        settings.UpdateMercadoPagoCredentials(
-            settings.MercadoPagoEnabled,
-            newAccessTokenEncrypted,
-            settings.MercadoPagoPublicKey,
-            settings.MercadoPagoWebhookSecretEncrypted,
-            settings.MercadoPagoMode,
-            settings.MercadoPagoCollectorId,
-            settings.MercadoPagoUserId,
-            newRefreshTokenEncrypted,
-            settings.MercadoPagoAuthorizedAt,
-            sellerEmail: settings.MercadoPagoSellerEmail);
+            settings.UpdateMercadoPagoCredentials(
+                settings.MercadoPagoEnabled,
+                newAccessTokenEncrypted,
+                settings.MercadoPagoPublicKey,
+                settings.MercadoPagoWebhookSecretEncrypted,
+                settings.MercadoPagoMode,
+                settings.MercadoPagoCollectorId,
+                settings.MercadoPagoUserId,
+                newRefreshTokenEncrypted,
+                settings.MercadoPagoAuthorizedAt,
+                sellerEmail: settings.MercadoPagoSellerEmail);
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
-        _logger.LogInformation("Refreshed MercadoPago OAuth credentials for store {StoreId}.", storeId);
-        return new MercadoPagoOAuthRefreshResult(Refreshed: true, RequiresReAuthorization: false);
+            _logger.LogInformation("Refreshed MercadoPago OAuth credentials for store {StoreId}.", storeId);
+            return new MercadoPagoOAuthRefreshResult(Refreshed: true, RequiresReAuthorization: false);
         }
     }
 

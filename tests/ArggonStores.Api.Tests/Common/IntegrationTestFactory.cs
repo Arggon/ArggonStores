@@ -2,6 +2,7 @@ using ArggonStores.Application.Cart;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -78,9 +79,10 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
 
-            // ADR-0008 / #1006 S2: production TenantContext starts unset (fail-closed).
-            // Integration scopes seed/verify ITenantScoped rows without HTTP middleware,
-            // so replace with a Testing default that starts as RunAsPlatform for the scope.
+            // ADR-0008 / #1006 S2: keep production TenantContext (fail-closed when unset)
+            // as the integration default so missing RunAs surfaces as test failures.
+            // Tests that truly need a platform-scoped DI default opt into
+            // TestingPlatformTenantTestFactory.
             // Middleware still nests RunAs(storeId) on authenticated / storefront requests.
             var tenantRegistration = services.SingleOrDefault(d => d.ServiceType == typeof(ITenantContext));
             if (tenantRegistration is not null)
@@ -88,7 +90,7 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
                 services.Remove(tenantRegistration);
             }
 
-            services.AddScoped<ITenantContext, TestingDefaultPlatformTenantContext>();
+            services.AddScoped<ITenantContext, TenantContext>();
         });
     }
 }

@@ -323,10 +323,21 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        return orderWithItems is null ? null : MapOrder(orderWithItems);
+        // Token-only storefront clients send no subdomain — resolve StoreId under
+        // platform, then load the order under that store (ADR-0008 / #1006 S2).
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
+        {
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            return orderWithItems is null ? null : MapOrder(orderWithItems);
+        }
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token, CancellationToken cancellationToken = default)
@@ -336,19 +347,45 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        if (orderWithItems is not null)
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
         {
-            order.Items = orderWithItems.Items;
+            return null;
         }
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
-        if (orderWithTransactions is not null)
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
         {
-            order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            if (orderWithItems is not null)
+            {
+                order.Items = orderWithItems.Items;
+            }
+            var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
+            if (orderWithTransactions is not null)
+            {
+                order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            }
+            return order;
         }
-        return order;
+    }
+
+    /// <summary>
+    /// Narrow platform lookup: order token → StoreId only. All further scoped work
+    /// must run under <c>RunAs(storeId)</c>.
+    /// </summary>
+    public async Task<Guid?> ResolveStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAsPlatform("storefront-order-token-resolve-store"))
+        {
+            return await _orderRepository.FindStoreIdByOrderTokenAsync(token, cancellationToken);
+        }
     }
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(

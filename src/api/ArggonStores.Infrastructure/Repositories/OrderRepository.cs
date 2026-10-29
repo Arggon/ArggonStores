@@ -98,6 +98,20 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .FirstOrDefaultAsync(o => o.OrderToken == token, cancellationToken);
     }
 
+    public async Task<Guid?> FindStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.OrderToken == token)
+            .Select(o => (Guid?)o.StoreId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders

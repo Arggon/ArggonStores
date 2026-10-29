@@ -49,7 +49,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

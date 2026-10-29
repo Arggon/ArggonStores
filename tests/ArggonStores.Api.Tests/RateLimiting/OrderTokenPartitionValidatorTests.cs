@@ -3,6 +3,9 @@ using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +88,9 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
             .AddInterceptors(_interceptor)
             .Options;
         services.AddSingleton(dbOptions);
+        // Options-only PosDbContext still bypasses the filter (null tenant); register a
+        // real TenantContext so the validator's RunAsPlatform scope can elevate.
+        services.AddScoped<ITenantContext>(_ => new TenantContext(NullLogger<TenantContext>.Instance));
         services.AddScoped(_ => new PosDbContext(dbOptions));
         _services = services.BuildServiceProvider();
     }

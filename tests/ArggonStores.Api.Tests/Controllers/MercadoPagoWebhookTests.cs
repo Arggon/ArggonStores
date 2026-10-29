@@ -1034,7 +1034,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    private sealed class MercadoPagoWebhookTestFactory : IntegrationTestFactory
+    private sealed class MercadoPagoWebhookTestFactory : TestingPlatformTenantTestFactory
     {
         private readonly string _lockConnectionString;
         private readonly bool _cancelBeforeLock;

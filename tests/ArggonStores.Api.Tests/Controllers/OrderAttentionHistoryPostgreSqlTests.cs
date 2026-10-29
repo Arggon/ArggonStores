@@ -31,7 +31,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
     public OrderAttentionHistoryPostgreSqlTests(PostgreSqlDatabaseFixture<OrderAttentionHistoryPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

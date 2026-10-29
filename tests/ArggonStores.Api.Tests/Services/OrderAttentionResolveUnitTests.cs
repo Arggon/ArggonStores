@@ -262,7 +262,10 @@ public class OrderAttentionResolveUnitTests
         AddPaidRow(order, "222");
         order.RaiseAttention(OrderAttentionReason.DoubleCharge, DateTime.UtcNow);
         var h = new Harness(order);
+        h.Orders.Setup(r => r.FindStoreIdByOrderTokenAsync("order-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(StoreId);
         h.Orders.Setup(r => r.GetByTokenAsync("order-token", It.IsAny<CancellationToken>())).ReturnsAsync(order);
+        h.Orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
 
         var dto = await h.Service.GetOrderByTokenAsync("order-token");
 

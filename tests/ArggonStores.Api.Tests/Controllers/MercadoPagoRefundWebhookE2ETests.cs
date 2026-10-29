@@ -684,7 +684,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         }
     }
 
-    private sealed class E2EFactory(string connectionString, PaymentTruth truth) : IntegrationTestFactory(connectionString)
+    private sealed class E2EFactory(string connectionString, PaymentTruth truth) : TestingPlatformTenantTestFactory(connectionString)
     {
         public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Logs { get; } = new();
 

@@ -444,60 +444,73 @@ public class StorefrontController : ControllerBase
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
-
-        var order = !string.IsNullOrWhiteSpace(token)
-            ? await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted)
-            : null;
-
-        if (order is null)
+        if (string.IsNullOrWhiteSpace(token))
         {
             return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        if (order.Id != orderId)
+        // Token-only path: no subdomain on the request. Resolve StoreId under platform,
+        // then do all EcommerceOrders / StoreSettings work under that store.
+        var storeId = await _orderService.ResolveStoreIdByOrderTokenAsync(token, HttpContext.RequestAborted);
+        if (storeId is null)
         {
-            return BadRequest("Order ID mismatch.");
+            return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        try
+        using (_tenantContext.RunAs(storeId.Value, "storefront-payment-preference"))
         {
-            var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
-            if (storeDto is null)
+            var order = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
+
+            if (order is null)
             {
-                // No subdomain → gateway omits storefront back_urls (same as unset base).
-                // OrderId/StoreId only — no tokens, emails or preference payloads.
-                _logger.LogWarning(
-                    "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
-                    orderId,
-                    order.StoreId);
+                return BadRequest("Valid X-Order-Token header is required.");
             }
 
-            // #884: pass only the order's own store subdomain; the gateway builds the
-            // back_urls from configuration, never from the request Host header.
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
-
-            _logger.LogInformation(
-                "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
-                orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
-
-            var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
-            var storePublicKey = credentials?.PublicKey ?? string.Empty;
-
-            return Ok(new PaymentPreferenceResponse
+            if (order.Id != orderId)
             {
-                InitPoint = initPoint,
-                PreferenceId = preferenceId,
-                PublicKey = storePublicKey
-            });
-        }
-        // Exception details stay server-side (logged); anonymous clients only ever
-        // see the generic message (task-issue-40). Gateway/infrastructure messages
-        // from InvalidOperationException can carry internal MercadoPago details.
-        catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
-        {
-            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+                return BadRequest("Order ID mismatch.");
+            }
 
-            return BadRequest(AnonymousPaymentPreferenceError);
+            try
+            {
+                var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
+                if (storeDto is null)
+                {
+                    // No subdomain → gateway omits storefront back_urls (same as unset base).
+                    // OrderId/StoreId only — no tokens, emails or preference payloads.
+                    _logger.LogWarning(
+                        "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
+                        orderId,
+                        order.StoreId);
+                }
+
+                // #884: pass only the order's own store subdomain; the gateway builds the
+                // back_urls from configuration, never from the request Host header.
+                var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
+
+                _logger.LogInformation(
+                    "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
+                    orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
+
+                var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
+                var storePublicKey = credentials?.PublicKey ?? string.Empty;
+
+                return Ok(new PaymentPreferenceResponse
+                {
+                    InitPoint = initPoint,
+                    PreferenceId = preferenceId,
+                    PublicKey = storePublicKey
+                });
+            }
+            // Exception details stay server-side (logged); anonymous clients only ever
+            // see the generic message (task-issue-40). Gateway/infrastructure messages
+            // from InvalidOperationException can carry internal MercadoPago details.
+            catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+
+                return BadRequest(AnonymousPaymentPreferenceError);
+            }
         }
     }
 

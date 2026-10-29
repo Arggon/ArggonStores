@@ -7,9 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ArggonStores.Tests.Common;
 
 /// <summary>
-/// Integration factory that keeps production <see cref="TenantContext"/> (fail-closed when
-/// unset) instead of <see cref="TestingDefaultPlatformTenantContext"/>. Use for anonymous /
-/// no-middleware regression tests that must prove a missing RunAs surfaces as 500.
+/// Explicit production <see cref="TenantContext"/> factory (same fail-closed default as
+/// <see cref="IntegrationTestFactory"/> after #1006 S2 round 3). Kept so regression suites
+/// can name the intent; optional configure hooks for stubs / antiforgery.
 /// </summary>
 public class ProductionTenantTestFactory : IntegrationTestFactory
 {
