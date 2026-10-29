@@ -1,0 +1,39 @@
+@using ArggonStores.Shared.Formatting
+
+<div class="space-y-1 min-w-0">
+    <p class="font-headline text-2xl sm:text-3xl md:text-4xl font-extrabold text-on-surface tracking-tight price-num [overflow-wrap:anywhere]">
+        <span class="sr-only">Precio final </span>
+        <span>@FeeLabel</span>
+        @if (!string.IsNullOrEmpty(Period))
+        {
+            <span class="text-base font-semibold text-on-surface-variant">@Period</span>
+        }
+    </p>
+    <p class="text-sm font-semibold text-on-surface">Precio final</p>
+    <p class="text-xs font-bold uppercase tracking-[0.08em] text-on-surface" aria-hidden="true">PRECIO SIN IMPUESTOS NACIONALES</p>
+    <p class="sr-only">Precio sin impuestos nacionales</p>
+    <p class="text-sm text-on-surface-variant price-num [overflow-wrap:anywhere]">
+        <span>@FeeLabel</span>
+        @if (!string.IsNullOrEmpty(Period))
+        {
+            <span> @Period</span>
+        }
+    </p>
+    <p class="sr-only">Factura C, sin discriminación de IVA</p>
+    @if (ShowFacturaLine)
+    {
+        <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Régimen Factura C (monotributo, sin IVA discriminado). Emisión electrónica de comprobantes de la suscripción: próximamente.</p>
+    }
+</div>
+
+@code {
+    [Parameter] public decimal AmountArs { get; set; }
+    [Parameter] public bool DesdePrefix { get; set; }
+    [Parameter] public string Period { get; set; } = "/mes";
+    [Parameter] public bool ShowFacturaLine { get; set; } = true;
+    [Parameter] public string? FeeOverride { get; set; }
+
+    private string FeeLabel => string.IsNullOrEmpty(FeeOverride)
+        ? SubscriptionFeeFormat.FormatWhole(AmountArs, DesdePrefix)
+        : FeeOverride;
+}

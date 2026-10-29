@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Domain.Abstractions;
@@ -297,13 +298,26 @@ public class StoresController : ControllerBase
     /// <summary>
     /// Published Merchant Agreement + DPA version ids for signup checkboxes (#1004 / #975).
     /// Anonymous so Create Store can render the click-wrap before an account exists.
+    /// PublicRead rate limit + 400 for unsupported locale (Security P3 on #1020;
+    /// endpoint originated in #1009 and ships the hardening here).
     /// </summary>
     [HttpGet("agreement-versions")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     [ProducesResponseType(typeof(MerchantAgreementCurrentVersionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MerchantAgreementCurrentVersionsDto>> GetAgreementVersions(
         [FromQuery] string? locale = null)
-        => Ok(await _merchantAgreementAcceptance.GetCurrentVersionsAsync(locale, HttpContext.RequestAborted));
+    {
+        try
+        {
+            return Ok(await _merchantAgreementAcceptance.GetCurrentVersionsAsync(locale, HttpContext.RequestAborted));
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
 
     /// <summary>
     /// Whether the caller's store has accepted the currently published Terms and DPA (#1004).
