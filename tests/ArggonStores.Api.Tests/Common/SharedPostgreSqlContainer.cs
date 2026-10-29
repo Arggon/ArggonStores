@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Threading;
 using Testcontainers.PostgreSql;
 
@@ -21,6 +22,13 @@ namespace ArggonStores.Tests.Common;
 /// <c>AssemblyLoadContext.Unloading</c> hooks — those race coverlet's process-exit
 /// flush and zero out Domain/Application hits. The labeled CI <c>always()</c>
 /// cleanup remains the safety net for crashed or truncated runs.
+/// <para>
+/// Retain count and <c>_container</c> share <see cref="Gate"/>: a last
+/// <see cref="ReleaseAsync"/> re-checks the count under the lock before detaching,
+/// so a concurrent <see cref="Retain"/> cannot observe a container that is about
+/// to be disposed. After detach, the next <see cref="Container"/> access starts a
+/// fresh instance.
+/// </para>
 /// </remarks>
 public static class SharedPostgreSqlContainer
 {
@@ -31,6 +39,7 @@ public static class SharedPostgreSqlContainer
 
     /// <summary>
     /// The single shared PostgreSQL 16 container, started lazily on first use.
+    /// After a last-release detach, a subsequent access builds a fresh container.
     /// </summary>
     public static PostgreSqlContainer Container
     {
@@ -82,41 +91,68 @@ public static class SharedPostgreSqlContainer
     /// <summary>
     /// Registers one fixture/class as a user of the shared container. Pair with
     /// exactly one <see cref="ReleaseAsync"/> when that fixture/class finishes.
+    /// Count updates run under <see cref="Gate"/> so they serialize with detach.
     /// </summary>
-    public static void Retain() => Interlocked.Increment(ref _retainCount);
-
-    /// <summary>
-    /// Drops one retain lease. When the last lease is released, stops and removes
-    /// the shared container with a bounded timeout so coverlet can still flush on
-    /// process exit. Safe if never retained (no-op when count is already zero).
-    /// </summary>
-    public static async Task ReleaseAsync()
+    public static void Retain()
     {
-        var remaining = Interlocked.Decrement(ref _retainCount);
-        if (remaining > 0)
+        lock (Gate)
         {
-            return;
+            _retainCount++;
         }
-
-        if (remaining < 0)
-        {
-            Interlocked.Exchange(ref _retainCount, 0);
-            return;
-        }
-
-        await DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Stops and removes the shared container if it was started. Safe to call
-    /// more than once. Bounded so a hung Docker stop cannot block coverlet flush.
-    /// CI also removes any leftover via the labeled cleanup step.
+    /// Drops one retain lease. When the last lease is released, detaches the
+    /// shared container under <see cref="Gate"/> (only if the count is still 0)
+    /// and stops it with a bounded timeout outside the lock so coverlet can still
+    /// flush on process exit. A concurrent <see cref="Retain"/> after detach gets
+    /// a fresh container on next access. Safe if never retained (no-op when count
+    /// is already zero).
+    /// </summary>
+    public static async Task ReleaseAsync()
+    {
+        PostgreSqlContainer? toDispose = null;
+        lock (Gate)
+        {
+            if (_retainCount <= 0)
+            {
+                _retainCount = 0;
+                return;
+            }
+
+            _retainCount--;
+            if (_retainCount == 0)
+            {
+                toDispose = _container;
+                _container = null;
+            }
+        }
+
+        if (toDispose is null)
+        {
+            return;
+        }
+
+        await DisposeContainerAsync(toDispose).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stops and removes the shared container if it was started and no retainers
+    /// remain. Safe to call more than once. Bounded so a hung Docker stop cannot
+    /// block coverlet flush. CI also removes any leftover via the labeled cleanup
+    /// step. Re-checks the retain count under <see cref="Gate"/> before detaching
+    /// so a concurrent <see cref="Retain"/> is not left holding a disposed instance.
     /// </summary>
     public static async Task DisposeAsync()
     {
         PostgreSqlContainer? container;
         lock (Gate)
         {
+            if (_retainCount != 0)
+            {
+                return;
+            }
+
             container = _container;
             _container = null;
         }
@@ -126,13 +162,33 @@ public static class SharedPostgreSqlContainer
             return;
         }
 
+        await DisposeContainerAsync(container).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Current retain count. Exposed for concurrency tests of the Gate protocol.
+    /// </summary>
+    internal static int RetainCount
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _retainCount;
+            }
+        }
+    }
+
+    private static async Task DisposeContainerAsync(PostgreSqlContainer container)
+    {
         try
         {
             await container.DisposeAsync().AsTask().WaitAsync(DisposeTimeout).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
             // Best-effort: CI always() cleanup removes labeled leftovers.
+            Debug.WriteLine($"SharedPostgreSqlContainer dispose: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

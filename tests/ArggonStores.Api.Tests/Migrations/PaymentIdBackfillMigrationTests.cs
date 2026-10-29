@@ -31,11 +31,19 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         SharedPostgreSqlContainer.Retain();
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
-        await context.Database.MigrateAsync();
-        await SeedBaseAsync();
+        try
+        {
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+            await context.Database.MigrateAsync();
+            await SeedBaseAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()

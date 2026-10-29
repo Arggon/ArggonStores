@@ -53,12 +53,22 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        // Retain before migrate so a concurrent last-release cannot dispose under us.
+        // xUnit skips DisposeAsync when InitializeAsync throws — release in catch.
         SharedPostgreSqlContainer.Retain();
-        _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
+        try
+        {
+            _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
 
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
+            await using var context = CreateContext();
+            await context.Database.MigrateAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
