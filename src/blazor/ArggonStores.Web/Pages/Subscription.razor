@@ -35,7 +35,7 @@
         <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status">
             <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Sin suscripción en el servidor</h2>
             <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Todavía no hay una fila de suscripción para esta tienda (Billing:SubscriptionsEnabled / #973).
+                Todavía no hay una fila de suscripción para esta tienda (Billing:SubscriptionsEnabled).
                 Las pantallas de estado se muestran cuando el backend crea el trial al registrar.
             </p>
             <a href="/marketplace/planes" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Ver planes</a>
@@ -201,7 +201,7 @@
                 @if (s is "AwaitingPaymentMethod" or "ReadOnly" or "Suspended" or "PastDue")
                 {
                     <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
-                            disabled title="Exportación: endpoint pendiente (#973)">
+                            disabled title="Exportación: endpoint pendiente">
                         Exportar datos de mi tienda
                     </button>
                 }
@@ -227,7 +227,7 @@
             else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
             {
                 <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5 / #987).
+                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5).
                 </p>
             }
         }
@@ -278,7 +278,7 @@
         <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
             <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE ARREPENTIMIENTO</h2>
             <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Dentro de los 10 días corridos desde el primer contrato pago, el arrepentimiento es sin costo para vos: se reintegra el cobro correspondiente. Si ya se emitió Factura C de ese cobro, se documenta con Nota de crédito C.
+                Dentro de los 10 días corridos desde el primer contrato pago, el arrepentimiento es sin costo para vos: se reintegra el total cobrado. Si ya se emitió Factura C de ese cobro, se documenta con Nota de crédito C.
                 Durante la prueba gratis (sin cobro) usá el BOTÓN DE BAJA DE SERVICIO.
             </p>
             <label class="block text-sm font-semibold" for="arrep-note">Nota opcional</label>
@@ -313,7 +313,7 @@
             {
                 // Server claimed Ok without código — do not show a false "registrada" panel (#973 / Disp. 954 art. 5).
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
-                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite (#973)."
+                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
                     : result.Message;
             }
             else
@@ -344,7 +344,7 @@
             else if (result.Ok)
             {
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
-                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite (#973)."
+                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
                     : result.Message;
             }
             else

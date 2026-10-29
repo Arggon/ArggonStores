@@ -3,17 +3,36 @@
     <p class="text-sm text-on-surface-variant mb-3 [overflow-wrap:anywhere]">@Note</p>
     <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
         <a class="inline-flex items-center justify-center box-border w-full sm:w-auto max-w-full min-h-11 min-w-11 px-3 py-2 rounded-full border-2 border-on-surface bg-on-surface text-on-dark font-headline font-extrabold text-[0.7rem] tracking-wide uppercase text-center [overflow-wrap:anywhere]"
-           href="@BajaHref">BOTÓN DE BAJA DE SERVICIO</a>
+           href="@SafeBajaHref">BOTÓN DE BAJA DE SERVICIO</a>
         <a class="inline-flex items-center justify-center box-border w-full sm:w-auto max-w-full min-h-11 min-w-11 px-3 py-2 rounded-full border-2 border-on-surface bg-surface-container-lowest text-on-surface font-headline font-extrabold text-[0.7rem] tracking-wide uppercase text-center [overflow-wrap:anywhere]"
-           href="@ArrepHref">BOTÓN DE ARREPENTIMIENTO</a>
+           href="@SafeArrepHref">BOTÓN DE ARREPENTIMIENTO</a>
     </div>
     <p class="mt-2 text-xs text-on-surface-variant [overflow-wrap:anywhere]">Etiquetas exactas según Disp. 954/2025.</p>
 </section>
 
 @code {
+    private const string DefaultBajaHref = "/inventory/subscription?view=baja";
+    private const string DefaultArrepHref = "/inventory/subscription?view=arrepentimiento";
+
     [Parameter] public string Title { get; set; } = "Tus derechos";
     [Parameter] public string Note { get; set; } = "Siempre visibles. Sin pasos extras para llegar acá.";
-    [Parameter] public string BajaHref { get; set; } = "/inventory/subscription?view=baja";
-    [Parameter] public string ArrepHref { get; set; } = "/inventory/subscription?view=arrepentimiento";
+    [Parameter] public string BajaHref { get; set; } = DefaultBajaHref;
+    [Parameter] public string ArrepHref { get; set; } = DefaultArrepHref;
     [Parameter] public string HeadingId { get; set; } = "rights-h";
+
+    private string SafeBajaHref => LocalRelativeOrDefault(BajaHref, DefaultBajaHref);
+    private string SafeArrepHref => LocalRelativeOrDefault(ArrepHref, DefaultArrepHref);
+
+    /// <summary>Local relative path only: starts with "/" but not "//", no scheme. Security P3 on #1020.</summary>
+    private static string LocalRelativeOrDefault(string? value, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return fallback;
+        var v = value.Trim();
+        if (!v.StartsWith('/') || v.StartsWith("//", StringComparison.Ordinal))
+            return fallback;
+        if (v.Contains(':', StringComparison.Ordinal))
+            return fallback;
+        return v;
+    }
 }

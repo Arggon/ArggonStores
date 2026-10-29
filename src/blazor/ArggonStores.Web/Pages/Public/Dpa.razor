@@ -1,0 +1,49 @@
+@page "/dpa"
+@layout Layouts.PublicLayout
+@inject IStoreCrudService StoreService
+
+<PageTitle>Anexo A — Encargado de tratamiento (DPA) - ArggonStores</PageTitle>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 min-w-0">
+    <h1 class="font-headline text-3xl sm:text-4xl font-extrabold tracking-tight mb-4 [overflow-wrap:anywhere]">Anexo A — Encargado de tratamiento (DPA)</h1>
+    <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">
+        Este anexo forma parte del Acuerdo con el Comercio. Regula el tratamiento de datos personales de clientes finales cuando ArggonStores actúa como encargado (Ley 25.326 art. 25).
+    </p>
+    @if (_versions is null && !_failed)
+    {
+        <p class="text-sm text-on-surface-variant" role="status">Cargando versión publicada…</p>
+    }
+    else if (_failed || _versions is null)
+    {
+        <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">No pudimos cargar la versión publicada del DPA.</p>
+    }
+    else
+    {
+        <p class="text-sm text-on-surface mb-4 [overflow-wrap:anywhere]">
+            Versión publicada: <strong class="font-semibold">@_versions.DpaVersion</strong>
+            (locale @_versions.Locale).
+        </p>
+        <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">
+            El texto completo del anexo se publica con el Acuerdo. Mientras tanto, revisá también los
+            <a class="underline" href="/terms">Términos</a> y la
+            <a class="underline" href="/privacy">Política de privacidad</a>.
+        </p>
+    }
+</section>
+
+@code {
+    private MerchantAgreementCurrentVersionsDto? _versions;
+    private bool _failed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _versions = await StoreService.GetAgreementVersionsAsync("es-AR");
+        }
+        catch
+        {
+            _failed = true;
+        }
+    }
+}

@@ -41,7 +41,9 @@ public class PlansPageTest : BunitContext
         Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
         Assert.Contains("Tus derechos", cut.Markup);
-        Assert.Contains("#739", cut.Markup);
+        Assert.Contains("próximamente", cut.Markup);
+        Assert.Contains("conforme a los Términos §4.1.4", cut.Markup);
+        Assert.DoesNotContain("#739", cut.Markup);
         Assert.DoesNotContain("!", cut.Markup);
         Assert.DoesNotContain("IVA incluido", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }

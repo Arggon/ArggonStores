@@ -100,10 +100,10 @@
             {
                 <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
             }
-            <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Los precios son finales (régimen Factura C). Emisión electrónica pendiente (#739). Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
+            <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
             <div class="flex flex-wrap gap-2 pt-2">
                 <Button Variant="secondary" Size="lg" OnClick="() => _step = 1" class="rounded-xl">Volver</Button>
-                <Button Variant="gradient" Size="lg" OnClick="() => _step = 3" class="rounded-xl">Continuar</Button>
+                <Button Variant="gradient" Size="lg" OnClick="GoToConfirm" class="rounded-xl">Continuar</Button>
             </div>
         </div>
     }
@@ -136,19 +136,32 @@
 
             <ConsumerRightsStrip HeadingId="signup-rights-h" />
 
-            <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
-                <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
-                <span class="[overflow-wrap:anywhere]">
-                    Acepto el <a class="underline" href="/terms" target="_blank" rel="noopener">Acuerdo con el Comercio (Términos)</a>
-                    y declaro tener autoridad para vincular a la tienda (#1009).
-                </span>
-            </label>
-            <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
-                <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
-                <span class="[overflow-wrap:anywhere]">
-                    Acepto el Anexo A — Encargado de tratamiento (DPA / Ley 25.326), publicado junto a los Términos (#1009).
-                </span>
-            </label>
+            @if (_agreementVersions is null && !_agreementVersionsFailed)
+            {
+                <p class="text-sm text-on-surface-variant" role="status">Cargando versiones del Acuerdo y del DPA…</p>
+            }
+            else if (_agreementVersionsFailed || _agreementVersions is null)
+            {
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">No pudimos cargar las versiones publicadas del Acuerdo y del DPA. Reintentá en un momento.</p>
+            }
+            else
+            {
+                <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                    <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
+                    <span class="[overflow-wrap:anywhere]">
+                        Acepto el <a class="underline" href="/terms" target="_blank" rel="noopener">Acuerdo con el Comercio (Términos)</a>
+                        <span class="text-on-surface-variant">versión @_agreementVersions.TermsVersion</span>
+                        y declaro tener autoridad para vincular a la tienda.
+                    </span>
+                </label>
+                <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                    <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
+                    <span class="[overflow-wrap:anywhere]">
+                        Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)</a>
+                        <span class="text-on-surface-variant">versión @_agreementVersions.DpaVersion</span>.
+                    </span>
+                </label>
+            }
             @if (_subscriptionsEnabled)
             {
                 <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
@@ -189,12 +202,17 @@
     private bool _consentTrial;
     private bool _subscriptionsEnabled;
     private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
+    private MerchantAgreementCurrentVersionsDto? _agreementVersions;
+    private bool _agreementVersionsFailed;
 
     private SubscriptionPlanDto? _b0 =>
         _plans.FirstOrDefault(p => string.Equals(p.Code, "B0", StringComparison.OrdinalIgnoreCase));
 
     private bool CanSubmit =>
-        _acceptTerms && _acceptDpa && (!_subscriptionsEnabled || _consentTrial);
+        _agreementVersions is not null
+        && _acceptTerms
+        && _acceptDpa
+        && (!_subscriptionsEnabled || _consentTrial);
 
     private void GoToStep2()
     {
@@ -219,11 +237,42 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    private void GoToConfirm()
+    {
+        error = null;
+        _step = 3;
+        // Server contract (#1004): checkboxes start unticked whenever the published versions are shown.
+        _acceptTerms = false;
+        _acceptDpa = false;
+        _consentTrial = false;
+        _ = LoadAgreementVersionsAsync();
+    }
+
+    private async Task LoadAgreementVersionsAsync()
+    {
+        _agreementVersionsFailed = false;
+        try
+        {
+            _agreementVersions = await StoreService.GetAgreementVersionsAsync("es-AR");
+            // Keep boxes unticked after load (CheckboxStartedUnticked).
+            _acceptTerms = false;
+            _acceptDpa = false;
+        }
+        catch
+        {
+            _agreementVersions = null;
+            _agreementVersionsFailed = true;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task Submit()
     {
         if (!CanSubmit)
         {
-            error = "Marcá la aceptación de Términos y DPA (#1009) para continuar.";
+            error = _agreementVersions is null
+                ? "Esperá a que carguen las versiones del Acuerdo y del DPA, o reintentá."
+                : "Marcá la aceptación de Términos y DPA para continuar.";
             return;
         }
 
@@ -234,7 +283,7 @@
         {
             request.AcceptTerms = _acceptTerms;
             request.AcceptDpa = _acceptDpa;
-            request.Locale = "es-AR";
+            request.Locale = string.IsNullOrWhiteSpace(_agreementVersions?.Locale) ? "es-AR" : _agreementVersions.Locale;
             var response = await StoreService.RegisterStoreAsync(request);
             Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }

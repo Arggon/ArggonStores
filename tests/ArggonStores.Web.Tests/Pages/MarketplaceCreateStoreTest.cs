@@ -1,6 +1,7 @@
 using ArggonStores.Web.Pages.Marketplace;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Billing;
+using ArggonStores.Shared.Store;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -19,6 +20,16 @@ public class MarketplaceCreateStoreTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto
+            {
+                TermsVersion = "2026-10-28-draft-744",
+                DpaVersion = "2026-10-28-draft-744",
+                Locale = "es-AR",
+                TermsSha256 = "abc",
+                DpaSha256 = "def",
+                CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+            });
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton<IMarketplaceClientService>(Mock.Of<IMarketplaceClientService>());
         _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
@@ -66,8 +77,13 @@ public class MarketplaceCreateStoreTest : BunitContext
         var buttons = cut.FindAll("button").ToList();
         buttons.Last(b => b.TextContent.Contains("Continuar", StringComparison.Ordinal)).Click();
         cut.WaitForAssertion(() => Assert.Contains("Confirmación", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("2026-10-28-draft-744", cut.Markup));
+        Assert.Contains(@"href=""/terms""", cut.Markup);
+        Assert.Contains(@"href=""/dpa""", cut.Markup);
+        Assert.DoesNotContain("#1009", cut.Markup);
         // Re-query after each change — Blazor re-renders invalidate FindAll handles.
         var n = cut.FindAll("input[type=checkbox]").Count;
+        Assert.True(n >= 2, $"Expected AcceptTerms/AcceptDpa checkboxes, found {n}");
         for (var i = 0; i < n; i++)
             cut.FindAll("input[type=checkbox]")[i].Change(true);
     }

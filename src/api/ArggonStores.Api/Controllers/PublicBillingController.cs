@@ -2,6 +2,7 @@ using ArggonStores.Api.Filters;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Application.Billing;
 using ArggonStores.Shared.Billing;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
@@ -19,6 +20,7 @@ public sealed class PublicBillingController : ControllerBase
     public PublicBillingController(ISubscriptionBillingQueries queries) => _queries = queries;
 
     [HttpGet("plans")]
+    [AllowAnonymous]
     [OutputCache(PolicyName = CachePolicies.PublicRead)]
     [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
