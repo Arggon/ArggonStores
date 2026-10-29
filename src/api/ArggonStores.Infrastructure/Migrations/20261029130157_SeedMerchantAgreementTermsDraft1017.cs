@@ -7,8 +7,14 @@ namespace ArggonStores.Infrastructure.Migrations
 {
     /// <summary>
     /// #1017: append-only seed of Merchant Agreement (Terms) snapshots
-    /// <c>2026-10-29-draft-1017</c> (authority statement). Leaves draft-744 rows intact.
-    /// lock_timeout 5s. Down disables the append-only trigger briefly to remove only these rows.
+    /// <c>2026-10-29-draft-1017</c> (authority + Legal §5.2 wording). Leaves draft-744 rows intact.
+    /// lock_timeout 5s on Up/Down.
+    /// <para>
+    /// Down is a <b>dev-only rollback</b> (Security P3): production never Downs past a Legal seed.
+    /// <c>DISABLE TRIGGER</c> takes a table-wide ACCESS EXCLUSIVE lock and applies to all sessions
+    /// until the transaction commits — not session-private. Use only under that lock_timeout and
+    /// only to delete the two draft-1017 Ids seeded here.
+    /// </para>
     /// </summary>
     public partial class SeedMerchantAgreementTermsDraft1017 : Migration
     {
@@ -23,7 +29,8 @@ namespace ArggonStores.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            // Table is append-only (UPDATE/DELETE blocked by trigger). Session-disable for this Down only.
+            // Dev-only rollback. DISABLE TRIGGER is table-wide ACCESS EXCLUSIVE until commit
+            // (affects all sessions, not just this one). Re-ENABLE before the transaction ends.
             migrationBuilder.Sql(
                 """ALTER TABLE "MerchantAgreementDocuments" DISABLE TRIGGER "trg_MerchantAgreementDocuments_append_only";""");
             migrationBuilder.Sql(

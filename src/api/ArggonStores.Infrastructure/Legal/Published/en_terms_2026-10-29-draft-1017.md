@@ -75,7 +75,7 @@ Details on instructions, security, sub-processors, retention and end of processi
 
 5.1. The Merchant accepts this Agreement and Annex A actively at onboarding (checkbox + version + timestamp), per #744.
 
-5.2. Acceptance is persisted append-only (`MerchantAgreementAcceptances`) with version, SHA-256 of the published text, locale, accepter role, checkbox-label version and a server UTC timestamp (#1004 / #1009). Whoever accepts this Agreement and Annex A on behalf of the Merchant declares that they have sufficient authority to bind the Merchant.
+5.2. Acceptance is recorded immutably with the version and digital fingerprint (SHA-256) of the accepted text, the language, the role of the accepter, the checkbox-label version, and the server date and time. Whoever accepts this Agreement and Annex A on behalf of the Merchant declares that they have sufficient authority to bind the Merchant.
 
 ---
 

@@ -10,7 +10,10 @@ namespace ArggonStores.Tests.Legal;
 /// <summary>
 /// Legal #1009 follow-up / Reviewer M1: embedded click-wrap snapshots under
 /// <c>Infrastructure/Legal/Published/</c> must match the publicly rendered
-/// Terms/DPA markdown under <c>docs/{locale}/legal/</c>, byte-for-byte.
+/// Terms/DPA markdown under <c>docs/{locale}/legal/</c>, byte-for-byte, for the
+/// <b>current</b> Options versions. Superseded manifest entries (prior Terms drafts)
+/// keep their snapshot SHAs pinned against the on-disk Published file so historical
+/// digests cannot drift silently (Data N3 / Security P3).
 /// Hashes are over the raw UTF-8 LF bytes (no <c>\r\n</c> normalization) so they
 /// match the migration seed and
 /// <see cref="MerchantAgreementDocument.ComputeSha256Hex(ReadOnlySpan{byte})"/>.
@@ -76,6 +79,8 @@ public class PublishedLegalSnapshotDriftTests
         Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var currentCount = 0;
+        var supersededCount = 0;
         foreach (var entry in doc.RootElement.EnumerateArray())
         {
             var name = entry.GetProperty("name").GetString()!;
@@ -83,26 +88,16 @@ public class PublishedLegalSnapshotDriftTests
             var version = entry.GetProperty("version").GetString()!;
             var sha = entry.GetProperty("sha").GetString()!;
             var file = entry.GetProperty("file").GetString()!;
+            var superseded = entry.TryGetProperty("superseded", out var s) && s.ValueKind == JsonValueKind.True;
 
             Assert.Equal(64, sha.Length);
-            Assert.Equal(ExpectedOptionsVersion(name), version);
 
             var embeddedPath = Path.Combine(publishedDir, file);
             Assert.True(File.Exists(embeddedPath), $"missing embedded snapshot {file}");
 
-            var publicPath = PublicDocPath(root, locale, name);
-            Assert.True(File.Exists(publicPath), $"missing public doc {publicPath}");
-
             // Raw bytes only — no CRLF normalization. Seed/runtime/manifest must agree.
             var diskBytes = File.ReadAllBytes(embeddedPath);
-            var publicBytes = File.ReadAllBytes(publicPath);
             var resourceBytes = ReadEmbeddedResourceBytes(file);
-
-            Assert.True(
-                diskBytes.AsSpan().SequenceEqual(publicBytes),
-                $"Embedded snapshot {file} differs from public {publicPath}. " +
-                "Bump MerchantAgreementOptions version, copy the public text into Legal/Published, " +
-                "update published-manifest.json + seed SHAs, then re-seed.");
 
             Assert.True(
                 diskBytes.AsSpan().SequenceEqual(resourceBytes),
@@ -111,18 +106,40 @@ public class PublishedLegalSnapshotDriftTests
             Assert.DoesNotContain(diskBytes, b => b == (byte)'\r');
 
             var diskSha = MerchantAgreementDocument.ComputeSha256Hex(diskBytes);
-            var publicSha = MerchantAgreementDocument.ComputeSha256Hex(publicBytes);
             var resourceSha = MerchantAgreementDocument.ComputeSha256Hex(resourceBytes);
             var stringSha = MerchantAgreementDocument.ComputeSha256Hex(Encoding.UTF8.GetString(diskBytes));
 
             Assert.Equal(sha, diskSha);
-            Assert.Equal(sha, publicSha);
             Assert.Equal(sha, resourceSha);
             Assert.Equal(sha, stringSha);
+
+            if (superseded)
+            {
+                // Historical draft: pin SHA against Published only; must not be the Options current.
+                Assert.NotEqual(ExpectedOptionsVersion(name), version);
+                supersededCount++;
+            }
+            else
+            {
+                Assert.Equal(ExpectedOptionsVersion(name), version);
+
+                var publicPath = PublicDocPath(root, locale, name);
+                Assert.True(File.Exists(publicPath), $"missing public doc {publicPath}");
+                var publicBytes = File.ReadAllBytes(publicPath);
+                Assert.True(
+                    diskBytes.AsSpan().SequenceEqual(publicBytes),
+                    $"Embedded snapshot {file} differs from public {publicPath}. " +
+                    "Bump MerchantAgreementOptions version, copy the public text into Legal/Published, " +
+                    "update published-manifest.json + seed SHAs, then re-seed.");
+                Assert.Equal(sha, MerchantAgreementDocument.ComputeSha256Hex(publicBytes));
+                currentCount++;
+            }
 
             Assert.True(seen.Add($"{locale}:{name}:{version}"), $"duplicate manifest entry {locale}/{name}/{version}");
         }
 
-        Assert.Equal(4, seen.Count);
+        Assert.Equal(4, currentCount);
+        Assert.Equal(2, supersededCount);
+        Assert.Equal(6, seen.Count);
     }
 }

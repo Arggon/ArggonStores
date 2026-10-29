@@ -73,7 +73,7 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 
 5.1. El Comercio acepta este Acuerdo y el Anexo A de forma activa al onboarding (casilla + versión + marca de tiempo), según el requisito de #744.
 
-5.2. La aceptación se persiste de forma append-only (`MerchantAgreementAcceptances`) con versión, SHA-256 del texto publicado, locale, rol del aceptante, versión del texto de la casilla y marca de tiempo UTC del servidor (#1004 / #1009). Quien acepta este Acuerdo y el Anexo A en nombre de El Comercio declara contar con facultades suficientes para obligarlo.
+5.2. La aceptación queda registrada de forma inalterable con la versión y la huella digital (SHA-256) del texto aceptado, el idioma, el rol de quien acepta, la versión del texto de la casilla y la fecha y hora del servidor. Quien acepta este Acuerdo y el Anexo A en nombre de El Comercio declara contar con facultades suficientes para obligarlo.
 
 ---
 
