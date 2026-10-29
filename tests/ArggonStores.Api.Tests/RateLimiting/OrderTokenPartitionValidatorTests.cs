@@ -77,9 +77,15 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
         }
 
         var services = new ServiceCollection();
-        services.AddDbContext<PosDbContext>(options => options
+        // Options-only PosDbContext ctor is internal (Architect Major); tests have
+        // InternalsVisibleTo — construct explicitly so this cache harness need not
+        // wire ITenantContext / logging.
+        var dbOptions = new DbContextOptionsBuilder<PosDbContext>()
             .UseNpgsql(_fixture.ConnectionString)
-            .AddInterceptors(_interceptor));
+            .AddInterceptors(_interceptor)
+            .Options;
+        services.AddSingleton(dbOptions);
+        services.AddScoped(_ => new PosDbContext(dbOptions));
         _services = services.BuildServiceProvider();
     }
 

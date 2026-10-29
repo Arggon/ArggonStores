@@ -11,6 +11,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -71,6 +73,7 @@ public class StorefrontOrderConflictTests
             storeService.Object,
             new Mock<IStoreSettingsService>().Object,
             new Mock<IStoreMercadoPagoResolver>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             NullLogger<StorefrontController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }

@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -7,9 +8,55 @@ using ArggonStores.Infrastructure.Data.Configurations.Billing;
 
 namespace ArggonStores.Infrastructure.Data;
 
+/// <summary>
+/// POS DbContext. ADR-0008 / #1006: S1 wires required <see cref="ITenantContext"/> for DI;
+/// S2 will apply <c>HasQueryFilter</c> against it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>S2 fail-closed invariant:</b> a null or unset tenant must <b>throw</b> (refuse the
+/// query), never mean "skip the filter" or return all rows. Filter wiring must use a
+/// fail-closed accessor — never <c>if (_tenant is null) /* no filter */</c>.
+/// </para>
+/// <para>
+/// The options-only constructor is <c>internal</c> (design-time factory + tests via
+/// InternalsVisibleTo). Application code and the API host resolve the public two-arg
+/// constructor through DI so <see cref="TenantContext"/> is non-null at runtime.
+/// </para>
+/// </remarks>
 public class PosDbContext : DbContext
 {
-    public PosDbContext(DbContextOptions<PosDbContext> options) : base(options) { }
+    // Held for ADR-0008 S2 HasQueryFilter. S1 does not apply filters.
+    private readonly ITenantContext? _tenant;
+
+    /// <summary>
+    /// Design-time / test / Moq construction without a tenant. Internal so app code
+    /// cannot obtain a null-tenant context at runtime (Architect Major / Security P3 on #1019).
+    /// Own body — must not chain to the public ctor with a null tenant.
+    /// </summary>
+    internal PosDbContext(DbContextOptions<PosDbContext> options)
+        : base(options)
+    {
+        _tenant = null;
+    }
+
+    /// <summary>
+    /// Runtime DI constructor. <paramref name="tenant"/> is required and non-null.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">When <paramref name="tenant"/> is null.</exception>
+    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext tenant)
+        : base(options)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        _tenant = tenant;
+    }
+
+    /// <summary>
+    /// Tenant for this DbContext instance (ADR-0008 S2 filter wiring). Non-null when
+    /// resolved from the API host DI; may be null only for design-time/tests using the
+    /// internal options-only constructor.
+    /// </summary>
+    internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Category> Categories => Set<Category>();
