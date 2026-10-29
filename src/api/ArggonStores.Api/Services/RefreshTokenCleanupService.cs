@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -58,6 +59,8 @@ public class RefreshTokenCleanupService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("refresh-token-cleanup");
             var repository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 

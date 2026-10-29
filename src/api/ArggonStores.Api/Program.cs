@@ -621,6 +621,9 @@ app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+// ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
+// resolves subdomain → ITenantContext.RunAs.
+app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -652,6 +655,19 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
     ResponseWriter = WriteSanitizedResponse
 });
+
+if (app.Environment.IsEnvironment("Testing"))
+{
+    app.MapGet("/__test/tenant-context", (ArggonStores.Domain.Tenancy.ITenantContext tenant) =>
+    {
+        return Results.Json(new
+        {
+            hasStore = tenant.HasStore,
+            isPlatform = tenant.IsPlatform,
+            storeId = tenant.HasStore ? tenant.StoreId : (Guid?)null
+        });
+    });
+}
 
 app.MapControllers();
 app.MapHub<OrdersHub>("/hubs/orders");

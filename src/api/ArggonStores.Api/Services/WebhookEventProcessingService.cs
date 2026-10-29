@@ -1,6 +1,7 @@
 using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -85,6 +86,8 @@ public class WebhookEventProcessingService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            tenant.RunAsPlatform("webhook-claim-pending");
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
             var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
 
@@ -99,6 +102,15 @@ public class WebhookEventProcessingService : BackgroundService
             foreach (var webhookEvent in claimedEvents)
             {
                 stoppingToken.ThrowIfCancellationRequested();
+                if (webhookEvent.StoreId is Guid eventStoreId)
+                {
+                    tenant.RunAs(eventStoreId, "webhook-process-event");
+                }
+                else
+                {
+                    tenant.RunAsPlatform("webhook-process-event-no-store");
+                }
+
                 await ProcessClaimedEventAsync(webhookEvent, processor, repository, stoppingToken);
             }
         }
@@ -172,6 +184,8 @@ public class WebhookEventProcessingService : BackgroundService
             _lastRetentionSweepUtc = DateTime.UtcNow;
 
             using var scope = _scopeFactory.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("webhook-purge-aged-processed");
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
             var cutoff = DateTime.UtcNow.AddDays(-_retentionDays);
             var purged = await repository.DeleteProcessedOlderThanAsync(cutoff, stoppingToken);

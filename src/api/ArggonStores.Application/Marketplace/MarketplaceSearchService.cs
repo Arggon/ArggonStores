@@ -1,4 +1,5 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
@@ -8,14 +9,20 @@ namespace ArggonStores.Application.Marketplace;
 public class MarketplaceSearchService : IMarketplaceSearchService
 {
     private readonly IMarketplaceSearchRepository _searchRepository;
+    private readonly ITenantContext _tenantContext;
 
-    public MarketplaceSearchService(IMarketplaceSearchRepository searchRepository)
+    public MarketplaceSearchService(
+        IMarketplaceSearchRepository searchRepository,
+        ITenantContext tenantContext)
     {
         _searchRepository = searchRepository;
+        _tenantContext = tenantContext;
     }
 
     public async Task<PaginatedResponse<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
     {
+        // Cross-store public directory (ADR-0008 / #1006 §1.3).
+        _tenantContext.RunAsPlatform("marketplace-search");
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
 
         if (string.IsNullOrWhiteSpace(query))

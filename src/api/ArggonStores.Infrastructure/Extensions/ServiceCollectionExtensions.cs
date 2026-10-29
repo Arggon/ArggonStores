@@ -4,6 +4,8 @@ using ArggonStores.Application.Common;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
@@ -64,6 +66,9 @@ public static class ServiceCollectionExtensions
                 dbOptions.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
             });
         }
+
+        // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
+        services.AddScoped<ITenantContext, TenantContext>();
 
         services.AddDistributedMemoryCache();
         services.AddRepositories();

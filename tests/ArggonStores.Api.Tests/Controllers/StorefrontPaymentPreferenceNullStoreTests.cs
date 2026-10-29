@@ -12,7 +12,10 @@ using ArggonStores.Shared.Store;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -82,6 +85,7 @@ public class StorefrontPaymentPreferenceNullStoreTests
             storeService.Object,
             Mock.Of<IStoreSettingsService>(),
             mercadoPagoResolver.Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             logger.Object);
         controller.ControllerContext = new ControllerContext
         {

@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -29,6 +30,8 @@ public class MercadoPagoHealthCheck : IHealthCheck
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("health-mercadopago");
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
 

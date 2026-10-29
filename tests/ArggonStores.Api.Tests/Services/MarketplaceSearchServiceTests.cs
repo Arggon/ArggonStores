@@ -2,6 +2,9 @@ using ArggonStores.Application.Marketplace;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Store;
 using Moq;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
@@ -94,7 +97,8 @@ public class MarketplaceSearchServiceTests
 
     private static MarketplaceSearchService CreateService(IMarketplaceSearchRepository repo)
     {
-        return new MarketplaceSearchService(repo);
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        return new MarketplaceSearchService(repo, tenant);
     }
 
     [Fact]

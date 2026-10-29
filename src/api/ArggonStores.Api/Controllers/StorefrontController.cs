@@ -1,4 +1,5 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Payment;
@@ -10,6 +11,7 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
@@ -40,6 +42,7 @@ public class StorefrontController : ControllerBase
     private readonly IStoreService _storeService;
     private readonly IStoreSettingsService _storeSettingsService;
     private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -50,6 +53,7 @@ public class StorefrontController : ControllerBase
         IStoreService storeService,
         IStoreSettingsService storeSettingsService,
         IStoreMercadoPagoResolver mercadoPagoResolver,
+        ITenantContext tenantContext,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -59,6 +63,7 @@ public class StorefrontController : ControllerBase
         _storeService = storeService;
         _storeSettingsService = storeSettingsService;
         _mercadoPagoResolver = mercadoPagoResolver;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -275,6 +280,17 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
+
+        // ADR-0008 / #1006 S1: middleware already resolved subdomain → ITenantContext.
+        // Prefer that; keep the explicit subdomain param for request validation / cache keys.
+        if (_tenantContext.HasStore)
+        {
+            var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
+            return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
+        }
+
+        // Fallback when middleware left the context unset (unknown/inactive store, or
+        // unit tests that construct the controller without the HTTP pipeline).
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)

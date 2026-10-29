@@ -1,4 +1,5 @@
 using ArggonStores.Application.Orders;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -62,6 +63,8 @@ public class OrderReservationExpiryService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("order-reservation-expiry-sweep");
             var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
             var cancelled = await orders.ExpireStaleReservationsAsync(_cardTtl, _cashTtl, cancellationToken: stoppingToken);
 

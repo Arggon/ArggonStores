@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -9,7 +10,18 @@ namespace ArggonStores.Infrastructure.Data;
 
 public class PosDbContext : DbContext
 {
-    public PosDbContext(DbContextOptions<PosDbContext> options) : base(options) { }
+    // Held for ADR-0008 S2 HasQueryFilter. S1 does not apply filters; optional so
+    // design-time PosDbContextFactory and tests that new PosDbContext(options) keep working.
+    private readonly ITenantContext? _tenant;
+
+    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext? tenant = null)
+        : base(options)
+    {
+        _tenant = tenant;
+    }
+
+    /// <summary>Optional tenant for this DbContext instance (ADR-0008 S2 filter wiring).</summary>
+    internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Category> Categories => Set<Category>();

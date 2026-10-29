@@ -1,6 +1,7 @@
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -68,6 +69,8 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            tenant.RunAsPlatform("mercadopago-oauth-token-refresh-sweep");
             var oauthService = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthService>();
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
@@ -91,6 +94,7 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
             foreach (var storeId in dueStores)
             {
                 stoppingToken.ThrowIfCancellationRequested();
+                tenant.RunAs(storeId, "mercadopago-oauth-token-refresh-store");
                 await RefreshStoreAsync(oauthService, storeId, stoppingToken);
             }
         }
@@ -109,6 +113,8 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("mercadopago-oauth-state-purge");
             var stateStore = scope.ServiceProvider.GetRequiredService<IMercadoPagoOAuthStateStore>();
             var purged = await stateStore.PurgeExpiredAsync(stoppingToken);
             if (purged > 0)
