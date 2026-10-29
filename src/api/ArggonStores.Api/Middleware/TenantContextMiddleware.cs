@@ -18,6 +18,12 @@ public sealed class TenantContextMiddleware
 {
     public const string NormalizedSubdomainItemKey = "TenantNormalizedSubdomain";
 
+    /// <summary>
+    /// Set to the normalized subdomain after middleware performs a storefront lookup,
+    /// including unknown/inactive stores. Controllers use this to avoid a second DB hit.
+    /// </summary>
+    public const string StorefrontLookupSubdomainItemKey = "TenantStorefrontLookupSubdomain";
+
     private readonly RequestDelegate _next;
 
     public TenantContextMiddleware(RequestDelegate next)
@@ -25,19 +31,15 @@ public sealed class TenantContextMiddleware
         _next = next;
     }
 
-    public async Task InvokeAsync(
-        HttpContext context,
-        ITenantContext tenant,
-        IStoreService storeService)
+    public async Task InvokeAsync(HttpContext context, ITenantContext tenant)
     {
-        if (context.Request.Path.StartsWithSegments("/api/storefront"))
+        // Resolve IStoreService only on storefront (and the Testing probe). Bare
+        // WebApplicationFactory hosts in Testing omit PosDbContext; injecting
+        // IStoreService on every request would 500 anonymous config endpoints.
+        if (context.Request.Path.StartsWithSegments("/api/storefront")
+            || (IsTestingTenantProbe(context) && context.Request.Query.ContainsKey("subdomain")))
         {
-            await SetFromStorefrontSubdomainAsync(context, tenant, storeService);
-        }
-        else if (IsTestingTenantProbe(context)
-                 && context.Request.Query.ContainsKey("subdomain"))
-        {
-            // Testing probe with ?subdomain= exercises the storefront resolution path.
+            var storeService = context.RequestServices.GetRequiredService<IStoreService>();
             await SetFromStorefrontSubdomainAsync(context, tenant, storeService);
         }
         else if (context.User.Identity?.IsAuthenticated == true
@@ -74,6 +76,10 @@ public sealed class TenantContextMiddleware
         }
 
         var normalized = subdomain.Trim().ToLowerInvariant();
+        // Always record the lookup key so ResolveRequiredStoreAsync can skip a
+        // duplicate GetBySubdomain when the store was unknown/inactive.
+        context.Items[StorefrontLookupSubdomainItemKey] = normalized;
+
         var store = await storeService.GetBySubdomainAsync(normalized, context.RequestAborted);
         if (store is null || !store.IsActive)
         {

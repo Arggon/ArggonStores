@@ -295,8 +295,17 @@ public class StorefrontController : ControllerBase
             return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
         }
 
-        // Fallback when middleware left the context unset (unknown/inactive store, or
-        // unit tests that construct the controller without the HTTP pipeline).
+        // Middleware already looked up this subdomain and left tenant unset → unknown/inactive.
+        // Do not hit the DB a second time (PublicReadCachingTests / store-query counters).
+        var lookedUp = HttpContext.Items[TenantContextMiddleware.StorefrontLookupSubdomainItemKey] as string;
+        if (lookedUp is not null
+            && string.Equals(lookedUp, normalizedSubdomain, StringComparison.Ordinal))
+        {
+            return (null, null, NotFound("Store not found."));
+        }
+
+        // Fallback when middleware left the context unset (unit tests that construct
+        // the controller without the HTTP pipeline).
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)

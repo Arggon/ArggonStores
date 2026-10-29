@@ -14,7 +14,15 @@ public class PosDbContext : DbContext
     // design-time PosDbContextFactory and tests that new PosDbContext(options) keep working.
     private readonly ITenantContext? _tenant;
 
-    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext? tenant = null)
+    // Options-only ctor kept for Moq proxies, design-time factory, and tests that
+    // construct PosDbContext without a tenant. Runtime DI prefers the two-arg ctor
+    // when ITenantContext is registered (most-specific resolvable constructor).
+    public PosDbContext(DbContextOptions<PosDbContext> options)
+        : this(options, tenant: null)
+    {
+    }
+
+    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext? tenant)
         : base(options)
     {
         _tenant = tenant;
