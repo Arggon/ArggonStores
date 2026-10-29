@@ -20,7 +20,7 @@ public sealed class BillingOptions
     /// <summary>End-of-trial Suspended threshold (days from GraceStartedAt). Trial only.</summary>
     public int SuspendDays { get; set; } = 14;
 
-    /// <summary>Operational retention after Suspend (trial path). Default 90.</summary>
+    /// <summary>Operational retention after Suspend (trial path). Default 90 from GraceStartedAt.</summary>
     public int RetentionDaysAfterSuspend { get; set; } = 90;
 
     /// <summary>
@@ -35,6 +35,12 @@ public sealed class BillingOptions
     /// <summary>PastDue → Suspended when now &gt;= GraceStartedAt + this many days (Option B = 30).</summary>
     public int PastDueSuspendFromDay { get; set; } = 30;
 
-    /// <summary>PastDue retention days (Option B = 90). Gap job / purge later slices.</summary>
+    /// <summary>PastDue retention days from GraceStartedAt (Option B = 90).</summary>
     public int PastDueRetentionDays { get; set; } = 90;
+
+    /// <summary>
+    /// Days before <c>TrialEndsAt</c> to emit reminder stubs (<c>PARAM_TRIAL_REMINDER_DAYS</c>).
+    /// Real email is #1005; Slice 4 only appends audit events.
+    /// </summary>
+    public int[] TrialReminderDaysBeforeEnd { get; set; } = [14, 7, 1];
 }

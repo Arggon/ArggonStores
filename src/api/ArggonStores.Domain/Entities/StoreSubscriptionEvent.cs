@@ -27,6 +27,12 @@ public sealed class StoreSubscriptionEvent
         public const string TrialStarted = "trial-started";
         public const string TrialEndedAwaiting = "trial-ended-awaiting";
         public const string AccessModeSet = "access-mode-set";
+        public const string EnteredReadOnly = "entered-read-only";
+        public const string EnteredSuspended = "entered-suspended";
+        public const string RetentionStarted = "retention-started";
+        public const string TrialReminder14d = "trial-reminder-14d";
+        public const string TrialReminder7d = "trial-reminder-7d";
+        public const string TrialReminder1d = "trial-reminder-1d";
     }
 
     public static StoreSubscriptionEvent Create(

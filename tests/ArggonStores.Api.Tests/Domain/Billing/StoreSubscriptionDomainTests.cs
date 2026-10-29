@@ -35,11 +35,14 @@ public class StoreSubscriptionDomainTests
     {
         var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
         var later = Now.AddMonths(3).AddHours(1);
-        sub.EnterAwaitingPaymentMethodEndOfTrial(later);
+        var evt = sub.EnterAwaitingPaymentMethodEndOfTrial(later);
         Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, sub.Status);
         Assert.Equal(SubscriptionAccessMode.EndOfTrialGrace, sub.AccessMode);
         Assert.Equal(sub.TrialEndsAt, sub.GraceStartedAt);
         Assert.NotEqual(later, sub.GraceStartedAt);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.TrialEndedAwaiting, evt.Reason);
+        Assert.Equal(SubscriptionStatus.Trial, evt.FromStatus);
+        Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, evt.ToStatus);
     }
 
     [Theory]
@@ -87,11 +90,88 @@ public class StoreSubscriptionDomainTests
             sub.SetAccessMode(SubscriptionAccessMode.BillingOnly));
     }
 
-    /// <summary>Slice 1 has no Suspended/Cancelled transitions yet; set Status for ADR allowlist tests.</summary>
-    private static void SetStatus(StoreSubscription sub, SubscriptionStatus status)
+    [Fact]
+    public void T_sub_5_EnterReadOnly_FromEndOfTrialGrace_ClearsAccessMode_SetsReadOnlySince()
     {
-        var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status))
-            ?? throw new InvalidOperationException("Status property missing.");
-        prop.SetValue(sub, status);
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
+        var at = Now.AddMonths(3).AddDays(7);
+        var evt = sub.EnterReadOnly(at);
+        Assert.Equal(SubscriptionStatus.ReadOnly, sub.Status);
+        Assert.Null(sub.AccessMode);
+        Assert.Equal(at, sub.ReadOnlySince);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.EnteredReadOnly, evt.Reason);
+        Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, evt.FromStatus);
+    }
+
+    [Fact]
+    public void T_sub_5b_EnterReadOnly_FromBillingOnly_Throws()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        SetStatus(sub, SubscriptionStatus.Suspended);
+        sub.EnterAwaitingPaymentMethodBillingOnly(Now.AddDays(1));
+        Assert.Throws<DomainValidationException>(() => sub.EnterReadOnly(Now.AddDays(2)));
+    }
+
+    [Fact]
+    public void T_sub_5c_EnterReadOnly_FromPastDue_Ok()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        SetStatus(sub, SubscriptionStatus.PastDue);
+        SetProp(sub, nameof(StoreSubscription.GraceStartedAt), Now);
+        var at = Now.AddDays(15);
+        var evt = sub.EnterReadOnly(at);
+        Assert.Equal(SubscriptionStatus.ReadOnly, sub.Status);
+        Assert.Equal(SubscriptionStatus.PastDue, evt.FromStatus);
+    }
+
+    [Fact]
+    public void T_sub_6_EnterSuspended_FromReadOnly_SetsSuspendedSince()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
+        sub.EnterReadOnly(Now.AddMonths(3).AddDays(7));
+        var at = Now.AddMonths(3).AddDays(14);
+        var evt = sub.EnterSuspended(at);
+        Assert.Equal(SubscriptionStatus.Suspended, sub.Status);
+        Assert.Equal(at, sub.SuspendedSince);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.EnteredSuspended, evt.Reason);
+    }
+
+    [Fact]
+    public void T_sub_7_StartRetention_FromSuspended_CancelsWithRetentionElapsed()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
+        sub.EnterReadOnly(Now.AddMonths(3).AddDays(7));
+        sub.EnterSuspended(Now.AddMonths(3).AddDays(14));
+        var at = Now.AddMonths(3).AddDays(90);
+        var evt = sub.StartRetention(at);
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.RetentionElapsed, sub.CancelReason);
+        Assert.Equal(at, sub.CancelledAt);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.RetentionStarted, evt.Reason);
+    }
+
+    [Fact]
+    public void T_sub_7b_StartRetention_DoesNotFlipIsActive_Contract()
+    {
+        // Domain has no Store.IsActive reference; retention only mutates subscription fields.
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
+        sub.EnterReadOnly(Now.AddMonths(3).AddDays(7));
+        sub.EnterSuspended(Now.AddMonths(3).AddDays(14));
+        sub.StartRetention(Now.AddMonths(3).AddDays(90));
+        Assert.Null(typeof(StoreSubscription).GetProperty("IsActive"));
+    }
+
+    private static void SetStatus(StoreSubscription sub, SubscriptionStatus status) =>
+        SetProp(sub, nameof(StoreSubscription.Status), status);
+
+    private static void SetProp(object target, string name, object? value)
+    {
+        var prop = typeof(StoreSubscription).GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException(name);
+        prop.SetValue(target, value);
     }
 }

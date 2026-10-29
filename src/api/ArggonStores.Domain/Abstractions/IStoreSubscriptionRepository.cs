@@ -7,4 +7,22 @@ public interface IStoreSubscriptionRepository
     Task AddAsync(StoreSubscription subscription, CancellationToken cancellationToken = default);
     Task AddEventAsync(StoreSubscriptionEvent subscriptionEvent, CancellationToken cancellationToken = default);
     Task<StoreSubscription?> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>Tracked load for gap-job mutations. Call under <c>RunAs(storeId)</c>.</summary>
+    Task<StoreSubscription?> GetTrackedByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Platform sweep: StoreIds that may need a lifecycle tick. Must run under
+    /// <c>RunAsPlatform</c>; uses <c>IgnoreQueryFilters</c> so ADR-0008 (#1038) tenant
+    /// filters do not hide candidates.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(
+        DateTime nowUtc,
+        int reminderHorizonDays,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> HasEventWithReasonAsync(
+        Guid storeSubscriptionId,
+        string reason,
+        CancellationToken cancellationToken = default);
 }
