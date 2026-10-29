@@ -38,7 +38,7 @@
 | `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); **TODO (eng):** no account-delete job (#742) | Not POS `StoreCustomer` |
 | `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
-| `EcommerceOrders` | Name, email, phone?, shipping address, notes?, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); **TODO:** purge (#1003); Merchant export missing (#1002) | `StoreId`-scoped |
+| `EcommerceOrders` | Name, email, phone?, shipping address, notes?, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); **TODO:** purge (#1003) | `StoreId`-scoped |
 | `EcommerceOrderItems` | `ProductName` (not personal data of a natural person) | — | — | Order line detail | — | With the order | No natural-person PII |
 | `PaymentTransactions` | Provider ids, amounts, statuses; **no PAN/CVV** | Related to order | **Processor** / payment metadata | MP collection | Instructions + payment trail | With order / platform fiscal archive when applicable | Defined in `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Merchant's customer | **Processor** | POS / Clientes list | Merchant instructions | Merchant ops policy | |
@@ -78,7 +78,7 @@ Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A �
 
 ## Engineering surprises / gaps
 
-Same list as the Spanish inventory: missing Merchant export (#1002), 90-day purge (#1003), click-wrap persistence (#1004), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), 90-day purge (#1003), click-wrap persistence (#1004), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
 
 ---
 

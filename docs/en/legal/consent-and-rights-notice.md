@@ -62,7 +62,7 @@ Purposes necessary to provide the service and meet legal duties are disclosed in
 
 For Merchant customer data under Annex A, data subjects should contact the **Merchant** first. ArggonStores will assist within product capabilities (Annex A §A.9).
 
-Merchant data export promised in Terms still has **no endpoint/UI on `dev`** (#1002).
+Merchant data export (CSV/JSON) for every account state shipped in [#1023](https://github.com/Arggon/ArggonStores/pull/1023) (merge `6100a05b`). Manager UI: **Datos → Exportar**. Follow-ups: streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025), export indexes [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
 
 ---
 
