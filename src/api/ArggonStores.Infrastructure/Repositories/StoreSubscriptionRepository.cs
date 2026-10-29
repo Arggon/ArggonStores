@@ -18,5 +18,5 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
         await _db.StoreSubscriptionEvents.AddAsync(subscriptionEvent, cancellationToken);
 
     public Task<StoreSubscription?> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-        _db.StoreSubscriptions.FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
+        _db.StoreSubscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 }

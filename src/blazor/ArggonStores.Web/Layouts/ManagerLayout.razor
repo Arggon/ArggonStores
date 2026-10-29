@@ -8,6 +8,7 @@
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject IJSRuntime JS
 @inject ILogger<ManagerLayout> Logger
+@inject IStoreAccessState StoreAccess
 
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -49,9 +50,12 @@
                     Ecommerce no disponible
                 </button>
             }
-            <a href="/pos" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS">
-                <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
-            </a>
+            @if (StoreAccess.CanCreatePosSale)
+            {
+                <a href="/pos" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS" data-testid="manager-pos-link">
+                    <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
+                </a>
+            }
             <div class="hidden sm:block text-right">
                 <p class="text-xs font-bold text-white">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
                 <p class="text-[10px] text-white/50">Gerente de tienda</p>
@@ -61,6 +65,13 @@
             </button>
         </div>
     </header>
+
+    @if (StoreAccess.ShowAccessBanner)
+    {
+        <div class="bg-warning-container text-on-warning-container px-4 py-2 text-sm" role="status" data-testid="store-access-banner">
+            @StoreAccess.BannerText
+        </div>
+    }
 
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
@@ -209,6 +220,8 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     protected override async Task OnInitializedAsync()
     {
+        await StoreAccess.EnsureLoadedAsync();
+
         // Same Escape binding as PosLayout: the mobile sidebar closes no matter
         // where focus rests (spec keyboard-navigation-060).
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(

@@ -57,6 +57,24 @@ public class ManagerLayoutTest : BunitContext
         return keyboard;
     }
 
+
+    private static Mock<IStoreAccessState> StoreAccessMock()
+    {
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(a => a.Loaded).Returns(true);
+        access.SetupGet(a => a.SubscriptionsEnabled).Returns(false);
+        access.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        access.SetupGet(a => a.CanCreatePosSale).Returns(true);
+        access.SetupGet(a => a.CanStaffCashierLogin).Returns(true);
+        access.SetupGet(a => a.CanBrowseStorefront).Returns(true);
+        access.SetupGet(a => a.CanUseBilling).Returns(true);
+        access.SetupGet(a => a.CanExport).Returns(true);
+        access.SetupGet(a => a.ShowAccessBanner).Returns(false);
+        access.SetupGet(a => a.BannerText).Returns(string.Empty);
+        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        return access;
+    }
+
     private Mock<IAuthState> AuthMock()
     {
         _authIsAuthenticated = true;
@@ -106,6 +124,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -121,6 +140,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: false).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -137,6 +157,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -165,6 +186,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -192,6 +214,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -218,6 +241,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(keyboard.Object);
+        Services.AddSingleton(StoreAccessMock().Object);
     }
 
     [Fact]
@@ -501,6 +525,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 

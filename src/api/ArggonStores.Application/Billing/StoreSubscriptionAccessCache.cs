@@ -1,0 +1,34 @@
+using ArggonStores.Domain.Abstractions;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace ArggonStores.Application.Billing;
+
+public sealed class StoreSubscriptionAccessCache : IStoreSubscriptionAccessCache
+{
+    public static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+
+    private readonly IStoreSubscriptionRepository _subscriptions;
+    private readonly IMemoryCache _cache;
+
+    public StoreSubscriptionAccessCache(IStoreSubscriptionRepository subscriptions, IMemoryCache cache)
+    {
+        _subscriptions = subscriptions;
+        _cache = cache;
+    }
+
+    public async Task<StoreSubscriptionView?> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        var key = CacheKey(storeId);
+        if (_cache.TryGetValue(key, out StoreSubscriptionView? cached))
+            return cached;
+
+        var sub = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken);
+        var view = sub is null ? null : StoreSubscriptionView.From(sub);
+        _cache.Set(key, view, CacheTtl);
+        return view;
+    }
+
+    public void Invalidate(Guid storeId) => _cache.Remove(CacheKey(storeId));
+
+    private static string CacheKey(Guid storeId) => $"store-access:{storeId:N}";
+}

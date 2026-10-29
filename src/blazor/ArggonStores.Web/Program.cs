@@ -109,6 +109,7 @@ builder.Services.AddSingleton<IAuthState, AuthState>();
 // TokenManager — the subscription that keeps OnRefreshNeeded from being dead code.
 builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
+builder.Services.AddScoped<IStoreAccessState, StoreAccessState>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
 // Singleton: consumed by singleton AuthState (see note above).

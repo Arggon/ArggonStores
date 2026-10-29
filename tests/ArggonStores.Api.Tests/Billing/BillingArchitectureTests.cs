@@ -54,4 +54,27 @@ public class BillingArchitectureTests
             .ToList();
         Assert.Empty(refs);
     }
+
+    [Fact]
+    public void T_arch_2_StaffControllersResolveAllowKinds_OrHaveDefaults()
+    {
+        var controllersDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Controllers");
+        var gateFilter = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Filters", "StoreAccessGateFilter.cs");
+        Assert.True(File.Exists(gateFilter));
+        var gateText = File.ReadAllText(gateFilter);
+        // Default map must list every staff RequireStore controller name.
+        foreach (var name in new[]
+                 {
+                     "Products", "Categories", "Customers", "Dashboard", "Sales", "Cash",
+                     "Reports", "Stores", "Storefront", "WebhookEventsAdmin", "Billing"
+                 })
+        {
+            Assert.True(gateText.Contains($"\"{name}\"", StringComparison.Ordinal),
+                $"StoreAccessGateFilter default map missing controller {name}");
+        }
+
+        Assert.True(Directory.Exists(controllersDir));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "ReportsController.cs")));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "BillingController.cs")));
+    }
 }
