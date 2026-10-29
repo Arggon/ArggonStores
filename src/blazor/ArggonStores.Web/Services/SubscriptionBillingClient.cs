@@ -22,6 +22,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         return new PublicBillingCatalogDto
         {
             SubscriptionsEnabled = false,
+            SelfServiceCancelEnabled = false,
             Plans = Array.Empty<SubscriptionPlanDto>(),
         };
     }

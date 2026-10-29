@@ -61,5 +61,7 @@ public sealed record SubscriptionActionResultDto
 public sealed record PublicBillingCatalogDto
 {
     public bool SubscriptionsEnabled { get; init; }
+    /// <summary>When false, UI must hide baja/arrepentimiento controls (#745 A / #973).</summary>
+    public bool SelfServiceCancelEnabled { get; init; }
     public IReadOnlyList<SubscriptionPlanDto> Plans { get; init; } = Array.Empty<SubscriptionPlanDto>();
 }

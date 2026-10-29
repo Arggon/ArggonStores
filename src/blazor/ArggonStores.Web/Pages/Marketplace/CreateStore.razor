@@ -134,7 +134,10 @@
                 <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
             }
 
-            <ConsumerRightsStrip HeadingId="signup-rights-h" />
+            @if (_selfServiceCancelEnabled)
+            {
+                <ConsumerRightsStrip HeadingId="signup-rights-h" />
+            }
 
             @if (_agreementVersions is null && !_agreementVersionsFailed)
             {
@@ -201,6 +204,7 @@
     private bool _acceptDpa;
     private bool _consentTrial;
     private bool _subscriptionsEnabled;
+    private bool _selfServiceCancelEnabled;
     private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
     private MerchantAgreementCurrentVersionsDto? _agreementVersions;
     private bool _agreementVersionsFailed;
@@ -233,6 +237,7 @@
     {
         var catalog = await Billing.GetPublishedCatalogAsync();
         _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+        _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
         _plans = catalog.Plans;
         await InvokeAsync(StateHasChanged);
     }

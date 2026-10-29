@@ -16,17 +16,20 @@
         </div>
     </div>
 
-    <ConsumerRightsStrip Title="Tus derechos" />
+    @if (_selfServiceCancelEnabled)
+    {
+        <ConsumerRightsStrip Title="Tus derechos" />
+    }
 
     @if (_loading)
     {
         <div class="flex justify-center py-12"><LoadingSpinner /></div>
     }
-    else if (_view is "baja" or "baja-ok")
+    else if (_selfServiceCancelEnabled && (_view is "baja" or "baja-ok"))
     {
         @RenderBaja()
     }
-    else if (_view is "arrepentimiento" or "arrep-ok" or "arrep-closed")
+    else if (_selfServiceCancelEnabled && (_view is "arrepentimiento" or "arrep-ok" or "arrep-closed"))
     {
         @RenderArrepentimiento()
     }
@@ -62,8 +65,11 @@
                     }
                     desde el @FormatDate(_sub.BandChangeEffectiveAt). El cambio es automático. Podés irte sin costo antes.
                 </p>
-                <a class="mt-3 inline-flex items-center justify-center min-h-11 px-3 rounded-full border-2 border-on-surface bg-on-surface text-on-dark font-headline font-extrabold text-[0.7rem] uppercase"
-                   href="/inventory/subscription?view=baja">BOTÓN DE BAJA DE SERVICIO</a>
+                @if (_selfServiceCancelEnabled)
+                {
+                    <a class="mt-3 inline-flex items-center justify-center min-h-11 px-3 rounded-full border-2 border-on-surface bg-on-surface text-on-dark font-headline font-extrabold text-[0.7rem] uppercase"
+                       href="/inventory/subscription?view=baja">BOTÓN DE BAJA DE SERVICIO</a>
+                }
             </aside>
         }
 
@@ -111,6 +117,7 @@
 @code {
     private StoreSubscriptionDto? _sub;
     private bool _loading = true;
+    private bool _selfServiceCancelEnabled;
     private string _view = "status";
     private string? _banner;
     private string? _actionError;
@@ -124,6 +131,10 @@
         ParseView();
         try
         {
+            var catalog = await Billing.GetPublishedCatalogAsync();
+            _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
+            if (!_selfServiceCancelEnabled && _view is "baja" or "baja-ok" or "arrepentimiento" or "arrep-ok" or "arrep-closed")
+                _view = "status";
             _sub = await Billing.GetStoreSubscriptionAsync();
             _banner = BuildReminderBanner(_sub);
         }
