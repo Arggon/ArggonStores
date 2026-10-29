@@ -4,6 +4,8 @@ using System.Net.Http;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.MercadoPago;
 using ErrorOr;
@@ -217,11 +219,13 @@ public class MercadoPagoOAuthServiceUnitTests
         dbContext.Setup(c => c.Set<StoreSettings>()).Returns(dbSet.Object);
         dbContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         var service = new MercadoPagoOAuthService(
             Options.Create(settings),
             protector.Object,
             dbContext.Object,
             oauthClient,
+            tenant,
             NullLogger<MercadoPagoOAuthService>.Instance,
             httpClient);
 

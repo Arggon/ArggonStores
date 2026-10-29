@@ -6,6 +6,7 @@ using ArggonStores.Application.MercadoPago;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Store;
 using ErrorOr;
@@ -46,6 +47,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     private readonly PosDbContext _dbContext;
     private readonly OAuthClient _oauthClient;
     private readonly HttpClient? _httpClient;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<MercadoPagoOAuthService> _logger;
 
     public MercadoPagoOAuthService(
@@ -53,6 +55,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         IStoreCredentialProtector protector,
         PosDbContext dbContext,
         OAuthClient oauthClient,
+        ITenantContext tenantContext,
         ILogger<MercadoPagoOAuthService> logger,
         HttpClient? httpClient = null)
     {
@@ -60,6 +63,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         _protector = protector;
         _dbContext = dbContext;
         _oauthClient = oauthClient;
+        _tenantContext = tenantContext;
         _httpClient = httpClient;
         _logger = logger;
     }
@@ -187,34 +191,39 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         // seller's real email. Failure is non-blocking — the email is only a payer fallback.
         var sellerEmail = await GetSellerEmailAsync(credential.AccessToken, cancellationToken);
 
-        var settings = await _dbContext.StoreSettings
-            .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
-        if (settings is null)
+        // Anonymous OAuth callback has no middleware tenant; StoreSettings is ITenantScoped.
+        // storeId comes from the consumed state — never RunAsPlatform for this persist.
+        using (_tenantContext.RunAs(storeId, "mercadopago-oauth-callback"))
         {
-            settings = new StoreSettings(Guid.NewGuid(), storeId);
-            _dbContext.StoreSettings.Add(settings);
-        }
+            var settings = await _dbContext.StoreSettings
+                .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
+            if (settings is null)
+            {
+                settings = new StoreSettings(Guid.NewGuid(), storeId);
+                _dbContext.StoreSettings.Add(settings);
+            }
 
-        settings.UpdateMercadoPagoCredentials(
-            enabled: true,
-            accessTokenEncrypted,
-            publicKey: credential.PublicKey,
-            webhookSecretEncrypted: settings.MercadoPagoWebhookSecretEncrypted,
-            mode: mode,
-            collectorId: userId,
-            userId: userId,
-            refreshTokenEncrypted: refreshTokenEncrypted,
-            authorizedAt: DateTime.UtcNow,
-            sellerEmail: sellerEmail);
+            settings.UpdateMercadoPagoCredentials(
+                enabled: true,
+                accessTokenEncrypted,
+                publicKey: credential.PublicKey,
+                webhookSecretEncrypted: settings.MercadoPagoWebhookSecretEncrypted,
+                mode: mode,
+                collectorId: userId,
+                userId: userId,
+                refreshTokenEncrypted: refreshTokenEncrypted,
+                authorizedAt: DateTime.UtcNow,
+                sellerEmail: sellerEmail);
 
-        try
-        {
-            await _dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex)
-        {
-            _logger.LogError(ex, "Failed to persist MercadoPago OAuth credentials for store {StoreId}.", storeId);
-            return Error.Failure(description: "No se pudieron guardar las credenciales de Mercado Pago para la tienda.");
+            try
+            {
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Failed to persist MercadoPago OAuth credentials for store {StoreId}.", storeId);
+                return Error.Failure(description: "No se pudieron guardar las credenciales de Mercado Pago para la tienda.");
+            }
         }
 
         _logger.LogInformation(
@@ -237,6 +246,10 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                 Error: "MercadoPagoApplication:ClientSecret no está configurado.");
         }
 
+        // Caller (token refresh hosted service) already RunAs(storeId); nested same-store
+        // RunAs is allowed and keeps this path safe if invoked without a tenant.
+        using (_tenantContext.RunAs(storeId, "mercadopago-oauth-refresh"))
+        {
         // Single-flight per store: the SELECT ... FOR UPDATE row lock on the
         // store settings row prevents concurrent rotations from racing on a
         // stale refresh token. The rotated tokens are persisted atomically
@@ -345,6 +358,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 
         _logger.LogInformation("Refreshed MercadoPago OAuth credentials for store {StoreId}.", storeId);
         return new MercadoPagoOAuthRefreshResult(Refreshed: true, RequiresReAuthorization: false);
+        }
     }
 
     // ── Credential acquisition (SDK or REST test_token) ───────────────────────

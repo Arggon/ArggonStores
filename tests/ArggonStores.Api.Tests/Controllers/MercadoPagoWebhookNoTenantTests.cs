@@ -8,7 +8,6 @@ using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,13 +33,13 @@ public class MercadoPagoWebhookNoTenantTests
     private static readonly Guid OrderId = Guid.Parse("f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0");
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoWebhookNoTenantTests> _fixture;
-    private readonly ProductionTenantWebhookFactory _factory;
+    private readonly ProductionTenantTestFactory _factory;
     private HttpClient _client = null!;
 
     public MercadoPagoWebhookNoTenantTests(PostgreSqlDatabaseFixture<MercadoPagoWebhookNoTenantTests> fixture)
     {
         _fixture = fixture;
-        _factory = new ProductionTenantWebhookFactory(fixture.ConnectionString);
+        _factory = new ProductionTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -172,30 +171,4 @@ public class MercadoPagoWebhookNoTenantTests
         await context.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// Keeps production <see cref="TenantContext"/> (fail-closed when unset) instead of
-    /// the integration Testing default that starts as RunAsPlatform.
-    /// </summary>
-    private sealed class ProductionTenantWebhookFactory : IntegrationTestFactory
-    {
-        public ProductionTenantWebhookFactory(string connectionString)
-            : base(connectionString)
-        {
-        }
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            base.ConfigureWebHost(builder);
-            builder.ConfigureServices(services =>
-            {
-                var regs = services.Where(d => d.ServiceType == typeof(ITenantContext)).ToList();
-                foreach (var reg in regs)
-                {
-                    services.Remove(reg);
-                }
-
-                services.AddScoped<ITenantContext, TenantContext>();
-            });
-        }
-    }
 }
