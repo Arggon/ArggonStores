@@ -22,6 +22,7 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
         "src/api/ArggonStores.Application/Orders/OrderService.cs",
+        "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
     ];
 
     private static readonly Regex CallSite = new(

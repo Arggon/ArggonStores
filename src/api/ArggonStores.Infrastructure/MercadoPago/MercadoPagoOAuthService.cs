@@ -186,20 +186,28 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         var mode = credential.LiveMode ? ProdMode : SandboxMode;
 
         // Security #752: refuse linking an MP user_id that already belongs to another store.
-        // Same-store re-link (token refresh / re-authorize) is allowed. Log ids only — never tokens.
+        // Same-store re-link (token refresh / re-authorize) is allowed. Log ids only - never tokens.
+        // S2 (#1038 / #1049): StoreSettings is ITenantScoped; under the target store's
+        // RunAs (or an unset tenant) the other store's row is invisible / throws. Narrow
+        // platform select of StoreId only — never full settings.
         if (!string.IsNullOrEmpty(userId))
         {
-            var alreadyLinked = await _dbContext.StoreSettings
-                .FirstOrDefaultAsync(
-                    s => s.StoreId != storeId
-                        && (s.MercadoPagoUserId == userId || s.MercadoPagoCollectorId == userId),
-                    cancellationToken);
+            Guid? conflictingStoreId;
+            using (_tenantContext.RunAsPlatform("mercadopago-link-cross-store-check"))
+            {
+                conflictingStoreId = await _dbContext.StoreSettings
+                    .AsNoTracking()
+                    .Where(s => s.StoreId != storeId
+                        && (s.MercadoPagoUserId == userId || s.MercadoPagoCollectorId == userId))
+                    .Select(s => (Guid?)s.StoreId)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
 
-            if (alreadyLinked is not null)
+            if (conflictingStoreId is not null)
             {
                 _logger.LogWarning(
                     "Refused MercadoPago OAuth link: MP user {MercadoPagoUserId} already linked to store {ExistingStoreId}; requested store {StoreId}.",
-                    userId, alreadyLinked.StoreId, storeId);
+                    userId, conflictingStoreId, storeId);
                 return Error.Conflict(
                     description: "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.");
             }

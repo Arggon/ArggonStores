@@ -471,9 +471,17 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.NotFound("Order.NotFound", "Order not found.");
 
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
+        // #1041 + S2: PaymentTransaction store scope joins EcommerceOrders — need RunAs.
+        bool paymentInReview;
+        using (_tenantContext.RunAs(order.StoreId, "customer-order-detail-payment-review"))
+        {
+            paymentInReview = await _paymentService.HasPaymentInReviewAsync(
+                order.Id, order.StoreId, cancellationToken);
+        }
+
         return ToDetailDto(order, store) with
         {
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, order.StoreId, cancellationToken)
+            PaymentInReview = paymentInReview
         };
     }
 

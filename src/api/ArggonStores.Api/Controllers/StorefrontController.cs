@@ -431,6 +431,15 @@ public class StorefrontController : ControllerBase
             return NotFound();
         }
 
+        // #1041 scopes PaymentTransaction via EcommerceOrders join; under S2 that join
+        // needs a store tenant (token path disposed RunAs after GetOrderEntityByTokenAsync).
+        bool paymentInReview;
+        using (_tenantContext.RunAs(orderEntity.StoreId, "storefront-order-status-payment-review"))
+        {
+            paymentInReview = await _paymentService.HasPaymentInReviewAsync(
+                order.Id, orderEntity.StoreId, HttpContext.RequestAborted);
+        }
+
         var publicOrder = new PublicOrderDto
         {
             Id = order.Id,
@@ -440,7 +449,7 @@ public class StorefrontController : ControllerBase
             CreatedAt = order.CreatedAt,
             PaidAt = order.PaidAt,
             Items = order.Items,
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, orderEntity.StoreId, HttpContext.RequestAborted)
+            PaymentInReview = paymentInReview
         };
 
         return Ok(publicOrder);
