@@ -1,8 +1,6 @@
 @page "/dpa"
 @layout Layouts.PublicLayout
-@using System.Globalization
 @using System.Text
-@using System.Text.RegularExpressions
 @inject IStoreCrudService StoreService
 
 <PageTitle>Anexo A — Encargado de tratamiento (DPA) - ArggonStores</PageTitle>
@@ -34,23 +32,23 @@
             {
                 <p role="status">Cargando versión del anexo…</p>
             }
-            else if (_versionsFailed || _versions is null || !TryFormatVersionDate(_versions.DpaVersion, out var dateLabel))
+            else if (_versionsFailed || _versions is null || MerchantAgreementVersionDisplay.FormatUserFacingLabel(_versions.DpaVersion) is not { } versionLabel)
             {
                 <p class="text-error" role="alert">No pudimos cargar la versión del anexo.</p>
             }
-            else if (IsDraftVersion(_versions.DpaVersion))
+            else if (MerchantAgreementVersionDisplay.IsDraftVersion(_versions.DpaVersion))
             {
                 <p>
                     Borrador. Este Anexo A está en revisión y todavía no está vigente. Publicaremos la versión definitiva en esta página y te avisaremos por correo electrónico antes de que entre en vigencia.
                 </p>
                 <p>
-                    <span class="font-medium text-on-surface">Versión del @dateLabel (borrador)</span>
+                    <span class="font-medium text-on-surface">@versionLabel</span>
                 </p>
             }
             else
             {
                 <p>
-                    <span class="font-medium text-on-surface">Vigente desde @dateLabel</span>
+                    <span class="font-medium text-on-surface">@versionLabel</span>
                 </p>
             }
             <p>
@@ -78,7 +76,6 @@
 
 @code {
     private const string EmbeddedName = "ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md";
-    private static readonly Regex LeadingDate = new(@"^(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private string? _body;
     private MerchantAgreementCurrentVersionsDto? _versions;
@@ -94,42 +91,6 @@
         catch
         {
             _versionsFailed = true;
-        }
-    }
-
-    /// <summary>
-    /// Draft vs final: payload has no explicit status field, so a version id that
-    /// contains "draft" (ordinal ignore-case) is treated as draft; otherwise final.
-    /// </summary>
-    internal static bool IsDraftVersion(string? versionId) =>
-        !string.IsNullOrWhiteSpace(versionId)
-        && versionId.Contains("draft", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// User-facing date from the version id's leading YYYY-MM-DD (the only date
-    /// carried on <see cref="MerchantAgreementCurrentVersionsDto"/> today).
-    /// </summary>
-    internal static bool TryFormatVersionDate(string? versionId, out string ddMMyyyy)
-    {
-        ddMMyyyy = string.Empty;
-        if (string.IsNullOrWhiteSpace(versionId))
-            return false;
-        var m = LeadingDate.Match(versionId.Trim());
-        if (!m.Success)
-            return false;
-        if (!int.TryParse(m.Groups["y"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var y)
-            || !int.TryParse(m.Groups["m"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var mo)
-            || !int.TryParse(m.Groups["d"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var d))
-            return false;
-        try
-        {
-            var date = new DateOnly(y, mo, d);
-            ddMMyyyy = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            return true;
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            return false;
         }
     }
 
