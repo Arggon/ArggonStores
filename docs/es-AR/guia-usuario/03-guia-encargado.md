@@ -85,7 +85,7 @@ El botón **Necesita atención** filtra los pedidos con una alerta. El número e
 | **Reembolso pendiente** | "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago." | Devolvé el pago desde Mercado Pago. |
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Devolvé el pago de más desde Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Respondé el reclamo en Mercado Pago. |
-| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Corregí el stock a mano si hace falta. |
+| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock." | Al marcar como resuelto, elegí las líneas y cantidades a reponer. Dejá todo en 0 para cerrar la alerta sin tocar el stock. |
 | **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. Ver [Reembolsos y contracargos](#reembolsos-contracargos-y-el-estado-reembolsado). |
 | **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Solo informativo. Ver [Reembolsos y contracargos](#reembolsos-contracargos-y-el-estado-reembolsado). |
 
@@ -100,7 +100,7 @@ La app se entera de los reembolsos, contracargos y mediaciones por los avisos de
 | Reembolso total o contracargo de un pedido **Completada** | Solo aparece la alerta y se registra el monto reembolsado. El estado y el stock no cambian: vos decidís qué hacer con la mercadería devuelta. |
 | Pedido pagado dos veces (**Cobro duplicado**) y se reembolsa uno de los pagos | La alerta **Reembolsado** reemplaza a **Cobro duplicado** (la etiqueta "Cobro duplicado" deja de verse). El pedido sigue **Pagada** porque el otro pago lo cubre, y el stock no cambia. |
 | Pedido **Anulada** con **Reembolso pendiente**, después reembolsado | La app registra el reembolso en el pago y la alerta **Reembolso pendiente** se resuelve sola. El stock no cambia (ya se repuso al cancelar). |
-| **Reembolso parcial** | Solo la alerta, para revisión manual. El estado y el stock no cambian solos. TODO: actualizar si cambia la decisión sobre reembolsos parciales. |
+| **Reembolso parcial** | Solo la alerta (el estado sigue Pagada). Al resolver, elegís qué líneas/cantidades reponer; por defecto no se repone nada. Un reembolso total posterior solo repone lo que falte. |
 | **En mediación** | Solo la alerta. El estado y el stock no cambian. |
 
 > **Ojo con el texto de la alerta:** hoy las alertas **Reembolsado** y **Contracargo** siempre dicen "El pedido quedó como Reembolsado.", incluso en pedidos **Completada** o con **Cobro duplicado**, que no pasan a **Reembolsado**. Es un error de texto conocido. Fijate el **Estado** del pedido: si sigue **Pagada** o **Completada**, ignorá esa frase.
