@@ -80,7 +80,7 @@ En **Pedidos**, el botón **Necesita atención** muestra pedidos con una alerta.
 | **Reembolso pendiente** | Pedido cancelado con pago aprobado: devolver el pago en Mercado Pago. |
 | **Cobro duplicado** | El cliente pagó más de una vez: devolver el pago que sobra. |
 | **En mediación** | Solo alerta: responder el reclamo desde la cuenta de Mercado Pago. |
-| **Reembolso parcial** | Solo alerta, revisión manual: corregir el stock a mano si hace falta. |
+| **Reembolso parcial** | Solo alerta (sigue Pagada). Al resolver, el encargado puede elegir líneas/cantidades a reponer; por defecto no se repone nada. Ver la [guía del encargado](../guia-usuario/03-guia-encargado.md#reembolsos-contracargos-y-el-estado-reembolsado). |
 | **Reembolsado** / **Contracargo** | En un pedido Pagada: queda Reembolsado y el stock se repone solo una vez. En uno Completada: solo alerta. Ver la [guía del encargado](../guia-usuario/03-guia-encargado.md#reembolsos-contracargos-y-el-estado-reembolsado). |
 
 Si al tocar **Marcar como resuelto** falla porque la alerta cambió, que actualice el pedido y lo intente de nuevo.
