@@ -1,7 +1,9 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Billing;
-using Microsoft.Extensions.Options;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Auth;
@@ -28,16 +30,23 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         bool subscriptionsEnabled = false,
         TimeProvider? timeProvider = null)
     {
+        var unitOfWork = new UnitOfWork(context);
         var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = subscriptionsEnabled });
         var trial = new TrialSubscriptionOnRegister(
             billing,
             new SubscriptionPlanRepository(context),
             new StoreSubscriptionRepository(context));
+        var acceptance = new MerchantAgreementAcceptanceService(
+            new MerchantAgreementAcceptanceRepository(context),
+            new MerchantAgreementDocumentRepository(context),
+            unitOfWork,
+            Options.Create(new MerchantAgreementOptions()),
+            timeProvider);
         return new StoreService(
             new StoreRepository(context),
             new UserRepository(context),
             new StoreSettingsRepository(context),
-            new UnitOfWork(context),
+            unitOfWork,
             new BcryptPasswordHasher(),
             new RefreshTokenRepository(context),
             new StoreActivityChecker(
@@ -45,6 +54,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
                 new Microsoft.Extensions.Caching.Memory.MemoryCache(
                     new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
             trial,
+            acceptance,
             timeProvider);
     }
 
@@ -73,7 +83,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Test St",
             Subdomain = "teststore",
             OwnerUsername = "teststore-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
 
         var result = await service.RegisterAsync(dto);
@@ -111,7 +123,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "1 Billing St",
             Subdomain = "billing-trial",
             OwnerUsername = "billing-trial-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
 
         Assert.False(result.IsError);
@@ -143,7 +157,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Test St",
             Subdomain = "duplicate",
             OwnerUsername = "duplicate-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
 
         var created = await service.RegisterAsync(dto);
@@ -171,7 +187,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "456 Owner St",
             Subdomain = "tenant-owner",
             OwnerUsername = "admin",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
 
         var result = await service.RegisterAsync(dto);
@@ -208,7 +226,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "456 Owner St",
             Subdomain = "tenant-owner-existing",
             OwnerUsername = "admin",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
 
         var result = await service.RegisterAsync(dto);
@@ -234,7 +254,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-store",
             OwnerUsername = "footer-store-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
         Assert.False(created.IsError);
 
@@ -264,7 +286,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-keep-store",
             OwnerUsername = "footer-keep-store-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
         Assert.False(created.IsError);
 
@@ -289,7 +313,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-limit-store",
             OwnerUsername = "footer-limit-store-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
         Assert.False(created.IsError);
 
@@ -314,7 +340,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "Av. Corrientes 1234",
             Subdomain = "fiscal-store",
             OwnerUsername = "fiscal-store-owner",
-            OwnerPassword = "Test123!"
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         });
         Assert.False(created.IsError);
 

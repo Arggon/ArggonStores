@@ -10,4 +10,9 @@ English translations. **Spanish in `docs/es-AR/legal/` is authoritative on confl
 | Consent and rights notice (arts. 14–16) | [consent-and-rights-notice.md](consent-and-rights-notice.md) | #741 |
 
 > Drafts subject to lawyer review. Not in force in production.
+> Primary: `docs/es-AR/legal/`.
 > Public page: `/privacy` (AAIP legend + Azure transfer).
+
+## Acceptance retention (#1004 / #1009)
+
+`MerchantAgreementAcceptances` rows and published `MerchantAgreementDocuments` snapshots are **out** of the 90-day operational purge (#1003) and store-delete cascades. Keep them until **5 years after the commercial relationship ends** (provisional — CCyC art. 2560; **lawyer to confirm**), then destroy under an audited process. IP and User-Agent are stored only as acceptance evidence (Ley 25.326 art. 6) — `/privacy` states this under retention (provisional period; lawyer to confirm).

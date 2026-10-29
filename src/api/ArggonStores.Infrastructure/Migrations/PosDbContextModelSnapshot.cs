@@ -609,6 +609,121 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("MercadoPagoOAuthStates");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MerchantAgreementAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("AcceptedByRole")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("CheckboxLabelVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("CheckboxStartedUnticked")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DocumentSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<short>("DocumentType")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("DocumentVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "DocumentType", "AcceptedAtUtc")
+                        .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
+
+                    b.HasIndex("DocumentType", "DocumentVersion", "Locale", "DocumentSha256");
+
+                    b.ToTable("MerchantAgreementAcceptances", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantAgreementAcceptances_DocumentType", "\"DocumentType\" IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_MerchantAgreementAcceptances_Locale", "\"Locale\" IN ('es-AR', 'en')");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MerchantAgreementDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BodyText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<short>("DocumentType")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("DocumentType", "Version", "Locale", "Sha256")
+                        .HasName("UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256");
+
+                    b.HasIndex("DocumentType", "Version", "Locale")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
+
+                    b.ToTable("MerchantAgreementDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantAgreementDocuments_DocumentType", "\"DocumentType\" IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_MerchantAgreementDocuments_Locale", "\"Locale\" IN ('es-AR', 'en')");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1566,14 +1681,14 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("PlanId");
 
-                    b.HasIndex("StoreId");
-
-                    b.HasIndex("StoreSubscriptionId");
-
                     b.HasIndex("ProviderPaymentId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionCharges_ProviderPaymentId")
                         .HasFilter("\"ProviderPaymentId\" IS NOT NULL");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("StoreSubscriptionId");
 
                     b.ToTable("SubscriptionCharges", (string)null);
                 });
@@ -1920,6 +2035,23 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MerchantAgreementAcceptance", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.MerchantAgreementDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentType", "DocumentVersion", "Locale", "DocumentSha256")
+                        .HasPrincipalKey("DocumentType", "Version", "Locale", "Sha256")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MerchantAgreementAcceptances_PublishedDocument");
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
