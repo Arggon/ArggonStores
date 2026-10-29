@@ -186,15 +186,16 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* #1002 / #1023: Manager export shipped. Still BLOCKED(#1003 90-day purge / #1005 transactional email). *@
+                        @* BLOCKED(#1002 export / #1003 90-day purge / #1005 transactional email):
+                           policy text only; do not ship to prod until these land (PR body gates). *@
                         <strong class="text-on-surface">Datos operativos de la tienda</strong>
                         (catálogo, pedidos, configuración, cuenta) tras una
                         <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
                         se conservan <strong class="text-on-surface">90 días</strong> desde la suspensión.
-                        El encargado puede <strong class="text-on-surface">exportar</strong> esos datos
-                        (CSV/JSON, en todos los estados de cuenta) desde <strong class="text-on-surface">Datos → Exportar</strong>.
-                        La política también prevé aviso con al menos <strong class="text-on-surface">7 días</strong> de antelación
-                        por correo e in-app antes del borrado operativo; aviso y purge aún no están disponibles.
+                        La política prevé <strong class="text-on-surface">exportación</strong> de esos datos
+                        y aviso con al menos <strong class="text-on-surface">7 días</strong> de antelación
+                        por correo e in-app antes del borrado operativo; esas capacidades de producto
+                        aún no están disponibles.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5 min-w-0">

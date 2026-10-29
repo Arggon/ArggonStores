@@ -68,7 +68,7 @@ El titular puede solicitar:
 
 Para datos de clientes del **Comercio** tratados bajo el Anexo A, el titular debe dirigirse en primer lugar al **Comercio** (responsable). ArggonStores asistirá al Comercio en la medida de las funciones del producto (Anexo A §A.9).
 
-La exportación CSV/JSON del Comercio en todos los estados se envió en [#1023](https://github.com/Arggon/ArggonStores/pull/1023) (merge `6100a05b`). UI del encargado: **Datos → Exportar**. Seguimientos: streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025), índices [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
+La exportación de datos del Comercio prometida en Terms sigue **sin endpoint/UI en `dev`** (#1002).
 
 ---
 
