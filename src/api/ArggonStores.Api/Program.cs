@@ -69,7 +69,12 @@ builder.WebHost.ConfigureKestrel(options =>
 // must never diverge, or shared caches would expire at a different pace than
 // the origin caches. Both read the value lazily (DI-resolved configuration /
 // first-request policy build) so configuration overrides apply.
-builder.Services.AddControllers()
+builder.Services.AddScoped<ArggonStores.Api.Filters.StoreAccessGateFilter>();
+builder.Services.AddControllers(options =>
+    {
+        // #973 Slice 2: subscription access gate (no-op when Billing:SubscriptionsEnabled is false).
+        options.Filters.AddService<ArggonStores.Api.Filters.StoreAccessGateFilter>();
+    })
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -234,6 +239,7 @@ builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSet
 builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
 builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAccessCache, ArggonStores.Application.Billing.StoreSubscriptionAccessCache>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();

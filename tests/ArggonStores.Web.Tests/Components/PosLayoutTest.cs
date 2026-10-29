@@ -87,7 +87,7 @@ public class PosLayoutTest : BunitContext
         return keyboard;
     }
 
-    private void RegisterServices()
+    private void RegisterServices(bool allowPosSale = true)
     {
         _authIsAuthenticated = true;
         _auth = new Mock<IAuthState>();
@@ -139,6 +139,26 @@ public class PosLayoutTest : BunitContext
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
 
         Services.AddSingleton(KeyboardMock().Object);
+
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(a => a.Loaded).Returns(true);
+        access.SetupGet(a => a.SubscriptionsEnabled).Returns(!allowPosSale);
+        access.SetupGet(a => a.Status).Returns(allowPosSale ? "Active" : "Suspended");
+        access.SetupGet(a => a.CanCreatePosSale).Returns(allowPosSale);
+        access.SetupGet(a => a.CanBrowseStorefront).Returns(allowPosSale);
+        access.SetupGet(a => a.CanMutateCatalog).Returns(allowPosSale);
+        access.SetupGet(a => a.CanUseBilling).Returns(true);
+        access.SetupGet(a => a.CanExport).Returns(true);
+        access.SetupGet(a => a.ShowAccessBanner).Returns(!allowPosSale);
+        access.SetupGet(a => a.BannerText).Returns(
+            allowPosSale ? "" : "Tu tienda está suspendida: no está visible para compradores.");
+        access.SetupGet(a => a.BannerIcon).Returns(allowPosSale ? "info" : "block");
+        access.SetupGet(a => a.BannerSeverity).Returns(allowPosSale ? "warning" : "error");
+        access.SetupGet(a => a.BannerRole).Returns(allowPosSale ? "status" : "alert");
+        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
+        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        Services.AddSingleton(access.Object);
     }
 
     [Fact]
@@ -485,5 +505,20 @@ public class PosLayoutTest : BunitContext
         await cut.InvokeAsync(DispatchRegistryEscape);
         cut.WaitForAssertion(() =>
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
+    }
+
+    [Fact]
+    public void T_ui_pos_restricted_ShowsExplanatoryStateWithCta()
+    {
+        RegisterServices(allowPosSale: false);
+
+        var cut = Render<PosLayout>();
+
+        var panel = cut.Find("[data-testid='pos-access-restricted']");
+        Assert.Contains("POS no disponible", panel.TextContent);
+        Assert.Contains("suspendida", panel.TextContent);
+        var cta = cut.Find("[data-testid='pos-access-cta']");
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
     }
 }
