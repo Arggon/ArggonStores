@@ -1012,7 +1012,7 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
         orderRepository
             .Setup(r => r.GetExpiredStockReservationsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 100, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([order.Id]);
+            .ReturnsAsync([(order.Id, StoreId)]);
         orderRepository.Setup(r => r.TryConsumeStockReservationAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var cancelled = await service.ExpireStaleReservationsAsync(TimeSpan.FromMinutes(60), TimeSpan.FromHours(24));
@@ -1030,7 +1030,7 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
         orderRepository
             .Setup(r => r.GetExpiredStockReservationsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 100, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Guid.NewGuid()]);
+            .ReturnsAsync([(Guid.NewGuid(), StoreId)]);
 
         var cancelled = await service.ExpireStaleReservationsAsync(TimeSpan.FromMinutes(60), TimeSpan.FromHours(24));
 

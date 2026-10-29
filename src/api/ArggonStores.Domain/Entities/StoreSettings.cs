@@ -1,6 +1,8 @@
+using ArggonStores.Domain.Tenancy;
+
 namespace ArggonStores.Domain.Entities;
 
-public class StoreSettings
+public class StoreSettings : ITenantScoped
 {
     public StoreSettings()
     {

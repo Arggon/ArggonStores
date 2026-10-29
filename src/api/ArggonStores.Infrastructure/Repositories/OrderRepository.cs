@@ -76,17 +76,19 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return statuses.Count == 0 ? null : (EcommerceOrderStatus)statuses[0];
     }
 
-    public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
+    public async Task<List<(Guid OrderId, Guid StoreId)>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {
-        return await _context.EcommerceOrders
+        var rows = await _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.StockReserved && o.Status == EcommerceOrderStatus.PendingPayment)
             .Where(o => (o.PaymentMethod == PaymentMethod.Cash && o.CreatedAt < cashCutoffUtc)
                 || (o.PaymentMethod != PaymentMethod.Cash && o.CreatedAt < cardCutoffUtc))
             .OrderBy(o => o.CreatedAt)
-            .Select(o => o.Id)
+            .Select(o => new { o.Id, o.StoreId })
             .Take(limit)
             .ToListAsync(cancellationToken);
+
+        return rows.Select(r => (r.Id, r.StoreId)).ToList();
     }
 
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)

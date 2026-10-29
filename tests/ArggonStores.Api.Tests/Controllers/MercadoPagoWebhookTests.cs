@@ -1,3 +1,5 @@
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
@@ -5,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Api.Controllers;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -14,7 +17,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ArggonStores.Tests.Controllers;
@@ -847,6 +849,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             new ThrowingWebhookEventRepository(),
             resolver.Object,
             new Mock<IStoreSettingsRepository>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             TimeProvider.System,
             NullLogger<MercadoPagoWebhookController>.Instance);
 
@@ -895,6 +898,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             repository.Object,
             resolver.Object,
             new Mock<IStoreSettingsRepository>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             TimeProvider.System,
             logger);
 

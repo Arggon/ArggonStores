@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -32,6 +33,7 @@ public class MercadoPagoWebhookController : ControllerBase
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
+    private readonly ITenantContext _tenantContext;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
@@ -39,6 +41,7 @@ public class MercadoPagoWebhookController : ControllerBase
         IWebhookEventRepository webhookEventRepository,
         IStoreMercadoPagoResolver storeMercadoPagoResolver,
         IStoreSettingsRepository storeSettingsRepository,
+        ITenantContext tenantContext,
         TimeProvider timeProvider,
         ILogger<MercadoPagoWebhookController> logger)
     {
@@ -46,6 +49,7 @@ public class MercadoPagoWebhookController : ControllerBase
         _webhookEventRepository = webhookEventRepository;
         _storeMercadoPagoResolver = storeMercadoPagoResolver;
         _storeSettingsRepository = storeSettingsRepository;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -241,7 +245,13 @@ public class MercadoPagoWebhookController : ControllerBase
             return null;
         }
 
-        var storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        // ADR-0008 / #1006 S2: StoreSettings is filtered; anonymous webhook resolution
+        // must elevate to platform to match collector/user id across stores.
+        Guid? storeIdFromUser;
+        using (_tenantContext.RunAsPlatform("webhook-resolve-store-by-mp-user"))
+        {
+            storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        }
         if (storeIdFromUser is null)
         {
             return null;

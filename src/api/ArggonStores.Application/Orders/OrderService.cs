@@ -3,6 +3,7 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -35,6 +36,7 @@ public class OrderService : IOrderService
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
+    private readonly ITenantContext? _tenantContext;
     private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
@@ -51,9 +53,11 @@ public class OrderService : IOrderService
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
         ITaxPolicy? taxPolicy = null,
+        ITenantContext? tenantContext = null,
         ILogger<OrderService>? logger = null)
     {
         _logger = logger ?? NullLogger<OrderService>.Instance;
+        _tenantContext = tenantContext;
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -1641,15 +1645,29 @@ public class OrderService : IOrderService
     public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
+        // Caller (OrderReservationExpiryService) must be in RunAsPlatform for this list query.
         var expired = await _orderRepository.GetExpiredStockReservationsAsync(now - cardTtl, now - cashTtl, batchSize, cancellationToken);
         var cancelled = 0;
 
-        foreach (var orderId in expired)
+        foreach (var (orderId, storeId) in expired)
         {
             try
             {
                 _unitOfWork.ClearChangeTracker();
-                await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, null, cancellationToken);
+                // ADR-0008 / #1006 S2: per-order RunAs so inventory/order writes are store-scoped.
+                // Nested RunAs under an outer RunAsPlatform restores platform on dispose.
+                if (_tenantContext is null)
+                {
+                    await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
+                }
+                else
+                {
+                    using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
+                    {
+                        await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
+                    }
+                }
+
                 cancelled++;
             }
             catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or OrderConcurrencyException or DbUpdateException)

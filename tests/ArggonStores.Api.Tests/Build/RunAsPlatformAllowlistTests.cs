@@ -11,6 +11,7 @@ public class RunAsPlatformAllowlistTests
     // Relative to repo root, forward slashes. Keep sorted.
     private static readonly string[] AllowedRelativePaths =
     [
+        "src/api/ArggonStores.Api/Controllers/MercadoPagoWebhookController.cs",
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",

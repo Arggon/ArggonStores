@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -10,7 +11,7 @@ namespace ArggonStores.Domain.Entities;
 /// 90-day operational purge (#1003) and from store-delete cascades (FK Restrict); retain 5 years
 /// after the commercial relationship ends (lawyer to confirm; CCyC art. 2560 provisional).
 /// </summary>
-public sealed class MerchantAgreementAcceptance
+public sealed class MerchantAgreementAcceptance : ITenantScoped
 {
     public const int DocumentVersionMaxLength = 64;
     public const int IpAddressMaxLength = 64;
