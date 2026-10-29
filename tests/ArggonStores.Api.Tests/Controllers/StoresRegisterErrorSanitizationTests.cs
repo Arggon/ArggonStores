@@ -115,7 +115,9 @@ public class StoresRegisterErrorSanitizationTests
         Address = "Test St 123",
         Subdomain = subdomain,
         OwnerUsername = $"owner_{subdomain.Replace("-", "_")}",
-        OwnerPassword = "SanitizePass123!"
+        OwnerPassword = "SanitizePass123!",
+        AcceptTerms = true,
+        AcceptDpa = true,
     };
 
     /// <summary>
@@ -151,7 +153,7 @@ public class StoresRegisterErrorSanitizationTests
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
             => throw new DomainValidationException(InternalDetail);
 
         public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

@@ -49,7 +49,9 @@ public class NewStoreIsolationReproTests : IClassFixture<PostgreSqlDatabaseFixtu
             Address = "Repro St 123",
             Subdomain = "reprostore",
             OwnerUsername = "reproowner",
-            OwnerPassword = "ReproPass123!"
+            OwnerPassword = "ReproPass123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
 
         var registerResponse = await _client.PostAsJsonAsync("/api/stores/register", registerRequest);

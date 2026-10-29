@@ -1,5 +1,6 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
@@ -26,11 +27,13 @@ public class StoreService : IStoreService
     private readonly IStoreActivityChecker _storeActivityChecker;
     private readonly ITrialSubscriptionOnRegister _trialOnRegister;
     private readonly TimeProvider _timeProvider;
+    private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
+        _merchantAgreementAcceptance = merchantAgreementAcceptance;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -107,8 +110,11 @@ public class StoreService : IStoreService
     // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
     // Request with a descriptive validation message", and the CI deploy job treats
     // a 400 whose body contains "already exists" as idempotent success.
-    public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
+        if (!request.AcceptTerms || !request.AcceptDpa)
+            return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return Error.Validation("Store.Name", "Store name is required.");
 
@@ -159,6 +165,16 @@ public class StoreService : IStoreService
         var owner = CreateOwnerUser(request, store.Id);
 
         await _userRepository.AddAsync(owner, cancellationToken);
+
+        await _merchantAgreementAcceptance.RecordSignupAcceptancesAsync(
+            store.Id,
+            owner.Id,
+            UserRole.Manager,
+            request.Locale,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            clientIpAddress,
+            clientUserAgent,
+            cancellationToken);
 
         // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
         await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);

@@ -3,6 +3,7 @@ using ArggonStores.Api.Controllers;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
@@ -27,6 +28,7 @@ public class StoresControllerGetAllUnitTests
     {
         var controller = new StoresController(
             storeService.Object,
+            Mock.Of<IMerchantAgreementAcceptanceService>(),
             Mock.Of<IStoreProductService>(),
             Mock.Of<IStoreInventoryService>(),
             Mock.Of<IStoreProductPriceService>(),

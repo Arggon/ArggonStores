@@ -144,7 +144,7 @@ public class PaymentPageScriptIntegrityTests
     }
 
     [Fact]
-    public void MercadoPagoInterop_PinsExactSdkUrlAndExposesAuthorizationHelper()
+    public void MercadoPagoInterop_LoadsOnlyPinnedSdkUrlWithoutCrossOrigin()
     {
         var (_, wwwRoot) = LocatePaths();
         var jsPath = Path.Combine(wwwRoot, "js", "mercadopago.js");
@@ -157,23 +157,18 @@ public class PaymentPageScriptIntegrityTests
         // Loader must not accept a caller-supplied URL parameter.
         Assert.Contains("mp.loadSdk = function ()", js, StringComparison.Ordinal);
         Assert.DoesNotContain("mp.loadSdk = function (url", js, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("isAuthorizedSdkUrl", js, StringComparison.Ordinal);
+        Assert.DoesNotContain("isAuthorizedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("pinnedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("SRI is not feasible", js, StringComparison.Ordinal);
 
-        // Only the pinned URL may appear as a script src assignment for the SDK.
-        var sdkSrcAssignments = Regex.Matches(
-            js,
-            """\.src\s*=\s*([^;]+)""",
-            RegexOptions.Multiline);
-        Assert.NotEmpty(sdkSrcAssignments);
-        foreach (System.Text.RegularExpressions.Match m in sdkSrcAssignments)
-        {
-            var rhs = m.Groups[1].Value.Trim();
-            Assert.True(
-                rhs is "PINNED_SDK_URL" || rhs.Contains(PinnedMercadoPagoSdkUrl, StringComparison.Ordinal),
-                $"Unexpected script.src assignment '{rhs}' in mercadopago.js");
-        }
+        // The SDK script element's src must be set exactly once, to the pin.
+        var srcAssignments = Regex.Matches(js, @"\.src\s*=\s*([^;]+);", RegexOptions.Multiline);
+        var assignment = Assert.Single(srcAssignments);
+        Assert.Equal("PINNED_SDK_URL", assignment.Groups[1].Value.Trim());
+
+        // No crossorigin without a real SRI hash: alone it only makes the load
+        // depend on MP's CORS header.
+        Assert.DoesNotMatch(new Regex(@"crossOrigin\s*=|setAttribute\(\s*'crossorigin'", RegexOptions.IgnoreCase), js);
     }
 
     [Fact]
