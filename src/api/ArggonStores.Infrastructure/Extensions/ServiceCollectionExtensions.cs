@@ -164,6 +164,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<ISubscriptionPlanRepository, SubscriptionPlanRepository>();
         services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
+        services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();

@@ -1,4 +1,5 @@
 using ArggonStores.Application.Cart;
+using ArggonStores.Application.Export;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
@@ -22,10 +23,12 @@ namespace ArggonStores.Tests.Common;
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
+    private readonly IReadOnlyDictionary<string, string?>? _extraConfig;
 
-    public IntegrationTestFactory(string connectionString)
+    public IntegrationTestFactory(string connectionString, IReadOnlyDictionary<string, string?>? extraConfig = null)
     {
         _connectionString = connectionString;
+        _extraConfig = extraConfig;
     }
 
     /// <summary>
@@ -47,6 +50,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
                 ["Jwt:ExpiryHours"] = "8",
                 ["ConnectionStrings:DefaultConnection"] = _connectionString
             };
+            if (_extraConfig is not null)
+            {
+                foreach (var (k, v) in _extraConfig)
+                    testConfig[k] = v;
+            }
             config.AddInMemoryCollection(testConfig);
         });
 
@@ -73,6 +81,8 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ICashShiftRepository, CashShiftRepository>();
             services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
             services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+            services.AddScoped<IMerchantDataExportRepository, MerchantDataExportRepository>();
+            services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
