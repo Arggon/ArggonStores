@@ -594,7 +594,7 @@ public class OrderService : IOrderService
 
                             // Security P2-1/P2-b (#746): lock the order row first and require
                             // the committed status to still be the one we validated against.
-                            await EnsureStatusUnchangedUnderLockAsync(id, oldStatus, ct);
+                            await EnsureStatusUnchangedUnderLockAsync(id, deductionStoreId, oldStatus, ct);
 
                             order = await _orderRepository.GetWithItemsAsync(id, ct)
                                 ?? throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
@@ -653,7 +653,7 @@ public class OrderService : IOrderService
             {
                 _unitOfWork.ClearChangeTracker();
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(id, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(id, orderStoreId, ct);
                 ThrowIfStatusMoved(committed, oldStatus);
 
                 order = await _orderRepository.GetWithItemsAsync(id, ct)
@@ -786,7 +786,7 @@ public class OrderService : IOrderService
 
                             // Security P2-1/P2-b (#746): lock the order row first and require
                             // the committed status to still be the one we loaded.
-                            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, deductionStoreId, ct);
                             if (committed == EcommerceOrderStatus.Cancelled)
                             {
                                 // A cancel/expiry won the race: keep it Cancelled, no sale,
@@ -872,7 +872,7 @@ public class OrderService : IOrderService
                 {
                     _unitOfWork.ClearChangeTracker();
 
-                    var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                    var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, order.StoreId, ct);
                     ThrowIfStatusMoved(committed, expectedStatus);
 
                     order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
@@ -928,6 +928,11 @@ public class OrderService : IOrderService
         var refunded = false;
         var autoResolved = false;
 
+        // Resolve store before the raw-SQL lock so StoreId is part of FOR UPDATE (#1035).
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
+
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -939,7 +944,7 @@ public class OrderService : IOrderService
                 refunded = false;
                 autoResolved = false;
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct)
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct)
                     ?? throw new OrderNotFoundException("Order not found.");
 
                 order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
@@ -1117,9 +1122,9 @@ public class OrderService : IOrderService
         ex is ConcurrentPaidTransitionException or DbUpdateConcurrencyException
         || (ex is DbUpdateException dbEx && IsDuplicateOrderSale(dbEx));
 
-    private async Task EnsureStatusUnchangedUnderLockAsync(Guid orderId, EcommerceOrderStatus expected, CancellationToken ct)
+    private async Task EnsureStatusUnchangedUnderLockAsync(Guid orderId, Guid storeId, EcommerceOrderStatus expected, CancellationToken ct)
     {
-        var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+        var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
         ThrowIfStatusChanged(committed, expected);
     }
 
@@ -1190,6 +1195,10 @@ public class OrderService : IOrderService
         // Captured in the delegate (kept Task<bool> like every other order transaction).
         var outcome = PaidOutcome.AlreadyPaid;
 
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
+
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -1197,7 +1206,7 @@ public class OrderService : IOrderService
                 _unitOfWork.ClearChangeTracker();
                 audit.Clear();
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
                 if (committed == EcommerceOrderStatus.Cancelled)
                 {
                     order = await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
@@ -1298,13 +1307,16 @@ public class OrderService : IOrderService
     private async Task FlagPaidAfterCancellationAsync(Guid orderId, string? paymentId, string? providerStatus, DateTime now, CancellationToken cancellationToken)
     {
         var audit = new List<AttentionAuditEntry>();
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 _unitOfWork.ClearChangeTracker();
                 audit.Clear();
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
 
                 // Reviewer low (#746): the order left Cancelled before we locked it; never
                 // flag a refund on a stale read, surface the conflict (409) instead.

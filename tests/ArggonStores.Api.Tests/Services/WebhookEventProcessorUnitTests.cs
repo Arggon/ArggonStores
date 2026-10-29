@@ -661,7 +661,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(order);
         // First delivery locks a PendingPayment row; the replay locks the now-Paid row.
         orderRepository
-            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment)
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
@@ -919,7 +919,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(paidByWinner);
         // The row lock taken inside the transaction sees the winner's committed Paid.
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -979,7 +979,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Cancelled);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -1011,7 +1011,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EcommerceOrderStatus?)null);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -1054,7 +1054,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
         // Reserved order: the paid transition consumes the reservation.
         orderRepository

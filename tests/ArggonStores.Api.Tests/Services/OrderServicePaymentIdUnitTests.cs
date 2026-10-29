@@ -34,7 +34,7 @@ public class OrderServicePaymentIdUnitTests
             Orders.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
+            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
             Inventory
                 .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
@@ -91,7 +91,7 @@ public class OrderServicePaymentIdUnitTests
         var second = Assert.Single(order.PaymentTransactions, t => t.ProviderPaymentId == "222");
         Assert.Equal(PaymentStatus.Paid, second.Status);
         h.Orders.Verify(r => r.AddPaymentTransaction(It.Is<PaymentTransaction>(t => t.ProviderPaymentId == "222")), Times.Once);
-        h.Orders.Verify(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()), Times.Once);
+        h.Orders.Verify(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>()), Times.Once);
         h.Sales.Verify(s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
