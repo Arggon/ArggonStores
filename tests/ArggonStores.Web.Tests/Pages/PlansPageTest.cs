@@ -7,28 +7,52 @@ namespace ArggonStores.Web.Tests.Pages;
 
 public class PlansPageTest : BunitContext
 {
+    private readonly Mock<ISubscriptionBillingClient> _billing = new();
+
     public PlansPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        var billing = new Mock<ISubscriptionBillingClient>();
-        billing.Setup(b => b.GetPublishedPlansAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<SubscriptionPlanDto>
+        Services.AddSingleton(_billing.Object);
+    }
+
+    private void SetupCatalog(bool subscriptionsEnabled)
+    {
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
             {
-                new() { Code = "B0", DisplayName = "Emprendedor", AmountArs = 19999m, VolumeMinArs = 0, VolumeMaxArs = 1500001, IsSelfServe = true },
-                new() { Code = "B4", DisplayName = "Empresa+", AmountArs = 349999m, VolumeMinArs = 40000001, IsSelfServe = false },
+                SubscriptionsEnabled = subscriptionsEnabled,
+                Plans =
+                [
+                    new() { Code = "B0", DisplayName = "Emprendedor", AmountArs = 19999m, VolumeMinArs = 0, VolumeMaxArs = 1500001, IsSelfServe = true },
+                    new() { Code = "B4", DisplayName = "Empresa+", AmountArs = 349999m, VolumeMinArs = 40000001, IsSelfServe = false },
+                ],
             });
-        Services.AddSingleton(billing.Object);
     }
 
     [Fact]
-    public void Renders_FacturaC_And_Hablemos_For_B4()
+    public void Renders_FacturaC_Hablemos_TrialCta_WhenBillingOn()
     {
+        SetupCatalog(subscriptionsEnabled: true);
         var cut = Render<Plans>();
         cut.WaitForAssertion(() => Assert.Contains("PRECIO SIN IMPUESTOS NACIONALES", cut.Markup));
         Assert.Contains("Factura C", cut.Markup);
         Assert.Contains("Hablemos", cut.Markup);
         Assert.Contains("Empezar 3 meses gratis", cut.Markup);
-        Assert.DoesNotContain("!", cut.Markup); // no exclamation marks in copy
+        Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
+        Assert.Contains("Tus derechos", cut.Markup);
+        Assert.Contains("#739", cut.Markup);
+        Assert.DoesNotContain("!", cut.Markup);
         Assert.DoesNotContain("IVA incluido", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Hides_TrialPromise_WhenBillingOff()
+    {
+        SetupCatalog(subscriptionsEnabled: false);
+        var cut = Render<Plans>();
+        cut.WaitForAssertion(() => Assert.Contains("Crear tienda", cut.Markup));
+        Assert.DoesNotContain("Empezar 3 meses gratis", cut.Markup);
+        Assert.Contains("cuando la facturación de suscripción está habilitada", cut.Markup);
     }
 }

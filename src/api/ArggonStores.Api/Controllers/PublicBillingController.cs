@@ -22,10 +22,10 @@ public sealed class PublicBillingController : ControllerBase
     [OutputCache(PolicyName = CachePolicies.PublicRead)]
     [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
-    [ProducesResponseType(typeof(IReadOnlyList<SubscriptionPlanDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<SubscriptionPlanDto>>> GetPublishedPlans(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(PublicBillingCatalogDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PublicBillingCatalogDto>> GetPublishedPlans(CancellationToken cancellationToken)
     {
-        var plans = await _queries.GetPublishedPlansAsync(cancellationToken);
-        return Ok(plans);
+        var catalog = await _queries.GetPublishedCatalogAsync(cancellationToken);
+        return Ok(catalog);
     }
 }

@@ -84,6 +84,23 @@ public record CreateStoreDto
     [Required]
     [RegularExpression(@".*\S.*")]
     public string? OwnerPassword { get; set; }
+
+    /// <summary>
+    /// Client must send true after showing the current Merchant Agreement (#1004 / #1009).
+    /// Version is assigned server-side; a client-supplied version is ignored.
+    /// </summary>
+    public bool AcceptTerms { get; set; }
+
+    /// <summary>
+    /// Client must send true after showing the current DPA annex (#1004 / #1009).
+    /// Version is assigned server-side; a client-supplied version is ignored.
+    /// </summary>
+    public bool AcceptDpa { get; set; }
+
+    /// <summary>
+    /// Locale of the legal text shown (es-AR or en). Defaults to es-AR when omitted.
+    /// </summary>
+    public string? Locale { get; set; }
 }
 
 public record UpdateStoreDto

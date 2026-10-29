@@ -27,7 +27,7 @@
     {
         <a href="/marketplace/create-store"
            class="inline-flex items-center justify-center min-h-11 rounded-xl font-medium px-4 @(Featured ? "bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg" : "bg-primary text-on-primary")">
-            Empezar 3 meses gratis
+            @(TrialOffered ? "Empezar 3 meses gratis" : "Crear tienda")
         </a>
     }
 </article>
@@ -35,13 +35,12 @@
 @code {
     [Parameter, EditorRequired] public SubscriptionPlanDto Plan { get; set; } = default!;
     [Parameter] public bool Featured { get; set; }
+    [Parameter] public bool TrialOffered { get; set; }
 
     private string BandLine
     {
         get
         {
-            var lo = SubscriptionFeeFormat.FormatWhole(Plan.VolumeMinArs == 0 ? 0 : Plan.VolumeMinArs);
-            // Catalog lines use inclusive uppers; stored Max is exclusive (+1).
             if (Plan.VolumeMaxArs is null)
                 return $"Más de {SubscriptionFeeFormat.FormatWhole(Plan.VolumeMinArs - 1)} (promedio 90 días de ventas pagadas)";
             if (Plan.VolumeMinArs == 0)

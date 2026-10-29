@@ -1,12 +1,13 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Shared.Billing;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
 public interface ISubscriptionBillingQueries
 {
-    Task<IReadOnlyList<SubscriptionPlanDto>> GetPublishedPlansAsync(CancellationToken cancellationToken = default);
+    Task<PublicBillingCatalogDto> GetPublishedCatalogAsync(CancellationToken cancellationToken = default);
     Task<StoreSubscriptionDto?> GetStoreSubscriptionAsync(Guid storeId, CancellationToken cancellationToken = default);
 }
 
@@ -15,21 +16,28 @@ public sealed class SubscriptionBillingQueries : ISubscriptionBillingQueries
     private readonly ISubscriptionPlanCatalog _plans;
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly ISubscriptionPlanRepository _planRepo;
+    private readonly BillingOptions _billing;
 
     public SubscriptionBillingQueries(
         ISubscriptionPlanCatalog plans,
         IStoreSubscriptionRepository subscriptions,
-        ISubscriptionPlanRepository planRepo)
+        ISubscriptionPlanRepository planRepo,
+        IOptions<BillingOptions> billing)
     {
         _plans = plans;
         _subscriptions = subscriptions;
         _planRepo = planRepo;
+        _billing = billing.Value;
     }
 
-    public async Task<IReadOnlyList<SubscriptionPlanDto>> GetPublishedPlansAsync(CancellationToken cancellationToken = default)
+    public async Task<PublicBillingCatalogDto> GetPublishedCatalogAsync(CancellationToken cancellationToken = default)
     {
         var published = await _plans.GetPublishedAsync(cancellationToken);
-        return published.Select(ToPlanDto).ToList();
+        return new PublicBillingCatalogDto
+        {
+            SubscriptionsEnabled = _billing.SubscriptionsEnabled,
+            Plans = published.Select(ToPlanDto).ToList(),
+        };
     }
 
     public async Task<StoreSubscriptionDto?> GetStoreSubscriptionAsync(Guid storeId, CancellationToken cancellationToken = default)

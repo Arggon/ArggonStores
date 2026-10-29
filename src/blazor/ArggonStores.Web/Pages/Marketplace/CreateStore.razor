@@ -10,7 +10,7 @@
 
 <section class="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-10 min-w-0">
     <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere]">Creá tu tienda</h1>
-    <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás la prueba.</p>
+    <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
 
     <ol class="flex items-center gap-1 sm:gap-2 mb-6 min-w-0 overflow-x-hidden" aria-label="Pasos del alta">
         @for (var i = 1; i <= 3; i++)
@@ -96,7 +96,11 @@
                     }
                 </ul>
             }
-            <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Los precios son finales (Factura C). Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
+            else
+            {
+                <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
+            }
+            <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Los precios son finales (régimen Factura C). Emisión electrónica pendiente (#739). Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
             <div class="flex flex-wrap gap-2 pt-2">
                 <Button Variant="secondary" Size="lg" OnClick="() => _step = 1" class="rounded-xl">Volver</Button>
                 <Button Variant="gradient" Size="lg" OnClick="() => _step = 3" class="rounded-xl">Continuar</Button>
@@ -107,15 +111,52 @@
     {
         <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
             <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Confirmación</h2>
-            <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
-                Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda.
-                No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
-            </p>
-            <FacturaCPriceBlock AmountArs="19999m" />
+            @if (_subscriptionsEnabled)
+            {
+                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
+                    Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda.
+                    No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                </p>
+            }
+            else
+            {
+                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
+                    Vas a crear la tienda y la cuenta de administrador. La prueba gratis de 3 meses se activa cuando la facturación de suscripción esté habilitada en el servidor.
+                </p>
+            }
+
+            @if (_b0 is { } b0)
+            {
+                <FacturaCPriceBlock AmountArs="b0.AmountArs" />
+            }
+            else
+            {
+                <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
+            }
+
+            <ConsumerRightsStrip HeadingId="signup-rights-h" />
+
             <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
-                <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consent" />
-                <span class="[overflow-wrap:anywhere]">Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.</span>
+                <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
+                <span class="[overflow-wrap:anywhere]">
+                    Acepto el <a class="underline" href="/terms" target="_blank" rel="noopener">Acuerdo con el Comercio (Términos)</a>
+                    y declaro tener autoridad para vincular a la tienda (#1009).
+                </span>
             </label>
+            <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
+                <span class="[overflow-wrap:anywhere]">
+                    Acepto el Anexo A — Encargado de tratamiento (DPA / Ley 25.326), publicado junto a los Términos (#1009).
+                </span>
+            </label>
+            @if (_subscriptionsEnabled)
+            {
+                <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                    <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consentTrial" />
+                    <span class="[overflow-wrap:anywhere]">Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.</span>
+                </label>
+            }
+
             @if (!string.IsNullOrEmpty(error))
             {
                 <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium flex items-center gap-2 min-w-0" role="alert">
@@ -126,17 +167,14 @@
             <div class="flex flex-wrap gap-2 pt-2">
                 <Button Variant="secondary" Size="lg" OnClick="() => _step = 2" class="rounded-xl">Volver</Button>
                 @* Wiring contract (task-issue-17, #299 guard): isLoading feeds Button Loading. *@
-                <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="rounded-xl" Disabled="@(!_consent)">
+                <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="rounded-xl" Disabled="@(!CanSubmit)">
                     @if (isLoading)
                     {
                         <LoadingSpinner Class="mr-2" Color="on-primary" />
                     }
-                    <span>Empezar mi prueba</span>
+                    <span>@(_subscriptionsEnabled ? "Empezar mi prueba" : "Crear mi tienda")</span>
                 </Button>
             </div>
-            <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">
-                También tenés el <a class="underline" href="/inventory/subscription?view=arrepentimiento">BOTÓN DE ARREPENTIMIENTO</a> una vez dentro del Manager.
-            </p>
         </div>
     }
 </section>
@@ -146,8 +184,17 @@
     private string? error;
     private bool isLoading;
     private int _step = 1;
-    private bool _consent;
+    private bool _acceptTerms;
+    private bool _acceptDpa;
+    private bool _consentTrial;
+    private bool _subscriptionsEnabled;
     private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
+
+    private SubscriptionPlanDto? _b0 =>
+        _plans.FirstOrDefault(p => string.Equals(p.Code, "B0", StringComparison.OrdinalIgnoreCase));
+
+    private bool CanSubmit =>
+        _acceptTerms && _acceptDpa && (!_subscriptionsEnabled || _consentTrial);
 
     private void GoToStep2()
     {
@@ -161,20 +208,22 @@
             return;
         }
         _step = 2;
-        _ = LoadPlansAsync();
+        _ = LoadCatalogAsync();
     }
 
-    private async Task LoadPlansAsync()
+    private async Task LoadCatalogAsync()
     {
-        _plans = await Billing.GetPublishedPlansAsync();
+        var catalog = await Billing.GetPublishedCatalogAsync();
+        _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+        _plans = catalog.Plans;
         await InvokeAsync(StateHasChanged);
     }
 
     private async Task Submit()
     {
-        if (!_consent)
+        if (!CanSubmit)
         {
-            error = "Marcá que entendés cómo termina la prueba y cómo cancelar.";
+            error = "Marcá la aceptación de Términos y DPA (#1009) para continuar.";
             return;
         }
 
@@ -183,6 +232,9 @@
 
         try
         {
+            request.AcceptTerms = _acceptTerms;
+            request.AcceptDpa = _acceptDpa;
+            request.Locale = "es-AR";
             var response = await StoreService.RegisterStoreAsync(request);
             Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }

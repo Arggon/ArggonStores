@@ -21,8 +21,23 @@ public class MarketplaceCreateStoreTest : BunitContext
 
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton<IMarketplaceClientService>(Mock.Of<IMarketplaceClientService>());
-        _billing.Setup(b => b.GetPublishedPlansAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<SubscriptionPlanDto>());
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
+            {
+                SubscriptionsEnabled = true,
+                Plans =
+                [
+                    new SubscriptionPlanDto
+                    {
+                        Code = "B0",
+                        DisplayName = "Emprendedor",
+                        AmountArs = 19999m,
+                        VolumeMinArs = 0,
+                        VolumeMaxArs = 1500001,
+                        IsSelfServe = true,
+                    },
+                ],
+            });
         Services.AddSingleton(_billing.Object);
     }
 
@@ -51,7 +66,10 @@ public class MarketplaceCreateStoreTest : BunitContext
         var buttons = cut.FindAll("button").ToList();
         buttons.Last(b => b.TextContent.Contains("Continuar", StringComparison.Ordinal)).Click();
         cut.WaitForAssertion(() => Assert.Contains("Confirmación", cut.Markup));
-        cut.Find("input[type=checkbox]").Change(true);
+        // Re-query after each change — Blazor re-renders invalidate FindAll handles.
+        var n = cut.FindAll("input[type=checkbox]").Count;
+        for (var i = 0; i < n; i++)
+            cut.FindAll("input[type=checkbox]")[i].Change(true);
     }
 
     [Fact]
@@ -109,7 +127,11 @@ public class MarketplaceCreateStoreTest : BunitContext
             Assert.EndsWith(AppRoutes.MarketplaceStore(Subdomain), navigation.Uri));
         _storeService.Verify(
             s => s.RegisterStoreAsync(
-                It.Is<CreateStoreDto>(d => d.Subdomain == Subdomain),
+                It.Is<CreateStoreDto>(d =>
+                    d.Subdomain == Subdomain
+                    && d.AcceptTerms
+                    && d.AcceptDpa
+                    && d.Locale == "es-AR"),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }

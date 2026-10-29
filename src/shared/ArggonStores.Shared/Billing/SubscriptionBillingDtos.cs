@@ -56,3 +56,10 @@ public sealed record SubscriptionActionResultDto
     public string Message { get; init; } = "";
     public string? TramiteId { get; init; }
 }
+
+/// <summary>Public plans page payload. Trial CTAs follow SubscriptionsEnabled (#975).</summary>
+public sealed record PublicBillingCatalogDto
+{
+    public bool SubscriptionsEnabled { get; init; }
+    public IReadOnlyList<SubscriptionPlanDto> Plans { get; init; } = Array.Empty<SubscriptionPlanDto>();
+}
