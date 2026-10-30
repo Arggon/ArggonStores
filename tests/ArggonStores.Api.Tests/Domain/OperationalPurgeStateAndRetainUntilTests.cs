@@ -42,3 +42,29 @@ public class OperationalPurgeStateAndRetainUntilTests
             OperationalPurgeStepAudit.Create(Guid.NewGuid(), "GateCheck", null, DateTime.UtcNow, " ", Guid.NewGuid(), true, null, true));
     }
 }
+
+public class OperationalPurgeAuthorizationTests
+{
+    [Fact]
+    public void CreateForTestsOrOutOfBand_ExpiresAt_IsApprovedAtPlus24h()
+    {
+        var approved = new DateTime(2026, 10, 30, 12, 0, 0, DateTimeKind.Utc);
+        var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
+            Guid.NewGuid(), Guid.NewGuid(), approved, "decision-A");
+        Assert.Equal(approved.AddHours(24), auth.ExpiresAt);
+        Assert.True(auth.IsAvailable(approved.AddHours(23)));
+        Assert.False(auth.IsAvailable(approved.AddHours(24)));
+    }
+
+    [Fact]
+    public void Consume_IsSingleUse()
+    {
+        var approved = DateTime.UtcNow;
+        var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
+            Guid.NewGuid(), Guid.NewGuid(), approved, "once");
+        var runId = Guid.NewGuid();
+        auth.Consume(runId, approved.AddMinutes(1));
+        Assert.Equal(runId, auth.RunId);
+        Assert.Throws<DomainValidationException>(() => auth.Consume(Guid.NewGuid(), approved.AddMinutes(2)));
+    }
+}

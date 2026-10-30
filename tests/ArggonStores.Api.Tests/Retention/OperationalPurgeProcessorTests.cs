@@ -13,8 +13,8 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Tests.Retention;
 
 /// <summary>
-/// #1003b Testcontainers: 89/90/91 day boundary, dry-run, legal hold, missing export,
-/// idempotent re-run, tenant isolation.
+/// #1003b Testcontainers: 89/90/91 day boundary, dry-run (no writes), legal hold,
+/// missing export, auth gate, mid-purge hold, OAH KEEP, idempotent re-run, tenant isolation.
 /// </summary>
 public class OperationalPurgeProcessorTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeProcessorTests>>
@@ -39,7 +39,6 @@ public class OperationalPurgeProcessorTests
             OperationalPurgeEnabled = true,
             OperationalPurgeDryRun = true,
             OperationalPurgeDaysAfterSuspend = 90,
-            BreakGlassDestructivePurge = false,
             FiscalArchiveYears = 10,
         });
 
@@ -55,14 +54,18 @@ public class OperationalPurgeProcessorTests
             if (expectEligible)
             {
                 Assert.True(gate.Success);
-                Assert.Contains(audits, a => a.Step == OperationalPurgeStepAudit.Steps.SkippedDryRun
-                    || a.Step == OperationalPurgeStepAudit.Steps.ArchiveVerify);
+                Assert.Contains(audits, a => a.Step == OperationalPurgeStepAudit.Steps.SkippedDryRun);
+                // Security P3: dry-run writes no FiscalArchive / no MarkArchived.
+                Assert.DoesNotContain(audits, a => a.Step == OperationalPurgeStepAudit.Steps.ArchiveVerify);
+                Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
+                Assert.Equal(0, await ctx.FiscalArchiveBillingCharges.CountAsync(c => c.StoreId == storeId));
             }
             else
             {
                 Assert.False(gate.Success);
                 Assert.Equal(OperationalPurgeStepAudit.ErrorCodes.NotEligible, gate.ErrorCode);
-                Assert.Equal(OperationalPurgeStatus.Failed, state.Status);
+                // Dry-run: no state transitions (Security P3).
+                Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
             }
         }
     }
@@ -78,7 +81,6 @@ public class OperationalPurgeProcessorTests
         {
             OperationalPurgeEnabled = true,
             OperationalPurgeDryRun = true,
-            BreakGlassDestructivePurge = false,
             OperationalPurgeDaysAfterSuspend = 90,
             FiscalArchiveYears = 10,
         });
@@ -91,6 +93,8 @@ public class OperationalPurgeProcessorTests
             Assert.Equal(1, await ctx.StoreInventories.CountAsync(i => i.StoreId == storeId));
             Assert.True(await ctx.OperationalPurgeStepAudits.AnyAsync(a =>
                 a.StoreId == storeId && a.DryRun && a.Step == OperationalPurgeStepAudit.Steps.SkippedDryRun));
+            Assert.Equal(OperationalPurgeStatus.Pending,
+                (await ctx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId)).Status);
         }
     }
 
@@ -149,13 +153,41 @@ public class OperationalPurgeProcessorTests
     }
 
     [Fact]
+    public async Task RealPurge_WithoutAuthorization_IsFailClosed()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true);
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+        });
+        await RunProcessorAsync(storeId, now, opts);
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            Assert.Equal(1, await ctx.StoreInventories.CountAsync(i => i.StoreId == storeId));
+            Assert.True(await ctx.OperationalPurgeStepAudits.AnyAsync(a =>
+                a.StoreId == storeId
+                && a.ErrorCode == OperationalPurgeStepAudit.ErrorCodes.AuthorizationMissing));
+            Assert.Equal(OperationalPurgeStatus.Pending,
+                (await ctx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId)).Status);
+        }
+    }
+
+    [Fact]
     public async Task Idempotent_AlreadyPurged_IsNoOp()
     {
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false);
 
-        // Force Purged status
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         await using (var ctx = _fixture.CreateContext(tenant))
         {
@@ -174,7 +206,6 @@ public class OperationalPurgeProcessorTests
         {
             OperationalPurgeEnabled = true,
             OperationalPurgeDryRun = false,
-            BreakGlassDestructivePurge = true,
             OperationalPurgeDaysAfterSuspend = 90,
             FiscalArchiveYears = 10,
         });
@@ -195,12 +226,12 @@ public class OperationalPurgeProcessorTests
         var now = DateTime.UtcNow;
         var storeA = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true, subdomainPrefix: "pa");
         var storeB = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true, subdomainPrefix: "pb");
+        await SeedAuthorizationAsync(storeA, now);
 
         var opts = Options.Create(new RetentionOptions
         {
             OperationalPurgeEnabled = true,
             OperationalPurgeDryRun = false,
-            BreakGlassDestructivePurge = true,
             OperationalPurgeDaysAfterSuspend = 90,
             FiscalArchiveYears = 10,
             PurgeDeleteBatchSize = 100,
@@ -220,13 +251,158 @@ public class OperationalPurgeProcessorTests
             var state = await ctx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeA);
             Assert.Equal(OperationalPurgeStatus.Purged, state.Status);
             var store = await ctx.Stores.SingleAsync(s => s.Id == storeA);
-            Assert.False(store.IsActive); // tombstone, not deleted
+            Assert.False(store.IsActive);
         }
 
-        // Platform: Stores row for A still exists
         await using var plat = _fixture.CreateContext();
         Assert.Equal(1, await plat.Stores.CountAsync(s => s.Id == storeA));
         Assert.Equal(1, await plat.Stores.CountAsync(s => s.Id == storeB));
+    }
+
+    [Fact]
+    public async Task MidPurge_LegalHold_Aborts_AndAudits()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true);
+        await SeedAuthorizationAsync(storeId, now);
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+            PurgeDeleteBatchSize = 100,
+        });
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, OperationalPurgeService.StoreProcessReason))
+        {
+            var inner = new OperationalPurgeRepository(ctx);
+            var repo = new HoldOnFirstDeleteRepository(inner, async () =>
+            {
+                await using var holdCtx = _fixture.CreateContext();
+                var store = await holdCtx.Stores.SingleAsync(s => s.Id == storeId);
+                store.SetLegalHold(LegalHoldReasonCode.Litigation, Guid.NewGuid(), DateTime.UtcNow);
+                await holdCtx.SaveChangesAsync();
+            });
+            var processor = new OperationalPurgeProcessor(opts, repo, NullLogger<OperationalPurgeProcessor>.Instance);
+            await processor.ProcessStoreAsync(storeId, now);
+        }
+
+        await using var assertCtx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            var state = await assertCtx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId);
+            Assert.Equal(OperationalPurgeStatus.Failed, state.Status);
+            Assert.True(await assertCtx.OperationalPurgeStepAudits.AnyAsync(a =>
+                a.StoreId == storeId && a.ErrorCode == OperationalPurgeStepAudit.ErrorCodes.LegalHold));
+            // Inventory may or may not be gone depending when hold fired; store must not be Purged.
+            Assert.NotEqual(OperationalPurgeStatus.Purged, state.Status);
+        }
+    }
+
+    [Fact]
+    public async Task OahKeep_Retains_Orders_With_AttentionHistory()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false);
+        await SeedAuthorizationAsync(storeId, now);
+
+        var orderWithOah = Guid.NewGuid();
+        var orderWithout = Guid.NewGuid();
+        EcommerceOrder kept;
+        await using (var seed = _fixture.CreateContext())
+        {
+            kept = new EcommerceOrder(
+                orderWithOah, storeId, Guid.NewGuid(), null, "C1", "c1@x.test", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null,
+                10m, 0m, 10m, now, EcommerceOrderStatus.Paid, PaymentStatus.Paid, now);
+            kept.RaiseAttention(OrderAttentionReason.RefundRequired, now);
+            seed.EcommerceOrders.Add(kept);
+            seed.EcommerceOrders.Add(new EcommerceOrder(
+                orderWithout, storeId, Guid.NewGuid(), null, "C2", "c2@x.test", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null,
+                20m, 0m, 20m, now, EcommerceOrderStatus.Paid, PaymentStatus.Paid, now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using (var ctx = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(storeId, "seed-oah"))
+            {
+                // Re-load for FK-safe history row
+                var order = await ctx.EcommerceOrders.SingleAsync(o => o.Id == orderWithOah);
+                ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(order, OrderAttentionReason.RefundRequired, null, now));
+                await ctx.SaveChangesAsync();
+            }
+        }
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+            PurgeDeleteBatchSize = 100,
+        });
+        await RunProcessorAsync(storeId, now, opts);
+
+        await using var assertCtx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            Assert.Equal(1, await assertCtx.OrderAttentionHistory.CountAsync(h => h.StoreId == storeId));
+            Assert.True(await assertCtx.EcommerceOrders.AnyAsync(o => o.Id == orderWithOah));
+            Assert.False(await assertCtx.EcommerceOrders.AnyAsync(o => o.Id == orderWithout));
+            Assert.Equal(OperationalPurgeStatus.Purged,
+                (await assertCtx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId)).Status);
+        }
+    }
+
+    [Fact]
+    public async Task CrashResume_FromArchived_ContinuesPurge()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true);
+        var authId = await SeedAuthorizationAsync(storeId, now);
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using (var ctx = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(storeId, "seed-archived"))
+            {
+                var state = await ctx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId);
+                state.BeginArchiving(now);
+                state.MarkArchived("ArchiveVerify", "{}", now);
+                state.RecordAuthorizationConsumed(authId, now);
+                var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
+                auth.Consume(Guid.NewGuid(), now);
+                await ctx.SaveChangesAsync();
+            }
+        }
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+            PurgeDeleteBatchSize = 100,
+        });
+        await RunProcessorAsync(storeId, now, opts);
+
+        await using var assertCtx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            Assert.Equal(0, await assertCtx.StoreInventories.CountAsync(i => i.StoreId == storeId));
+            Assert.Equal(OperationalPurgeStatus.Purged,
+                (await assertCtx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId)).Status);
+        }
     }
 
     private async Task RunProcessorAsync(Guid storeId, DateTime now, IOptions<RetentionOptions> opts)
@@ -238,6 +414,20 @@ public class OperationalPurgeProcessorTests
             var repo = new OperationalPurgeRepository(ctx);
             var processor = new OperationalPurgeProcessor(opts, repo, NullLogger<OperationalPurgeProcessor>.Instance);
             await processor.ProcessStoreAsync(storeId, now);
+        }
+    }
+
+    private async Task<Guid> SeedAuthorizationAsync(Guid storeId, DateTime now)
+    {
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "seed-auth"))
+        {
+            var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
+                storeId, Guid.NewGuid(), now, "test-1003b");
+            ctx.OperationalPurgeAuthorizations.Add(auth);
+            await ctx.SaveChangesAsync();
+            return auth.Id;
         }
     }
 
@@ -306,5 +496,71 @@ public class OperationalPurgeProcessorTests
         }
 
         return storeId;
+    }
+
+    /// <summary>Sets legal hold after the first gated delete batch returns (Security P2-2).</summary>
+    private sealed class HoldOnFirstDeleteRepository : IOperationalPurgeRepository
+    {
+        private readonly IOperationalPurgeRepository _inner;
+        private readonly Func<Task> _onFirstDelete;
+        private int _deletes;
+
+        public HoldOnFirstDeleteRepository(IOperationalPurgeRepository inner, Func<Task> onFirstDelete)
+        {
+            _inner = inner;
+            _onFirstDelete = onFirstDelete;
+        }
+
+        public IReadOnlyList<string> DeleteOrder => _inner.DeleteOrder;
+
+        public Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync(DateTime nowUtc, int retentionDays, Guid? afterStoreId, int batchSize, CancellationToken cancellationToken = default) =>
+            _inner.ListCandidateStoreIdsAsync(nowUtc, retentionDays, afterStoreId, batchSize, cancellationToken);
+
+        public Task<Store?> GetStoreAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetStoreAsync(storeId, cancellationToken);
+
+        public Task<(SubscriptionStatus? Status, DateTime? SuspendedSince)> GetSubscriptionClockAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetSubscriptionClockAsync(storeId, cancellationToken);
+
+        public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetPurgeStateAsync(storeId, cancellationToken);
+
+        public Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default) =>
+            _inner.AddPurgeStateAsync(state, cancellationToken);
+
+        public Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default) =>
+            _inner.AddAuditAsync(audit, cancellationToken);
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            _inner.SaveChangesAsync(cancellationToken);
+
+        public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
+
+        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.TryConsumeAuthorizationAsync(authorizationId, runId, nowUtc, cancellationToken);
+
+        public Task<IReadOnlyDictionary<string, int>> ArchiveFiscalAsync(Guid storeId, string? storeCuit, string? storeLegalName, string? storeBillingAddress, DateOnly fiscalYearEnd, DateOnly retainUntil, DateTime archivedAtUtc, CancellationToken cancellationToken = default) =>
+            _inner.ArchiveFiscalAsync(storeId, storeCuit, storeLegalName, storeBillingAddress, fiscalYearEnd, retainUntil, archivedAtUtc, cancellationToken);
+
+        public Task<bool> VerifyArchiveCountsAsync(Guid storeId, IReadOnlyDictionary<string, int> expected, CancellationToken cancellationToken = default) =>
+            _inner.VerifyArchiveCountsAsync(storeId, expected, cancellationToken);
+
+        public async Task<DestructiveBatchResult> DeleteBatchGuardedAsync(Guid storeId, string tableKey, int batchSize, int retentionDays, DateTime nowUtc, CancellationToken cancellationToken = default)
+        {
+            var result = await _inner.DeleteBatchGuardedAsync(storeId, tableKey, batchSize, retentionDays, nowUtc, cancellationToken);
+            if (Interlocked.Increment(ref _deletes) == 1 && result.GatePassed)
+                await _onFirstDelete();
+            return result;
+        }
+
+        public Task<string?> LockStoreAndEvaluateGatesAsync(Guid storeId, int retentionDays, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.LockStoreAndEvaluateGatesAsync(storeId, retentionDays, nowUtc, cancellationToken);
+
+        public Task TombstoneStoreAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.TombstoneStoreAsync(storeId, cancellationToken);
+
+        public Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.DeactivateStoreUsersAsync(storeId, cancellationToken);
     }
 }

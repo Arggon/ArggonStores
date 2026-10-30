@@ -27,6 +27,8 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     public string? CountsJson { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>Authorization row consumed for this episode (Security P2-1 resume).</summary>
+    public Guid? ConsumedAuthorizationId { get; private set; }
 
     public static StoreOperationalPurgeState CreatePending(
         Guid storeId,
@@ -49,6 +51,14 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
             CreatedAt = now,
             UpdatedAt = now,
         };
+    }
+
+    public void RecordAuthorizationConsumed(Guid authorizationId, DateTime utcNow)
+    {
+        if (authorizationId == Guid.Empty)
+            throw new DomainValidationException("AuthorizationId is required.");
+        ConsumedAuthorizationId = authorizationId;
+        Touch(utcNow);
     }
 
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)

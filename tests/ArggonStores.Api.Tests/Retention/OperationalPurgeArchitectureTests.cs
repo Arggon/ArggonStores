@@ -18,6 +18,7 @@ public class OperationalPurgeArchitectureTests
         "FiscalArchiveMpPayments",
         "StoreLegalHoldEvents",
         "OperationalPurgeStepAudits",
+        "OperationalPurgeAuthorizations",
     ];
 
     // Relative paths under src/ allowed to reference archive / legal-hold / purge-audit DbSets.
@@ -78,7 +79,7 @@ public class OperationalPurgeArchitectureTests
     {
         var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs");
         var text = File.ReadAllText(file);
-        var methodStart = text.IndexOf("public async Task<int> DeleteBatchAsync", StringComparison.Ordinal);
+        var methodStart = text.IndexOf("private async Task<int> DeleteBatchCoreAsync", StringComparison.Ordinal);
         Assert.True(methodStart >= 0);
         var methodEnd = text.IndexOf("public async Task TombstoneStoreAsync", methodStart, StringComparison.Ordinal);
         Assert.True(methodEnd > methodStart);
@@ -99,5 +100,27 @@ public class OperationalPurgeArchitectureTests
         Assert.Contains("operational-purge-candidate-sweep", text, StringComparison.Ordinal);
         Assert.Contains("RunAsPlatform(PlatformSweepReason)", text, StringComparison.Ordinal);
         Assert.Contains("RunAs(storeId, StoreProcessReason)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RetentionOptions_HasNo_BreakGlass_Arming()
+    {
+        var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Application/Retention/RetentionOptions.cs");
+        var text = File.ReadAllText(file);
+        Assert.DoesNotContain("BreakGlass", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeleteOrder_Omits_OrderAttentionHistory_WhileKeepPolicy()
+    {
+        var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs");
+        var text = File.ReadAllText(file);
+        // DeleteOrder array must not list OAH while Legal KEEP is active.
+        var start = text.IndexOf("public IReadOnlyList<string> DeleteOrder", StringComparison.Ordinal);
+        var end = text.IndexOf("public async Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var body = text[start..end];
+        Assert.DoesNotContain("\"OrderAttentionHistory\"", body, StringComparison.Ordinal);
+        Assert.Contains("OperationalPurgeOahPolicy", text, StringComparison.Ordinal);
     }
 }

@@ -164,6 +164,7 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
             "FiscalArchiveMpPayments",
             "StoreLegalHoldEvents",
             "OperationalPurgeStepAudits",
+            "OperationalPurgeAuthorizations",
         };
         var tableNames = context.Model.GetEntityTypes()
             .Select(e => (Schema: e.GetSchema(), Table: e.GetTableName()))

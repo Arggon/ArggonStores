@@ -8,8 +8,10 @@ namespace ArggonStores.Application.Retention;
 
 /// <summary>
 /// #1003b operational purge (design-1003 §§6–8). Gates every run; archive-verify before
-/// deletes; dry-run default; real purge needs break-glass. Never touches fiscal archive
-/// rows, MerchantAgreement*, or Stores hard-delete. Call under RunAs(storeId).
+/// deletes; dry-run default. Real purge needs an unexpired, unconsumed
+/// <see cref="OperationalPurgeAuthorization"/> (Security P2-1) — config never arms deletes.
+/// Never touches fiscal archive rows, MerchantAgreement*, or Stores hard-delete.
+/// Call under RunAs(storeId).
 /// </summary>
 public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 {
@@ -38,11 +40,9 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             nowUtc = DateTime.SpecifyKind(nowUtc.ToUniversalTime(), DateTimeKind.Utc);
 
         var correlationId = Guid.NewGuid();
-        var dryRun = _options.OperationalPurgeDryRun || !_options.BreakGlassDestructivePurge;
-        // Real deletes only when Enabled + !DryRun + BreakGlass.
-        var allowDestructive = _options.OperationalPurgeEnabled
-            && !_options.OperationalPurgeDryRun
-            && _options.BreakGlassDestructivePurge;
+        var dryRun = _options.OperationalPurgeDryRun;
+        // Real deletes only when Enabled + !DryRun + authorization (consumed below). Config never arms.
+        var wantDestructive = _options.OperationalPurgeEnabled && !_options.OperationalPurgeDryRun;
 
         var state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
         if (state?.IsAlreadyPurged == true)
@@ -60,8 +60,8 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         var retentionDays = Math.Max(1, _options.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince?.AddDays(retentionDays);
 
-        // Ensure purge state row exists (idempotent create).
-        if (state is null && suspendedSince is { } sus)
+        // Ensure purge state row exists (idempotent create) — skip on dry-run (no state transitions).
+        if (state is null && suspendedSince is { } sus && !dryRun)
         {
             state = StoreOperationalPurgeState.CreatePending(storeId, sus, sus.AddDays(retentionDays), nowUtc);
             await _repo.AddPurgeStateAsync(state, cancellationToken);
@@ -71,12 +71,15 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         string? gateFail = null;
         if (store.LegalHold)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.LegalHold;
-        else if (state?.ExportCompletedAt is null)
+        else if ((state ?? await _repo.GetPurgeStateAsync(storeId, cancellationToken))?.ExportCompletedAt is null)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (subStatus != SubscriptionStatus.Suspended && subStatus != SubscriptionStatus.Cancelled)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
         else if (eligibleAt is null || nowUtc < eligibleAt.Value)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotEligible;
+
+        // Refresh state after possible create
+        state ??= await _repo.GetPurgeStateAsync(storeId, cancellationToken);
 
         await AuditAsync(
             storeId,
@@ -88,7 +91,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
                 status = subStatus?.ToString(),
                 eligibleAt,
                 dryRun,
-                allowDestructive,
+                wantDestructive,
             }),
             nowUtc,
             correlationId,
@@ -99,16 +102,145 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         if (gateFail is not null)
         {
-            if (state is not null && state.Status != OperationalPurgeStatus.Failed && state.Status != OperationalPurgeStatus.Purged)
+            // Dry-run: audit only — no MarkFailed (Security P3: no state transitions).
+            if (!dryRun && state is not null && state.Status != OperationalPurgeStatus.Failed && state.Status != OperationalPurgeStatus.Purged)
                 state.MarkFailed(OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc);
             await _repo.SaveChangesAsync(cancellationToken);
             return;
         }
 
-        // Sync SuspendedAt/Eligible if state was created earlier with stale clock — leave as-is; eligibility uses live subscription clock above.
+        // ── Dry-run: write nothing (no FiscalArchive, no MarkArchived, no deletes) ──
+        if (dryRun)
+        {
+            await AuditAsync(
+                storeId,
+                OperationalPurgeStepAudit.Steps.SkippedDryRun,
+                JsonSerializer.Serialize(new { plannedDeletes = _repo.DeleteOrder, status = state?.Status.ToString() }),
+                nowUtc,
+                correlationId,
+                true,
+                null,
+                dryRun: true,
+                cancellationToken);
+            await _repo.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation(
+                "Operational purge dry-run for store {StoreId}; no writes (gates passed)",
+                storeId);
+            return;
+        }
 
-        // ── Archive ──────────────────────────────────────────────────────────
-        state!.BeginArchiving(nowUtc);
+        // state must exist past dry-run for real path
+        if (state is null)
+        {
+            await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false,
+                OperationalPurgeStepAudit.ErrorCodes.ExportMissing, false, cancellationToken);
+            await _repo.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // ── Authorization (Security P2-1) ─────────────────────────────────────
+        if (wantDestructive && state.ConsumedAuthorizationId is null)
+        {
+            var auth = await _repo.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
+            if (auth is null)
+            {
+                await AuditAsync(
+                    storeId,
+                    OperationalPurgeStepAudit.Steps.GateCheck,
+                    null,
+                    nowUtc,
+                    correlationId,
+                    false,
+                    OperationalPurgeStepAudit.ErrorCodes.AuthorizationMissing,
+                    false,
+                    cancellationToken);
+                await _repo.SaveChangesAsync(cancellationToken);
+                _logger.LogWarning(
+                    "Operational purge abort store {StoreId}: no unexpired OperationalPurgeAuthorization (1003b-auth follow-up)",
+                    storeId);
+                return;
+            }
+
+            var consumed = await _repo.TryConsumeAuthorizationAsync(auth.Id, correlationId, nowUtc, cancellationToken);
+            if (!consumed)
+            {
+                await AuditAsync(
+                    storeId,
+                    OperationalPurgeStepAudit.Steps.GateCheck,
+                    null,
+                    nowUtc,
+                    correlationId,
+                    false,
+                    OperationalPurgeStepAudit.ErrorCodes.AuthorizationConsumed,
+                    false,
+                    cancellationToken);
+                await _repo.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            state.RecordAuthorizationConsumed(auth.Id, nowUtc);
+            await AuditAsync(
+                storeId,
+                OperationalPurgeStepAudit.Steps.AuthorizationConsume,
+                JsonSerializer.Serialize(new { authorizationId = auth.Id }),
+                nowUtc,
+                correlationId,
+                true,
+                null,
+                false,
+                cancellationToken);
+            await _repo.SaveChangesAsync(cancellationToken);
+        }
+        if (!wantDestructive)
+        {
+            await AuditAsync(
+                storeId,
+                OperationalPurgeStepAudit.Steps.SkippedDryRun,
+                null,
+                nowUtc,
+                correlationId,
+                true,
+                OperationalPurgeStepAudit.ErrorCodes.DestructiveDenied,
+                true,
+                cancellationToken);
+            await _repo.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // ── M2 crash-resume: Status branch ────────────────────────────────────
+        switch (state.Status)
+        {
+            case OperationalPurgeStatus.Pending:
+            case OperationalPurgeStatus.Failed:
+            case OperationalPurgeStatus.Archiving:
+                if (!await RunArchivePhaseAsync(store, state, storeId, nowUtc, correlationId, cancellationToken))
+                    return;
+                await RunPurgePhaseAsync(storeId, state, nowUtc, correlationId, retentionDays, cancellationToken);
+                break;
+
+            case OperationalPurgeStatus.Archived:
+            case OperationalPurgeStatus.Purging:
+                await RunPurgePhaseAsync(storeId, state, nowUtc, correlationId, retentionDays, cancellationToken);
+                break;
+
+            case OperationalPurgeStatus.Purged:
+                return;
+
+            default:
+                _logger.LogWarning("Operational purge: unknown status {Status} for store {StoreId}", state.Status, storeId);
+                return;
+        }
+    }
+
+    private async Task<bool> RunArchivePhaseAsync(
+        Store store,
+        StoreOperationalPurgeState state,
+        Guid storeId,
+        DateTime nowUtc,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        state.BeginArchiving(nowUtc);
         await _repo.SaveChangesAsync(cancellationToken);
 
         var fiscalYearEnd = ResolveFiscalYearEnd(nowUtc);
@@ -133,7 +265,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             correlationId,
             true,
             null,
-            dryRun,
+            false,
             cancellationToken);
 
         var verified = await _repo.VerifyArchiveCountsAsync(storeId, archiveCounts, cancellationToken);
@@ -145,43 +277,34 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             correlationId,
             verified,
             verified ? null : OperationalPurgeStepAudit.ErrorCodes.ArchiveVerifyFailed,
-            dryRun,
+            false,
             cancellationToken);
 
         if (!verified)
         {
             state.MarkFailed(OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), nowUtc);
             await _repo.SaveChangesAsync(cancellationToken);
-            return;
+            return false;
         }
 
         state.MarkArchived(OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), nowUtc);
         await _repo.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 
-        if (!allowDestructive)
+    private async Task RunPurgePhaseAsync(
+        Guid storeId,
+        StoreOperationalPurgeState state,
+        DateTime nowUtc,
+        Guid correlationId,
+        int retentionDays,
+        CancellationToken cancellationToken)
+    {
+        if (state.Status == OperationalPurgeStatus.Archived)
         {
-            await AuditAsync(
-                storeId,
-                OperationalPurgeStepAudit.Steps.SkippedDryRun,
-                JsonSerializer.Serialize(new { plannedDeletes = _repo.DeleteOrder, archiveCounts }),
-                nowUtc,
-                correlationId,
-                true,
-                allowDestructive ? null : (_options.OperationalPurgeDryRun ? null : OperationalPurgeStepAudit.ErrorCodes.DestructiveDenied),
-                dryRun: true,
-                cancellationToken);
+            state.BeginPurging(nowUtc);
             await _repo.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation(
-                "Operational purge dry-run/plan for store {StoreId}; no deletes (DryRun={DryRun} BreakGlass={BreakGlass})",
-                storeId,
-                _options.OperationalPurgeDryRun,
-                _options.BreakGlassDestructivePurge);
-            return;
         }
-
-        // ── Destructive purge ────────────────────────────────────────────────
-        state.BeginPurging(nowUtc);
-        await _repo.SaveChangesAsync(cancellationToken);
 
         var batchSize = Math.Clamp(_options.PurgeDeleteBatchSize <= 0 ? 1000 : _options.PurgeDeleteBatchSize, 1, 5000);
         var deleteTotals = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -199,39 +322,58 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         for (var i = startIndex; i < _repo.DeleteOrder.Count; i++)
         {
             var table = _repo.DeleteOrder[i];
-            // Re-check gates mid-job
-            store = await _repo.GetStoreAsync(storeId, cancellationToken);
-            if (store is null || store.LegalHold)
-            {
-                state.MarkFailed(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table, null, nowUtc);
-                await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false, OperationalPurgeStepAudit.ErrorCodes.LegalHold, false, cancellationToken);
-                await _repo.SaveChangesAsync(cancellationToken);
-                return;
-            }
-
-            var (statusNow, _) = await _repo.GetSubscriptionClockAsync(storeId, cancellationToken);
-            if (statusNow != SubscriptionStatus.Suspended && statusNow != SubscriptionStatus.Cancelled)
-            {
-                state.MarkFailed(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table, null, nowUtc);
-                await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false, OperationalPurgeStepAudit.ErrorCodes.NotSuspended, false, cancellationToken);
-                await _repo.SaveChangesAsync(cancellationToken);
-                return;
-            }
-
             var totalForTable = 0;
             int deleted;
             do
             {
-                deleted = await _repo.DeleteBatchAsync(storeId, table, batchSize, cancellationToken);
+                var result = await _repo.DeleteBatchGuardedAsync(
+                    storeId, table, batchSize, retentionDays, nowUtc, cancellationToken);
+                if (!result.GatePassed)
+                {
+                    var step = OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table;
+                    state.MarkFailed(step, null, nowUtc);
+                    await AuditAsync(
+                        storeId,
+                        OperationalPurgeStepAudit.Steps.GateCheck,
+                        null,
+                        nowUtc,
+                        correlationId,
+                        false,
+                        result.GateErrorCode,
+                        false,
+                        cancellationToken);
+                    await _repo.SaveChangesAsync(cancellationToken);
+                    return;
+                }
+
+                deleted = result.Deleted;
                 totalForTable += deleted;
             }
             while (deleted >= batchSize);
 
             deleteTotals[table] = totalForTable;
-            var step = OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table;
-            state.Checkpoint(step, JsonSerializer.Serialize(deleteTotals), nowUtc);
-            await AuditAsync(storeId, step, JsonSerializer.Serialize(new { deleted = totalForTable }), nowUtc, correlationId, true, null, false, cancellationToken);
+            var doneStep = OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table;
+            state.Checkpoint(doneStep, JsonSerializer.Serialize(deleteTotals), nowUtc);
+            await AuditAsync(
+                storeId,
+                doneStep,
+                JsonSerializer.Serialize(new { deleted = totalForTable }),
+                nowUtc,
+                correlationId,
+                true,
+                null,
+                false,
+                cancellationToken);
             await _repo.SaveChangesAsync(cancellationToken);
+        }
+
+        var tombstoneGate = await _repo.LockStoreAndEvaluateGatesAsync(storeId, retentionDays, nowUtc, cancellationToken);
+        if (tombstoneGate is not null)
+        {
+            state.MarkFailed(OperationalPurgeStepAudit.Steps.Tombstone, null, nowUtc);
+            await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false, tombstoneGate, false, cancellationToken);
+            await _repo.SaveChangesAsync(cancellationToken);
+            return;
         }
 
         await _repo.DeactivateStoreUsersAsync(storeId, cancellationToken);

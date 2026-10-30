@@ -948,6 +948,47 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeAuthorization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ApprovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_OperationalPurgeAuthorizations_StoreId_Unconsumed")
+                        .HasFilter("\"ConsumedAt\" IS NULL");
+
+                    b.HasIndex("StoreId", "ExpiresAt")
+                        .HasDatabaseName("IX_OperationalPurgeAuthorizations_StoreId_ExpiresAt");
+
+                    b.ToTable("OperationalPurgeAuthorizations", (string)null);
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeStepAudit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1668,6 +1709,9 @@ namespace ArggonStores.Infrastructure.Migrations
             modelBuilder.Entity("ArggonStores.Domain.Entities.StoreOperationalPurgeState", b =>
                 {
                     b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConsumedAuthorizationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CountsJson")
@@ -2462,6 +2506,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_MerchantAgreementAcceptances_PublishedDocument");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeAuthorization", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeStepAudit", b =>

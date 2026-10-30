@@ -101,6 +101,7 @@ public class PosDbContext : DbContext
     public DbSet<FiscalArchiveMpPayment> FiscalArchiveMpPayments => Set<FiscalArchiveMpPayment>();
     public DbSet<StoreLegalHoldEvent> StoreLegalHoldEvents => Set<StoreLegalHoldEvent>();
     public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
+    public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1474,6 +1475,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new FiscalArchiveMpPaymentConfiguration());
         modelBuilder.ApplyConfiguration(new StoreLegalHoldEventConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

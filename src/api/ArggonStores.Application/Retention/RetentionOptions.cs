@@ -1,8 +1,9 @@
 namespace ArggonStores.Application.Retention;
 
 /// <summary>
-/// #1003b operational purge flags (design-1003 §6.7 / §8.1).
-/// Defaults fail closed: job off, dry-run on, destructive break-glass off.
+/// #1003b operational purge flags (design-1003 §6.7 / Security P2-1).
+/// Config may only disable the job or force dry-run. It never arms real deletes —
+/// that requires an unexpired, unconsumed <c>OperationalPurgeAuthorization</c> row.
 /// </summary>
 public sealed class RetentionOptions
 {
@@ -12,7 +13,8 @@ public sealed class RetentionOptions
     public bool OperationalPurgeEnabled { get; set; }
 
     /// <summary>
-    /// When true (default), run gates + archive plan/counts only — no ExecuteDelete.
+    /// When true (default), run §6.1 gates + dry-run plan audit only — no archive writes,
+    /// no state transitions, no ExecuteDelete.
     /// </summary>
     public bool OperationalPurgeDryRun { get; set; } = true;
 
@@ -29,11 +31,4 @@ public sealed class RetentionOptions
 
     /// <summary>Platform sweep page size. Default 200.</summary>
     public int PurgeCandidateBatchSize { get; set; } = 200;
-
-    /// <summary>
-    /// Gonzalo break-glass: when true AND <see cref="OperationalPurgeEnabled"/> AND
-    /// <see cref="OperationalPurgeDryRun"/> is false, real deletes are allowed.
-    /// Default false — real purge denied.
-    /// </summary>
-    public bool BreakGlassDestructivePurge { get; set; }
 }

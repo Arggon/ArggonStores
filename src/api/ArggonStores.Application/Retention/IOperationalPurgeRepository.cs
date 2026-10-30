@@ -31,7 +31,24 @@ public interface IOperationalPurgeRepository
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Copy fiscal keep-set into archive tables; returns table→count map.</summary>
+    /// <summary>
+    /// Unexpired, unconsumed authorization for this store, or null (fail-closed).
+    /// </summary>
+    Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(
+        Guid storeId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically consume <paramref name="authorizationId"/> for <paramref name="runId"/>.
+    /// Returns false if already consumed/expired/missing.
+    /// </summary>
+    Task<bool> TryConsumeAuthorizationAsync(
+        Guid authorizationId,
+        Guid runId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyDictionary<string, int>> ArchiveFiscalAsync(
         Guid storeId,
         string? storeCuit,
@@ -42,28 +59,38 @@ public interface IOperationalPurgeRepository
         DateTime archivedAtUtc,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Verify archive row counts for this store match expected.</summary>
     Task<bool> VerifyArchiveCountsAsync(
         Guid storeId,
         IReadOnlyDictionary<string, int> expected,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Delete one batch of operational rows for <paramref name="tableKey"/> with explicit StoreId.
-    /// Returns rows deleted. No-op / 0 when table already empty.
+    /// Lock store FOR UPDATE, re-check all §6.1 gates, then delete one batch.
+    /// Sets lock_timeout + statement_timeout on the transaction.
     /// </summary>
-    Task<int> DeleteBatchAsync(
+    Task<DestructiveBatchResult> DeleteBatchGuardedAsync(
         Guid storeId,
         string tableKey,
         int batchSize,
+        int retentionDays,
+        DateTime nowUtc,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Ordered purge table keys (children first). Fiscal archive / evidence / Stores / Users excluded.</summary>
+    /// <summary>
+    /// Lock store FOR UPDATE and re-check §6.1 gates (no delete). Used before tombstone.
+    /// </summary>
+    Task<string?> LockStoreAndEvaluateGatesAsync(
+        Guid storeId,
+        int retentionDays,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
     IReadOnlyList<string> DeleteOrder { get; }
 
-    /// <summary>Soft-close: deactivate store (tombstone). Never DELETE Stores.</summary>
     Task TombstoneStoreAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-    /// <summary>Deactivate staff users for the store; never hard-delete Users.</summary>
     Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Result of a gated delete batch.</summary>
+public sealed record DestructiveBatchResult(bool GatePassed, string? GateErrorCode, int Deleted);

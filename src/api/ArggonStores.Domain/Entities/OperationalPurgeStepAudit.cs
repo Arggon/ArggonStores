@@ -69,6 +69,7 @@ public sealed class OperationalPurgeStepAudit
         public const string DeleteBatchPrefix = "DeleteBatch:";
         public const string Tombstone = "Tombstone";
         public const string Complete = "Complete";
+        public const string AuthorizationConsume = "AuthorizationConsume";
     }
 
     public static class ErrorCodes
@@ -80,5 +81,7 @@ public sealed class OperationalPurgeStepAudit
         public const string DestructiveDenied = "destructive_denied";
         public const string ArchiveVerifyFailed = "archive_verify_failed";
         public const string FeatureDisabled = "feature_disabled";
+        public const string AuthorizationMissing = "authorization_missing";
+        public const string AuthorizationConsumed = "authorization_consumed";
     }
 }
