@@ -63,6 +63,7 @@ login
 logout
 mail
 menu
+message
 navigation
 note
 notes

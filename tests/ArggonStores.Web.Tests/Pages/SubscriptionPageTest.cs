@@ -24,6 +24,13 @@ public class SubscriptionPageTest : BunitContext
     [Fact]
     public void EmptyState_UsesPlainLanguage_NoRawConfigKey()
     {
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
+            {
+                SubscriptionsEnabled = true,
+                SelfServiceCancelEnabled = false,
+                Plans = Array.Empty<SubscriptionPlanDto>(),
+            });
         _billing
             .Setup(b => b.GetStoreSubscriptionAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((StoreSubscriptionDto?)null);
