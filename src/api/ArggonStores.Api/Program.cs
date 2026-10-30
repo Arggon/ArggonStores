@@ -240,12 +240,16 @@ builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
+builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Retention.RetentionOptions.SectionName));
 builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAccessCache, ArggonStores.Application.Billing.StoreSubscriptionAccessCache>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapProcessor, ArggonStores.Application.Billing.TrialLifecycleGapProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeProcessor, ArggonStores.Application.Retention.OperationalPurgeProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeRepository, ArggonStores.Infrastructure.Retention.OperationalPurgeRepository>();
 // Fail-fast validation of the currency values that reach the public storefront
 // payload (task-issue-75): empty/oversized/control-character values abort startup
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments
@@ -456,6 +460,10 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifec
     initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
     period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
+    timeProvider: sp.GetService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
 builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();

@@ -5,7 +5,7 @@ using ArggonStores.Domain.Tenancy;
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Per-store operational purge episode (#1003a). Platform-owned workflow row that
+/// Per-store operational purge episode (#1003a/#1003b). Platform-owned workflow row that
 /// carries <see cref="StoreId"/> and is <see cref="ITenantScoped"/> so 1003b work
 /// under <c>RunAs(storeId)</c> sees only that store's state (ADR-0008). Candidate
 /// creation from a platform sweep must <c>RunAs(storeId)</c> before insert/update.
@@ -27,6 +27,8 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     public string? CountsJson { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>Authorization row consumed for this episode (Security P2-1 resume).</summary>
+    public Guid? ConsumedAuthorizationId { get; private set; }
 
     public static StoreOperationalPurgeState CreatePending(
         Guid storeId,
@@ -51,9 +53,79 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         };
     }
 
+    public void RecordAuthorizationConsumed(Guid authorizationId, DateTime utcNow)
+    {
+        if (authorizationId == Guid.Empty)
+            throw new DomainValidationException("AuthorizationId is required.");
+        ConsumedAuthorizationId = authorizationId;
+        Touch(utcNow);
+    }
+
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
     {
         ExportCompletedAt = DateTime.SpecifyKind(completedAtUtc, DateTimeKind.Utc);
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
+
+    public void BeginArchiving(DateTime utcNow)
+    {
+        EnsureNotTerminal();
+        if (Status is not (OperationalPurgeStatus.Pending or OperationalPurgeStatus.Archiving or OperationalPurgeStatus.Failed))
+            throw new DomainValidationException($"Cannot begin archiving from {Status}.");
+        Status = OperationalPurgeStatus.Archiving;
+        Touch(utcNow);
+    }
+
+    public void MarkArchived(string lastStep, string? countsJson, DateTime utcNow)
+    {
+        if (Status is not (OperationalPurgeStatus.Archiving or OperationalPurgeStatus.Archived))
+            throw new DomainValidationException($"Cannot mark archived from {Status}.");
+        Status = OperationalPurgeStatus.Archived;
+        Checkpoint(lastStep, countsJson, utcNow);
+    }
+
+    public void BeginPurging(DateTime utcNow)
+    {
+        if (Status is not (OperationalPurgeStatus.Archived or OperationalPurgeStatus.Purging))
+            throw new DomainValidationException($"Cannot begin purging from {Status}.");
+        Status = OperationalPurgeStatus.Purging;
+        Touch(utcNow);
+    }
+
+    public void MarkPurged(string lastStep, string? countsJson, DateTime utcNow)
+    {
+        if (Status is not (OperationalPurgeStatus.Purging or OperationalPurgeStatus.Purged))
+            throw new DomainValidationException($"Cannot mark purged from {Status}.");
+        Status = OperationalPurgeStatus.Purged;
+        Checkpoint(lastStep, countsJson, utcNow);
+    }
+
+    public void MarkFailed(string step, string? countsJson, DateTime utcNow)
+    {
+        if (Status == OperationalPurgeStatus.Purged)
+            throw new DomainValidationException("Cannot fail a purged episode.");
+        Status = OperationalPurgeStatus.Failed;
+        Checkpoint(step, countsJson, utcNow);
+    }
+
+    public void Checkpoint(string lastStep, string? countsJson, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(lastStep))
+            throw new DomainValidationException("LastCompletedStep is required.");
+        LastCompletedStep = lastStep.Trim();
+        if (countsJson is not null)
+            CountsJson = countsJson;
+        Touch(utcNow);
+    }
+
+    public bool IsAlreadyPurged => Status == OperationalPurgeStatus.Purged;
+
+    private void EnsureNotTerminal()
+    {
+        if (Status == OperationalPurgeStatus.Purged)
+            throw new DomainValidationException("Episode already purged.");
+    }
+
+    private void Touch(DateTime utcNow) =>
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
 }

@@ -2,6 +2,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Retention;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Export;
 using Microsoft.Extensions.Logging;
@@ -25,6 +28,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     private readonly TimeProvider _time;
     private readonly IMerchantDataExportConcurrencyGate _concurrency;
     private readonly MerchantDataExportOptions _exportOptions;
+    private readonly IOperationalPurgeRepository _purge;
+    private readonly IOptions<RetentionOptions> _retention;
     private readonly ILogger<MerchantDataExportService> _logger;
 
     public MerchantDataExportService(
@@ -34,6 +39,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         IOptions<BillingOptions> billing,
         IOptions<MerchantDataExportOptions> exportOptions,
         IMerchantDataExportConcurrencyGate concurrency,
+        IOperationalPurgeRepository purge,
+        IOptions<RetentionOptions> retention,
         ILogger<MerchantDataExportService> logger,
         TimeProvider? time = null)
     {
@@ -43,6 +50,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         _billing = billing.Value;
         _exportOptions = exportOptions.Value;
         _concurrency = concurrency;
+        _purge = purge;
+        _retention = retention;
         _logger = logger;
         _time = time ?? TimeProvider.System;
     }
@@ -85,6 +94,9 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 document.CashShifts.Count,
                 document.Staff.Count);
 
+            // Legal Q7 / design-1003 §13: set ExportCompletedAt from the #1023 export hook.
+            await MarkExportCompletedForPurgeAsync(storeId, now, cancellationToken).ConfigureAwait(false);
+
             return format switch
             {
                 MerchantDataExportFormat.Csv => new MerchantDataExportResult
@@ -122,6 +134,32 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         var caps = _accessEvaluator.Evaluate(StoreSubscriptionView.From(sub), _time.GetUtcNow().UtcDateTime);
         if (!caps.CanExport)
             throw new MerchantDataExportDeniedException("Export not permitted for this account state.");
+    }
+
+
+    /// <summary>
+    /// #1003b / Legal Q7: prefer export API hook over Manager ack. Creates a pending
+    /// purge-state row when the store is Suspended/Cancelled with SuspendedSince.
+    /// </summary>
+    private async Task MarkExportCompletedForPurgeAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var sub = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken).ConfigureAwait(false);
+        if (sub?.SuspendedSince is not { } suspendedSince)
+            return;
+        if (sub.Status is not (SubscriptionStatus.Suspended or SubscriptionStatus.Cancelled))
+            return;
+
+        var days = Math.Max(1, _retention.Value.OperationalPurgeDaysAfterSuspend);
+        var state = await _purge.GetPurgeStateAsync(storeId, cancellationToken).ConfigureAwait(false);
+        if (state is null)
+        {
+            state = StoreOperationalPurgeState.CreatePending(
+                storeId, suspendedSince, suspendedSince.AddDays(days), nowUtc);
+            await _purge.AddPurgeStateAsync(state, cancellationToken).ConfigureAwait(false);
+        }
+
+        state.MarkExportCompleted(nowUtc, nowUtc);
+        await _purge.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal static string ToCsv(MerchantDataExportDocument doc)

@@ -17,6 +17,7 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
+        "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",

@@ -83,7 +83,12 @@ public static class SharedPostgreSqlContainer
         var builder = new DbConnectionStringBuilder
         {
             ConnectionString = Container.GetConnectionString(),
-            ["Database"] = databaseName
+            ["Database"] = databaseName,
+            // Parallel class fixtures each open an Npgsql pool against one container.
+            // Cap per-database pools so a hung/failing reset cannot exhaust max_connections
+            // (CI 53300 "too many clients" was observed as a knock-on of #1003b TRUNCATE fails).
+            ["Maximum Pool Size"] = "8",
+            ["Timeout"] = "15",
         };
         return builder.ConnectionString;
     }
