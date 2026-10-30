@@ -1,5 +1,7 @@
+using System.Text.Json;
 using ArggonStores.Shared.Billing;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -22,6 +24,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         return new PublicBillingCatalogDto
         {
             SubscriptionsEnabled = false,
+            SelfServiceCancelEnabled = false,
             Plans = Array.Empty<SubscriptionPlanDto>(),
         };
     }
@@ -53,7 +56,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         catch (ApiException ex) when (ex.StatusCode is 501 or 404)
         {
             var msg = string.IsNullOrWhiteSpace(ex.ResponseBody)
-                ? "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h."
+                ? "Esta acción todavía no está disponible."
                 : TryMessage(ex.ResponseBody);
             return new SubscriptionActionResultDto { Ok = false, Message = msg };
         }
@@ -69,15 +72,53 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
 
     private static string TryMessage(string body)
     {
+        // Prefer the action DTO message (API 501 returns this). Use the real client
+        // options so camelCase "message" binds — bare Deserialize left Message empty
+        // and the UI alert then showed the raw JSON body (QA on flag-on path).
         try
         {
-            var dto = System.Text.Json.JsonSerializer.Deserialize<SubscriptionActionResultDto>(body);
-            if (dto is { Message.Length: > 0 }) return dto.Message;
+            var dto = JsonSerializer.Deserialize<SubscriptionActionResultDto>(body, ClientJsonSerializerOptions.Default);
+            if (dto is { Message.Length: > 0 })
+                return dto.Message;
         }
         catch
         {
             // ignore parse errors
         }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                var root = doc.RootElement;
+                if (TryJsonString(root, "detail", out var detail))
+                    return detail;
+                if (TryJsonString(root, "title", out var title))
+                    return title;
+                if (TryJsonString(root, "message", out var message))
+                    return message;
+                // JSON object without a usable field — never dump raw JSON into the alert.
+                return "Esta acción todavía no está disponible.";
+            }
+        }
+        catch
+        {
+            // ignore parse errors
+        }
+
         return body.Length > 280 ? body[..280] : body;
+    }
+
+    private static bool TryJsonString(JsonElement root, string name, out string value)
+    {
+        value = "";
+        if (!root.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.String)
+            return false;
+        var s = el.GetString();
+        if (string.IsNullOrWhiteSpace(s))
+            return false;
+        value = s;
+        return true;
     }
 }

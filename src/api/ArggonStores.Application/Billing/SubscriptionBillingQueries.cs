@@ -36,6 +36,7 @@ public sealed class SubscriptionBillingQueries : ISubscriptionBillingQueries
         return new PublicBillingCatalogDto
         {
             SubscriptionsEnabled = _billing.SubscriptionsEnabled,
+            SelfServiceCancelEnabled = _billing.SelfServiceCancelEnabled,
             Plans = published.Select(ToPlanDto).ToList(),
         };
     }

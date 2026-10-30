@@ -45,7 +45,10 @@
         Indexación trimestral por IPC INDEC: cambios menores al 2% se omiten; aviso de 30 días.
     </p>
 
-    <ConsumerRightsStrip HeadingId="planes-rights-h" />
+    @if (_selfServiceCancelEnabled)
+    {
+        <ConsumerRightsStrip HeadingId="planes-rights-h" />
+    }
 
     @if (_loading)
     {
@@ -73,6 +76,7 @@
 @code {
     private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
     private bool _subscriptionsEnabled;
+    private bool _selfServiceCancelEnabled;
     private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
@@ -81,6 +85,7 @@
         {
             var catalog = await Billing.GetPublishedCatalogAsync();
             _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+            _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
             _plans = catalog.Plans;
         }
         finally

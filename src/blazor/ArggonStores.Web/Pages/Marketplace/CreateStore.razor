@@ -114,8 +114,14 @@
             @if (_subscriptionsEnabled)
             {
                 <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
-                    Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda.
-                    No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                    @if (_selfServiceCancelEnabled)
+                    {
+                        @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                    }
+                    else
+                    {
+                        @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.
+                    }
                 </p>
             }
             else
@@ -134,7 +140,10 @@
                 <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
             }
 
-            <ConsumerRightsStrip HeadingId="signup-rights-h" />
+            @if (_selfServiceCancelEnabled)
+            {
+                <ConsumerRightsStrip HeadingId="signup-rights-h" />
+            }
 
             @if (_agreementVersions is null && !_agreementVersionsFailed)
             {
@@ -166,7 +175,16 @@
             {
                 <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                     <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consentTrial" />
-                    <span class="[overflow-wrap:anywhere]">Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.</span>
+                    <span class="[overflow-wrap:anywhere]">
+                        @if (_selfServiceCancelEnabled)
+                        {
+                            @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.
+                        }
+                        else
+                        {
+                            @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar según los Términos.
+                        }
+                    </span>
                 </label>
             }
 
@@ -201,6 +219,7 @@
     private bool _acceptDpa;
     private bool _consentTrial;
     private bool _subscriptionsEnabled;
+    private bool _selfServiceCancelEnabled;
     private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
     private MerchantAgreementCurrentVersionsDto? _agreementVersions;
     private bool _agreementVersionsFailed;
@@ -233,6 +252,7 @@
     {
         var catalog = await Billing.GetPublishedCatalogAsync();
         _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+        _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
         _plans = catalog.Plans;
         await InvokeAsync(StateHasChanged);
     }
