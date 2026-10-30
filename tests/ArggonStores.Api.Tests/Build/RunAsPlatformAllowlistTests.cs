@@ -19,6 +19,7 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
+        "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",

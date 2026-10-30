@@ -15,7 +15,6 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261030163024_AddPendingCardReconcileIndex")]
     partial class AddPendingCardReconcileIndex
     {
-        /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
@@ -1521,6 +1520,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<int?>("GraceKind")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("GraceStartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1601,6 +1603,10 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("UQ_StoreSubscriptions_StoreId");
 
                     b.HasIndex("SuggestedPlanId");
+
+                    b.HasIndex("Status", "TrialEndsAt")
+                        .HasDatabaseName("IX_StoreSubscriptions_LifecycleSweep")
+                        .HasFilter("\"Status\" IN (0, 2, 3, 4, 5)");
 
                     b.ToTable("StoreSubscriptions", null, t =>
                         {

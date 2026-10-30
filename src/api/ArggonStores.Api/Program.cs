@@ -245,6 +245,7 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAc
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapProcessor, ArggonStores.Application.Billing.TrialLifecycleGapProcessor>();
 // Fail-fast validation of the currency values that reach the public storefront
 // payload (task-issue-75): empty/oversized/control-character values abort startup
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments
@@ -446,6 +447,15 @@ builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     batchSize: webhookWorkerSection.GetValue("BatchSize", 10),
     maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
     retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
+
+// #973 Slice 4: trial lifecycle + gap-policy job (no-op while Billing:SubscriptionsEnabled is false).
+var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifecycleGapService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
+    initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
+    period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
 builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();

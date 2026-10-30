@@ -25,6 +25,7 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
 
         entity.Property(s => s.Status).HasConversion<int>();
         entity.Property(s => s.AccessMode).HasConversion<int?>();
+        entity.Property(s => s.GraceKind).HasConversion<int?>();
         entity.Property(s => s.ExternalReference).IsRequired().HasMaxLength(128);
         entity.Property(s => s.MpPreapprovalId).HasMaxLength(128);
         entity.Property(s => s.MpPayerId).HasMaxLength(128);
@@ -38,6 +39,12 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
             .IsUnique()
             .HasFilter("\"MpPreapprovalId\" IS NOT NULL")
             .HasDatabaseName("IX_StoreSubscriptions_MpPreapprovalId");
+
+        // Expand-only partial index for the gap-job sweep (built CONCURRENTLY in migration).
+        // Filter: Trial=0, Awaiting=2, PastDue=3, ReadOnly=4, Suspended=5.
+        entity.HasIndex(s => new { s.Status, s.TrialEndsAt })
+            .HasFilter("\"Status\" IN (0, 2, 3, 4, 5)")
+            .HasDatabaseName("IX_StoreSubscriptions_LifecycleSweep");
 
         entity.HasOne<Store>()
             .WithMany()
