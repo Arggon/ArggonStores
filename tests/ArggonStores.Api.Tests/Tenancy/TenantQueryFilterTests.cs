@@ -123,14 +123,14 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
     [Fact]
     public async Task GetStockForProductIdsAsync_AsStoreA_DoesNotReturnStoreB_Rows()
     {
-        // Documents #1034: unscoped method + ambient filter = only store A rows.
+        // Documents #1034: explicit StoreId + ambient filter = only store A rows.
         var tenant = NewTenant();
         await using var ctx = _fixture.CreateContext(tenant);
         var repo = new StoreInventoryRepository(ctx);
 
         using (tenant.RunAs(StoreAId, "test-stock-ids"))
         {
-            var rows = await repo.GetStockForProductIdsAsync([ProductId]);
+            var rows = await repo.GetStockForProductIdsAsync(StoreAId, [ProductId]);
             Assert.Single(rows);
             Assert.Equal(StoreAId, rows[0].StoreId);
         }
