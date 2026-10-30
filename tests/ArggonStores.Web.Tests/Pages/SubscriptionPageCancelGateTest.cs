@@ -85,6 +85,9 @@ public class SubscriptionPageCancelGateTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
         Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.Contains("Tus derechos", cut.Markup);
+        Assert.Contains("Acceso directo. Sin registración ni pasos extras.", cut.Markup);
+        Assert.DoesNotContain("Etiquetas exactas", cut.Markup);
+        Assert.DoesNotContain("Disp. 954/2025", cut.Markup);
         Assert.DoesNotContain("Contacto", cut.Markup);
         Assert.DoesNotContain("24 h", cut.Markup);
     }
@@ -99,6 +102,8 @@ public class SubscriptionPageCancelGateTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Confirmar arrepentimiento", cut.Markup));
         Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
         Assert.Contains("Tus derechos", cut.Markup);
+        Assert.Contains("documento que anula o reduce esa Factura C", cut.Markup);
         Assert.DoesNotContain("Contacto", cut.Markup);
+        Assert.DoesNotContain("24 h", cut.Markup);
     }
 }

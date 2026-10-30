@@ -36,6 +36,7 @@ public class MarketplaceCreateStoreTest : BunitContext
             .ReturnsAsync(new PublicBillingCatalogDto
             {
                 SubscriptionsEnabled = true,
+                SelfServiceCancelEnabled = false,
                 Plans =
                 [
                     new SubscriptionPlanDto
@@ -191,6 +192,45 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.Equal(2, cut.Markup.Split("Vigente desde 15/11/2026").Length - 1);
         Assert.DoesNotContain("2026-11-15", cut.Markup);
         Assert.DoesNotContain("(borrador)", cut.Markup);
+    }
+
+
+    [Fact]
+    public void ConfirmStep_TrialConsent_PointsToTerms_WhenSelfServiceCancelOff()
+    {
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+        cut.WaitForAssertion(() => Assert.Contains("según los Términos", cut.Markup));
+        Assert.DoesNotContain("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+    }
+
+    [Fact]
+    public void ConfirmStep_TrialConsent_MentionsBajaButton_WhenSelfServiceCancelOn()
+    {
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
+            {
+                SubscriptionsEnabled = true,
+                SelfServiceCancelEnabled = true,
+                Plans =
+                [
+                    new SubscriptionPlanDto
+                    {
+                        Code = "B0",
+                        DisplayName = "Emprendedor",
+                        AmountArs = 19999m,
+                        VolumeMinArs = 0,
+                        VolumeMaxArs = 1500001,
+                        IsSelfServe = true,
+                    },
+                ],
+            });
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+        cut.WaitForAssertion(() => Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup));
+        Assert.Contains("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("según los Términos", cut.Markup);
     }
 
 }

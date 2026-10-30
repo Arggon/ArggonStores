@@ -169,7 +169,16 @@
             {
                 <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                     <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consentTrial" />
-                    <span class="[overflow-wrap:anywhere]">Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.</span>
+                    <span class="[overflow-wrap:anywhere]">
+                        @if (_selfServiceCancelEnabled)
+                        {
+                            @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.
+                        }
+                        else
+                        {
+                            @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar según los Términos.
+                        }
+                    </span>
                 </label>
             }
 
