@@ -67,6 +67,7 @@ public class ManagerLayoutTest : BunitContext
         bool canMutateCatalog = true,
         bool canUseBilling = true,
         bool canExport = true,
+        bool subscriptionsEnabled = true,
         string bannerText = "",
         string bannerIcon = "info",
         string bannerSeverity = "warning",
@@ -74,7 +75,7 @@ public class ManagerLayoutTest : BunitContext
     {
         var access = new Mock<IStoreAccessState>();
         access.SetupGet(a => a.Loaded).Returns(true);
-        access.SetupGet(a => a.SubscriptionsEnabled).Returns(showBanner || status is not "Active" and not "Trial");
+        access.SetupGet(a => a.SubscriptionsEnabled).Returns(subscriptionsEnabled);
         access.SetupGet(a => a.Status).Returns(status);
         access.SetupGet(a => a.AccessMode).Returns(accessMode);
         access.SetupGet(a => a.CanMutateCatalog).Returns(canMutateCatalog);
@@ -615,6 +616,39 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("status", banner.GetAttribute("role"));
         Assert.Contains("bg-warning-container", banner.ClassName!);
         Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
+    }
+
+    [Fact]
+    public void T_1067_MiSuscripcion_Hidden_WhenSubscriptionsDisabled()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            subscriptionsEnabled: false,
+            canUseBilling: true).Object);
+
+        var cut = Render<ManagerLayout>();
+        Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
+    }
+
+    [Fact]
+    public void T_1067_MiSuscripcion_Listed_WhenSubscriptionsEnabled()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            subscriptionsEnabled: true,
+            canUseBilling: true).Object);
+
+        var cut = Render<ManagerLayout>();
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
     }
 }
 

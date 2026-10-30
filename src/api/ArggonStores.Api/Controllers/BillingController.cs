@@ -80,6 +80,9 @@ public sealed class BillingController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<StoreSubscriptionDto>> GetSubscription(CancellationToken cancellationToken)
     {
+        if (!_options.SubscriptionsEnabled)
+            return NotFound();
+
         if (User.GetStoreId() is not { } storeId)
             return Forbid();
 
@@ -98,6 +101,8 @@ public sealed class BillingController : ControllerBase
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     public IActionResult ResubscribeStub()
     {
+        if (!_options.SubscriptionsEnabled)
+            return NotFound();
         if (User.GetStoreId() is null)
             return Forbid();
         return Ok(new { accepted = true, stub = true });
@@ -107,21 +112,29 @@ public sealed class BillingController : ControllerBase
     [HttpPost("subscription/baja")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public ActionResult<SubscriptionActionResultDto> RequestBaja([FromBody] SubscriptionCancelRequest _) =>
-        StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
+    public ActionResult<SubscriptionActionResultDto> RequestBaja([FromBody] SubscriptionCancelRequest _)
+    {
+        if (!_options.SubscriptionsEnabled)
+            return NotFound();
+        return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
             Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
         });
+    }
 
     /// <summary>BOTÓN DE ARREPENTIMIENTO — lifecycle write lands in #973.</summary>
     [HttpPost("subscription/arrepentimiento")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public ActionResult<SubscriptionActionResultDto> RequestArrepentimiento([FromBody] SubscriptionCancelRequest _) =>
-        StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
+    public ActionResult<SubscriptionActionResultDto> RequestArrepentimiento([FromBody] SubscriptionCancelRequest _)
+    {
+        if (!_options.SubscriptionsEnabled)
+            return NotFound();
+        return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
             Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
         });
+    }
 }
