@@ -173,15 +173,25 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     private async Task SeedLegacyCatalogAsync()
     {
-        // Stores and StoreProducts are unchanged by the migration, so the EF model can
-        // seed them; Products/Categories use raw SQL because the new columns do not exist yet.
-        await new TestDataBuilder()
-            .WithStore(Store1, "Store 1", "Addr 1", "mig-729-one")
-            .WithStore(Store2, "Store 2", "Addr 2", "mig-729-two")
-            .SaveAsync(_connectionString);
-
+        // Products/Categories use raw SQL because ownership columns do not exist yet.
+        // Stores also use raw SQL: later migrations (#1003a LegalHold) add columns the
+        // current EF model expects, so EF insert against the pre-AddCatalogOwnership
+        // schema would fail. StoreProducts are unchanged and can still use EF.
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
+        foreach (var (id, name, address, subdomain) in new[]
+                 {
+                     (Store1, "Store 1", "Addr 1", "mig-729-one"),
+                     (Store2, "Store 2", "Addr 2", "mig-729-two"),
+                 })
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
+                VALUES ({id}, {name}, {address}, {subdomain}, TRUE, {now}, {now})
+                """);
+        }
+
         foreach (var (id, name) in new[] { (SingleStoreCategory, "Single"), (MixedCategory, "Mixed"), (EmptyCategory, "Empty"), (SoftDeletedOnlyCategory, "SoftDeletedOnly") })
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO \"Categories\" (\"Id\", \"Name\", \"ParentCategoryId\") VALUES ({id}, {name}, NULL)");

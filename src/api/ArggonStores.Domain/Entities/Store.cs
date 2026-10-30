@@ -58,6 +58,18 @@ public class Store
     public string? GrossIncomeNumber { get; private set; }
     public DateOnly? ActivityStartDate { get; private set; }
     public bool IsActive { get; private set; }
+
+    /// <summary>
+    /// Source of truth for #1003 purge gate (design-1003 Medium #2). Indexed.
+    /// When true, candidate selection and mid-job gates must skip this store.
+    /// </summary>
+    public bool LegalHold { get; private set; }
+
+    public LegalHoldReasonCode? LegalHoldReasonCode { get; private set; }
+    /// <summary>Platform subject id / system — no email.</summary>
+    public Guid? LegalHoldSetBy { get; private set; }
+    public DateTime? LegalHoldSetAt { get; private set; }
+
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -187,5 +199,27 @@ public class Store
     {
         IsActive = false;
         UpdatedAt = DateTime.UtcNow;
+    }
+
+    /// <summary>Places a legal hold that blocks the 90-day operational purge (#1003).</summary>
+    public void SetLegalHold(LegalHoldReasonCode reasonCode, Guid setBy, DateTime utcNow)
+    {
+        if (setBy == Guid.Empty)
+            throw new DomainValidationException("LegalHoldSetBy is required.");
+        LegalHold = true;
+        LegalHoldReasonCode = reasonCode;
+        LegalHoldSetBy = setBy;
+        LegalHoldSetAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        UpdatedAt = LegalHoldSetAt.Value;
+    }
+
+    /// <summary>Clears the legal hold so purge eligibility can resume.</summary>
+    public void ClearLegalHold(DateTime utcNow)
+    {
+        LegalHold = false;
+        LegalHoldReasonCode = null;
+        LegalHoldSetBy = null;
+        LegalHoldSetAt = null;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 }
