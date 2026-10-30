@@ -21,7 +21,7 @@ public sealed class ReconcileOptions
     /// <summary>Ignore PendingPayment Card older than this (default 14 days).</summary>
     public int MaxPendingAgeDays { get; set; } = 14;
 
-    /// <summary>How often the hosted service wakes (default 15 minutes). Schedule ownership is 748c.</summary>
+    /// <summary>How often the hosted service wakes (default 15 minutes). AppHost pins this in #748c; Enabled stays false until Gonzalo OK.</summary>
     public int PeriodMinutes { get; set; } = 15;
 
     /// <summary>MP /v1/payments/search page size.</summary>

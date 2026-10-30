@@ -13,11 +13,20 @@ namespace ArggonStores.Api.Services;
 /// <c>RunAs</c> + <see cref="IMercadoPagoOrderReconciler"/>. Tenant filters stay on.
 /// Expired stock reservations leave PendingPayment via <see cref="OrderReservationExpiryService"/>
 /// (status → Cancelled), so they are not searched in the lookback.
+/// #748c: period/config from <see cref="ReconcileOptions"/> (AppHost pins Enabled=false);
+/// exports candidates / reconciled / failed rollup metrics + pending-eligible gauge.
 /// </summary>
 public sealed class MercadoPagoOrderReconcileService : BackgroundService
 {
-    private static readonly Meter Meter = new("ArggonStores.MercadoPago.Reconcile", "1.0.0");
+    public const string MeterName = "ArggonStores.MercadoPago.Reconcile";
+
+    private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> SweepCounter = Meter.CreateCounter<long>("mp.reconcile.sweep");
+    private static readonly Counter<long> CandidatesFound = Meter.CreateCounter<long>("mp.reconcile.candidates_found");
+    private static readonly Counter<long> Reconciled = Meter.CreateCounter<long>("mp.reconcile.reconciled");
+    private static readonly Counter<long> Failed = Meter.CreateCounter<long>("mp.reconcile.failed");
+    private static readonly Gauge<long> PendingEligibleGauge = Meter.CreateGauge<long>("mp.reconcile.pending_eligible_gauge");
+    private static readonly Gauge<long> LastSweepUnixGauge = Meter.CreateGauge<long>("mp.reconcile.last_sweep_unix");
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<ReconcileOptions> _options;
@@ -87,6 +96,10 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 }
             }
 
+            var candidates = 0;
+            var reconciled = 0;
+            var failed = 0;
+
             foreach (var storeId in storeIds)
             {
                 stoppingToken.ThrowIfCancellationRequested();
@@ -95,18 +108,33 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 using (tenant.RunAs(storeId, MercadoPagoOrderReconciler.StoreReason))
                 {
                     var reconciler = storeScope.ServiceProvider.GetRequiredService<IMercadoPagoOrderReconciler>();
-                    await reconciler.ReconcileStoreAsync(storeId, opts, correlationId, stoppingToken);
+                    var result = await reconciler.ReconcileStoreAsync(storeId, opts, correlationId, stoppingToken);
+                    candidates += result.OrdersScanned;
+                    reconciled += result.Paid;
+                    // Failures: verification rejects + MP HTTP errors (+ store skipped after hard failures).
+                    failed += result.VerificationRejected + result.MpErrors;
+                    if (result.StoreSkippedAfterFailures)
+                    {
+                        failed += 1;
+                    }
                 }
             }
 
+            CandidatesFound.Add(candidates);
+            Reconciled.Add(reconciled);
+            Failed.Add(failed);
+            PendingEligibleGauge.Record(candidates);
+            LastSweepUnixGauge.Record(_timeProvider.GetUtcNow().ToUnixTimeSeconds());
+
             SweepCounter.Add(1, new KeyValuePair<string, object?>("result", "ok"));
             _logger.LogInformation(
-                "MP reconcile sweep {CorrelationId} finished for {StoreCount} store(s) dryRun={DryRun}",
-                correlationId, storeIds.Count, opts.DryRun);
+                "MP reconcile sweep {CorrelationId} finished for {StoreCount} store(s) candidates={Candidates} reconciled={Reconciled} failed={Failed} dryRun={DryRun}",
+                correlationId, storeIds.Count, candidates, reconciled, failed, opts.DryRun);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {
             SweepCounter.Add(1, new KeyValuePair<string, object?>("result", "error"));
+            Failed.Add(1, new KeyValuePair<string, object?>("reason", "sweep"));
             _logger.LogError(ex, "MP reconcile sweep {CorrelationId} failed", correlationId);
         }
     }
