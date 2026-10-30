@@ -42,6 +42,11 @@ public class WebhookEventProcessorUnitTests
         return resolver;
     }
 
+    private static IMercadoPagoPaymentVerifier CreateVerifier(IStoreMercadoPagoResolver? resolver = null) =>
+        new MercadoPagoPaymentVerifier(
+            resolver ?? CreateResolver().Object,
+            Options.Create(new PosSettings { CurrencyCode = Currency }));
+
     private static WebhookEventProcessor NewProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
@@ -51,8 +56,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader,
             orderService,
             webhookEventRepository,
-            resolver ?? CreateResolver().Object,
-            Options.Create(new PosSettings { CurrencyCode = Currency }),
+            CreateVerifier(resolver),
             NullLogger<WebhookEventProcessor>.Instance);
 
     private static WebhookEventProcessor CreateProcessor(
@@ -165,8 +169,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             logger);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -229,8 +232,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             NullLogger<WebhookEventProcessor>.Instance);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();

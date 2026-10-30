@@ -1,7 +1,9 @@
+using System.Globalization;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
 using MercadoPago.Client;
 using MercadoPago.Client.Payment;
+using MercadoPago.Error;
 using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Payments;
@@ -44,25 +46,121 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
 
         var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
 
-        var payment = await _paymentClient.GetAsync(parsedPaymentId, requestOptions, cancellationToken);
-
-        if (payment is null)
+        try
         {
-            _logger.LogWarning("MercadoPago payment lookup returned no payment for {PaymentId}.", paymentId);
-            return null;
+            var payment = await _paymentClient.GetAsync(parsedPaymentId, requestOptions, cancellationToken);
+            if (payment is null)
+            {
+                _logger.LogWarning("MercadoPago payment lookup returned no payment for {PaymentId}.", paymentId);
+                return null;
+            }
+
+            return MapPayment(payment);
+        }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            throw ToRateLimited(ex);
+        }
+    }
+
+    public async Task<MercadoPagoPaymentSearchPage> SearchByExternalReferenceAsync(
+        Guid storeId,
+        Guid orderId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var credentials = await _resolver.ResolveAsync(storeId, cancellationToken);
+        if (credentials is null)
+        {
+            _logger.LogWarning(
+                "MercadoPago is not configured for store {StoreId}; skipping payment search for order {OrderId}.",
+                storeId, orderId);
+            return new MercadoPagoPaymentSearchPage { Offset = offset, Limit = limit };
         }
 
-        return new MercadoPagoPaymentDetails
+        var request = new SearchRequest
         {
-            Id = payment.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Status = payment.Status ?? string.Empty,
-            ExternalReference = payment.ExternalReference,
-            TransactionAmount = payment.TransactionAmount,
-            TransactionAmountRefunded = payment.TransactionAmountRefunded,
-            CurrencyId = payment.CurrencyId,
-            StatusDetail = payment.StatusDetail,
-            DateLastUpdated = payment.DateLastUpdated,
-            CollectorId = payment.CollectorId?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            Offset = offset,
+            Limit = limit,
+            Filters = new Dictionary<string, object>
+            {
+                ["external_reference"] = orderId.ToString("D"),
+                ["sort"] = "date_created",
+                ["criteria"] = "desc",
+            }
         };
+        var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
+
+        try
+        {
+            var page = await _paymentClient.SearchAsync(request, requestOptions, cancellationToken);
+            var results = page?.Results?
+                .Select(MapPayment)
+                .ToList()
+                ?? [];
+
+            return new MercadoPagoPaymentSearchPage
+            {
+                Results = results,
+                Total = page?.Paging?.Total ?? results.Count,
+                Offset = page?.Paging?.Offset ?? offset,
+                Limit = page?.Paging?.Limit ?? limit,
+            };
+        }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            throw ToRateLimited(ex);
+        }
+    }
+
+    private static MercadoPagoPaymentDetails MapPayment(global::MercadoPago.Resource.Payment.Payment payment) => new()
+    {
+        Id = payment.Id?.ToString(CultureInfo.InvariantCulture),
+        Status = payment.Status ?? string.Empty,
+        ExternalReference = payment.ExternalReference,
+        TransactionAmount = payment.TransactionAmount,
+        TransactionAmountRefunded = payment.TransactionAmountRefunded,
+        CurrencyId = payment.CurrencyId,
+        StatusDetail = payment.StatusDetail,
+        DateLastUpdated = payment.DateLastUpdated,
+        CollectorId = payment.CollectorId?.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static bool IsRateLimited(MercadoPagoApiException ex) =>
+        ex.StatusCode == 429
+        || (ex.ApiResponse?.StatusCode == 429);
+
+    private static MercadoPagoRateLimitedException ToRateLimited(MercadoPagoApiException ex)
+    {
+        TimeSpan? retryAfter = null;
+        if (ex.ApiResponse?.Headers is { } headers)
+        {
+            foreach (var key in new[] { "Retry-After", "retry-after" })
+            {
+                if (!headers.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+                {
+                    continue;
+                }
+
+                if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0)
+                {
+                    retryAfter = TimeSpan.FromSeconds(seconds);
+                    break;
+                }
+
+                if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
+                {
+                    var delta = when - DateTimeOffset.UtcNow;
+                    retryAfter = delta > TimeSpan.Zero ? delta : TimeSpan.Zero;
+                    break;
+                }
+            }
+        }
+
+        return new MercadoPagoRateLimitedException(
+            "MercadoPago rate limited the request.",
+            retryAfter,
+            ex.StatusCode ?? ex.ApiResponse?.StatusCode);
     }
 }
