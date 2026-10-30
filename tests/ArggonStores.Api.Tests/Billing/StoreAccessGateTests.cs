@@ -317,6 +317,77 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         await AssertStoreAccessDeniedAsync(response);
     }
 
+    /// <summary>
+    /// #1067 / Security P2 on #1077: when Billing:SubscriptionsEnabled is off, the
+    /// Mi suscripción surface returns 404 even if a StoreSubscription row exists.
+    /// GET /api/billing/access stays OK so the client can hide nav.
+    /// </summary>
+    [Theory]
+    [InlineData("GET", "/api/billing/subscription", false)]
+    [InlineData("POST", "/api/billing/resubscribe-stub", false)]
+    [InlineData("POST", "/api/billing/subscription/baja", true)]
+    [InlineData("POST", "/api/billing/subscription/arrepentimiento", true)]
+    public async Task T_1067_FlagOff_SeededSubscription_BillingSurface_404(
+        string method, string path, bool withBody)
+    {
+        await using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Billing:SubscriptionsEnabled"] = "false",
+                    });
+                });
+            });
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+
+        HttpResponseMessage response;
+        if (method == "GET")
+        {
+            response = await client.GetAsync(path);
+        }
+        else if (withBody)
+        {
+            response = await client.PostAsJsonAsync(path, new { reason = "Baja", note = "" });
+        }
+        else
+        {
+            response = await client.PostAsync(path, content: null);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_1067_FlagOff_GetAccess_StillReturnsSubscriptionsDisabled()
+    {
+        await using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Billing:SubscriptionsEnabled"] = "false",
+                    });
+                });
+            });
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+
+        var response = await client.GetAsync("/api/billing/access");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("subscriptionsEnabled").GetBoolean());
+    }
+
     private static string GenerateTestTokenWithoutStore(Guid userId, string role)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
