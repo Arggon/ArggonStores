@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Linq.Expressions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
@@ -9,8 +11,8 @@ using ArggonStores.Infrastructure.Data.Configurations.Billing;
 namespace ArggonStores.Infrastructure.Data;
 
 /// <summary>
-/// POS DbContext. ADR-0008 / #1006: S1 wires required <see cref="ITenantContext"/> for DI;
-/// S2 will apply <c>HasQueryFilter</c> against it.
+/// POS DbContext. ADR-0008 / #1006: required <see cref="ITenantContext"/> for DI;
+/// S2 applies <c>HasQueryFilter</c> on <see cref="ITenantScoped"/> entities.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +28,7 @@ namespace ArggonStores.Infrastructure.Data;
 /// </remarks>
 public class PosDbContext : DbContext
 {
-    // Held for ADR-0008 S2 HasQueryFilter. S1 does not apply filters.
+    // Captured by HasQueryFilter closures (ADR-0008 S2).
     private readonly ITenantContext? _tenant;
 
     /// <summary>
@@ -112,6 +114,38 @@ public class PosDbContext : DbContext
     internal static readonly ValueConverter<Phone, string> PhoneToString = new(
         phone => phone.Value,
         value => new Phone(value));
+
+
+    /// <summary>
+    /// Design-time / internal options-only ctor, or <see cref="ITenantContext.IsPlatform"/>.
+    /// Runtime DI always supplies a non-null tenant; null tenant is design-time only.
+    /// </summary>
+    private bool TenantFilterBypass => _tenant is null || _tenant.IsPlatform;
+
+    /// <summary>
+    /// Store id for the EF tenant filter parameter. Throws when a runtime tenant is
+    /// present but neither platform nor a store is set (fail closed).
+    /// </summary>
+    private Guid TenantFilterStoreId
+    {
+        get
+        {
+            // EF may evaluate this parameter even when TenantFilterBypass is true, so
+            // null-tenant (design-time) and platform must never throw here.
+            if (_tenant is null || _tenant.IsPlatform)
+            {
+                return Guid.Empty;
+            }
+
+            if (_tenant.HasStore)
+            {
+                return _tenant.StoreId;
+            }
+
+            throw new InvalidOperationException(
+                "No store tenant is set on ITenantContext for a filtered query. Call RunAs(storeId, reason) or RunAsPlatform(reason) before querying ITenantScoped sets.");
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -1410,5 +1444,34 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
+
+        ApplyTenantQueryFilters(modelBuilder);
+    }
+
+    /// <summary>
+    /// ADR-0008 / #1006 S2: global filter on every <see cref="ITenantScoped"/> entity.
+    /// Platform (or design-time null tenant) bypasses; unset runtime tenant throws on query.
+    /// </summary>
+    private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.ClrType is not { } clr || !typeof(ITenantScoped).IsAssignableFrom(clr))
+            {
+                continue;
+            }
+
+            typeof(PosDbContext)
+                .GetMethod(nameof(SetTenantQueryFilter), BindingFlags.Instance | BindingFlags.NonPublic)!
+                .MakeGenericMethod(clr)
+                .Invoke(this, [modelBuilder]);
+        }
+    }
+
+    private void SetTenantQueryFilter<TEntity>(ModelBuilder modelBuilder)
+        where TEntity : class, ITenantScoped
+    {
+        modelBuilder.Entity<TEntity>().HasQueryFilter(e =>
+            TenantFilterBypass || e.StoreId == TenantFilterStoreId);
     }
 }

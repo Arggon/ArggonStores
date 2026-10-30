@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -7,7 +8,7 @@ namespace ArggonStores.Domain.Entities;
 /// One subscription row per store (unique StoreId). Slice 1: Trial factory + AwaitingPaymentMethod
 /// AccessMode transitions. Never flip <see cref="Store.IsActive"/> for billing.
 /// </summary>
-public sealed class StoreSubscription
+public sealed class StoreSubscription : ITenantScoped
 {
     private StoreSubscription()
     {

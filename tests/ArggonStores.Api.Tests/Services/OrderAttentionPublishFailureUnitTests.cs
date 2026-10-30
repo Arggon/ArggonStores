@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
@@ -52,7 +54,8 @@ public class OrderAttentionPublishFailureUnitTests
             new Mock<ISaleService>().Object,
             new Mock<IStockVersionService>().Object,
             publisher.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         return (service, publisher);
     }
 

@@ -1,9 +1,11 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Auth;
 using ErrorOr;
 using Moq;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
@@ -63,7 +65,16 @@ public class CustomerAccountServiceUnitTests
             _tokenGenerator.Object,
             _refreshTokenService.Object,
             _unitOfWork.Object,
-            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
+            CreateNoOpTenantContext());
+    }
+
+    private static ITenantContext CreateNoOpTenantContext()
+    {
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        tenant.Setup(t => t.RunAsPlatform(It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        return tenant.Object;
     }
 
     private static CustomerRegisterRequest BuildRegisterRequest(
@@ -117,7 +128,7 @@ public class CustomerAccountServiceUnitTests
     [Fact]
     public async Task register_with_matching_unclaimed_guest_order_does_not_claim_it()
     {
-        // #1045: registration must succeed without linking guest orders by email alone.
+        // #1045/#1053: registration must succeed without linking guest orders by email alone.
         var service = CreateService();
         var order = new EcommerceOrder();
         Customer? added = null;

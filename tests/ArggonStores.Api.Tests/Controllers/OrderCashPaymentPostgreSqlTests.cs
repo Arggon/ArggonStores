@@ -51,7 +51,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     public OrderCashPaymentPostgreSqlTests(PostgreSqlDatabaseFixture<OrderCashPaymentPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

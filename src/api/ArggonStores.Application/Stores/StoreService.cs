@@ -6,6 +6,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
 using System.Net.Mail;
@@ -28,12 +29,14 @@ public class StoreService : IStoreService
     private readonly ITrialSubscriptionOnRegister _trialOnRegister;
     private readonly TimeProvider _timeProvider;
     private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
+    private readonly ITenantContext _tenantContext;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
         _merchantAgreementAcceptance = merchantAgreementAcceptance;
+        _tenantContext = tenantContext;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -160,32 +163,37 @@ public class StoreService : IStoreService
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
-        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
-
-        var owner = CreateOwnerUser(request, store.Id);
-
-        await _userRepository.AddAsync(owner, cancellationToken);
-
-        await _merchantAgreementAcceptance.RecordSignupAcceptancesAsync(
-            store.Id,
-            owner.Id,
-            UserRole.Manager,
-            request.Locale,
-            _timeProvider.GetUtcNow().UtcDateTime,
-            clientIpAddress,
-            clientUserAgent,
-            cancellationToken);
-
-        // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
-        await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new RegisterStoreResponseDto
+        // Anonymous Register has no middleware tenant. StoreSettings, MerchantAgreementAcceptance,
+        // and StoreSubscription are ITenantScoped — RunAs once the store id is known.
+        using (_tenantContext.RunAs(store.Id, "store-register"))
         {
-            StoreId = store.Id,
-            UserId = owner.Id
-        };
+            await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
+
+            var owner = CreateOwnerUser(request, store.Id);
+
+            await _userRepository.AddAsync(owner, cancellationToken);
+
+            await _merchantAgreementAcceptance.RecordSignupAcceptancesAsync(
+                store.Id,
+                owner.Id,
+                UserRole.Manager,
+                request.Locale,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                clientIpAddress,
+                clientUserAgent,
+                cancellationToken);
+
+            // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
+            await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return new RegisterStoreResponseDto
+            {
+                StoreId = store.Id,
+                UserId = owner.Id
+            };
+        }
     }
 
     public async Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

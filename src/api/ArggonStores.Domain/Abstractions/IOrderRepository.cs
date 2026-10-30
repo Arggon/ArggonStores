@@ -5,7 +5,20 @@ namespace ArggonStores.Domain.Abstractions;
 
 public interface IOrderRepository : IRepository<EcommerceOrder>
 {
+    /// <summary>
+    /// Full-row read by order token under the current tenant. Prefer
+    /// <see cref="FindStoreIdByOrderTokenAsync"/> for the only platform select (#1038 L5).
+    /// </summary>
     Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Narrow cross-store lookup: equality on <see cref="EcommerceOrder.OrderToken"/> (the stored
+    /// token column, not a hash) → owning <see cref="EcommerceOrder.StoreId"/> only
+    /// (ADR-0008 / #1006 S2). Call under <c>RunAsPlatform</c>; do all further work under
+    /// <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task<Guid?> FindStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default);
+
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetOrdersPaginatedAsync(string? status, int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithTransactionsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
@@ -66,7 +79,7 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);
 
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
-    Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);
+    Task<List<(Guid OrderId, Guid StoreId)>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);

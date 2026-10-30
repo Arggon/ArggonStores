@@ -3,6 +3,7 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -35,6 +36,7 @@ public class OrderService : IOrderService
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
@@ -50,10 +52,13 @@ public class OrderService : IOrderService
         IStockVersionService stockVersionService,
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
+        ITenantContext tenantContext,
         ITaxPolicy? taxPolicy = null,
         ILogger<OrderService>? logger = null)
     {
+        ArgumentNullException.ThrowIfNull(tenantContext);
         _logger = logger ?? NullLogger<OrderService>.Instance;
+        _tenantContext = tenantContext;
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -318,10 +323,21 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        return orderWithItems is null ? null : MapOrder(orderWithItems);
+        // Token-only storefront clients send no subdomain — resolve StoreId under
+        // platform, then load the order under that store (ADR-0008 / #1006 S2).
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
+        {
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            return orderWithItems is null ? null : MapOrder(orderWithItems);
+        }
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token, CancellationToken cancellationToken = default)
@@ -331,19 +347,45 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        if (orderWithItems is not null)
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
         {
-            order.Items = orderWithItems.Items;
+            return null;
         }
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
-        if (orderWithTransactions is not null)
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
         {
-            order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            if (orderWithItems is not null)
+            {
+                order.Items = orderWithItems.Items;
+            }
+            var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
+            if (orderWithTransactions is not null)
+            {
+                order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            }
+            return order;
         }
-        return order;
+    }
+
+    /// <summary>
+    /// Narrow platform lookup: equality on <c>EcommerceOrder.OrderToken</c> (stored token,
+    /// not a hash) → StoreId only. All further scoped work must run under <c>RunAs(storeId)</c>.
+    /// </summary>
+    public async Task<Guid?> ResolveStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAsPlatform("storefront-order-token-resolve-store"))
+        {
+            return await _orderRepository.FindStoreIdByOrderTokenAsync(token, cancellationToken);
+        }
     }
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(
@@ -1653,15 +1695,22 @@ public class OrderService : IOrderService
     public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
+        // Caller (OrderReservationExpiryService) must be in RunAsPlatform for this list query.
         var expired = await _orderRepository.GetExpiredStockReservationsAsync(now - cardTtl, now - cashTtl, batchSize, cancellationToken);
         var cancelled = 0;
 
-        foreach (var orderId in expired)
+        foreach (var (orderId, storeId) in expired)
         {
             try
             {
                 _unitOfWork.ClearChangeTracker();
-                await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, null, cancellationToken);
+                // ADR-0008 / #1006 S2: per-order RunAs so inventory/order writes are store-scoped.
+                // Nested RunAs under an outer RunAsPlatform restores platform on dispose.
+                using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
+                {
+                    await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
+                }
+
                 cancelled++;
             }
             catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or OrderConcurrencyException or DbUpdateException)

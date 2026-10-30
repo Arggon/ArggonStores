@@ -378,8 +378,9 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         SubscriptionStatus status,
         SubscriptionAccessMode? accessMode = null)
     {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        // Options-only fixture context (no ITenantContext) — StoreSubscription is
+        // ITenantScoped; do not seed via the fail-closed factory PosDbContext.
+        await using var db = _fixture.CreateContext();
         var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
         if (existing is not null)
             db.StoreSubscriptions.Remove(existing);
@@ -399,7 +400,12 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
 
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();
-        scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+
+        if (_factory is not null)
+        {
+            using var scope = _factory.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+        }
     }
 
     private static void SetProp(object target, string name, object? value)

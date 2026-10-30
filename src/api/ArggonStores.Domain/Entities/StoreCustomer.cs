@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
@@ -6,7 +7,7 @@ namespace ArggonStores.Domain.Entities;
 /// A customer a store keeps in its own Clientes list (POS / counter customers).
 /// Belongs to exactly one store; it is not the marketplace login account (<see cref="Customer"/>).
 /// </summary>
-public class StoreCustomer
+public class StoreCustomer : ITenantScoped
 {
     public const int FullNameMaxLength = 120;
     public const int DocumentMaxLength = 20;
