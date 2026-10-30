@@ -13,7 +13,7 @@ namespace ArggonStores.Tests.Migrations;
 public class RetentionSchema1003aMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RetentionSchema1003aMigrationTests>>
 {
-    private const string PreviousMigration = "20261029130157_SeedMerchantAgreementTermsDraft1017";
+    private const string PreviousMigration = "20261030153556_AddStoreSubscriptionsLifecycleSweepIndex";
 
     private readonly PostgreSqlDatabaseFixture<RetentionSchema1003aMigrationTests> _fixture;
 

@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,4 +20,50 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
 
     public Task<StoreSubscription?> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default) =>
         _db.StoreSubscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
+
+    public Task<StoreSubscription?> GetTrackedByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+        _db.StoreSubscriptions.FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(
+        DateTime nowUtc,
+        int reminderHorizonDays,
+        Guid? afterStoreId,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+            return Array.Empty<Guid>();
+
+        var reminderHorizon = nowUtc.AddDays(reminderHorizonDays);
+        // Call under RunAsPlatform: IsPlatform bypasses the ADR-0008 tenant filter
+        // (no IgnoreQueryFilters — prefer TenantFilterBypass / #1038).
+        // Keyset page: deterministic OrderBy(StoreId), StoreId > afterStoreId, Take(N).
+        // Partial index IX_StoreSubscriptions_LifecycleSweep supports Status/TrialEndsAt.
+        var query = _db.StoreSubscriptions
+            .AsNoTracking()
+            .Where(s =>
+                (s.Status == SubscriptionStatus.Trial && s.TrialEndsAt <= reminderHorizon)
+                || s.Status == SubscriptionStatus.AwaitingPaymentMethod
+                || s.Status == SubscriptionStatus.PastDue
+                || s.Status == SubscriptionStatus.ReadOnly
+                || s.Status == SubscriptionStatus.Suspended);
+
+        if (afterStoreId is { } after)
+            query = query.Where(s => s.StoreId > after);
+
+        return await query
+            .OrderBy(s => s.StoreId)
+            .Take(take)
+            .Select(s => s.StoreId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<bool> HasEventWithReasonAsync(
+        Guid storeSubscriptionId,
+        string reason,
+        CancellationToken cancellationToken = default) =>
+        _db.StoreSubscriptionEvents.AsNoTracking()
+            .AnyAsync(
+                e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason,
+                cancellationToken);
 }

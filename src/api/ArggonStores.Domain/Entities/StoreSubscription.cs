@@ -6,7 +6,8 @@ namespace ArggonStores.Domain.Entities;
 
 /// <summary>
 /// One subscription row per store (unique StoreId). Slice 1: Trial factory + AwaitingPaymentMethod
-/// AccessMode transitions. Never flip <see cref="Store.IsActive"/> for billing.
+/// AccessMode transitions. Slice 4: end-of-trial / PastDue gap clocks (ReadOnly / Suspended /
+/// retention). Never flip <see cref="Store.IsActive"/> for billing.
 /// </summary>
 public sealed class StoreSubscription : ITenantScoped
 {
@@ -28,6 +29,12 @@ public sealed class StoreSubscription : ITenantScoped
     public string? MpCardIdLast4 { get; private set; }
     public string ExternalReference { get; private set; } = string.Empty;
     public DateTime? GraceStartedAt { get; private set; }
+    /// <summary>
+    /// Durable grace-path discriminant (EndOfTrial vs PastDue). Set when grace starts;
+    /// kept through ReadOnly / Suspended / retention; cleared on Active. Never infer at
+    /// runtime from timestamps — migration backfill is the only historical inference.
+    /// </summary>
+    public SubscriptionGraceKind? GraceKind { get; private set; }
     public DateTime? ReadOnlySince { get; private set; }
     public DateTime? SuspendedSince { get; private set; }
     public DateTime? CancelledAt { get; private set; }
@@ -71,16 +78,52 @@ public sealed class StoreSubscription : ITenantScoped
     /// Trial ended without a payment method. Pins <see cref="GraceStartedAt"/> to
     /// <see cref="TrialEndsAt"/> (Reviewer carry-over), not <paramref name="nowUtc"/>.
     /// </summary>
-    public void EnterAwaitingPaymentMethodEndOfTrial(DateTime nowUtc)
+    public StoreSubscriptionEvent EnterAwaitingPaymentMethodEndOfTrial(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
         if (Status != SubscriptionStatus.Trial)
             throw new DomainValidationException("Only Trial can enter end-of-trial AwaitingPaymentMethod.");
 
+        var from = Status;
         Status = SubscriptionStatus.AwaitingPaymentMethod;
         AccessMode = SubscriptionAccessMode.EndOfTrialGrace;
         GraceStartedAt = TrialEndsAt;
+        GraceKind = SubscriptionGraceKind.EndOfTrial;
         Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.TrialEndedAwaiting,
+            nowUtc);
+    }
+
+    /// <summary>
+    /// Paid-cycle first decline / recycling entry (PD2). Pins
+    /// <see cref="GraceStartedAt"/> and sets <see cref="GraceKind"/> to PastDue.
+    /// GraceKind is kept through later ReadOnly / Suspended / retention.
+    /// </summary>
+    public StoreSubscriptionEvent EnterPastDue(DateTime graceStartedAt, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        EnsureUtc(graceStartedAt);
+        if (Status != SubscriptionStatus.Active)
+            throw new DomainValidationException("Only Active can enter PastDue.");
+
+        var from = Status;
+        Status = SubscriptionStatus.PastDue;
+        AccessMode = null;
+        GraceStartedAt = graceStartedAt;
+        GraceKind = SubscriptionGraceKind.PastDue;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.EnteredPastDue,
+            nowUtc);
     }
 
     /// <summary>
@@ -112,7 +155,89 @@ public sealed class StoreSubscription : ITenantScoped
         // Leave Awaiting first so AccessMode=null never pairs with Status=Awaiting (DB CHECK).
         Status = SubscriptionStatus.Active;
         ClearAccessModeOnLeaveAwaiting();
+        GraceKind = null;
         Touch(nowUtc);
+    }
+
+    /// <summary>
+    /// Gap clock: EndOfTrialGrace AwaitingPaymentMethod or PastDue → ReadOnly.
+    /// Clears AccessMode (CK_StoreSubscriptions_AccessMode). Sets <see cref="ReadOnlySince"/> once.
+    /// </summary>
+    public StoreSubscriptionEvent EnterReadOnly(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status == SubscriptionStatus.AwaitingPaymentMethod)
+        {
+            if (AccessMode != SubscriptionAccessMode.EndOfTrialGrace)
+                throw new DomainValidationException(
+                    "Only EndOfTrialGrace AwaitingPaymentMethod can enter ReadOnly via the gap clock.");
+        }
+        else if (Status != SubscriptionStatus.PastDue)
+        {
+            throw new DomainValidationException(
+                "Only EndOfTrialGrace AwaitingPaymentMethod or PastDue can enter ReadOnly via the gap clock.");
+        }
+
+        var from = Status;
+        // Leave Awaiting before clearing AccessMode so the in-memory CHECK invariant holds.
+        Status = SubscriptionStatus.ReadOnly;
+        ClearAccessModeOnLeaveAwaiting();
+        ReadOnlySince ??= nowUtc;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.EnteredReadOnly,
+            nowUtc);
+    }
+
+    /// <summary>
+    /// Gap clock: ReadOnly → Suspended. Sets <see cref="SuspendedSince"/> once.
+    /// Never flips <see cref="Store.IsActive"/>.
+    /// </summary>
+    public StoreSubscriptionEvent EnterSuspended(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SubscriptionStatus.ReadOnly)
+            throw new DomainValidationException("Only ReadOnly can enter Suspended via the gap clock.");
+
+        var from = Status;
+        Status = SubscriptionStatus.Suspended;
+        SuspendedSince ??= nowUtc;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.EnteredSuspended,
+            nowUtc);
+    }
+
+    /// <summary>
+    /// Gap clock day-90: Suspended → Cancelled with <see cref="SubscriptionCancelReasons.RetentionElapsed"/>.
+    /// Starts retention / purge eligibility (#1003); does not flip <see cref="Store.IsActive"/>.
+    /// </summary>
+    public StoreSubscriptionEvent StartRetention(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SubscriptionStatus.Suspended)
+            throw new DomainValidationException("Only Suspended can start retention via the gap clock.");
+
+        var from = Status;
+        Status = SubscriptionStatus.Cancelled;
+        CancelledAt ??= nowUtc;
+        CancelReason = SubscriptionCancelReasons.RetentionElapsed;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.RetentionStarted,
+            nowUtc);
     }
 
     /// <summary>
