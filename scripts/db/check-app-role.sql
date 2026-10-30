@@ -93,7 +93,7 @@ BEGIN
                          ('FiscalArchiveMpPayments', 'UPDATE'), ('FiscalArchiveMpPayments', 'DELETE'),
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
-                         ('OperationalPurgeAuthorizations', 'DELETE'),
+                         ('OperationalPurgeAuthorizations', 'INSERT'), ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
                          ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
                          ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)

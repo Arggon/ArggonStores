@@ -502,6 +502,10 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
                         .HasFilter("\"AttentionReason\" <> 0");
 
+                    b.HasIndex("StoreId", "CreatedAt")
+                        .HasDatabaseName("IX_EcommerceOrders_StoreId_CreatedAt_PendingCard")
+                        .HasFilter("\"Status\" = 1 AND \"PaymentMethod\" = 'Card'");
+
                     b.ToTable("EcommerceOrders", null, t =>
                         {
                             t.HasCheckConstraint("CK_EcommerceOrders_AttentionResolvedAfterRaised", "\"AttentionResolvedAt\" IS NULL OR \"AttentionResolvedAt\" >= \"AttentionRaisedAt\"");

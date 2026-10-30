@@ -238,6 +238,8 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
 builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Retention.RetentionOptions.SectionName));
 builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
@@ -463,6 +465,9 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Operationa
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
     timeProvider: sp.GetService<TimeProvider>()));
 
+// #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
+builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
+
 // Application services
 builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -473,6 +478,8 @@ builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
 builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Payments.IMercadoPagoPaymentVerifier, ArggonStores.Application.Payments.MercadoPagoPaymentVerifier>();
+builder.Services.AddScoped<IMercadoPagoOrderReconciler, MercadoPagoOrderReconciler>();
 builder.Services.AddSingleton(paymentRetryPolicy);
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();

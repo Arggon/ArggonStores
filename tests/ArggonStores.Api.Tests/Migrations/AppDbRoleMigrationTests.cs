@@ -74,6 +74,8 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeAuthorizations\";") >= 0);
+        // Security P2 (#1087): no minting until 1003b-auth — INSERT revoked; consume uses SELECT + UPDATE(ConsumedAt, RunId).
+        await AssertDeniedAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" (\"Id\", \"StoreId\", \"ApprovedBy\", \"ApprovedAt\", \"ExpiresAt\", \"Reason\") VALUES ('00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000002'::uuid, '00000000-0000-0000-0000-000000000003'::uuid, now(), now() + interval '1 hour', 'x');");
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeAuthorizations\" WHERE false;");
 
         // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
@@ -172,6 +174,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("opau", "GRANT UPDATE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has UPDATE on append-only OperationalPurgeStepAudits")]
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
+    [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
     [InlineData("dsq", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;", "default privileges for arggon_app on sequences in public")]

@@ -9,6 +9,7 @@ namespace ArggonStores.Infrastructure.Migrations
     /// #1003b Security P2-1: OperationalPurgeAuthorizations + ConsumedAuthorizationId.
     /// Create endpoint deferred to follow-up slice 1003b-auth (Gonzalo decision A:
     /// PlatformAdmin + step-up MFA, ExpiresAt = ApprovedAt + 24h). Expand-only.
+    /// arggon_app: SELECT + UPDATE(ConsumedAt, RunId) only — no INSERT until 1003b-auth.
     /// </summary>
     public partial class AddOperationalPurgeAuthorizations1003b : Migration
     {
@@ -108,13 +109,17 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."OperationalPurgeAuthorizations_guard"();
                 """);
 
+            // Fail-closed until 1003b-auth: app may SELECT + consume (UPDATE ConsumedAt/RunId only).
+            // No INSERT — minting authorizations is out-of-band / PlatformAdmin endpoint later.
             migrationBuilder.Sql(
                 """
                 DO $$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        GRANT SELECT, INSERT, UPDATE ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;
-                        REVOKE DELETE ON TABLE public."OperationalPurgeAuthorizations" FROM arggon_app;
+                        REVOKE ALL ON TABLE public."OperationalPurgeAuthorizations" FROM arggon_app;
+                        GRANT SELECT ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;
+                        GRANT UPDATE ("ConsumedAt", "RunId") ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;
+                        REVOKE INSERT, DELETE ON TABLE public."OperationalPurgeAuthorizations" FROM arggon_app;
                         REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."OperationalPurgeAuthorizations" FROM arggon_app;
                     END IF;
                 END $$;

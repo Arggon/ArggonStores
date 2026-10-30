@@ -86,6 +86,32 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return rows.Select(r => (r.Id, r.StoreId)).ToList();
     }
 
+    public async Task<IReadOnlyList<Guid>> ListPendingCardOrderIdsForReconcileAsync(
+        Guid storeId,
+        DateTime minCreatedAtUtc,
+        DateTime maxCreatedAtUtc,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        // Status=PendingPayment (1), PaymentMethod Card — matches IX_EcommerceOrders_StoreId_CreatedAt_PendingCard.
+        // OrderBy(CreatedAt)+Take(budget): never load all eligible then stop after N MP calls (#748 AC).
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId)
+            .Where(o => o.Status == EcommerceOrderStatus.PendingPayment)
+            .Where(o => o.PaymentMethod == PaymentMethod.Card)
+            .Where(o => o.CreatedAt >= minCreatedAtUtc && o.CreatedAt <= maxCreatedAtUtc)
+            .OrderBy(o => o.CreatedAt)
+            .Select(o => o.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Full-row token read under the current tenant filter. Callers that need a
     /// cross-store resolve must use <see cref="FindStoreIdByOrderTokenAsync"/> under

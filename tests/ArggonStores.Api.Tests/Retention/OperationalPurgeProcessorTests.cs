@@ -14,7 +14,7 @@ namespace ArggonStores.Tests.Retention;
 
 /// <summary>
 /// #1003b Testcontainers: 89/90/91 day boundary, dry-run (no writes), legal hold,
-/// missing export, auth gate, mid-purge hold, OAH KEEP, idempotent re-run, tenant isolation.
+/// missing export, auth gate, mid-purge hold, OAH KEEP, FromPurging mid-batch crash-resume, idempotent re-run, tenant isolation.
 /// </summary>
 public class OperationalPurgeProcessorTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeProcessorTests>>
@@ -364,6 +364,100 @@ public class OperationalPurgeProcessorTests
     }
 
     [Fact]
+    public async Task CrashResume_FromPurging_MidBatch_FinishesStepAndContinues()
+    {
+        // Crash after some delete batches of one step (StoreInventories); resume finishes
+        // that step (idempotent remaining rows) and continues to Purged. Architect M2.
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: false);
+        var authId = await SeedAuthorizationAsync(storeId, now);
+
+        // Seed 5 inventory rows so PurgeDeleteBatchSize=2 needs multiple batches mid-step.
+        await using (var seed = _fixture.CreateContext())
+        {
+            var categoryId = Guid.NewGuid();
+            seed.Categories.Add(new Category { Id = categoryId, Name = $"cat-{categoryId:N}"[..12] });
+            for (var i = 0; i < 5; i++)
+            {
+                var productId = Guid.NewGuid();
+                seed.Products.Add(new Product(productId, productId.ToString("N")[..13], $"P{i}", null, UnitType.Unit, 0m, categoryId, now, true));
+                seed.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), storeId, productId, 1m, 1, now));
+            }
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using (var ctx = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(storeId, "seed-purging-mid"))
+            {
+                var state = await ctx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId);
+                state.BeginArchiving(now);
+                state.MarkArchived("ArchiveVerify", "{}", now);
+                state.BeginPurging(now);
+                // Prior tables empty — checkpoint just before StoreInventories so the mid-batch
+                // crash lands inside that step (LastCompletedStep still StoreProductPrices).
+                state.Checkpoint(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreProductPrices", "{}", now);
+                state.RecordAuthorizationConsumed(authId, now);
+                var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
+                auth.Consume(Guid.NewGuid(), now);
+                await ctx.SaveChangesAsync();
+            }
+        }
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+            PurgeDeleteBatchSize = 2,
+        });
+
+        // Crash after 2 successful batches of StoreInventories (4 of 5 rows deleted).
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var ctx = _fixture.CreateContext(tenant);
+            using (tenant.RunAs(storeId, OperationalPurgeService.StoreProcessReason))
+            {
+                var inner = new OperationalPurgeRepository(ctx);
+                var repo = new CrashAfterNDeletesRepository(inner, tableKey: "StoreInventories", afterSuccessfulBatches: 2);
+                var processor = new OperationalPurgeProcessor(opts, repo, NullLogger<OperationalPurgeProcessor>.Instance);
+                await processor.ProcessStoreAsync(storeId, now);
+            }
+        });
+
+        await using (var mid = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(storeId, "assert-mid"))
+            {
+                var remaining = await mid.StoreInventories.CountAsync(i => i.StoreId == storeId);
+                Assert.True(remaining > 0 && remaining < 5, $"expected mid-step remainder, got {remaining}");
+                var state = await mid.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId);
+                Assert.Equal(OperationalPurgeStatus.Purging, state.Status);
+                Assert.Equal(
+                    OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreProductPrices",
+                    state.LastCompletedStep);
+            }
+        }
+
+        // Resume: finishes StoreInventories then the rest → Purged.
+        await RunProcessorAsync(storeId, now, opts);
+
+        await using var assertCtx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            Assert.Equal(0, await assertCtx.StoreInventories.CountAsync(i => i.StoreId == storeId));
+            Assert.Equal(OperationalPurgeStatus.Purged,
+                (await assertCtx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId)).Status);
+            Assert.Contains(
+                await assertCtx.OperationalPurgeStepAudits.Where(a => a.StoreId == storeId).Select(a => a.Step).ToListAsync(),
+                s => s == OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreInventories");
+        }
+    }
+
+    [Fact]
     public async Task CrashResume_FromArchived_ContinuesPurge()
     {
         await _fixture.ResetDatabaseAsync();
@@ -551,6 +645,78 @@ public class OperationalPurgeProcessorTests
             var result = await _inner.DeleteBatchGuardedAsync(storeId, tableKey, batchSize, retentionDays, nowUtc, cancellationToken);
             if (Interlocked.Increment(ref _deletes) == 1 && result.GatePassed)
                 await _onFirstDelete();
+            return result;
+        }
+
+        public Task<string?> LockStoreAndEvaluateGatesAsync(Guid storeId, int retentionDays, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.LockStoreAndEvaluateGatesAsync(storeId, retentionDays, nowUtc, cancellationToken);
+
+        public Task TombstoneStoreAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.TombstoneStoreAsync(storeId, cancellationToken);
+
+        public Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.DeactivateStoreUsersAsync(storeId, cancellationToken);
+    }
+    /// <summary>Throws after N successful gated delete batches for a given table (mid-step crash).</summary>
+    private sealed class CrashAfterNDeletesRepository : IOperationalPurgeRepository
+    {
+        private readonly IOperationalPurgeRepository _inner;
+        private readonly string _tableKey;
+        private readonly int _afterSuccessfulBatches;
+        private int _batchesForTable;
+
+        public CrashAfterNDeletesRepository(IOperationalPurgeRepository inner, string tableKey, int afterSuccessfulBatches)
+        {
+            _inner = inner;
+            _tableKey = tableKey;
+            _afterSuccessfulBatches = afterSuccessfulBatches;
+        }
+
+        public IReadOnlyList<string> DeleteOrder => _inner.DeleteOrder;
+
+        public Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync(DateTime nowUtc, int retentionDays, Guid? afterStoreId, int batchSize, CancellationToken cancellationToken = default) =>
+            _inner.ListCandidateStoreIdsAsync(nowUtc, retentionDays, afterStoreId, batchSize, cancellationToken);
+
+        public Task<Store?> GetStoreAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetStoreAsync(storeId, cancellationToken);
+
+        public Task<(SubscriptionStatus? Status, DateTime? SuspendedSince)> GetSubscriptionClockAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetSubscriptionClockAsync(storeId, cancellationToken);
+
+        public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+            _inner.GetPurgeStateAsync(storeId, cancellationToken);
+
+        public Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default) =>
+            _inner.AddPurgeStateAsync(state, cancellationToken);
+
+        public Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default) =>
+            _inner.AddAuditAsync(audit, cancellationToken);
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            _inner.SaveChangesAsync(cancellationToken);
+
+        public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
+
+        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.TryConsumeAuthorizationAsync(authorizationId, runId, nowUtc, cancellationToken);
+
+        public Task<IReadOnlyDictionary<string, int>> ArchiveFiscalAsync(Guid storeId, string? storeCuit, string? storeLegalName, string? storeBillingAddress, DateOnly fiscalYearEnd, DateOnly retainUntil, DateTime archivedAtUtc, CancellationToken cancellationToken = default) =>
+            _inner.ArchiveFiscalAsync(storeId, storeCuit, storeLegalName, storeBillingAddress, fiscalYearEnd, retainUntil, archivedAtUtc, cancellationToken);
+
+        public Task<bool> VerifyArchiveCountsAsync(Guid storeId, IReadOnlyDictionary<string, int> expected, CancellationToken cancellationToken = default) =>
+            _inner.VerifyArchiveCountsAsync(storeId, expected, cancellationToken);
+
+        public async Task<DestructiveBatchResult> DeleteBatchGuardedAsync(Guid storeId, string tableKey, int batchSize, int retentionDays, DateTime nowUtc, CancellationToken cancellationToken = default)
+        {
+            var result = await _inner.DeleteBatchGuardedAsync(storeId, tableKey, batchSize, retentionDays, nowUtc, cancellationToken);
+            if (result.GatePassed
+                && string.Equals(tableKey, _tableKey, StringComparison.Ordinal)
+                && Interlocked.Increment(ref _batchesForTable) == _afterSuccessfulBatches)
+            {
+                throw new InvalidOperationException($"simulated crash mid-batch after {_afterSuccessfulBatches} deletes of {tableKey}");
+            }
+
             return result;
         }
 
