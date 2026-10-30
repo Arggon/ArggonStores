@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.RateLimiting;
 
@@ -480,11 +481,22 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
             return cached.Value ? headerToken : null;
         }
 
+        // ADR-0008 / #1006 S2: rate-limit partition runs with no store subdomain.
+        // Narrow platform lookup: equality on EcommerceOrder.OrderToken (stored token,
+        // not a hash) → StoreId; existence is StoreId != null.
+        var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
         var db = context.RequestServices.GetRequiredService<PosDbContext>();
-        var exists = db.EcommerceOrders
-            .AsNoTracking()
-            .Any(o => o.OrderToken == headerToken);
+        Guid? storeId;
+        using (tenant.RunAsPlatform("order-token-partition-resolve-store"))
+        {
+            storeId = db.EcommerceOrders
+                .AsNoTracking()
+                .Where(o => o.OrderToken == headerToken)
+                .Select(o => (Guid?)o.StoreId)
+                .FirstOrDefault();
+        }
 
+        var exists = storeId.HasValue;
         cache.Set(cacheKey, exists, exists ? PositiveCacheDuration : NegativeCacheDuration);
         return exists ? headerToken : null;
     }

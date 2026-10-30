@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -8,7 +9,7 @@ namespace ArggonStores.Domain.Entities;
 /// AccessMode transitions. Slice 4: end-of-trial / PastDue gap clocks (ReadOnly / Suspended /
 /// retention). Never flip <see cref="Store.IsActive"/> for billing.
 /// </summary>
-public sealed class StoreSubscription
+public sealed class StoreSubscription : ITenantScoped
 {
     private StoreSubscription()
     {

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -98,6 +99,20 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
             .Options;
 
         return new PosDbContext(options);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="PosDbContext"/> wired to a runtime <see cref="ITenantContext"/>
+    /// so ADR-0008 / #1006 S2 <c>HasQueryFilter</c> is active (fail-closed when unset).
+    /// </summary>
+    public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql(_connectionString)
+            .Options;
+
+        return new PosDbContext(options, tenant);
     }
 
     /// <summary>

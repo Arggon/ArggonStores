@@ -63,6 +63,8 @@ public class OrderReservationExpiryService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            // Platform only for the cross-store listing; ExpireStaleReservationsAsync
+            // then RunAs each order's store for cancel/stock restore (#1006 S2).
             using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
                 .RunAsPlatform("order-reservation-expiry-sweep"))
             {

@@ -31,7 +31,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
     public PartialRefundStockRestorePostgreSqlTests(PostgreSqlDatabaseFixture<PartialRefundStockRestorePostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

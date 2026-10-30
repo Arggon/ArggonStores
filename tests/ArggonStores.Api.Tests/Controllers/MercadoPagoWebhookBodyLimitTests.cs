@@ -1,6 +1,9 @@
 using System.Net;
 using ArggonStores.Api.Controllers;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -19,6 +22,7 @@ public class MercadoPagoWebhookBodyLimitTests
             new Mock<IWebhookEventRepository>(MockBehavior.Strict).Object,
             new Mock<IStoreMercadoPagoResolver>(MockBehavior.Strict).Object,
             new Mock<IStoreSettingsRepository>(MockBehavior.Strict).Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             TimeProvider.System,
             logger);
 

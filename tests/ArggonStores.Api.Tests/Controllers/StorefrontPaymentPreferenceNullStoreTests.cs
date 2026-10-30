@@ -53,6 +53,9 @@ public class StorefrontPaymentPreferenceNullStoreTests
 
         var orderService = new Mock<IOrderService>();
         orderService
+            .Setup(s => s.ResolveStoreIdByOrderTokenAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(storeId);
+        orderService
             .Setup(s => s.GetOrderEntityByTokenAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
 

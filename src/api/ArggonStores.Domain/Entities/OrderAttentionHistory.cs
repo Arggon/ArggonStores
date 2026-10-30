@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -9,7 +10,7 @@ namespace ArggonStores.Domain.Entities;
 /// resolves it. Rows are never updated or deleted: the entity has no mutators, the repository
 /// has no update or delete path, and a database trigger rejects UPDATE and DELETE.
 /// </summary>
-public sealed class OrderAttentionHistory
+public sealed class OrderAttentionHistory : ITenantScoped
 {
     private OrderAttentionHistory()
     {

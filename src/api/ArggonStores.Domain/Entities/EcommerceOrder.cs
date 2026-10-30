@@ -1,9 +1,10 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-public class EcommerceOrder
+public class EcommerceOrder : ITenantScoped
 {
     public EcommerceOrder()
     {

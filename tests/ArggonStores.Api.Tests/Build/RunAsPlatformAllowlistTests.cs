@@ -11,14 +11,19 @@ public class RunAsPlatformAllowlistTests
     // Relative to repo root, forward slashes. Keep sorted.
     private static readonly string[] AllowedRelativePaths =
     [
+        "src/api/ArggonStores.Api/Controllers/MercadoPagoWebhookController.cs",
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
+        "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+        "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
+        "src/api/ArggonStores.Application/Orders/OrderService.cs",
+        "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
     ];
 
     private static readonly Regex CallSite = new(

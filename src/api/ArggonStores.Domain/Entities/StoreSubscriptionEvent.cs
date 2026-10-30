@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -6,7 +7,7 @@ namespace ArggonStores.Domain.Entities;
 /// <summary>
 /// Append-only subscription audit (#783 pattern). No mutators; DB trigger rejects UPDATE/DELETE.
 /// </summary>
-public sealed class StoreSubscriptionEvent
+public sealed class StoreSubscriptionEvent : ITenantScoped
 {
     private StoreSubscriptionEvent()
     {
