@@ -95,31 +95,9 @@ public class CustomerAccountService : ICustomerAccountService
 
         await _customerRepository.AddAsync(customer, cancellationToken);
 
-        // Claim the most recent unclaimed guest order with a matching email (design D7):
-        // the order's customer-data snapshot stays untouched, only CustomerId is linked.
-        // Cross-store by design — narrow platform lookup, then write under the order's store.
-        Guid? guestOrderId = null;
-        Guid? guestStoreId = null;
-        using (_tenantContext.RunAsPlatform("customer-register-guest-claim"))
-        {
-            var guestOrder = await _orderRepository.GetLatestUnclaimedByEmailAsync(email, cancellationToken);
-            if (guestOrder is not null)
-            {
-                guestOrderId = guestOrder.Id;
-                guestStoreId = guestOrder.StoreId;
-            }
-        }
-
-        if (guestOrderId is not null && guestStoreId is not null)
-        {
-            using (_tenantContext.RunAs(guestStoreId.Value, "customer-register-claim-order"))
-            {
-                var claimOrder = await _orderRepository.GetByIdAsync(guestOrderId.Value, cancellationToken);
-                claimOrder?.SetCustomer(customer.Id);
-                // Persist the claim under the order's store scope (Architect #1038 round 4).
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-        }
+        // #1045/#1053: do NOT auto-claim guest orders by email at register. Matching
+        // CustomerEmail alone is not proof of ownership (no email verification). The
+        // verified-email claim flow is tracked separately; leave orders unclaimed here.
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

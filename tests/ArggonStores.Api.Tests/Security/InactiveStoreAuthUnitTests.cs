@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using ArggonStores.Api.Auth;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -76,7 +78,10 @@ public class InactiveStoreAuthUnitTests
             .ReturnsAsync(new IssuedRefreshToken("raw", new RefreshToken()));
         var checker = new Mock<IStoreActivityChecker>();
         checker.Setup(c => c.IsActiveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(storeActive);
-        return (new AuthService(users.Object, hasher.Object, tokens.Object, refresh.Object, checker.Object), refresh);
+        var cache = new Mock<IStoreSubscriptionAccessCache>();
+        var evaluator = new Mock<IStoreAccessEvaluator>();
+        var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = false });
+        return (new AuthService(users.Object, hasher.Object, tokens.Object, refresh.Object, checker.Object, cache.Object, evaluator.Object, billing), refresh);
     }
 
     private static User Staff(Guid? storeId) => new()

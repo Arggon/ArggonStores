@@ -6,6 +6,7 @@
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject IPosQuickAddService QuickAdd
 @inject IJSRuntime JS
+@inject IStoreAccessState StoreAccess
 @using ArggonStores.Web.Components.ErrorHandling
 @using Microsoft.AspNetCore.Components.Sections
 
@@ -131,11 +132,32 @@
                     </div>
                 </ErrorContent>
                 <ChildContent>
-                    @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
-                       the search popup stays closed while the modal drawer is open. *@
-                    <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
-                        @Body
-                    </CascadingValue>
+                    @if (_accessChecked && !StoreAccess.CanCreatePosSale)
+                    {
+                        <div class="flex flex-col items-center justify-center flex-1 gap-4 p-4 sm:p-8 w-full wrap-anywhere rounded-2xl border border-outline-variant/40 bg-surface-container-lowest max-w-lg mx-auto my-8 min-w-0" role="status" data-testid="pos-access-restricted">
+                            <span class="material-symbols-outlined text-[48px] text-error" aria-hidden="true">point_of_sale</span>
+                            <h1 class="text-xl font-extrabold font-headline text-on-surface text-center [overflow-wrap:anywhere]">POS no disponible</h1>
+                            <p class="text-sm text-on-surface-variant text-center [overflow-wrap:anywhere]">
+                                @StoreAccess.BannerText
+                            </p>
+                            <p class="text-sm text-on-surface-variant text-center [overflow-wrap:anywhere]">
+                                Regularizá el pago de tu suscripción para volver a vender en el POS.
+                            </p>
+                            <a href="@StoreAccess.BillingCtaHref" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium" data-testid="pos-access-cta">@StoreAccess.BillingCtaLabel</a>
+                            @if (AuthState.IsManager)
+                            {
+                                <a href="/inventory" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Volver al panel</a>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
+                           the search popup stays closed while the modal drawer is open. *@
+                        <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
+                            @Body
+                        </CascadingValue>
+                    }
                 </ChildContent>
             </LoggingErrorBoundary>
         </main>
@@ -151,6 +173,7 @@
 @code {
     private bool mobileSidebarOpen = false;
     private bool _showScanFlash;
+    private bool _accessChecked;
     private LoggingErrorBoundary? errorBoundary;
     private ShiftBadgePopover? shiftBadge;
 
@@ -217,6 +240,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await StoreAccess.EnsureLoadedAsync();
+        _accessChecked = true;
+
         _shortcutHandles.Add(await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("ArrowUp"), OnArrowUp));
         _shortcutHandles.Add(await KeyboardShortcutService.RegisterAsync(

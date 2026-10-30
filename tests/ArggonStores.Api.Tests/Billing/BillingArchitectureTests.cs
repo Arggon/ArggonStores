@@ -54,4 +54,51 @@ public class BillingArchitectureTests
             .ToList();
         Assert.Empty(refs);
     }
+
+    [Fact]
+    public void T_arch_2_StaffControllersResolveAllowKinds_OrHaveDefaults()
+    {
+        var controllersDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Controllers");
+        var gateFilter = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Filters", "StoreAccessGateFilter.cs");
+        Assert.True(File.Exists(gateFilter));
+        var gateText = File.ReadAllText(gateFilter);
+        // Default map must list every staff RequireStore controller name.
+        foreach (var name in new[]
+                 {
+                     "Products", "Categories", "Customers", "Dashboard", "Sales", "Cash",
+                     "Reports", "Stores", "Storefront", "WebhookEventsAdmin", "Billing"
+                 })
+        {
+            Assert.True(gateText.Contains($"\"{name}\"", StringComparison.Ordinal),
+                $"StoreAccessGateFilter default map missing controller {name}");
+        }
+
+        Assert.True(Directory.Exists(controllersDir));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "ReportsController.cs")));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "BillingController.cs")));
+        Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "MerchantDataExportController.cs")));
+
+        // Public / marketplace must stay outside the gate for staff JWTs (M1/M2).
+        Assert.Contains("AllowAnonymous", File.ReadAllText(Path.Combine(controllersDir, "PublicController.cs")));
+        var marketplace = File.ReadAllText(Path.Combine(controllersDir, "MarketplaceController.cs"));
+        Assert.Contains("GetProductStores", marketplace);
+        Assert.Contains("[AllowAnonymous]", marketplace);
+
+        // Support requeue must not default to CatalogMutate (M3).
+        Assert.Contains("\"WebhookEventsAdmin\" => [StoreAccessAllowKind.Support]", gateText);
+
+        // OrdersHub connect-time gate hook (Architect nit 4).
+        var hub = File.ReadAllText(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Hubs", "OrdersHub.cs"));
+        Assert.Contains("CanBrowseStorefront", hub);
+        Assert.Contains("Context.Abort", hub);
+
+        // Publisher re-checks caps on send (Security P2).
+        var publisher = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Api", "Hubs", "SignalROrderChangedPublisher.cs"));
+        Assert.Contains("StoreMayReceiveOpsEventsAsync", publisher);
+
+        // No staff-scoped Minimal API endpoints without allow-kind metadata (Architect nit 4).
+        var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs"));
+        Assert.DoesNotContain("MapPost(\"/api/", program);
+    }
 }

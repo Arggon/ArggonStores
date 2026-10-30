@@ -77,7 +77,13 @@ public class MarketplaceCreateStoreTest : BunitContext
         var buttons = cut.FindAll("button").ToList();
         buttons.Last(b => b.TextContent.Contains("Continuar", StringComparison.Ordinal)).Click();
         cut.WaitForAssertion(() => Assert.Contains("Confirmación", cut.Markup));
-        cut.WaitForAssertion(() => Assert.Contains("2026-10-28-draft-744", cut.Markup));
+        cut.WaitForAssertion(() =>
+            Assert.True(
+                cut.Markup.Contains("Versión del 28/10/2026 (borrador)", StringComparison.Ordinal)
+                || cut.Markup.Contains("Vigente desde 15/11/2026", StringComparison.Ordinal),
+                "confirm step should show user-facing version labels"));
+        Assert.DoesNotContain("2026-10-28-draft-744", cut.Markup);
+        Assert.DoesNotContain("2026-11-15", cut.Markup);
         Assert.Contains(@"href=""/terms""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
         Assert.DoesNotContain("#1009", cut.Markup);
@@ -151,4 +157,40 @@ public class MarketplaceCreateStoreTest : BunitContext
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    [Fact]
+    public void ConfirmStep_ShowsUserFacingVersionLabels_NotRawIds_ForDraft()
+    {
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        Assert.Contains("Versión del 28/10/2026 (borrador)", cut.Markup);
+        Assert.Equal(2, cut.Markup.Split("Versión del 28/10/2026 (borrador)").Length - 1);
+        Assert.DoesNotContain("2026-10-28-draft-744", cut.Markup);
+        Assert.DoesNotContain("versión 2026", cut.Markup);
+    }
+
+    [Fact]
+    public void ConfirmStep_ShowsVigenteDesde_WhenVersionsAreFinal()
+    {
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto
+            {
+                TermsVersion = "2026-11-15",
+                DpaVersion = "2026-11-15",
+                Locale = "es-AR",
+                TermsSha256 = "abc",
+                DpaSha256 = "def",
+                CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+            });
+
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        Assert.Contains("Vigente desde 15/11/2026", cut.Markup);
+        Assert.Equal(2, cut.Markup.Split("Vigente desde 15/11/2026").Length - 1);
+        Assert.DoesNotContain("2026-11-15", cut.Markup);
+        Assert.DoesNotContain("(borrador)", cut.Markup);
+    }
+
 }

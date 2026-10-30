@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 28/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 30/10/2026 (America/Buenos_Aires).
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
@@ -38,12 +38,13 @@
 | `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); **TODO (eng):** no hay job de borrado de cuenta (#742) | Marketplace `Customer`, no cliente POS |
 | `CustomerAddresses` | `Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?` | Comprador marketplace | **Responsable** | Direcciones de entrega de la cuenta | Idem | Idem cuenta | Ligado a `CustomerId` |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Comprador / invitado | **Responsable** (carrito marketplace) | Carrito previo al checkout | Idem | **TODO:** retención de carritos abandonados no documentada en código | Puede existir sin cuenta |
-| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); **TODO:** purge job (#1003); export Comercio ausente (#1002) | `StoreId` aísla por tienda |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio disponible (#1002 / #1023); **TODO:** purge job (#1003) | `StoreId` aísla por tienda |
 | `EcommerceOrderItems` | `ProductName` (no PII de persona) | — | — | Detalle de pedido | — | Con el pedido | Sin datos de persona humana |
 | `PaymentTransactions` | `Provider`, `ProviderReference?`, `ProviderPaymentId?`, `Amount`, estados; **sin PAN/CVV** | Relacionados al pedido | **Encargado** / metadatos de pago | Cobro vía Mercado Pago | Instrucciones + obligación de traza de pago | Con el pedido / archivo fiscal plataforma cuando aplique | Entidad en `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Cliente del Comercio (POS / lista) | **Encargado** | CRM / ventas POS del Comercio | Instrucciones del Comercio (art. 25) | Idem operativa Comercio | Alta por el Comercio |
 | `Sales` | `CustomerName?`, `CustomerDocument?`, `CustomerId?` (→ StoreCustomer), `CashierName?`, `CashierId?` | Cliente del Comercio; cajero (staff) | **Encargado** (cliente); staff = cuenta tienda | Ticket / asociación venta–cliente | Instrucciones / prestación | Idem operativa + posibles deberes fiscales del Comercio (**TODO abogado** §DPA A.8.3) | |
 | `Users` | `Username`, `FullName`, `PasswordHash`, `Role` (Cashier/Manager), `StoreId?` | Personal de tienda (staff) | **Responsable** (cuenta de acceso a la Plataforma) | Autenticación Manager/POS | Contrato / prestación SaaS | Mientras la cuenta esté activa; **TODO:** política de baja de usuarios de tienda | No hay rol PlatformAdmin en el enum `UserRole` actual |
+| `MerchantAgreementAcceptances` | `UserId`, `StoreId`, `IpAddress?`, `UserAgent?`, `DocumentType`, `DocumentVersion`, `DocumentSha256`, `Locale`, `AcceptedByRole`, `CheckboxLabelVersion`, `AcceptedAtUtc` | Personal de tienda (aceptante) | **Responsable** | Evidencia de click-wrap del Acuerdo del Comercio (Terms) / DPA (#1004) | Contrato SaaS / evidencia de consentimiento (hipótesis) | Excluida del purge operativo a 90 días (#1003); conservar ~5 años tras fin de la relación comercial (**TODO abogado**; CCyC art. 2560 provisional) | Solo append; compañera `MerchantAgreementDocuments` es catálogo de textos publicados (sin PII de persona humana) |
 | `RefreshTokens` | `TokenHash`, `UserId?` / `CustomerId?`, `DeviceFingerprint?` | Staff o comprador | **Responsable** | Sesión / refresh | Prestación del servicio | Hasta expiración / revocación | Huella de dispositivo = identificador |
 | `Stores` | `Name`, `Address`, `Phone?`, `Email?`, `Cuit?`, `LegalName?`, geo `Latitude/Longitude?`, `Subdomain` | Comercio (persona humana/jurídica titular) | **Responsable** (relación SaaS) | Alta de tienda, storefront, facturación de suscripción | Contrato SaaS | 90 días post-suspensión operativa + archivo fiscal 10 años (Factura C plataforma) | CUIT del Comercio lo carga El Comercio |
 | `StoreSettings` | `MercadoPagoSellerEmail?`, tokens MP cifrados, `MercadoPagoUserId?`, `MercadoPagoCollectorId?` | Comercio / vendedor MP | **Responsable** (credenciales de integración) | Cobros del Comercio vía MP | Contrato + instrucción | Con la tienda | Secretos cifrados; email de vendedor MP es PII/contacto |
@@ -73,15 +74,15 @@ Tablas de catálogo (`Products`, `Categories`, `StoreProducts`, inventarios, pre
 
 ## Medidas de seguridad (referencia Res. AAIP 47/2018)
 
-Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo A §A.5](anexo-encargado-tratamiento.md) y ADR-0008 (**Proposed**). **TODO (seguridad):** paquete de evidencias para la declaración AAIP.
+Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo A §A.5](anexo-encargado-tratamiento.md) y ADR-0008 (**Accepted**). **TODO (seguridad):** paquete de evidencias para la declaración AAIP.
 
 ---
 
 ## Sorpresas / gaps de ingeniería (no bloquean este borrador)
 
-1. No hay endpoint/UI de exportación del Comercio pese a Terms (#1002).
+1. Exportación del Comercio disponible (#1002 / [#1023](https://github.com/Arggon/ArggonStores/pull/1023)); seguimientos streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025) e índices [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
 2. No hay job de purge a 90 días (#1003).
-3. No hay persistencia de aceptación Terms/DPA (#1004).
+3. Persistencia de aceptación Terms/DPA **implementada** (#1004 / `MerchantAgreementAcceptances`; migración `AddMerchantAgreementAcceptance`).
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
 6. Export/delete de comprador marketplace incompleto (#742).

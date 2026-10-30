@@ -47,13 +47,10 @@ public class TokenAndCustomerNoTenantTests
     private static readonly Guid StoreBId = Guid.Parse("d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2");
     private static readonly Guid OrderAId = Guid.Parse("e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1");
     private static readonly Guid OrderBId = Guid.Parse("e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2");
-    private static readonly Guid GuestOrderId = Guid.Parse("e3e3e3e3-e3e3-e3e3-e3e3-e3e3e3e3e3e3");
     private static readonly Guid CustomerBOrderId = Guid.Parse("e4e4e4e4-e4e4-e4e4-e4e4-e4e4e4e4e4e4");
 
     private const string TokenA = "nt-order-token-store-a";
     private const string TokenB = "nt-order-token-store-b";
-    private const string GuestEmail = "guest-claim-nt@example.com";
-
     private readonly PostgreSqlDatabaseFixture<TokenAndCustomerNoTenantTests> _fixture;
     private ProductionTenantTestFactory _factory = null!;
     private HttpClient _client = null!;
@@ -153,21 +150,6 @@ public class TokenAndCustomerNoTenantTests
     }
 
     [Fact]
-    public async Task CustomerRegister_GuestClaim_ProductionTenant_LinksOrder()
-    {
-        var auth = await RegisterAsync(GuestEmail);
-
-        using var scope = _factory.Services.CreateScope();
-        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        using (tenant.RunAs(StoreAId, "verify-guest-claim"))
-        {
-            var order = await db.EcommerceOrders.SingleAsync(o => o.Id == GuestOrderId);
-            Assert.Equal(auth.Customer.Id, order.CustomerId);
-        }
-    }
-
-    [Fact]
     public async Task CustomerOrders_ListAndDetail_ProductionTenant_ReturnsOwnedOrders()
     {
         var authA = await RegisterAsync($"cust-a-{Guid.NewGuid():N}@example.com");
@@ -242,7 +224,6 @@ public class TokenAndCustomerNoTenantTests
         context.EcommerceOrders.AddRange(
             CreatePendingOrder(OrderAId, StoreAId, TokenA, "a@example.com", now),
             CreatePendingOrder(OrderBId, StoreBId, TokenB, "b@example.com", now),
-            CreatePendingOrder(GuestOrderId, StoreAId, "nt-guest-token", GuestEmail, now.AddMinutes(-5)),
             CreatePendingOrder(CustomerBOrderId, StoreBId, "nt-cust-b-token", "cust-b-seed@example.com", now.AddMinutes(-3)));
 
         await context.SaveChangesAsync();
