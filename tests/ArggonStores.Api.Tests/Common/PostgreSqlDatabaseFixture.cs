@@ -139,6 +139,9 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     /// #1004). Same idea as billing's "seed must survive": register and acceptance flows
     /// resolve SHA-256 from that catalog, so wiping it breaks every signup after reset.
     /// Acceptance rows themselves are still truncated.
+    /// Append-only / fiscal-archive tables with BEFORE TRUNCATE guards (#1003b) are wiped
+    /// via DELETE under a test-only <c>session_replication_role = replica</c> transaction
+    /// (owner connection); the prod app role still cannot TRUNCATE or bypass those guards.
     /// </remarks>
     public async Task ResetDatabaseAsync()
     {
@@ -148,9 +151,25 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         {
             "MerchantAgreementDocuments",
         };
+        // Tables with BEFORE TRUNCATE statement triggers (#1003b). Excluding them from the
+        // explicit list is not enough: TRUNCATE ... CASCADE on Stores (and other parents)
+        // still pulls them in via FK. Cleanup therefore runs under session_replication_role
+        // = replica (test-only, table-owner connection) so user triggers are skipped — the
+        // same known owner bypass documented for OrderAttentionHistory. Production app role
+        // cannot set that GUC; REVOKE TRUNCATE + the triggers still bind arggon_app.
+        var truncateGuardedTables = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "FiscalArchiveBillingCharges",
+            "FiscalArchiveBillingEvents",
+            "FiscalArchiveMpPayments",
+            "StoreLegalHoldEvents",
+            "OperationalPurgeStepAudits",
+        };
         var tableNames = context.Model.GetEntityTypes()
             .Select(e => (Schema: e.GetSchema(), Table: e.GetTableName()))
-            .Where(t => t.Table is not null && !keepTables.Contains(t.Table!))
+            .Where(t => t.Table is not null
+                && !keepTables.Contains(t.Table!)
+                && !truncateGuardedTables.Contains(t.Table!))
             .Select(t =>
             {
                 var schema = t.Schema;
@@ -164,8 +183,20 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
             return;
         }
 
-        var sql = $"TRUNCATE TABLE {string.Join(", ", tableNames)} RESTART IDENTITY CASCADE;";
-        await context.Database.ExecuteSqlRawAsync(sql);
+        var truncateSql = $"TRUNCATE TABLE {string.Join(", ", tableNames)} RESTART IDENTITY CASCADE;";
+        // DELETE the truncate-guarded tables as owner. Row-level append-only triggers on
+        // StoreLegalHoldEvents / OperationalPurgeStepAudits also block DELETE, so the same
+        // replica role is required for a clean wipe. FiscalArchive* have no row DELETE
+        // trigger for the owner, but stay in this path for one consistent cleanup.
+        var deleteSql = string.Join(
+            " ",
+            truncateGuardedTables.Select(t => $"DELETE FROM \"{t}\";"));
+
+        await using var tx = await context.Database.BeginTransactionAsync();
+        await context.Database.ExecuteSqlRawAsync("SET LOCAL session_replication_role = 'replica';");
+        await context.Database.ExecuteSqlRawAsync(truncateSql);
+        await context.Database.ExecuteSqlRawAsync(deleteSql);
+        await tx.CommitAsync();
     }
 
     private static string SanitizeDatabaseName(string className)

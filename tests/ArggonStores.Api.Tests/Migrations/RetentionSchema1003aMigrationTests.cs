@@ -194,6 +194,31 @@ public class RetentionSchema1003aMigrationTests
         Assert.Equal(setBy2, events[2].Actor);
     }
 
+
+    [Fact]
+    public async Task Owner_Truncate_AppendOnlyAndFiscalArchive_IsBlockedByTrigger()
+    {
+        // #1003b: BEFORE TRUNCATE fires for the table owner too (unless session_replication_role
+        // = replica). Test reset uses replica; this proves the guard still exists for origin.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        foreach (var table in new[]
+                 {
+                     "FiscalArchiveBillingCharges",
+                     "FiscalArchiveBillingEvents",
+                     "FiscalArchiveMpPayments",
+                     "StoreLegalHoldEvents",
+                     "OperationalPurgeStepAudits",
+                 })
+        {
+            await using var cmd = new NpgsqlCommand($"TRUNCATE \"{table}\";", conn);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Equal("42501", ex.SqlState);
+            Assert.Contains("append-only", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("TRUNCATE", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Fact]
     public async Task DownThenUp_ReappliesRetentionSchema()
     {

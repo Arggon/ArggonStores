@@ -72,6 +72,13 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeStepAudits\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeStepAudits\" SET \"Step\" = \"Step\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
+
+        // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingCharges\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingEvents\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveMpPayments\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"StoreLegalHoldEvents\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeStepAudits\";");
     }
 
     [Fact]
