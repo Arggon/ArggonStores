@@ -304,4 +304,60 @@ public class OrderServicePaymentIdUnitTests
 
         Assert.False(await payments.HasPaymentInReviewAsync(order.Id, order.StoreId));
     }
+
+    [Fact]
+    public async Task WebhookAndReconcile_SamePaymentId_Race_CreatesExactlyOneSale()
+    {
+        // #748b Reviewer M1 / design §10.3: webhook + reconcile on the same payment id
+        // serialize on LockStatusForUpdateAsync; exactly one Sale.
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        order.PaymentTransactions.Add(new PaymentTransaction(
+            Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
+        var h = new Harness(order);
+
+        // Serialize transaction delegates like a row lock so the second caller observes Paid.
+        var txnLock = new object();
+        h.UnitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((op, ct) =>
+            {
+                lock (txnLock)
+                {
+                    return op(ct);
+                }
+            });
+
+        var webhook = h.Service.UpdatePaymentStatusAsync(order.Id, "111", nameof(PaymentStatus.Paid), "approved");
+        var reconcile = h.Service.UpdatePaymentStatusAsync(order.Id, "111", nameof(PaymentStatus.Paid), "approved");
+        await Task.WhenAll(webhook, reconcile);
+
+        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+        Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
+        h.Sales.Verify(
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task TwoApprovedPaymentIds_FirstPays_SecondRaisesDoubleCharge_OneSale()
+    {
+        // Security P2 / Reviewer M2: pay-A pays; pay-B reaches #759 DoubleCharge; one Sale.
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        order.PaymentTransactions.Add(new PaymentTransaction(
+            Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
+        var h = new Harness(order);
+
+        await h.Service.UpdatePaymentStatusAsync(order.Id, "111", nameof(PaymentStatus.Paid), "approved");
+        await h.Service.UpdatePaymentStatusAsync(order.Id, "222", nameof(PaymentStatus.Paid), "approved");
+
+        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
+        Assert.Equal(OrderAttentionReason.DoubleCharge, order.AttentionReason);
+        Assert.Equal(2, order.PaymentTransactions.Count);
+        Assert.Contains(order.PaymentTransactions, t => t.ProviderPaymentId == "111");
+        Assert.Contains(order.PaymentTransactions, t => t.ProviderPaymentId == "222");
+        h.Sales.Verify(
+            s => s.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
 }

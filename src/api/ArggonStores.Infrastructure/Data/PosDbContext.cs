@@ -815,6 +815,12 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
                 .HasFilter("\"AttentionReason\" <> 0");
 
+            // #748 reconcile candidate scan. Created CONCURRENTLY by
+            // AddPendingCardReconcileIndex (raw SQL). Expand-only.
+            entity.HasIndex(o => new { o.StoreId, o.CreatedAt })
+                .HasDatabaseName("IX_EcommerceOrders_StoreId_CreatedAt_PendingCard")
+                .HasFilter("\"Status\" = 1 AND \"PaymentMethod\" = 'Card'");
+
             entity.Property(o => o.SubTotal)
                 .HasColumnType("decimal(18,2)");
 

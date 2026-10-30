@@ -80,6 +80,18 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
 
     /// <summary>Pending orders still holding a reservation that were created before their cutoff.</summary>
     Task<List<(Guid OrderId, Guid StoreId)>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// #748 reconcile: PendingPayment Card orders in [minCreatedAt, maxCreatedAt], oldest first,
+    /// capped by <paramref name="take"/>. Caller must be under <c>RunAs(storeId)</c>; also filters
+    /// <c>StoreId == storeId</c> explicitly (ADR-0008 belt and suspenders).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListPendingCardOrderIdsForReconcileAsync(
+        Guid storeId,
+        DateTime minCreatedAtUtc,
+        DateTime maxCreatedAtUtc,
+        int take,
+        CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
