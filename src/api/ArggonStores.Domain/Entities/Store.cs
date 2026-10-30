@@ -70,6 +70,12 @@ public class Store
     public Guid? LegalHoldSetBy { get; private set; }
     public DateTime? LegalHoldSetAt { get; private set; }
 
+    /// <summary>Who cleared the hold (platform subject id). Kept across re-set until next clear.</summary>
+    public Guid? LegalHoldClearedBy { get; private set; }
+    public DateTime? LegalHoldClearedAt { get; private set; }
+    /// <summary>Reason for clear — no PII; max 128. Null while hold is active.</summary>
+    public string? LegalHoldClearReason { get; private set; }
+
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -201,8 +207,12 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-    /// <summary>Places a legal hold that blocks the 90-day operational purge (#1003).</summary>
-    public void SetLegalHold(LegalHoldReasonCode reasonCode, Guid setBy, DateTime utcNow)
+    /// <summary>
+    /// Places a legal hold that blocks the 90-day operational purge (#1003).
+    /// Overwrites Set* provenance; clears Cleared* so the row reflects an active hold.
+    /// Caller must persist the returned <see cref="StoreLegalHoldEvent"/>.
+    /// </summary>
+    public StoreLegalHoldEvent SetLegalHold(LegalHoldReasonCode reasonCode, Guid setBy, DateTime utcNow)
     {
         if (setBy == Guid.Empty)
             throw new DomainValidationException("LegalHoldSetBy is required.");
@@ -210,16 +220,36 @@ public class Store
         LegalHoldReasonCode = reasonCode;
         LegalHoldSetBy = setBy;
         LegalHoldSetAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        LegalHoldClearedBy = null;
+        LegalHoldClearedAt = null;
+        LegalHoldClearReason = null;
         UpdatedAt = LegalHoldSetAt.Value;
+        return StoreLegalHoldEvent.ForSet(Id, reasonCode, setBy, LegalHoldSetAt.Value);
     }
 
-    /// <summary>Clears the legal hold so purge eligibility can resume.</summary>
-    public void ClearLegalHold(DateTime utcNow)
+    /// <summary>
+    /// Clears the legal hold so purge eligibility can resume. Keeps Set* provenance;
+    /// records ClearedBy/At/Reason. Caller must persist the returned event.
+    /// </summary>
+    public StoreLegalHoldEvent ClearLegalHold(Guid clearedBy, string reason, DateTime utcNow)
     {
+        if (clearedBy == Guid.Empty)
+            throw new DomainValidationException("LegalHoldClearedBy is required.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainValidationException("LegalHoldClearReason is required.");
+        if (reason.Length > 128)
+            throw new DomainValidationException("LegalHoldClearReason must be at most 128 characters.");
+        if (!LegalHold)
+            throw new DomainValidationException("Store is not under legal hold.");
+
+        var priorReason = LegalHoldReasonCode;
+        var at = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         LegalHold = false;
-        LegalHoldReasonCode = null;
-        LegalHoldSetBy = null;
-        LegalHoldSetAt = null;
-        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        // Keep Set* and ReasonCode — last set provenance stays attributable.
+        LegalHoldClearedBy = clearedBy;
+        LegalHoldClearedAt = at;
+        LegalHoldClearReason = reason.Trim();
+        UpdatedAt = at;
+        return StoreLegalHoldEvent.ForCleared(Id, clearedBy, LegalHoldClearReason, priorReason, at);
     }
 }

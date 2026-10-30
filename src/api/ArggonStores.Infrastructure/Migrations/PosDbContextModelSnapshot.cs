@@ -1438,6 +1438,16 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("LegalHoldClearReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("LegalHoldClearedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LegalHoldClearedBy")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("LegalHoldReasonCode")
                         .HasColumnType("integer");
 
@@ -1571,6 +1581,39 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("StoreInventories");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreLegalHoldEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("Actor")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClearReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int?>("ReasonCode")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "At")
+                        .HasDatabaseName("IX_StoreLegalHoldEvents_StoreId_At");
+
+                    b.ToTable("StoreLegalHoldEvents", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.StoreOperationalPurgeState", b =>
@@ -1871,13 +1914,13 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("SuggestedPlanId");
 
-                    b.HasIndex("Status", "TrialEndsAt")
-                        .HasDatabaseName("IX_StoreSubscriptions_LifecycleSweep")
-                        .HasFilter("\"Status\" IN (0, 2, 3, 4, 5)");
-
                     b.HasIndex("SuspendedSince")
                         .HasDatabaseName("IX_StoreSubscriptions_PurgeEligibility")
                         .HasFilter("\"Status\" = 5");
+
+                    b.HasIndex("Status", "TrialEndsAt")
+                        .HasDatabaseName("IX_StoreSubscriptions_LifecycleSweep")
+                        .HasFilter("\"Status\" IN (0, 2, 3, 4, 5)");
 
                     b.ToTable("StoreSubscriptions", null, t =>
                         {
@@ -2514,6 +2557,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreLegalHoldEvent", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

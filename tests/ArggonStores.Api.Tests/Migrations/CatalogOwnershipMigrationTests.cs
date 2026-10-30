@@ -179,18 +179,8 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         // schema would fail. StoreProducts are unchanged and can still use EF.
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
-        foreach (var (id, name, address, subdomain) in new[]
-                 {
-                     (Store1, "Store 1", "Addr 1", "mig-729-one"),
-                     (Store2, "Store 2", "Addr 2", "mig-729-two"),
-                 })
-        {
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"""
-                INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
-                VALUES ({id}, {name}, {address}, {subdomain}, TRUE, {now}, {now})
-                """);
-        }
+        await LegacyStoreSql.InsertAsync(context, Store1, "Store 1", "Addr 1", "mig-729-one", now);
+        await LegacyStoreSql.InsertAsync(context, Store2, "Store 2", "Addr 2", "mig-729-two", now);
 
         foreach (var (id, name) in new[] { (SingleStoreCategory, "Single"), (MixedCategory, "Mixed"), (EmptyCategory, "Empty"), (SoftDeletedOnlyCategory, "SoftDeletedOnly") })
             await context.Database.ExecuteSqlInterpolatedAsync(

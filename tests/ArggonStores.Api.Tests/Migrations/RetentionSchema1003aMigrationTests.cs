@@ -35,6 +35,7 @@ public class RetentionSchema1003aMigrationTests
                      "FiscalArchiveBillingCharges",
                      "FiscalArchiveBillingEvents",
                      "FiscalArchiveMpPayments",
+                     "StoreLegalHoldEvents",
                  })
         {
             await using var cmd = new NpgsqlCommand(
@@ -62,6 +63,7 @@ public class RetentionSchema1003aMigrationTests
                      "UQ_FiscalArchiveBillingCharges_SourceChargeId",
                      "UQ_FiscalArchiveBillingEvents_SourceEventId",
                      "UQ_FiscalArchiveMpPayments_SourcePaymentTransactionId",
+                     "IX_StoreLegalHoldEvents_StoreId_At",
                  })
         {
             await using var cmd = new NpgsqlCommand(
@@ -98,6 +100,7 @@ public class RetentionSchema1003aMigrationTests
         Assert.False(typeof(ITenantScoped).IsAssignableFrom(typeof(FiscalArchiveBillingCharge)));
         Assert.False(typeof(ITenantScoped).IsAssignableFrom(typeof(FiscalArchiveBillingEvent)));
         Assert.False(typeof(ITenantScoped).IsAssignableFrom(typeof(FiscalArchiveMpPayment)));
+        Assert.False(typeof(ITenantScoped).IsAssignableFrom(typeof(StoreLegalHoldEvent)));
         Assert.False(context.Model.FindEntityType(typeof(FiscalArchiveBillingCharge))!.GetDeclaredQueryFilters().Any());
     }
 
@@ -131,30 +134,64 @@ public class RetentionSchema1003aMigrationTests
     }
 
     [Fact]
-    public async Task Store_LegalHold_RoundTrip()
+    public async Task Store_LegalHold_SetClearReset_WritesEventsAndKeepsSetProvenance()
     {
         await using var context = _fixture.CreateContext();
         var storeId = Guid.NewGuid();
         var now = DateTime.UtcNow;
+        var setBy1 = Guid.NewGuid();
+        var clearedBy = Guid.NewGuid();
+        var setBy2 = Guid.NewGuid();
         var store = new Store(
             storeId, "HoldStore", "Addr", null, null, null, null, null, null, $"hold-{storeId:N}"[..20], now);
         context.Stores.Add(store);
         await context.SaveChangesAsync();
 
-        store.SetLegalHold(LegalHoldReasonCode.Litigation, Guid.NewGuid(), now);
+        var setEvt = store.SetLegalHold(LegalHoldReasonCode.Litigation, setBy1, now);
+        context.StoreLegalHoldEvents.Add(setEvt);
         await context.SaveChangesAsync();
 
         var reloaded = await context.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);
         Assert.True(reloaded.LegalHold);
         Assert.Equal(LegalHoldReasonCode.Litigation, reloaded.LegalHoldReasonCode);
-        Assert.NotNull(reloaded.LegalHoldSetBy);
+        Assert.Equal(setBy1, reloaded.LegalHoldSetBy);
         Assert.NotNull(reloaded.LegalHoldSetAt);
+        Assert.Null(reloaded.LegalHoldClearedBy);
 
-        store.ClearLegalHold(now.AddMinutes(1));
+        var clearEvt = store.ClearLegalHold(clearedBy, "dispute-resolved", now.AddMinutes(1));
+        context.StoreLegalHoldEvents.Add(clearEvt);
         await context.SaveChangesAsync();
         reloaded = await context.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);
         Assert.False(reloaded.LegalHold);
-        Assert.Null(reloaded.LegalHoldReasonCode);
+        Assert.Equal(LegalHoldReasonCode.Litigation, reloaded.LegalHoldReasonCode); // Set* kept
+        Assert.Equal(setBy1, reloaded.LegalHoldSetBy);
+        Assert.Equal(clearedBy, reloaded.LegalHoldClearedBy);
+        Assert.Equal("dispute-resolved", reloaded.LegalHoldClearReason);
+        Assert.NotNull(reloaded.LegalHoldClearedAt);
+
+        var resetEvt = store.SetLegalHold(LegalHoldReasonCode.RegulatoryRequest, setBy2, now.AddMinutes(2));
+        context.StoreLegalHoldEvents.Add(resetEvt);
+        await context.SaveChangesAsync();
+        reloaded = await context.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);
+        Assert.True(reloaded.LegalHold);
+        Assert.Equal(LegalHoldReasonCode.RegulatoryRequest, reloaded.LegalHoldReasonCode);
+        Assert.Equal(setBy2, reloaded.LegalHoldSetBy);
+        Assert.Null(reloaded.LegalHoldClearedBy);
+        Assert.Null(reloaded.LegalHoldClearedAt);
+        Assert.Null(reloaded.LegalHoldClearReason);
+
+        var events = await context.StoreLegalHoldEvents.AsNoTracking()
+            .Where(e => e.StoreId == storeId)
+            .OrderBy(e => e.At)
+            .ToListAsync();
+        Assert.Equal(3, events.Count);
+        Assert.Equal(LegalHoldAction.Set, events[0].Action);
+        Assert.Equal(setBy1, events[0].Actor);
+        Assert.Equal(LegalHoldAction.Cleared, events[1].Action);
+        Assert.Equal(clearedBy, events[1].Actor);
+        Assert.Equal("dispute-resolved", events[1].ClearReason);
+        Assert.Equal(LegalHoldAction.Set, events[2].Action);
+        Assert.Equal(setBy2, events[2].Actor);
     }
 
     [Fact]

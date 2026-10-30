@@ -42,6 +42,7 @@ public sealed class FiscalArchiveMpPayment
         DateOnly retainUntil,
         DateTime archivedAtUtc)
     {
+        FiscalArchiveGuards.ValidateTiming(fiscalYearEnd, retainUntil, payment.CreatedAt, archivedAtUtc);
         return new FiscalArchiveMpPayment
         {
             Id = Guid.NewGuid(),

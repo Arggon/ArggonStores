@@ -99,6 +99,7 @@ public class PosDbContext : DbContext
     public DbSet<FiscalArchiveBillingCharge> FiscalArchiveBillingCharges => Set<FiscalArchiveBillingCharge>();
     public DbSet<FiscalArchiveBillingEvent> FiscalArchiveBillingEvents => Set<FiscalArchiveBillingEvent>();
     public DbSet<FiscalArchiveMpPayment> FiscalArchiveMpPayments => Set<FiscalArchiveMpPayment>();
+    public DbSet<StoreLegalHoldEvent> StoreLegalHoldEvents => Set<StoreLegalHoldEvent>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1103,6 +1104,9 @@ public class PosDbContext : DbContext
                 .HasConversion<int?>();
             entity.Property(s => s.LegalHoldSetBy);
             entity.Property(s => s.LegalHoldSetAt);
+            entity.Property(s => s.LegalHoldClearedBy);
+            entity.Property(s => s.LegalHoldClearedAt);
+            entity.Property(s => s.LegalHoldClearReason).HasMaxLength(128);
 
             entity.HasIndex(s => s.LegalHold)
                 .HasFilter("\"LegalHold\" = TRUE")
@@ -1467,6 +1471,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingChargeConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingEventConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveMpPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreLegalHoldEventConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

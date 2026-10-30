@@ -14,7 +14,8 @@ namespace ArggonStores.Infrastructure.Migrations
     /// Hot-table indexes (Stores.LegalHold, StoreSubscriptions.PurgeEligibility) are built
     /// CREATE INDEX CONCURRENTLY (suppressTransaction) — distinct from #1080
     /// IX_StoreSubscriptions_LifecycleSweep (Status, TrialEndsAt). arggon_app grants:
-    /// purge state SELECT/INSERT/UPDATE (no DELETE); archive SELECT/INSERT only.
+    /// purge state SELECT/INSERT/UPDATE (no DELETE); archive + StoreLegalHoldEvents
+    /// SELECT/INSERT only (append-only trigger on events). Clear attribution columns on Stores.
     /// </summary>
     public partial class AddRetentionSchema1003a : Migration
     {
@@ -50,6 +51,25 @@ namespace ArggonStores.Infrastructure.Migrations
                 name: "LegalHoldSetBy",
                 table: "Stores",
                 type: "uuid",
+                nullable: true);
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "LegalHoldClearedBy",
+                table: "Stores",
+                type: "uuid",
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTime>(
+                name: "LegalHoldClearedAt",
+                table: "Stores",
+                type: "timestamp with time zone",
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "LegalHoldClearReason",
+                table: "Stores",
+                type: "character varying(128)",
+                maxLength: 128,
                 nullable: true);
 
             migrationBuilder.CreateTable(
@@ -174,6 +194,30 @@ namespace ArggonStores.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+
+            migrationBuilder.CreateTable(
+                name: "StoreLegalHoldEvents",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StoreId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Action = table.Column<int>(type: "integer", nullable: false),
+                    ReasonCode = table.Column<int>(type: "integer", nullable: true),
+                    ClearReason = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                    Actor = table.Column<Guid>(type: "uuid", nullable: false),
+                    At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_StoreLegalHoldEvents", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_StoreLegalHoldEvents_Stores_StoreId",
+                        column: x => x.StoreId,
+                        principalTable: "Stores",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
             // New empty tables — transactional CreateIndex is fine.
             migrationBuilder.CreateIndex(
                 name: "IX_FiscalArchiveBillingCharges_StoreId_RetainUntil",
@@ -214,6 +258,33 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "StoreOperationalPurgeStates",
                 columns: new[] { "Status", "PurgeEligibleAt" });
 
+            migrationBuilder.CreateIndex(
+                name: "IX_StoreLegalHoldEvents_StoreId_At",
+                table: "StoreLegalHoldEvents",
+                columns: new[] { "StoreId", "At" });
+
+            migrationBuilder.Sql(
+                """
+                CREATE OR REPLACE FUNCTION public."StoreLegalHoldEvents_guard"()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $$
+                BEGIN
+                    IF TG_OP = 'INSERT' THEN
+                        RETURN NEW;
+                    END IF;
+                    RAISE EXCEPTION 'StoreLegalHoldEvents is append-only: % is not allowed', TG_OP
+                        USING ERRCODE = '42501';
+                END $$;
+                """);
+            migrationBuilder.Sql(
+                """
+                DROP TRIGGER IF EXISTS "trg_StoreLegalHoldEvents_append_only" ON "StoreLegalHoldEvents";
+                CREATE TRIGGER "trg_StoreLegalHoldEvents_append_only"
+                BEFORE INSERT OR UPDATE OR DELETE ON "StoreLegalHoldEvents"
+                FOR EACH ROW EXECUTE FUNCTION public."StoreLegalHoldEvents_guard"();
+                """);
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -230,6 +301,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                         GRANT SELECT, INSERT ON TABLE public."FiscalArchiveMpPayments" TO arggon_app;
                         REVOKE UPDATE, DELETE ON TABLE public."FiscalArchiveMpPayments" FROM arggon_app;
+
+                        GRANT SELECT, INSERT ON TABLE public."StoreLegalHoldEvents" TO arggon_app;
+                        REVOKE UPDATE, DELETE ON TABLE public."StoreLegalHoldEvents" FROM arggon_app;
+                        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."StoreLegalHoldEvents" FROM arggon_app;
                     END IF;
                 END $$;
                 """);
@@ -258,15 +333,22 @@ namespace ArggonStores.Infrastructure.Migrations
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
+            migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_StoreLegalHoldEvents_append_only" ON "StoreLegalHoldEvents";""");
+            migrationBuilder.Sql("""DROP FUNCTION IF EXISTS public."StoreLegalHoldEvents_guard"();""");
+
             migrationBuilder.DropTable(name: "FiscalArchiveBillingCharges");
             migrationBuilder.DropTable(name: "FiscalArchiveBillingEvents");
             migrationBuilder.DropTable(name: "FiscalArchiveMpPayments");
+            migrationBuilder.DropTable(name: "StoreLegalHoldEvents");
             migrationBuilder.DropTable(name: "StoreOperationalPurgeStates");
 
             migrationBuilder.DropColumn(name: "LegalHold", table: "Stores");
             migrationBuilder.DropColumn(name: "LegalHoldReasonCode", table: "Stores");
             migrationBuilder.DropColumn(name: "LegalHoldSetAt", table: "Stores");
             migrationBuilder.DropColumn(name: "LegalHoldSetBy", table: "Stores");
+            migrationBuilder.DropColumn(name: "LegalHoldClearedBy", table: "Stores");
+            migrationBuilder.DropColumn(name: "LegalHoldClearedAt", table: "Stores");
+            migrationBuilder.DropColumn(name: "LegalHoldClearReason", table: "Stores");
         }
 
         private static void CreateIndexConcurrently(

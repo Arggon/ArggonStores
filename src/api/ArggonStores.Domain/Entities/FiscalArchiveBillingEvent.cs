@@ -39,6 +39,7 @@ public sealed class FiscalArchiveBillingEvent
         DateOnly retainUntil,
         DateTime archivedAtUtc)
     {
+        FiscalArchiveGuards.ValidateTiming(fiscalYearEnd, retainUntil, evt.CreatedAt, archivedAtUtc);
         return new FiscalArchiveBillingEvent
         {
             Id = Guid.NewGuid(),
