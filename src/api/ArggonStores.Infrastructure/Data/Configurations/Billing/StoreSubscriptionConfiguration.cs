@@ -39,6 +39,13 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
             .IsUnique()
             .HasFilter("\"MpPreapprovalId\" IS NOT NULL")
             .HasDatabaseName("IX_StoreSubscriptions_MpPreapprovalId");
+        // #1003a: candidate sweep Status=Suspended AND SuspendedSince <= now-90d
+        // (distinct from #1080 LifecycleSweep on Status/TrialEndsAt). Built CONCURRENTLY
+        // in the migration Up; model declares it so snapshot stays aligned.
+        entity.HasIndex(s => s.SuspendedSince)
+            .HasFilter("\"Status\" = 5")
+            .HasDatabaseName("IX_StoreSubscriptions_PurgeEligibility");
+
 
         // Expand-only partial index for the gap-job sweep (built CONCURRENTLY in migration).
         // Filter: Trial=0, Awaiting=2, PastDue=3, ReadOnly=4, Suspended=5.

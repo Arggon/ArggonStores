@@ -53,6 +53,21 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementDocuments\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementDocuments\" SET \"Version\" = \"Version\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementDocuments\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"FiscalArchiveBillingCharges\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveBillingCharges\" SET \"Currency\" = \"Currency\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveBillingCharges\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveBillingEvents\" SET \"Reason\" = \"Reason\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveBillingEvents\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveMpPayments\" SET \"Status\" = \"Status\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveMpPayments\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreLegalHoldEvents\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"StoreLegalHoldEvents\" SET \"Actor\" = \"Actor\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreLegalHoldEvents\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
     }
 
     [Fact]
@@ -130,6 +145,15 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("mad", "GRANT DELETE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has DELETE on append-only MerchantAgreementAcceptances")]
     [InlineData("mdu", "GRANT UPDATE ON \"MerchantAgreementDocuments\" TO {0};", "", "has UPDATE on append-only MerchantAgreementDocuments")]
     [InlineData("mdd", "GRANT DELETE ON \"MerchantAgreementDocuments\" TO {0};", "", "has DELETE on append-only MerchantAgreementDocuments")]
+    [InlineData("facu", "GRANT UPDATE ON \"FiscalArchiveBillingCharges\" TO {0};", "", "has UPDATE on append-only FiscalArchiveBillingCharges")]
+    [InlineData("facd", "GRANT DELETE ON \"FiscalArchiveBillingCharges\" TO {0};", "", "has DELETE on append-only FiscalArchiveBillingCharges")]
+    [InlineData("faeu", "GRANT UPDATE ON \"FiscalArchiveBillingEvents\" TO {0};", "", "has UPDATE on append-only FiscalArchiveBillingEvents")]
+    [InlineData("faed", "GRANT DELETE ON \"FiscalArchiveBillingEvents\" TO {0};", "", "has DELETE on append-only FiscalArchiveBillingEvents")]
+    [InlineData("fampu", "GRANT UPDATE ON \"FiscalArchiveMpPayments\" TO {0};", "", "has UPDATE on append-only FiscalArchiveMpPayments")]
+    [InlineData("fampd", "GRANT DELETE ON \"FiscalArchiveMpPayments\" TO {0};", "", "has DELETE on append-only FiscalArchiveMpPayments")]
+    [InlineData("lheu", "GRANT UPDATE ON \"StoreLegalHoldEvents\" TO {0};", "", "has UPDATE on append-only StoreLegalHoldEvents")]
+    [InlineData("lhed", "GRANT DELETE ON \"StoreLegalHoldEvents\" TO {0};", "", "has DELETE on append-only StoreLegalHoldEvents")]
+    [InlineData("purged", "GRANT DELETE ON \"StoreOperationalPurgeStates\" TO {0};", "", "has DELETE on append-only StoreOperationalPurgeStates")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
     [InlineData("dsq", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;", "default privileges for arggon_app on sequences in public")]

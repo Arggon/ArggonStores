@@ -105,6 +105,14 @@ the statement and holding its locks. As the migrator (or an Entra admin):
 - A failed statement rolls back its transaction. For a non-transactional step (CONCURRENTLY),
   a command timeout can leave an INVALID index; the #800 migrations repair that on re-run.
   Re-run from a new process.
+- **Advisory lock on CONCURRENTLY failure (#1003a / #1080):** migrations that take
+  `pg_try_advisory_lock` around `CREATE INDEX CONCURRENTLY` (e.g. key `7591003` in
+  `AddRetentionSchema1003a`) release the lock only after a successful validity check. If the
+  CONCURRENTLY statement fails, the advisory lock stays held **until the session closes**. The
+  apply-migrations client drops the connection on failure, so the lock is released then — no
+  code change needed. If you see `Advisory lock … is held; retry once it finishes`, wait for
+  the failed session to disconnect (or `pg_terminate_backend` it), drop any INVALID leftover
+  index the migration renames on re-run, then re-run the deploy.
 - **lock_timeout failure:** find the blocker (`pg_stat_activity`, `pg_locks`), wait for it or
   end it, then re-run. Don't raise the lock timeout to get past a busy table.
 - **Lock modes to plan for.** `ALTER TABLE … ADD COLUMN` takes `ACCESS EXCLUSIVE` on the table

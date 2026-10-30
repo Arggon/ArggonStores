@@ -15,7 +15,7 @@
 -- granted to PUBLIC by default, so the app could run code with the owner's rights).
 -- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
--- OrderAttentionHistory / MerchantAgreementAcceptances, or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
 -- migrator's default privileges for arggon_app on tables and sequences in public are
 -- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
@@ -88,6 +88,11 @@ BEGIN
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
+                         ('FiscalArchiveBillingCharges', 'UPDATE'), ('FiscalArchiveBillingCharges', 'DELETE'),
+                         ('FiscalArchiveBillingEvents', 'UPDATE'), ('FiscalArchiveBillingEvents', 'DELETE'),
+                         ('FiscalArchiveMpPayments', 'UPDATE'), ('FiscalArchiveMpPayments', 'DELETE'),
+                         ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
+                         ('StoreOperationalPurgeStates', 'DELETE'),
                          ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
                          ('__EFMigrationsHistory', 'DELETE')) AS x(rel, priv)
             WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
