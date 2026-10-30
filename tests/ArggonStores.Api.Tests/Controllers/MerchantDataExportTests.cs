@@ -429,6 +429,24 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(status.ToString(), doc.Subscription?.Status);
     }
 
+    [Fact]
+    public async Task Export_WithSubscriptionsEnabled_Succeeds_On_BillingOnly()
+    {
+        // Restricted AwaitingPaymentMethod + BillingOnly still allows CanExport (#1023 + #973 S2).
+        await using (var ctx = _fixture.CreateContext())
+        {
+            var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreA);
+            SetStatus(sub, SubscriptionStatus.AwaitingPaymentMethod);
+            SetAccessMode(sub, SubscriptionAccessMode.BillingOnly);
+            SetGraceStartedAt(sub, DateTime.UtcNow);
+            await ctx.SaveChangesAsync();
+        }
+
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
     [Fact]
     public async Task Export_FormatBogus_Returns400()
@@ -553,6 +571,18 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!;
         prop.SetValue(sub, status);
+    }
+
+    private static void SetAccessMode(StoreSubscription sub, SubscriptionAccessMode? mode)
+    {
+        var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.AccessMode), BindingFlags.Instance | BindingFlags.Public)!;
+        prop.SetValue(sub, mode);
+    }
+
+    private static void SetGraceStartedAt(StoreSubscription sub, DateTime when)
+    {
+        var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.GraceStartedAt), BindingFlags.Instance | BindingFlags.Public)!;
+        prop.SetValue(sub, when);
     }
 
     private static void SetCancelReason(StoreSubscription sub, string reason)

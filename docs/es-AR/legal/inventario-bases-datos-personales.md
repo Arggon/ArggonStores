@@ -38,7 +38,7 @@
 | `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); **TODO (eng):** no hay job de borrado de cuenta (#742) | Marketplace `Customer`, no cliente POS |
 | `CustomerAddresses` | `Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?` | Comprador marketplace | **Responsable** | Direcciones de entrega de la cuenta | Idem | Idem cuenta | Ligado a `CustomerId` |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Comprador / invitado | **Responsable** (carrito marketplace) | Carrito previo al checkout | Idem | **TODO:** retención de carritos abandonados no documentada en código | Puede existir sin cuenta |
-| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio enviado (#1002 / #1023); **TODO:** purge job (#1003) | `StoreId` aísla por tienda |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio disponible (#1002 / #1023); **TODO:** purge job (#1003) | `StoreId` aísla por tienda |
 | `EcommerceOrderItems` | `ProductName` (no PII de persona) | — | — | Detalle de pedido | — | Con el pedido | Sin datos de persona humana |
 | `PaymentTransactions` | `Provider`, `ProviderReference?`, `ProviderPaymentId?`, `Amount`, estados; **sin PAN/CVV** | Relacionados al pedido | **Encargado** / metadatos de pago | Cobro vía Mercado Pago | Instrucciones + obligación de traza de pago | Con el pedido / archivo fiscal plataforma cuando aplique | Entidad en `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Cliente del Comercio (POS / lista) | **Encargado** | CRM / ventas POS del Comercio | Instrucciones del Comercio (art. 25) | Idem operativa Comercio | Alta por el Comercio |
@@ -79,7 +79,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 
 ## Sorpresas / gaps de ingeniería (no bloquean este borrador)
 
-1. Exportación del Comercio enviada (#1002 / [#1023](https://github.com/Arggon/ArggonStores/pull/1023)); seguimientos streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025) e índices [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
+1. Exportación del Comercio disponible (#1002 / [#1023](https://github.com/Arggon/ArggonStores/pull/1023)); seguimientos streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025) e índices [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
 2. No hay job de purge a 90 días (#1003).
 3. No hay persistencia de aceptación Terms/DPA (#1004).
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.

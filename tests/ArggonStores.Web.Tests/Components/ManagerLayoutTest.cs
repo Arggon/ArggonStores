@@ -57,6 +57,43 @@ public class ManagerLayoutTest : BunitContext
         return keyboard;
     }
 
+
+    private static Mock<IStoreAccessState> StoreAccessMock(
+        bool showBanner = false,
+        string status = "Active",
+        string? accessMode = null,
+        bool canCreatePosSale = true,
+        bool canBrowseStorefront = true,
+        bool canMutateCatalog = true,
+        bool canUseBilling = true,
+        bool canExport = true,
+        string bannerText = "",
+        string bannerIcon = "info",
+        string bannerSeverity = "warning",
+        string bannerRole = "status")
+    {
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(a => a.Loaded).Returns(true);
+        access.SetupGet(a => a.SubscriptionsEnabled).Returns(showBanner || status is not "Active" and not "Trial");
+        access.SetupGet(a => a.Status).Returns(status);
+        access.SetupGet(a => a.AccessMode).Returns(accessMode);
+        access.SetupGet(a => a.CanMutateCatalog).Returns(canMutateCatalog);
+        access.SetupGet(a => a.CanCreatePosSale).Returns(canCreatePosSale);
+        access.SetupGet(a => a.CanStaffCashierLogin).Returns(canCreatePosSale);
+        access.SetupGet(a => a.CanBrowseStorefront).Returns(canBrowseStorefront);
+        access.SetupGet(a => a.CanUseBilling).Returns(canUseBilling);
+        access.SetupGet(a => a.CanExport).Returns(canExport);
+        access.SetupGet(a => a.ShowAccessBanner).Returns(showBanner);
+        access.SetupGet(a => a.BannerText).Returns(bannerText);
+        access.SetupGet(a => a.BannerIcon).Returns(bannerIcon);
+        access.SetupGet(a => a.BannerSeverity).Returns(bannerSeverity);
+        access.SetupGet(a => a.BannerRole).Returns(bannerRole);
+        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
+        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        return access;
+    }
+
     private Mock<IAuthState> AuthMock()
     {
         _authIsAuthenticated = true;
@@ -106,6 +143,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -121,6 +159,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: false).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -137,6 +176,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -165,6 +205,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -192,6 +233,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -218,6 +260,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(keyboard.Object);
+        Services.AddSingleton(StoreAccessMock().Object);
     }
 
     [Fact]
@@ -501,6 +544,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -508,4 +552,69 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal(2, cut.FindAll("p").Count(p => p.TextContent.Trim() == "Gerente Test"));
         Assert.DoesNotContain(cut.FindAll("p"), p => p.TextContent.Trim() == "gerente");
     }
+
+    [Fact]
+    public void T_ui_1_Suspended_Banner_HasIconCtaErrorChromeAndAlertRole()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "Suspended",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está suspendida: no está visible para compradores.",
+            bannerIcon: "block",
+            bannerSeverity: "error",
+            bannerRole: "alert").Object);
+
+        var cut = Render<ManagerLayout>();
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("alert", banner.GetAttribute("role"));
+        Assert.Equal("error", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-error-container", banner.ClassName!);
+        Assert.Equal("block", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        var cta = cut.Find("[data-testid='store-access-banner-cta']");
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+        // #1020 Mi suscripción stays reachable under Suspended (CanUseBilling).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
+        // #1023 Exportar datos stays reachable under Suspended (CanExport).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_2_PastDue_SoftBanner_KeepsPosLink()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "PastDue",
+            canCreatePosSale: true,
+            canBrowseStorefront: true,
+            bannerText: "Hay un pago pendiente — regularizá antes de que se restrinja el acceso.",
+            bannerIcon: "warning",
+            bannerSeverity: "warning",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Contains("bg-warning-container", banner.ClassName!);
+        Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
+    }
 }
+

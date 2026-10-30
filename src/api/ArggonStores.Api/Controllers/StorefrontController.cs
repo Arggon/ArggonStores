@@ -417,6 +417,14 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
+        // Entity path so StoreId is available for the payment-row store scope (#1036);
+        // EcommerceOrderDto intentionally omits StoreId from the public surface.
+        var orderEntity = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
+        if (orderEntity is null)
+        {
+            return NotFound();
+        }
+
         var order = await _orderService.GetOrderByTokenAsync(token, HttpContext.RequestAborted);
         if (order is null)
         {
@@ -432,7 +440,7 @@ public class StorefrontController : ControllerBase
             CreatedAt = order.CreatedAt,
             PaidAt = order.PaidAt,
             Items = order.Items,
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, HttpContext.RequestAborted)
+            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, orderEntity.StoreId, HttpContext.RequestAborted)
         };
 
         return Ok(publicOrder);

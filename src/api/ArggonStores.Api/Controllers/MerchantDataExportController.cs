@@ -17,6 +17,7 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/export")]
 [Authorize(Roles = "Manager")]
 [RequireStore]
+[StoreAccessAllow(StoreAccessAllowKind.Export)]
 [EnableRateLimiting(RateLimitPolicies.DataExport)]
 public sealed class MerchantDataExportController : ControllerBase
 {

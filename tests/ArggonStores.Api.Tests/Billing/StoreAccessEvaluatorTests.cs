@@ -6,13 +6,17 @@ namespace ArggonStores.Tests.Billing;
 
 public class StoreAccessEvaluatorTests
 {
-    private static StoreAccessEvaluator Create(int graceDays = 7) =>
+    private static StoreAccessEvaluator Create(int graceDays = 7, int pastDueReadOnlyFromDay = 15) =>
         new(Options.Create(new BillingOptions
         {
             SubscriptionsEnabled = true,
             GraceDays = graceDays,
             SuspendDays = 14,
             RetentionDaysAfterSuspend = 90,
+            PastDueGraceDays = 10,
+            PastDueReadOnlyFromDay = pastDueReadOnlyFromDay,
+            PastDueSuspendFromDay = 30,
+            PastDueRetentionDays = 90,
         }));
 
     private static DateTime Utc(int y, int m, int d) => new(y, m, d, 0, 0, 0, DateTimeKind.Utc);
@@ -138,20 +142,22 @@ public class StoreAccessEvaluatorTests
     }
 
     [Fact]
-    public void T_eval_8_PastDue_InsideGrace_Full()
+    public void T_eval_8_PastDue_InsideReadOnlyFromDay_Full()
     {
+        // Option B (#1032): full until day 15; day 10 is soft messaging only.
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
             SubscriptionStatus.PastDue,
             null,
             graceStartedAt: start,
             trialEndsAt: start);
-        var caps = Create().Evaluate(view, start.AddDays(6));
+        var caps = Create().Evaluate(view, start.AddDays(14));
         Assert.True(caps.CanMutateCatalog);
+        Assert.True(Create().Evaluate(view, start.AddDays(10)).CanMutateCatalog);
     }
 
     [Fact]
-    public void T_eval_9_PastDue_AtOrAfterGraceDays_ReadOnlyCaps()
+    public void T_eval_9_PastDue_AtOrAfterReadOnlyFromDay_ReadOnlyCaps()
     {
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
@@ -159,9 +165,10 @@ public class StoreAccessEvaluatorTests
             null,
             graceStartedAt: start,
             trialEndsAt: start);
-        var caps = Create().Evaluate(view, start.AddDays(7));
+        var caps = Create().Evaluate(view, start.AddDays(15));
         Assert.False(caps.CanMutateCatalog);
         Assert.True(caps.CanBrowseStorefront);
         Assert.True(caps.CanExport);
     }
 }
+

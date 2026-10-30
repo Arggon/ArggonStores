@@ -5,7 +5,8 @@ namespace ArggonStores.Application.Billing;
 
 /// <summary>
 /// Pure capability matrix. No I/O. Null/unknown AccessMode under AwaitingPaymentMethod →
-/// BillingOnly / deny mutating (Security fail-closed).
+/// BillingOnly / deny mutating (Security fail-closed). PastDue uses Option B ReadOnlyFromDay
+/// (#1032), not trial GraceDays.
 /// </summary>
 public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 {
@@ -63,12 +64,12 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 
     private StoreAccessCapabilities EvaluatePastDueGrace(StoreSubscriptionView sub, DateTime now)
     {
-        // Paid-cycle PastDue uses the same UTC inclusive GraceDays wording (later slices set GraceStartedAt).
+        // Option B (#1032): full until ReadOnlyFromDay (15); GraceDays (10) is messaging only.
         // Security / ADR-0011: null GraceStartedAt must fail closed (not Full).
         if (sub.GraceStartedAt is not { } start)
             return StoreAccessCapabilities.ReadOnlyCaps();
 
-        if (now < start.AddDays(_options.GraceDays))
+        if (now < start.AddDays(_options.PastDueReadOnlyFromDay))
             return StoreAccessCapabilities.Full();
         return StoreAccessCapabilities.ReadOnlyCaps();
     }
