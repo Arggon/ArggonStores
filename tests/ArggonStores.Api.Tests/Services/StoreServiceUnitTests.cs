@@ -7,6 +7,7 @@ using ArggonStores.Domain.Configuration;
 using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Store;
 using ErrorOr;
@@ -44,6 +45,9 @@ public class StoreServiceUnitTests
             unitOfWork.Object,
             Options.Create(new MerchantAgreementOptions()));
 
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(Mock.Of<IDisposable>());
         return new StoreService(
             storeRepository.Object,
             userRepository.Object,
@@ -53,7 +57,8 @@ public class StoreServiceUnitTests
             (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
-            acceptance);
+            acceptance,
+            tenant.Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")

@@ -59,6 +59,7 @@ public class WebhookEventsAdminController : ControllerBase
     }
 
     [HttpPost("{id:guid}/requeue")]
+    [StoreAccessAllow(StoreAccessAllowKind.Support)]
     public async Task<IActionResult> Requeue(Guid id)
     {
         // Second guard behind [RequireStore]: it already returns 403 without a StoreId claim.

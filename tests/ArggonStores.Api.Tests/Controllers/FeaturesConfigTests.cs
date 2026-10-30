@@ -46,6 +46,24 @@ public class FeaturesConfigTests
         Assert.True(payload);
     }
 
+    /// <summary>
+    /// #973 Slice 2 regression: global StoreAccessGateFilter must not 500 on this
+    /// anonymous, no-DB endpoint even when Billing:SubscriptionsEnabled is true
+    /// (filter DI must not pull PosDbContext before the AllowAnonymous short-circuit).
+    /// </summary>
+    [Fact]
+    public async Task GetFeatures_WhenSubscriptionsEnabled_StillReturnsOkAnonymously()
+    {
+        using var factory = CreateFactory(taxesEnabled: true, subscriptionsEnabled: true);
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/config/features");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(payload.GetProperty("taxesEnabled").GetBoolean());
+    }
+
     private static async Task<bool> GetTaxesEnabledAsync(HttpClient client)
     {
         // Anonymous on purpose: the endpoint must be reachable without auth or
@@ -65,7 +83,9 @@ public class FeaturesConfigTests
         return taxesEnabled.GetBoolean();
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(bool? taxesEnabled)
+    private static WebApplicationFactory<Program> CreateFactory(
+        bool? taxesEnabled,
+        bool? subscriptionsEnabled = null)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -82,6 +102,11 @@ public class FeaturesConfigTests
                     if (taxesEnabled is not null)
                     {
                         testConfig["Features:Taxes:Enabled"] = taxesEnabled.Value ? "true" : "false";
+                    }
+
+                    if (subscriptionsEnabled is not null)
+                    {
+                        testConfig["Billing:SubscriptionsEnabled"] = subscriptionsEnabled.Value ? "true" : "false";
                     }
 
                     config.AddInMemoryCollection(testConfig);

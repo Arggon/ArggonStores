@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
@@ -7,7 +8,7 @@ namespace ArggonStores.Domain.Entities;
 /// Empty ADR-0012 contract table for Slice 1 (no money writes / no ARCA). Unique AuthorizedPaymentId;
 /// filtered Pending index for Data D6 hook half.
 /// </summary>
-public sealed class SubscriptionInvoiceHook
+public sealed class SubscriptionInvoiceHook : ITenantScoped
 {
     private SubscriptionInvoiceHook()
     {

@@ -71,24 +71,46 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public virtual Task<EcommerceOrderStatus?> LockStatusForUpdateInStoreAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
         => LockStatusForUpdateAsync(orderId, storeId, cancellationToken);
 
-    public async Task<List<Guid>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
+    public async Task<List<(Guid OrderId, Guid StoreId)>> GetExpiredStockReservationsAsync(DateTime cardCutoffUtc, DateTime cashCutoffUtc, int limit, CancellationToken cancellationToken = default)
     {
-        return await _context.EcommerceOrders
+        var rows = await _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.StockReserved && o.Status == EcommerceOrderStatus.PendingPayment)
             .Where(o => (o.PaymentMethod == PaymentMethod.Cash && o.CreatedAt < cashCutoffUtc)
                 || (o.PaymentMethod != PaymentMethod.Cash && o.CreatedAt < cardCutoffUtc))
             .OrderBy(o => o.CreatedAt)
-            .Select(o => o.Id)
+            .Select(o => new { o.Id, o.StoreId })
             .Take(limit)
             .ToListAsync(cancellationToken);
+
+        return rows.Select(r => (r.Id, r.StoreId)).ToList();
     }
 
+    /// <summary>
+    /// Full-row token read under the current tenant filter. Callers that need a
+    /// cross-store resolve must use <see cref="FindStoreIdByOrderTokenAsync"/> under
+    /// <c>RunAsPlatform</c>, then <c>RunAs(storeId)</c> before this method - do not add new
+    /// platform callers of <c>GetByTokenAsync</c> (#1038 Reviewer L5).
+    /// </summary>
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.OrderToken == token, cancellationToken);
+    }
+
+    public async Task<Guid?> FindStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.OrderToken == token)
+            .Select(o => (Guid?)o.StoreId)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default)

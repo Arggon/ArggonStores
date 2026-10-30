@@ -2,6 +2,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Application.Payments;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
@@ -40,6 +41,7 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentService _paymentService;
+    private readonly ITenantContext _tenantContext;
 
     public CustomerAccountService(
         ICustomerRepository customerRepository,
@@ -49,7 +51,8 @@ public class CustomerAccountService : ICustomerAccountService
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
         IUnitOfWork unitOfWork,
-        IPaymentService paymentService)
+        IPaymentService paymentService,
+        ITenantContext tenantContext)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
@@ -59,6 +62,7 @@ public class CustomerAccountService : ICustomerAccountService
         _refreshTokenService = refreshTokenService;
         _unitOfWork = unitOfWork;
         _paymentService = paymentService;
+        _tenantContext = tenantContext;
     }
 
     public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
@@ -91,10 +95,9 @@ public class CustomerAccountService : ICustomerAccountService
 
         await _customerRepository.AddAsync(customer, cancellationToken);
 
-        // Claim the most recent unclaimed guest order with a matching email (design D7):
-        // the order's customer-data snapshot stays untouched, only CustomerId is linked.
-        var guestOrder = await _orderRepository.GetLatestUnclaimedByEmailAsync(email, cancellationToken);
-        guestOrder?.SetCustomer(customer.Id);
+        // #1045/#1053: do NOT auto-claim guest orders by email at register. Matching
+        // CustomerEmail alone is not proof of ownership (no email verification). The
+        // verified-email claim flow is tracked separately; leave orders unclaimed here.
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -402,10 +405,17 @@ public class CustomerAccountService : ICustomerAccountService
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
+        // Customer JWTs carry no StoreId — list is cross-store by CustomerId only.
+        List<EcommerceOrder> items;
+        int totalCount;
+        using (_tenantContext.RunAsPlatform("customer-orders-list"))
+        {
+            (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
+        }
 
         // Resolve the store identity for the page's distinct stores (bounded by pageSize,
         // so per-id lookups stay small and avoid a Store navigation on EcommerceOrder).
+        // Store is not ITenantScoped.
         var storeIds = items.Select(o => o.StoreId).Distinct().ToList();
         var storesById = new Dictionary<Guid, Store>();
         foreach (var storeId in storeIds)
@@ -428,20 +438,40 @@ public class CustomerAccountService : ICustomerAccountService
 
     public async Task<ErrorOr<CustomerOrderDetailDto>> GetOrderDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        // Ownership is CustomerId (never trust a client-supplied store). Cross-store read.
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("customer-order-detail"))
+        {
+            order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        }
+
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
 
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
+        // #1041 + S2: PaymentTransaction store scope joins EcommerceOrders — need RunAs.
+        bool paymentInReview;
+        using (_tenantContext.RunAs(order.StoreId, "customer-order-detail-payment-review"))
+        {
+            paymentInReview = await _paymentService.HasPaymentInReviewAsync(
+                order.Id, order.StoreId, cancellationToken);
+        }
+
         return ToDetailDto(order, store) with
         {
-            PaymentInReview = await _paymentService.HasPaymentInReviewAsync(order.Id, order.StoreId, cancellationToken)
+            PaymentInReview = paymentInReview
         };
     }
 
     public async Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        // Resolve under platform filtered by CustomerId; write preference under the order's store.
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("customer-order-pay-now-resolve"))
+        {
+            order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        }
+
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
 
@@ -464,15 +494,19 @@ public class CustomerAccountService : ICustomerAccountService
             // transaction row are the single source for the storefront flow too.
             // #892: the preference returns the shopper to this order's account page
             // (back_urls built from configuration only; see MercadoPagoGateway).
-            var (initPoint, preferenceId) = await _paymentService.CreateAccountPaymentPreferenceAsync(order.Id, order, cancellationToken);
-            return new PaymentPreferenceResponse
+            // StoreSettings / MP credentials are ITenantScoped — RunAs the order's store.
+            using (_tenantContext.RunAs(order.StoreId, "customer-order-pay-now"))
             {
-                InitPoint = initPoint,
-                PreferenceId = preferenceId,
-                // PublicKey serves the embedded-checkout flow only; the account
-                // detail page navigates to InitPoint, so it stays empty here.
-                PublicKey = string.Empty
-            };
+                var (initPoint, preferenceId) = await _paymentService.CreateAccountPaymentPreferenceAsync(order.Id, order, cancellationToken);
+                return new PaymentPreferenceResponse
+                {
+                    InitPoint = initPoint,
+                    PreferenceId = preferenceId,
+                    // PublicKey serves the embedded-checkout flow only; the account
+                    // detail page navigates to InitPoint, so it stays empty here.
+                    PublicKey = string.Empty
+                };
+            }
         }
         catch (DomainValidationException ex)
         {

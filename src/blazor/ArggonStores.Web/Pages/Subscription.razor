@@ -1,6 +1,7 @@
 @page "/inventory/subscription"
 @layout Layouts.ManagerLayout
 @inject ISubscriptionBillingClient Billing
+@inject IStoreAccessState StoreAccess
 @inject NavigationManager Navigation
 @using ArggonStores.Shared.Formatting
 @using System.Globalization
@@ -12,7 +13,7 @@
         <span class="material-symbols-outlined text-on-surface-variant shrink-0" aria-hidden="true">credit_card</span>
         <div class="min-w-0">
             <h1 lang="es" class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface [overflow-wrap:anywhere]">Mi suscripción</h1>
-            <p class="text-on-surface-variant [overflow-wrap:anywhere]">Estado, banda, cobro y derechos Disp. 954/2025.</p>
+            <p class="text-on-surface-variant [overflow-wrap:anywhere]">Tu plan, su estado y tus cobros.</p>
         </div>
     </div>
 
@@ -35,11 +36,10 @@
     }
     else if (_sub is null)
     {
-        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status">
-            <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Sin suscripción en el servidor</h2>
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="subscription-empty">
+            <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Todavía no tenés una suscripción</h2>
             <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Todavía no hay una fila de suscripción para esta tienda (Billing:SubscriptionsEnabled).
-                Las pantallas de estado se muestran cuando el backend crea el trial al registrar.
+                Cuando los planes estén disponibles para tu tienda, acá vas a ver tu plan, su estado y los próximos cobros.
             </p>
             <a href="/marketplace/planes" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Ver planes</a>
         </section>
@@ -131,10 +131,19 @@
         ParseView();
         try
         {
+            await StoreAccess.EnsureLoadedAsync();
+            if (!StoreAccess.SubscriptionsEnabled)
+            {
+                // #1067: flag off — empty state only; do not call billing APIs.
+                _sub = null;
+                return;
+            }
+
             var catalog = await Billing.GetPublishedCatalogAsync();
             _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
             if (!_selfServiceCancelEnabled && _view is "baja" or "baja-ok" or "arrepentimiento" or "arrep-ok" or "arrep-closed")
                 _view = "status";
+
             _sub = await Billing.GetStoreSubscriptionAsync();
             _banner = BuildReminderBanner(_sub);
         }
@@ -265,18 +274,7 @@
             <textarea id="baja-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
             @if (!string.IsNullOrEmpty(_actionError))
             {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">
-                    @if (IsUnavailableActionMessage(_actionError))
-                    {
-                        <text>Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a </text>
-                        <a class="underline font-semibold inline-flex items-center min-h-11" href="/contact">Contacto</a>
-                        <text> y lo gestionamos dentro de las 24 h.</text>
-                    }
-                    else
-                    {
-                        @_actionError
-                    }
-                </p>
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
             }
             <div class="flex flex-wrap gap-2">
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
@@ -307,18 +305,7 @@
             <textarea id="arrep-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
             @if (!string.IsNullOrEmpty(_actionError))
             {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">
-                    @if (IsUnavailableActionMessage(_actionError))
-                    {
-                        <text>Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a </text>
-                        <a class="underline font-semibold inline-flex items-center min-h-11" href="/contact">Contacto</a>
-                        <text> y lo gestionamos dentro de las 24 h.</text>
-                    }
-                    else
-                    {
-                        @_actionError
-                    }
-                </p>
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
             }
             <div class="flex flex-wrap gap-2">
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Cancelar</a>
@@ -390,16 +377,6 @@
             _busy = false;
         }
     }
-
-    /// <summary>
-    /// Legal #1020: when the API/client returns the unavailable-501 copy, rewrite
-    /// "Contacto" as a real /contact link in the markup above. Match on the stable
-    /// Spanish stem so a minor punctuation tweak still links.
-    /// </summary>
-    private static bool IsUnavailableActionMessage(string? message) =>
-        !string.IsNullOrEmpty(message)
-        && message.Contains("todavía no está disponible", StringComparison.Ordinal)
-        && message.Contains("Contacto", StringComparison.Ordinal);
 
     private static string FormatDate(DateTime? utc)
     {

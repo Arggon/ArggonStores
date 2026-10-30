@@ -12,6 +12,7 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/reports")]
 [Authorize(Roles = "Manager")]
 [RequireStore]
+[StoreAccessAllow(StoreAccessAllowKind.Export)]
 public class ReportsController : ControllerBase
 {
     private readonly IReportService _service;

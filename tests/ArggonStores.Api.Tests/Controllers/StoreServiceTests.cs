@@ -6,6 +6,9 @@ using ArggonStores.Domain.Configuration;
 using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
@@ -32,10 +35,12 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     {
         var unitOfWork = new UnitOfWork(context);
         var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = subscriptionsEnabled });
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         var trial = new TrialSubscriptionOnRegister(
             billing,
             new SubscriptionPlanRepository(context),
-            new StoreSubscriptionRepository(context));
+            new StoreSubscriptionRepository(context),
+            tenant);
         var acceptance = new MerchantAgreementAcceptanceService(
             new MerchantAgreementAcceptanceRepository(context),
             new MerchantAgreementDocumentRepository(context),
@@ -55,6 +60,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
                     new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
             trial,
             acceptance,
+            tenant,
             timeProvider);
     }
 

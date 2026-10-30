@@ -5,15 +5,23 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>#745 A: baja/arrepentimiento UI hidden unless SelfServiceCancelEnabled.</summary>
+/// <summary>
+/// #745 A: baja/arrepentimiento UI + ConsumerRightsStrip hidden unless SelfServiceCancelEnabled.
+/// Strip reappears automatically when the flag is on (Legal #1068 should).
+/// </summary>
 public class SubscriptionPageCancelGateTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();
+    private readonly Mock<IStoreAccessState> _access = new();
 
     public SubscriptionPageCancelGateTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+        _access.SetupGet(a => a.Loaded).Returns(true);
+        _access.SetupGet(a => a.SubscriptionsEnabled).Returns(true);
+        _access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(_billing.Object);
+        Services.AddSingleton(_access.Object);
     }
 
     private void Setup(bool selfServiceCancelEnabled, StoreSubscriptionDto? sub = null)
@@ -53,6 +61,18 @@ public class SubscriptionPageCancelGateTest : BunitContext
         Assert.DoesNotContain("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
         Assert.DoesNotContain("Confirmar baja", cut.Markup);
         Assert.DoesNotContain("Confirmar arrepentimiento", cut.Markup);
+        Assert.DoesNotContain("Tus derechos", cut.Markup);
+    }
+
+    [Fact]
+    public void Shows_RightsStrip_WhenFlagOn()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Estado de la suscripción", cut.Markup));
+        Assert.Contains("Tus derechos", cut.Markup);
     }
 
     [Fact]
@@ -64,6 +84,9 @@ public class SubscriptionPageCancelGateTest : BunitContext
         var cut = Render<Subscription>();
         cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
         Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.Contains("Tus derechos", cut.Markup);
+        Assert.DoesNotContain("Contacto", cut.Markup);
+        Assert.DoesNotContain("24 h", cut.Markup);
     }
 
     [Fact]
@@ -75,5 +98,7 @@ public class SubscriptionPageCancelGateTest : BunitContext
         var cut = Render<Subscription>();
         cut.WaitForAssertion(() => Assert.Contains("Confirmar arrepentimiento", cut.Markup));
         Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
+        Assert.Contains("Tus derechos", cut.Markup);
+        Assert.DoesNotContain("Contacto", cut.Markup);
     }
 }

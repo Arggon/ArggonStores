@@ -42,7 +42,7 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     public ReceiptCollisionPostgreSqlTests(PostgreSqlDatabaseFixture<ReceiptCollisionPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()

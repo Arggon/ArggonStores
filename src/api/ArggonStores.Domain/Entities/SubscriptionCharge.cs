@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
@@ -5,7 +6,7 @@ namespace ArggonStores.Domain.Entities;
 /// <summary>
 /// Ledger skeleton for Slice 4 money writes. No money persisted in Slice 1.
 /// </summary>
-public sealed class SubscriptionCharge
+public sealed class SubscriptionCharge : ITenantScoped
 {
     private SubscriptionCharge()
     {
