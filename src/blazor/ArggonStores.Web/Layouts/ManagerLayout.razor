@@ -200,6 +200,7 @@
         var browse = StoreAccess.CanBrowseStorefront;
         var pos = StoreAccess.CanCreatePosSale;
         var billingOrBrowse = StoreAccess.CanUseBilling || browse;
+        // #1067: omit Mi suscripción when Billing:SubscriptionsEnabled is off (Designer).
         return
         [
             new() { Icon = "dashboard", Label = "Panel", To = "/inventory", Disabled = !browse },
@@ -209,7 +210,9 @@
             new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts", Disabled = !pos },
             new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation", Disabled = !pos },
             new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details", Disabled = !billingOrBrowse },
-            new() { Icon = "credit_card", Label = "Mi suscripción", To = "/inventory/subscription", Disabled = !StoreAccess.CanUseBilling },
+            ..(StoreAccess.SubscriptionsEnabled
+                ? [new NavItem { Icon = "credit_card", Label = "Mi suscripción", To = "/inventory/subscription", Disabled = !StoreAccess.CanUseBilling }]
+                : Array.Empty<NavItem>()),
             new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings", Disabled = !billingOrBrowse },
             new() { Icon = "group", Label = "Clientes", To = "/inventory/customers", Disabled = !browse },
             new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports", Disabled = !StoreAccess.CanExport },

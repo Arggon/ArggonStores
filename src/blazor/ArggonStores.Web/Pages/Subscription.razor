@@ -32,11 +32,11 @@
     }
     else if (_sub is null)
     {
-        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status">
-            <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Sin suscripción en el servidor</h2>
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="subscription-empty">
+            <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Todavía no hay suscripción</h2>
             <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Todavía no hay una fila de suscripción para esta tienda (Billing:SubscriptionsEnabled).
-                Las pantallas de estado se muestran cuando el backend crea el trial al registrar.
+                Todavía no hay una suscripción para esta tienda.
+                Cuando la facturación de suscripción esté habilitada y registres tu tienda, acá vas a ver el estado, la banda y los cobros.
             </p>
             <a href="/marketplace/planes" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Ver planes</a>
         </section>
