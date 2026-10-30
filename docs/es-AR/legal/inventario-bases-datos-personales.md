@@ -74,7 +74,7 @@ Tablas de catálogo (`Products`, `Categories`, `StoreProducts`, inventarios, pre
 
 ## Medidas de seguridad (referencia Res. AAIP 47/2018)
 
-Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo A §A.5](anexo-encargado-tratamiento.md) y ADR-0008 (**Proposed**). **TODO (seguridad):** paquete de evidencias para la declaración AAIP.
+Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo A §A.5](anexo-encargado-tratamiento.md) y ADR-0008 (**Accepted**). **TODO (seguridad):** paquete de evidencias para la declaración AAIP.
 
 ---
 

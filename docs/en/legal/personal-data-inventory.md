@@ -73,7 +73,7 @@ Catalog tables are omitted unless free-text fields hold PII (**TODO product**).
 
 ## Security measures (AAIP Res. 47/2018 reference)
 
-Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A §A.5](data-processing-annex.md) and ADR-0008 (**Proposed**). **TODO (security):** evidence pack for the AAIP filing.
+Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A §A.5](data-processing-annex.md) and ADR-0008 (**Accepted**). **TODO (security):** evidence pack for the AAIP filing.
 
 ---
 
