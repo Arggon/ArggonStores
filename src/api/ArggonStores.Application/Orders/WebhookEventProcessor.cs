@@ -243,7 +243,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             or InsufficientStockException
             // Security P2-a (#746): a lost race on the order row is retryable (bounded by
             // the dispatcher's retry budget), never a permanent drop of a real approval.
-            or OrderConcurrencyException;
+            or OrderConcurrencyException
+            // #748b: MP 429 from GetPaymentAsync must retry like other transient transport faults.
+            or MercadoPagoRateLimitedException;
     }
 
     /// <summary>

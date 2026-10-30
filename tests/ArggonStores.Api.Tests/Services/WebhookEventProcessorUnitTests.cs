@@ -1145,4 +1145,16 @@ public class WebhookEventProcessorUnitTests
         ];
         return order;
     }
+
+    [Fact]
+    public void MercadoPagoRateLimitedException_IsTransient_ForWebhookRetry()
+    {
+        var method = typeof(WebhookEventProcessor).GetMethod(
+            "IsTransient",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+        var result = (bool)method!.Invoke(null, [new MercadoPagoRateLimitedException("429", TimeSpan.FromSeconds(1), 429)])!;
+        Assert.True(result);
+    }
+
 }

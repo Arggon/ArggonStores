@@ -7,6 +7,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Products;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Options;
 using Moq;
 
@@ -282,4 +283,210 @@ public class MercadoPagoOrderReconcilerUnitTests
         orderService.Verify(s => s.UpdatePaymentStatusAsync(
             It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    private static MercadoPagoPaymentDetails ApprovedPaymentWithId(string paymentId, decimal? amount = Total, string? collector = CollectorId) =>
+        new()
+        {
+            Id = paymentId,
+            Status = "approved",
+            ExternalReference = OrderId.ToString("D"),
+            TransactionAmount = amount,
+            CurrencyId = Currency,
+            CollectorId = collector
+        };
+
+    [Fact]
+    public async Task TwoApprovedHits_FirstPays_SecondStillCallsUpdatePaymentStatus_ForDoubleCharge()
+    {
+        // Security P2 / Reviewer M2: every approved id reaches UpdatePaymentStatusAsync (#759).
+        const string payA = "111";
+        const string payB = "222";
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId });
+
+        var orderService = new Mock<IOrderService>();
+        orderService.Setup(s => s.GetOrderEntityByIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PendingCardOrder());
+        orderService.Setup(s => s.UpdatePaymentStatusAsync(
+                OrderId, It.IsAny<string?>(), "Paid", "approved", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidDto());
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentSearchPage
+            {
+                Results = [ApprovedPaymentWithId(payA), ApprovedPaymentWithId(payB)],
+                Total = 2,
+                Limit = 50
+            });
+        reader.Setup(r => r.GetPaymentAsync(StoreId, payA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(payA));
+        reader.Setup(r => r.GetPaymentAsync(StoreId, payB, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(payB));
+
+        var result = await Create(orders, orderService, reader)
+            .ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+
+        Assert.Equal(1, result.Paid);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(
+            OrderId, payA, "Paid", "approved", It.IsAny<CancellationToken>()), Times.Once);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(
+            OrderId, payB, "Paid", "approved", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task VerificationReject_FirstBadAmount_TriesSecondApprovedHit()
+    {
+        const string badId = "111";
+        const string goodId = "222";
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId });
+
+        var orderService = new Mock<IOrderService>();
+        orderService.Setup(s => s.GetOrderEntityByIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PendingCardOrder());
+        orderService.Setup(s => s.UpdatePaymentStatusAsync(
+                OrderId, goodId, "Paid", "approved", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidDto());
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentSearchPage
+            {
+                Results = [ApprovedPaymentWithId(badId, amount: 1m), ApprovedPaymentWithId(goodId)],
+                Total = 2,
+                Limit = 50
+            });
+        reader.Setup(r => r.GetPaymentAsync(StoreId, badId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(badId, amount: 1m));
+        reader.Setup(r => r.GetPaymentAsync(StoreId, goodId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(goodId));
+
+        var result = await Create(orders, orderService, reader)
+            .ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+
+        Assert.Equal(1, result.Paid);
+        Assert.Equal(0, result.VerificationRejected);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(
+            OrderId, goodId, "Paid", "approved", It.IsAny<CancellationToken>()), Times.Once);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(
+            OrderId, badId, It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RateLimited_UsesRetryAfter_AndSkipsStoreAfterThreeHardFailures()
+    {
+        var order2 = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var order3 = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var order4 = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId, order2, order3, order4 });
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(
+                StoreId, It.IsAny<Guid>(), 0, 50, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new MercadoPagoRateLimitedException("limited", TimeSpan.FromSeconds(2), 429));
+
+        var fake = new FakeTimeProvider();
+        fake.SetUtcNow(DateTimeOffset.Parse("2026-10-30T12:00:00Z"));
+
+        var reconciler = new MercadoPagoOrderReconciler(
+            orders.Object,
+            new Mock<IOrderService>().Object,
+            reader.Object,
+            Verifier(),
+            NullLogger<MercadoPagoOrderReconciler>.Instance,
+            fake);
+
+        // FakeTimeProvider does not auto-fire Task.Delay timers; pump the clock.
+        using var pumpCts = new CancellationTokenSource();
+        var pump = Task.Run(async () =>
+        {
+            while (!pumpCts.IsCancellationRequested)
+            {
+                fake.Advance(TimeSpan.FromSeconds(5));
+                try { await Task.Delay(5, pumpCts.Token); }
+                catch (OperationCanceledException) { break; }
+            }
+        });
+
+        MercadoPagoOrderReconcileStoreResult result;
+        try
+        {
+            result = await reconciler.ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+        }
+        finally
+        {
+            pumpCts.Cancel();
+            try { await pump; } catch (OperationCanceledException) { }
+        }
+
+        Assert.True(result.StoreSkippedAfterFailures);
+        Assert.Equal(3, result.MpErrors);
+        Assert.Equal(0, result.Paid);
+        // Fourth order never searched after store skip.
+        reader.Verify(r => r.SearchByExternalReferenceAsync(
+            StoreId, order4, 0, 50, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ServerError5xx_CountsAsHardFailure_AndSkipsStoreAfterThree()
+    {
+        var order2 = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var order3 = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var order4 = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId, order2, order3, order4 });
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(
+                StoreId, It.IsAny<Guid>(), 0, 50, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new MercadoPagoServerException("boom", 503));
+
+        var fake = new FakeTimeProvider();
+        fake.SetUtcNow(DateTimeOffset.Parse("2026-10-30T12:00:00Z"));
+        var reconciler = new MercadoPagoOrderReconciler(
+            orders.Object,
+            new Mock<IOrderService>().Object,
+            reader.Object,
+            Verifier(),
+            NullLogger<MercadoPagoOrderReconciler>.Instance,
+            fake);
+
+        using var pumpCts = new CancellationTokenSource();
+        var pump = Task.Run(async () =>
+        {
+            while (!pumpCts.IsCancellationRequested)
+            {
+                fake.Advance(TimeSpan.FromSeconds(5));
+                try { await Task.Delay(5, pumpCts.Token); }
+                catch (OperationCanceledException) { break; }
+            }
+        });
+
+        MercadoPagoOrderReconcileStoreResult result;
+        try
+        {
+            result = await reconciler.ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+        }
+        finally
+        {
+            pumpCts.Cancel();
+            try { await pump; } catch (OperationCanceledException) { }
+        }
+
+        Assert.True(result.StoreSkippedAfterFailures);
+        Assert.Equal(3, result.MpErrors);
+        reader.Verify(r => r.SearchByExternalReferenceAsync(
+            StoreId, order4, 0, 50, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
 }

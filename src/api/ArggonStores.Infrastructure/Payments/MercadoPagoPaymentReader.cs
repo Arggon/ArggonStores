@@ -61,6 +61,10 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
         {
             throw ToRateLimited(ex);
         }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            throw ToServerError(ex);
+        }
     }
 
     public async Task<MercadoPagoPaymentSearchPage> SearchByExternalReferenceAsync(
@@ -112,6 +116,10 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
         {
             throw ToRateLimited(ex);
         }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            throw ToServerError(ex);
+        }
     }
 
     private static MercadoPagoPaymentDetails MapPayment(global::MercadoPago.Resource.Payment.Payment payment) => new()
@@ -128,8 +136,16 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
     };
 
     private static bool IsRateLimited(MercadoPagoApiException ex) =>
-        ex.StatusCode == 429
-        || (ex.ApiResponse?.StatusCode == 429);
+        StatusOf(ex) == 429;
+
+    private static bool IsServerError(MercadoPagoApiException ex)
+    {
+        var status = StatusOf(ex);
+        return status is >= 500 and <= 599;
+    }
+
+    private static int? StatusOf(MercadoPagoApiException ex) =>
+        ex.StatusCode ?? ex.ApiResponse?.StatusCode;
 
     private static MercadoPagoRateLimitedException ToRateLimited(MercadoPagoApiException ex)
     {
@@ -161,6 +177,12 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
         return new MercadoPagoRateLimitedException(
             "MercadoPago rate limited the request.",
             retryAfter,
-            ex.StatusCode ?? ex.ApiResponse?.StatusCode);
+            StatusOf(ex));
     }
+
+    private static MercadoPagoServerException ToServerError(MercadoPagoApiException ex) =>
+        new(
+            "MercadoPago returned a server error.",
+            StatusOf(ex),
+            ex);
 }

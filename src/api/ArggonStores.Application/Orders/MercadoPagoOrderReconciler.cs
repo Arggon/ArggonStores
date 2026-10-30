@@ -132,6 +132,21 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     return Result(orderIds.Count, paid, rejected, mpErrors, skippedBudget, storeSkipped: true);
                 }
             }
+            catch (MercadoPagoServerException ex)
+            {
+                mpErrors++;
+                MpErrors.Add(1, new KeyValuePair<string, object?>("status", "5xx"));
+                hardFailures++;
+                _logger.LogWarning(
+                    ex,
+                    "MP reconcile {CorrelationId} store {StoreId} order {OrderId}: mp_errors status=5xx code={StatusCode}",
+                    correlationId, storeId, orderId, ex.StatusCode);
+                await Task.Delay(ClampBackoff(TimeSpan.FromSeconds(1), hardFailures), _timeProvider, cancellationToken);
+                if (hardFailures >= 3)
+                {
+                    return Result(orderIds.Count, paid, rejected, mpErrors, skippedBudget, storeSkipped: true);
+                }
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Per-order isolation: continue other orders. Never kill the host.
@@ -156,12 +171,18 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
     {
         var offset = 0;
         var sawApproved = false;
+        var paidAny = false;
+        var rejectedAny = false;
+        var dryRunAny = false;
+        var paidAfterCancelAny = false;
 
         while (true)
         {
             if (budget.Remaining <= 0)
             {
-                return OrderOutcome.SkippedBudget;
+                return paidAny
+                    ? OrderOutcome.Paid
+                    : OrderOutcome.SkippedBudget;
             }
 
             budget.Remaining--; // search page counts toward HTTP budget
@@ -192,7 +213,9 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
 
                 if (budget.Remaining <= 0)
                 {
-                    return OrderOutcome.SkippedBudget;
+                    return paidAny
+                        ? OrderOutcome.Paid
+                        : OrderOutcome.SkippedBudget;
                 }
 
                 if (string.IsNullOrWhiteSpace(hit.Id))
@@ -219,7 +242,8 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     _logger.LogWarning(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: verification_rejected ({Reason})",
                         correlationId, storeId, orderId, hit.Id, storeFailure);
-                    return OrderOutcome.VerificationRejected;
+                    rejectedAny = true;
+                    continue;
                 }
 
                 if (!Guid.TryParse(payment.ExternalReference, out var externalOrderId) || externalOrderId != orderId)
@@ -227,7 +251,8 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     _logger.LogWarning(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: verification_rejected (external_reference mismatch)",
                         correlationId, storeId, orderId, hit.Id);
-                    return OrderOutcome.VerificationRejected;
+                    rejectedAny = true;
+                    continue;
                 }
 
                 var order = await _orderService.GetOrderEntityByIdAsync(orderId, cancellationToken);
@@ -236,7 +261,8 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     _logger.LogWarning(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId}: order missing under tenant scope",
                         correlationId, storeId, orderId);
-                    return OrderOutcome.VerificationRejected;
+                    rejectedAny = true;
+                    continue;
                 }
 
                 var orderFailure = _paymentVerifier.VerifyAgainstOrder(storeId, payment, order);
@@ -245,7 +271,8 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     _logger.LogWarning(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: verification_rejected ({Reason})",
                         correlationId, storeId, orderId, hit.Id, orderFailure);
-                    return OrderOutcome.VerificationRejected;
+                    rejectedAny = true;
+                    continue;
                 }
 
                 // Shared classifier: if this GET looks like a reversal, leave it to webhooks.
@@ -262,24 +289,27 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     _logger.LogInformation(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: dry_run (would pay)",
                         correlationId, storeId, orderId, hit.Id);
-                    return OrderOutcome.DryRun;
+                    dryRunAny = true;
+                    continue;
                 }
 
                 try
                 {
+                    // Design §5.3 / #759: every approved id must reach UpdatePaymentStatusAsync.
+                    // First pays; later ids record DoubleCharge attention (do not return early).
                     await _orderService.UpdatePaymentStatusAsync(
                         orderId, hit.Id, mapped.ToString(), payment.Status, cancellationToken);
                     _logger.LogInformation(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: paid",
                         correlationId, storeId, orderId, hit.Id);
-                    return OrderOutcome.Paid;
+                    paidAny = true;
                 }
                 catch (PaymentAfterCancellationException)
                 {
                     _logger.LogWarning(
                         "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: paid_after_cancel_flagged",
                         correlationId, storeId, orderId, hit.Id);
-                    return OrderOutcome.PaidAfterCancel;
+                    paidAfterCancelAny = true;
                 }
             }
 
@@ -295,6 +325,26 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
             _logger.LogInformation(
                 "MP reconcile {CorrelationId} store {StoreId} order {OrderId}: no approved payment",
                 correlationId, storeId, orderId);
+        }
+
+        if (paidAny)
+        {
+            return OrderOutcome.Paid;
+        }
+
+        if (paidAfterCancelAny)
+        {
+            return OrderOutcome.PaidAfterCancel;
+        }
+
+        if (dryRunAny)
+        {
+            return OrderOutcome.DryRun;
+        }
+
+        if (rejectedAny)
+        {
+            return OrderOutcome.VerificationRejected;
         }
 
         return OrderOutcome.Noop;
