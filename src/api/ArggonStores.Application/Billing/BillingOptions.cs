@@ -16,6 +16,14 @@ public sealed class BillingOptions
     /// <summary>When false, skip trial create on register and do not gate on subscription.</summary>
     public bool SubscriptionsEnabled { get; set; }
 
+    /// <summary>
+    /// When false (default), hide baja/arrepentimiento entry points and return 404 from
+    /// those POSTs. Stays off in production until #973 handles cancel and withdrawal end to
+    /// end (#745 A / Legal). Independent of <see cref="SubscriptionsEnabled"/> so trials can
+    /// ship without stub buttons.
+    /// </summary>
+    public bool SelfServiceCancelEnabled { get; set; }
+
     /// <summary>End-of-trial full-access window (UTC inclusive threshold). Trial only.</summary>
     public int GraceDays { get; set; } = 7;
 

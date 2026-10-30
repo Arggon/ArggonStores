@@ -15,12 +15,13 @@ public class PlansPageTest : BunitContext
         Services.AddSingleton(_billing.Object);
     }
 
-    private void SetupCatalog(bool subscriptionsEnabled)
+    private void SetupCatalog(bool subscriptionsEnabled, bool selfServiceCancelEnabled = false)
     {
         _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicBillingCatalogDto
             {
                 SubscriptionsEnabled = subscriptionsEnabled,
+                SelfServiceCancelEnabled = selfServiceCancelEnabled,
                 Plans =
                 [
                     new() { Code = "B0", DisplayName = "Emprendedor", AmountArs = 19999m, VolumeMinArs = 0, VolumeMaxArs = 1500001, IsSelfServe = true },
@@ -38,14 +39,24 @@ public class PlansPageTest : BunitContext
         Assert.Contains("Factura C", cut.Markup);
         Assert.Contains("Hablemos", cut.Markup);
         Assert.Contains("Empezar 3 meses gratis", cut.Markup);
-        Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
-        Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
-        Assert.Contains("Tus derechos", cut.Markup);
+        // #745 A: stub cancel buttons stay hidden until SelfServiceCancelEnabled (#973).
+        Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
         Assert.Contains("próximamente", cut.Markup);
         Assert.Contains("conforme a los Términos §4.1.4", cut.Markup);
         Assert.DoesNotContain("#739", cut.Markup);
         Assert.DoesNotContain("!", cut.Markup);
         Assert.DoesNotContain("IVA incluido", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Shows_CancelButtons_OnlyWhenSelfServiceCancelEnabled()
+    {
+        SetupCatalog(subscriptionsEnabled: true, selfServiceCancelEnabled: true);
+        var cut = Render<Plans>();
+        cut.WaitForAssertion(() => Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup));
+        Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
+        Assert.Contains("Tus derechos", cut.Markup);
     }
 
     [Fact]
@@ -56,5 +67,7 @@ public class PlansPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Crear tienda", cut.Markup));
         Assert.DoesNotContain("Empezar 3 meses gratis", cut.Markup);
         Assert.Contains("cuando la facturación de suscripción está habilitada", cut.Markup);
+        Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
     }
 }

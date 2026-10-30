@@ -10,7 +10,8 @@ namespace ArggonStores.Api.Controllers;
 
 /// <summary>
 /// Subscription access + Manager subscription UI (#973 Slice 2 / #975).
-/// Cancel/withdraw POSTs stay unimplemented until later #973 slices own the lifecycle commands.
+/// Cancel/withdraw POSTs stay unimplemented until later #973 slices own the lifecycle
+/// commands — and stay unexposed while <c>Billing:SelfServiceCancelEnabled</c> is false (#745 A).
 /// </summary>
 [ApiController]
 [Route("api/billing")]
@@ -111,30 +112,40 @@ public sealed class BillingController : ControllerBase
     /// <summary>BOTÓN DE BAJA DE SERVICIO — lifecycle write lands in #973.</summary>
     [HttpPost("subscription/baja")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status501NotImplemented)]
     public ActionResult<SubscriptionActionResultDto> RequestBaja([FromBody] SubscriptionCancelRequest _)
     {
         if (!_options.SubscriptionsEnabled)
             return NotFound();
+        // #745 A: stay 404 until #973 wires cancel end to end (prod flag stays off).
+        if (!_options.SelfServiceCancelEnabled)
+            return NotFound();
+
         return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
-            Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
+            Message = "Esta acción todavía no está disponible.",
         });
     }
 
     /// <summary>BOTÓN DE ARREPENTIMIENTO — lifecycle write lands in #973.</summary>
     [HttpPost("subscription/arrepentimiento")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status501NotImplemented)]
     public ActionResult<SubscriptionActionResultDto> RequestArrepentimiento([FromBody] SubscriptionCancelRequest _)
     {
         if (!_options.SubscriptionsEnabled)
             return NotFound();
+        // #745 A: stay 404 until #973 wires withdrawal end to end (prod flag stays off).
+        if (!_options.SelfServiceCancelEnabled)
+            return NotFound();
+
         return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
         {
             Ok = false,
-            Message = "Esta acción todavía no está disponible. Si necesitás darte de baja o arrepentirte ahora, escribinos a Contacto y lo gestionamos dentro de las 24 h.",
+            Message = "Esta acción todavía no está disponible.",
         });
     }
 }
