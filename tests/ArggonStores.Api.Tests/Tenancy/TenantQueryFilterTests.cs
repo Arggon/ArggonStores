@@ -161,6 +161,7 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
         Assert.Contains("SubscriptionCharge", filtered);
         Assert.Contains("SubscriptionInvoiceHook", filtered);
         Assert.Contains("MerchantAgreementAcceptance", filtered);
+        Assert.Contains("StoreOperationalPurgeState", filtered);
 
         foreach (var name in filtered)
         {
@@ -168,7 +169,7 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
             Assert.True(et.GetDeclaredQueryFilters().Any(), $"{name} missing HasQueryFilter");
         }
 
-        foreach (var exempt in new[] { "MercadoPagoOAuthState", "Product", "Category", "Store", "Customer", "SubscriptionPlan", "MerchantAgreementDocument" })
+        foreach (var exempt in new[] { "MercadoPagoOAuthState", "Product", "Category", "Store", "Customer", "SubscriptionPlan", "MerchantAgreementDocument", "FiscalArchiveBillingCharge", "FiscalArchiveBillingEvent", "FiscalArchiveMpPayment", "StoreLegalHoldEvent" })
         {
             var et = ctx.Model.GetEntityTypes().Single(e => e.ClrType.Name == exempt);
             Assert.False(et.GetDeclaredQueryFilters().Any(), $"{exempt} must not have a tenant HasQueryFilter");

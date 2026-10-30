@@ -7,6 +7,7 @@ using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ArggonStores.Infrastructure.Data.Configurations.Billing;
+using ArggonStores.Infrastructure.Data.Configurations.Retention;
 
 namespace ArggonStores.Infrastructure.Data;
 
@@ -94,6 +95,11 @@ public class PosDbContext : DbContext
     public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
     public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
     public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
+    public DbSet<StoreOperationalPurgeState> StoreOperationalPurgeStates => Set<StoreOperationalPurgeState>();
+    public DbSet<FiscalArchiveBillingCharge> FiscalArchiveBillingCharges => Set<FiscalArchiveBillingCharge>();
+    public DbSet<FiscalArchiveBillingEvent> FiscalArchiveBillingEvents => Set<FiscalArchiveBillingEvent>();
+    public DbSet<FiscalArchiveMpPayment> FiscalArchiveMpPayments => Set<FiscalArchiveMpPayment>();
+    public DbSet<StoreLegalHoldEvent> StoreLegalHoldEvents => Set<StoreLegalHoldEvent>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1091,6 +1097,21 @@ public class PosDbContext : DbContext
             entity.Property(s => s.IsActive)
                 .HasDefaultValue(true);
 
+            // #1003a: legal hold SoT for purge gate (design-1003 Medium #2)
+            entity.Property(s => s.LegalHold)
+                .HasDefaultValue(false);
+            entity.Property(s => s.LegalHoldReasonCode)
+                .HasConversion<int?>();
+            entity.Property(s => s.LegalHoldSetBy);
+            entity.Property(s => s.LegalHoldSetAt);
+            entity.Property(s => s.LegalHoldClearedBy);
+            entity.Property(s => s.LegalHoldClearedAt);
+            entity.Property(s => s.LegalHoldClearReason).HasMaxLength(128);
+
+            entity.HasIndex(s => s.LegalHold)
+                .HasFilter("\"LegalHold\" = TRUE")
+                .HasDatabaseName("IX_Stores_LegalHold");
+
             entity.Property(s => s.CreatedAt)
                 .IsRequired();
 
@@ -1444,6 +1465,13 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
+
+        // ── Retention / #1003a operational purge ─────────────────────────────
+        modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveBillingChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveBillingEventConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveMpPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreLegalHoldEventConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }
