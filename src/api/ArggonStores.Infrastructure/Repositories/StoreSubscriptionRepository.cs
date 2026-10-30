@@ -30,8 +30,9 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
         CancellationToken cancellationToken = default)
     {
         var reminderHorizon = nowUtc.AddDays(reminderHorizonDays);
+        // Call under RunAsPlatform: IsPlatform bypasses the ADR-0008 tenant filter
+        // (no IgnoreQueryFilters — prefer TenantFilterBypass / #1038).
         return await _db.StoreSubscriptions
-            .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(s =>
                 (s.Status == SubscriptionStatus.Trial && s.TrialEndsAt <= reminderHorizon)

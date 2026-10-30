@@ -13,8 +13,8 @@ public interface IStoreSubscriptionRepository
 
     /// <summary>
     /// Platform sweep: StoreIds that may need a lifecycle tick. Must run under
-    /// <c>RunAsPlatform</c>; uses <c>IgnoreQueryFilters</c> so ADR-0008 (#1038) tenant
-    /// filters do not hide candidates.
+    /// <c>RunAsPlatform</c> so ADR-0008 (#1038) <c>IsPlatform</c> bypasses the tenant
+    /// filter (do not use <c>IgnoreQueryFilters</c>).
     /// </summary>
     Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(
         DateTime nowUtc,

@@ -76,10 +76,14 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         // Force end-of-trial awaiting with GraceStartedAt = TrialEndsAt.
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var tracked = await db.StoreSubscriptions.SingleAsync(s => s.Id == sub.Id);
-            tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
-            await db.SaveChangesAsync();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-gap-seed"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+                var tracked = await db.StoreSubscriptions.SingleAsync(s => s.Id == sub.Id);
+                tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
+                await db.SaveChangesAsync();
+            }
         }
 
         var grace = trialStart.AddMonths(3);
@@ -100,11 +104,15 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         await SeedTrialAsync(trialStart);
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
-            tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
-            tracked.EnterReadOnly(tracked.TrialEndsAt.AddDays(7));
-            await db.SaveChangesAsync();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-gap-seed"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+                var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+                tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
+                tracked.EnterReadOnly(tracked.TrialEndsAt.AddDays(7));
+                await db.SaveChangesAsync();
+            }
         }
 
         var now = trialStart.AddMonths(3).AddDays(daysAfterGrace);
@@ -121,12 +129,16 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         await SeedTrialAsync(trialStart);
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
-            tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
-            tracked.EnterReadOnly(tracked.TrialEndsAt.AddDays(7));
-            tracked.EnterSuspended(tracked.TrialEndsAt.AddDays(14));
-            await db.SaveChangesAsync();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-gap-seed"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+                var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+                tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
+                tracked.EnterReadOnly(tracked.TrialEndsAt.AddDays(7));
+                tracked.EnterSuspended(tracked.TrialEndsAt.AddDays(14));
+                await db.SaveChangesAsync();
+            }
         }
 
         var now = trialStart.AddMonths(3).AddDays(daysAfterGrace);
@@ -148,12 +160,16 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         await ProcessAsync(now);
 
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var events = await db.StoreSubscriptionEvents.AsNoTracking()
-            .Where(e => e.StoreId == StoreId)
-            .ToListAsync();
-        Assert.Equal(1, events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.TrialEndedAwaiting));
-        Assert.Equal(1, events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.EnteredReadOnly));
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(StoreId, "test-gap-assert"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var events = await db.StoreSubscriptionEvents.AsNoTracking()
+                .Where(e => e.StoreId == StoreId)
+                .ToListAsync();
+            Assert.Equal(1, events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.TrialEndedAwaiting));
+            Assert.Equal(1, events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.EnteredReadOnly));
+        }
         Assert.Equal(SubscriptionStatus.ReadOnly, (await LoadAsync()).Status);
     }
 
@@ -191,10 +207,14 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         await ProcessAsync(now);
 
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var count = await db.StoreSubscriptionEvents.CountAsync(e =>
-            e.StoreId == StoreId && e.Reason == StoreSubscriptionEvent.Reasons.TrialReminder14d);
-        Assert.Equal(1, count);
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(StoreId, "test-gap-assert"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var count = await db.StoreSubscriptionEvents.CountAsync(e =>
+                e.StoreId == StoreId && e.Reason == StoreSubscriptionEvent.Reasons.TrialReminder14d);
+            Assert.Equal(1, count);
+        }
         Assert.Equal(SubscriptionStatus.Trial, (await LoadAsync()).Status);
     }
 
@@ -218,10 +238,14 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         await SeedPastDueAsync(grace);
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
-            tracked.EnterReadOnly(grace.AddDays(15));
-            await db.SaveChangesAsync();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-gap-seed"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+                var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+                tracked.EnterReadOnly(grace.AddDays(15));
+                await db.SaveChangesAsync();
+            }
         }
 
         await ProcessAsync(grace.AddDays(daysAfterGrace));
@@ -242,44 +266,56 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
     private async Task<StoreSubscription> LoadAsync()
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        return await db.StoreSubscriptions.AsNoTracking().SingleAsync(s => s.StoreId == StoreId);
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(StoreId, "test-gap-load"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            return await db.StoreSubscriptions.AsNoTracking().SingleAsync(s => s.StoreId == StoreId);
+        }
     }
 
     private async Task<StoreSubscription> SeedTrialAsync(DateTime trialStartUtc)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
-        if (existing is not null)
-            db.StoreSubscriptions.Remove(existing);
-        await db.SaveChangesAsync();
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(StoreId, "test-gap-seed"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
+            if (existing is not null)
+                db.StoreSubscriptions.Remove(existing);
+            await db.SaveChangesAsync();
 
-        var sub = StoreSubscription.CreateTrial(StoreId, trialStartUtc, SubscriptionPlan.SeedIds.B0);
-        db.StoreSubscriptions.Add(sub);
-        await db.SaveChangesAsync();
-        scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
-        return sub;
+            var sub = StoreSubscription.CreateTrial(StoreId, trialStartUtc, SubscriptionPlan.SeedIds.B0);
+            db.StoreSubscriptions.Add(sub);
+            await db.SaveChangesAsync();
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+            return sub;
+        }
     }
 
     private async Task SeedPastDueAsync(DateTime graceStartedAt)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
-        if (existing is not null)
-            db.StoreSubscriptions.Remove(existing);
-        await db.SaveChangesAsync();
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(StoreId, "test-gap-seed"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
+            if (existing is not null)
+                db.StoreSubscriptions.Remove(existing);
+            await db.SaveChangesAsync();
 
-        // Trial started long before PastDue so GraceStartedAt != TrialEndsAt (path detect).
-        var trialStart = graceStartedAt.AddMonths(-6);
-        var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);
-        SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.PastDue);
-        SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
-        SetProp(sub, nameof(StoreSubscription.GraceStartedAt), graceStartedAt);
-        db.StoreSubscriptions.Add(sub);
-        await db.SaveChangesAsync();
-        scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+            // Trial started long before PastDue so GraceStartedAt != TrialEndsAt (path detect).
+            var trialStart = graceStartedAt.AddMonths(-6);
+            var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);
+            SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.PastDue);
+            SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
+            SetProp(sub, nameof(StoreSubscription.GraceStartedAt), graceStartedAt);
+            db.StoreSubscriptions.Add(sub);
+            await db.SaveChangesAsync();
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+        }
     }
 
     private async Task SeedB0PlanAsync()
