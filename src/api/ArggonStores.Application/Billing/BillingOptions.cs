@@ -6,6 +6,8 @@ namespace ArggonStores.Application.Billing;
 /// Trial path (<c>PARAM_END_OF_TRIAL_POLICY</c>): GraceDays/SuspendDays/Retention = 7/14/90.
 /// Paying PastDue (<c>PARAM_FAILED_PAYMENT_POLICY</c>, Option B / #1032): unshared clocks
 /// GraceDays=10 (soft messaging), ReadOnlyFromDay=15, SuspendFromDay=30, Retention=90.
+/// Retention on both paths is <b>90 days after suspension</b> (<c>SuspendedSince</c>), per
+/// Gonzalo's policy via Agent Lead, design-972 §7.5 / Legal D5 — not from GraceStartedAt.
 /// </summary>
 public sealed class BillingOptions
 {
@@ -20,7 +22,10 @@ public sealed class BillingOptions
     /// <summary>End-of-trial Suspended threshold (days from GraceStartedAt). Trial only.</summary>
     public int SuspendDays { get; set; } = 14;
 
-    /// <summary>Operational retention after Suspend (trial path). Default 90 from GraceStartedAt.</summary>
+    /// <summary>
+    /// Operational retention after suspension (trial path). Default 90 days from
+    /// <c>SuspendedSince</c> (design-972 §7.5 / Legal D5 / Gonzalo policy via Agent Lead).
+    /// </summary>
     public int RetentionDaysAfterSuspend { get; set; } = 90;
 
     /// <summary>
@@ -35,7 +40,11 @@ public sealed class BillingOptions
     /// <summary>PastDue → Suspended when now &gt;= GraceStartedAt + this many days (Option B = 30).</summary>
     public int PastDueSuspendFromDay { get; set; } = 30;
 
-    /// <summary>PastDue retention days from GraceStartedAt (Option B = 90).</summary>
+    /// <summary>
+    /// PastDue retention days <b>after suspension</b> (<c>SuspendedSince</c>), not after
+    /// grace start (Option B = 90; same policy as trial — design-972 §7.5 / Legal D5 /
+    /// Gonzalo via Agent Lead).
+    /// </summary>
     public int PastDueRetentionDays { get; set; } = 90;
 
     /// <summary>
@@ -43,4 +52,10 @@ public sealed class BillingOptions
     /// Real email is #1005; Slice 4 only appends audit events.
     /// </summary>
     public int[] TrialReminderDaysBeforeEnd { get; set; } = [14, 7, 1];
+
+    /// <summary>
+    /// Platform sweep page size for <c>ListStoreIdsForLifecycleSweepAsync</c> (Billing:GapJobBatchSize).
+    /// Keyset pages ordered by StoreId; default 500.
+    /// </summary>
+    public int GapJobBatchSize { get; set; } = 500;
 }

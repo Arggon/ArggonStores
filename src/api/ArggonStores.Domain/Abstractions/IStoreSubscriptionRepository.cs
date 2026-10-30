@@ -12,13 +12,16 @@ public interface IStoreSubscriptionRepository
     Task<StoreSubscription?> GetTrackedByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Platform sweep: StoreIds that may need a lifecycle tick. Must run under
+    /// Platform sweep page: StoreIds that may need a lifecycle tick, ordered by StoreId
+    /// (keyset: rows with StoreId &gt; <paramref name="afterStoreId"/>). Must run under
     /// <c>RunAsPlatform</c> so ADR-0008 (#1038) <c>IsPlatform</c> bypasses the tenant
     /// filter (do not use <c>IgnoreQueryFilters</c>).
     /// </summary>
     Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(
         DateTime nowUtc,
         int reminderHorizonDays,
+        Guid? afterStoreId,
+        int take,
         CancellationToken cancellationToken = default);
 
     Task<bool> HasEventWithReasonAsync(

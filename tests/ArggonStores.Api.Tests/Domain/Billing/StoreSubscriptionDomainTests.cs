@@ -39,6 +39,7 @@ public class StoreSubscriptionDomainTests
         Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, sub.Status);
         Assert.Equal(SubscriptionAccessMode.EndOfTrialGrace, sub.AccessMode);
         Assert.Equal(sub.TrialEndsAt, sub.GraceStartedAt);
+        Assert.Equal(SubscriptionGraceKind.EndOfTrial, sub.GraceKind);
         Assert.NotEqual(later, sub.GraceStartedAt);
         Assert.Equal(StoreSubscriptionEvent.Reasons.TrialEndedAwaiting, evt.Reason);
         Assert.Equal(SubscriptionStatus.Trial, evt.FromStatus);
@@ -117,12 +118,37 @@ public class StoreSubscriptionDomainTests
     public void T_sub_5c_EnterReadOnly_FromPastDue_Ok()
     {
         var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
-        SetStatus(sub, SubscriptionStatus.PastDue);
-        SetProp(sub, nameof(StoreSubscription.GraceStartedAt), Now);
+        SetStatus(sub, SubscriptionStatus.Active);
+        sub.EnterPastDue(Now, Now);
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind);
         var at = Now.AddDays(15);
         var evt = sub.EnterReadOnly(at);
         Assert.Equal(SubscriptionStatus.ReadOnly, sub.Status);
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind); // kept through ReadOnly
         Assert.Equal(SubscriptionStatus.PastDue, evt.FromStatus);
+    }
+
+    [Fact]
+    public void T_sub_5d_EnterPastDue_SetsGraceKind_KeptThroughSuspend()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        SetStatus(sub, SubscriptionStatus.Active);
+        sub.EnterPastDue(Now, Now);
+        sub.EnterReadOnly(Now.AddDays(15));
+        sub.EnterSuspended(Now.AddDays(30));
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind);
+        sub.StartRetention(Now.AddDays(120));
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind); // kept through retention
+    }
+
+    [Fact]
+    public void T_sub_2b_GraceKind_ClearedOnActive()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
+        Assert.Equal(SubscriptionGraceKind.EndOfTrial, sub.GraceKind);
+        sub.TransitionToActiveClearingAccessMode(Now.AddMonths(3).AddDays(1));
+        Assert.Null(sub.GraceKind);
     }
 
     [Fact]
@@ -135,6 +161,7 @@ public class StoreSubscriptionDomainTests
         var evt = sub.EnterSuspended(at);
         Assert.Equal(SubscriptionStatus.Suspended, sub.Status);
         Assert.Equal(at, sub.SuspendedSince);
+        Assert.Equal(SubscriptionGraceKind.EndOfTrial, sub.GraceKind);
         Assert.Equal(StoreSubscriptionEvent.Reasons.EnteredSuspended, evt.Reason);
     }
 

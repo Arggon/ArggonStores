@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -10,6 +11,9 @@ namespace ArggonStores.Application.Billing;
 /// Per-store gap policy (#973 Slice 4 + PD1 PastDue clocks). Domain transitions append
 /// <see cref="StoreSubscriptionEvent"/>; this processor persists them and invalidates the
 /// access cache. Never calls Mercado Pago ports. Never flips <c>Store.IsActive</c>.
+/// Retention on both paths is <c>SuspendedSince + RetentionDays</c> (90 after suspension —
+/// Gonzalo policy via Agent Lead, design-972 §7.5 / Legal D5). Path clocks branch on
+/// durable <see cref="StoreSubscription.GraceKind"/> (never timestamp inference).
 /// </summary>
 public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
 {
@@ -78,9 +82,11 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             changed = true;
         }
 
-        if (sub.Status == SubscriptionStatus.ReadOnly && sub.GraceStartedAt is { } graceForSuspend)
+        if (sub.Status == SubscriptionStatus.ReadOnly
+            && sub.GraceStartedAt is { } graceForSuspend
+            && sub.GraceKind is { } suspendKind)
         {
-            var suspendDay = IsEndOfTrialPath(sub)
+            var suspendDay = suspendKind == SubscriptionGraceKind.EndOfTrial
                 ? _options.SuspendDays
                 : _options.PastDueSuspendFromDay;
             if (nowUtc >= graceForSuspend.AddDays(suspendDay))
@@ -91,12 +97,16 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             }
         }
 
-        if (sub.Status == SubscriptionStatus.Suspended && sub.GraceStartedAt is { } graceForRetention)
+        // Retention: both paths cancel at SuspendedSince + 90 (not GraceStartedAt).
+        // Policy: Gonzalo via Agent Lead; design-972 §7.5 / Legal D5.
+        if (sub.Status == SubscriptionStatus.Suspended
+            && sub.SuspendedSince is { } suspendedSince
+            && sub.GraceKind is { } retentionKind)
         {
-            var retentionDay = IsEndOfTrialPath(sub)
+            var retentionDay = retentionKind == SubscriptionGraceKind.EndOfTrial
                 ? _options.RetentionDaysAfterSuspend
                 : _options.PastDueRetentionDays;
-            if (nowUtc >= graceForRetention.AddDays(retentionDay))
+            if (nowUtc >= suspendedSince.AddDays(retentionDay))
             {
                 var evt = sub.StartRetention(nowUtc);
                 await _subscriptions.AddEventAsync(evt, cancellationToken);
@@ -107,21 +117,26 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
         if (!changed)
             return;
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            // Overlapping webhook / another tick won xmin; next hourly sweep retries.
+            _logger.LogWarning(
+                ex,
+                "Trial lifecycle gap concurrency conflict for store {StoreId}; next sweep will retry",
+                storeId);
+            return;
+        }
+
         _accessCache.Invalidate(storeId);
         _logger.LogInformation(
             "Trial lifecycle gap applied for store {StoreId}; status now {Status}",
             storeId,
             sub.Status);
     }
-
-    /// <summary>
-    /// End-of-trial pins <see cref="StoreSubscription.GraceStartedAt"/> to
-    /// <see cref="StoreSubscription.TrialEndsAt"/>. PastDue sets GraceStartedAt from the
-    /// first decline (PD2), which will not equal TrialEndsAt.
-    /// </summary>
-    private static bool IsEndOfTrialPath(StoreSubscription sub) =>
-        sub.GraceStartedAt is { } g && g == sub.TrialEndsAt;
 
     private async Task<bool> TryEmitTrialRemindersAsync(
         StoreSubscription sub,
@@ -150,6 +165,9 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
                 _ => $"trial-reminder-{day}d",
             };
 
+            // #1005: check-then-insert has no unique on (StoreSubscriptionId, Reason). Fine for
+            // single-instance reminder stubs; add a partial unique (or upsert) before real email
+            // so two sweep instances cannot double-send.
             if (await _subscriptions.HasEventWithReasonAsync(sub.Id, reason, cancellationToken))
                 continue;
 

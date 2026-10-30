@@ -27,6 +27,7 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
     {
         public const string TrialStarted = "trial-started";
         public const string TrialEndedAwaiting = "trial-ended-awaiting";
+        public const string EnteredPastDue = "entered-past-due";
         public const string AccessModeSet = "access-mode-set";
         public const string EnteredReadOnly = "entered-read-only";
         public const string EnteredSuspended = "entered-suspended";

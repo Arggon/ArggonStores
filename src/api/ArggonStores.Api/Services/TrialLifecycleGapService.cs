@@ -7,9 +7,9 @@ namespace ArggonStores.Api.Services;
 
 /// <summary>
 /// #973 Slice 4 BackgroundService (not Hangfire). Gated by
-/// <see cref="BillingOptions.SubscriptionsEnabled"/>. ADR-0008-ready: platform sweep only
-/// lists StoreIds; per-store work runs under <c>RunAs(storeId)</c> (mirrors
-/// <see cref="MercadoPagoOAuthTokenRefreshService"/>).
+/// <see cref="BillingOptions.SubscriptionsEnabled"/>. ADR-0008-ready: platform sweep pages
+/// StoreIds under keyset OrderBy(StoreId); per-store work runs under <c>RunAs(storeId)</c>
+/// (mirrors <see cref="MercadoPagoOAuthTokenRefreshService"/>).
 /// </summary>
 public sealed class TrialLifecycleGapService : BackgroundService
 {
@@ -63,56 +63,86 @@ public sealed class TrialLifecycleGapService : BackgroundService
         }
     }
 
-    /// <summary>One sweep cycle (also used by tests).</summary>
+    /// <summary>One sweep cycle (also used by tests). Keyset-pages candidate StoreIds.</summary>
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {
         try
         {
-            List<Guid> storeIds;
-            DateTime nowUtc;
-            using (var sweepScope = _scopeFactory.CreateScope())
+            int batchSize;
+            int horizon;
+            using (var optsScope = _scopeFactory.CreateScope())
             {
-                var options = sweepScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
+                var options = optsScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
                 if (!options.SubscriptionsEnabled)
                     return;
 
-                var tenant = sweepScope.ServiceProvider.GetRequiredService<ITenantContext>();
-                using (tenant.RunAsPlatform(PlatformSweepReason))
-                {
-                    var repo = sweepScope.ServiceProvider.GetRequiredService<IStoreSubscriptionRepository>();
-                    nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-                    var horizon = options.TrialReminderDaysBeforeEnd is { Length: > 0 } days
-                        ? days.Max()
-                        : 14;
-                    storeIds = (await repo.ListStoreIdsForLifecycleSweepAsync(nowUtc, horizon, stoppingToken))
-                        .ToList();
-                }
+                batchSize = Math.Clamp(options.GapJobBatchSize <= 0 ? 500 : options.GapJobBatchSize, 1, 2000);
+                horizon = options.TrialReminderDaysBeforeEnd is { Length: > 0 } days
+                    ? days.Max()
+                    : 14;
             }
 
-            if (storeIds.Count == 0)
-                return;
+            Guid? afterStoreId = null;
+            var total = 0;
 
-            _logger.LogInformation("Trial lifecycle gap sweep found {Count} candidate stores", storeIds.Count);
-
-            foreach (var storeId in storeIds)
+            while (!stoppingToken.IsCancellationRequested)
             {
-                stoppingToken.ThrowIfCancellationRequested();
-                try
+                List<Guid> page;
+                DateTime nowUtc;
+                using (var sweepScope = _scopeFactory.CreateScope())
                 {
-                    using var storeScope = _scopeFactory.CreateScope();
-                    var tenant = storeScope.ServiceProvider.GetRequiredService<ITenantContext>();
-                    using (tenant.RunAs(storeId, StoreProcessReason))
+                    var options = sweepScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
+                    if (!options.SubscriptionsEnabled)
+                        return;
+
+                    var tenant = sweepScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                    using (tenant.RunAsPlatform(PlatformSweepReason))
                     {
-                        var processor = storeScope.ServiceProvider.GetRequiredService<ITrialLifecycleGapProcessor>();
-                        var tick = _timeProvider.GetUtcNow().UtcDateTime;
-                        await processor.ProcessStoreAsync(storeId, tick, stoppingToken);
+                        var repo = sweepScope.ServiceProvider.GetRequiredService<IStoreSubscriptionRepository>();
+                        nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                        page = (await repo.ListStoreIdsForLifecycleSweepAsync(
+                                nowUtc, horizon, afterStoreId, batchSize, stoppingToken))
+                            .ToList();
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+
+                if (page.Count == 0)
+                    break;
+
+                total += page.Count;
+                _logger.LogInformation(
+                    "Trial lifecycle gap sweep page: {Count} stores (after {After})",
+                    page.Count,
+                    afterStoreId);
+
+                foreach (var storeId in page)
                 {
-                    _logger.LogError(ex, "Trial lifecycle gap failed for store {StoreId}", storeId);
+                    stoppingToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var storeScope = _scopeFactory.CreateScope();
+                        var tenant = storeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                        using (tenant.RunAs(storeId, StoreProcessReason))
+                        {
+                            var processor = storeScope.ServiceProvider.GetRequiredService<ITrialLifecycleGapProcessor>();
+                            var tick = _timeProvider.GetUtcNow().UtcDateTime;
+                            await processor.ProcessStoreAsync(storeId, tick, stoppingToken);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+                    {
+                        _logger.LogError(ex, "Trial lifecycle gap failed for store {StoreId}", storeId);
+                    }
                 }
+
+                if (page.Count < batchSize)
+                    break;
+
+                afterStoreId = page[^1];
             }
+
+            if (total > 0)
+                _logger.LogInformation("Trial lifecycle gap sweep finished {Count} candidate stores", total);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {

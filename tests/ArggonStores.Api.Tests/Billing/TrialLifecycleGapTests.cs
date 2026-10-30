@@ -17,6 +17,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing;
@@ -123,10 +125,12 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
     [Theory]
     [InlineData(89, SubscriptionStatus.Suspended)]
     [InlineData(90, SubscriptionStatus.Cancelled)]
-    public async Task T_gap_3_TrialPath_Retention_InclusiveDayBoundary(int daysAfterGrace, SubscriptionStatus expected)
+    public async Task T_gap_3_TrialPath_Retention_InclusiveDayBoundary_FromSuspendedSince(
+        int daysAfterSuspend, SubscriptionStatus expected)
     {
         var trialStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         await SeedTrialAsync(trialStart);
+        DateTime suspendedAt;
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
             var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -136,15 +140,18 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
                 var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
                 tracked.EnterAwaitingPaymentMethodEndOfTrial(tracked.TrialEndsAt);
                 tracked.EnterReadOnly(tracked.TrialEndsAt.AddDays(7));
-                tracked.EnterSuspended(tracked.TrialEndsAt.AddDays(14));
+                suspendedAt = tracked.TrialEndsAt.AddDays(14);
+                tracked.EnterSuspended(suspendedAt);
                 await db.SaveChangesAsync();
             }
         }
 
-        var now = trialStart.AddMonths(3).AddDays(daysAfterGrace);
+        // Retention = SuspendedSince + 90 (not GraceStartedAt + 90).
+        var now = suspendedAt.AddDays(daysAfterSuspend);
         await ProcessAsync(now);
         var after = await LoadAsync();
         Assert.Equal(expected, after.Status);
+        Assert.Equal(SubscriptionGraceKind.EndOfTrial, after.GraceKind);
         if (expected == SubscriptionStatus.Cancelled)
             Assert.Equal(SubscriptionCancelReasons.RetentionElapsed, after.CancelReason);
     }
@@ -252,6 +259,68 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
         Assert.Equal(expected, (await LoadAsync()).Status);
     }
 
+    [Theory]
+    [InlineData(89, SubscriptionStatus.Suspended)]
+    [InlineData(90, SubscriptionStatus.Cancelled)]
+    public async Task T_gap_pd1_PastDue_Retention_InclusiveDayBoundary_FromSuspendedSince(
+        int daysAfterSuspend, SubscriptionStatus expected)
+    {
+        var grace = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        await SeedPastDueAsync(grace);
+        DateTime suspendedAt;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-gap-seed"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+                var tracked = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+                tracked.EnterReadOnly(grace.AddDays(15));
+                suspendedAt = grace.AddDays(30);
+                tracked.EnterSuspended(suspendedAt);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        await ProcessAsync(suspendedAt.AddDays(daysAfterSuspend));
+        var after = await LoadAsync();
+        Assert.Equal(expected, after.Status);
+        Assert.Equal(SubscriptionGraceKind.PastDue, after.GraceKind);
+        if (expected == SubscriptionStatus.Cancelled)
+            Assert.Equal(SubscriptionCancelReasons.RetentionElapsed, after.CancelReason);
+    }
+
+    [Fact]
+    public async Task T_gap_sweep_TwoStores_BothProcessed_ViaTimeProvider()
+    {
+        var storeB = Guid.Parse("97340011-0000-4000-8000-000000000011");
+        var managerB = Guid.Parse("97340012-0000-4000-8000-000000000012");
+        await new TestDataBuilder()
+            .WithStore(storeB, "Gap Store B", "2 Gap St", "gap-973-s4-b")
+            .WithUser(managerB, "gapMgrB", "Test123!", "Gap Manager B", UserRole.Manager, storeB)
+            .SaveAsync(_fixture.ConnectionString);
+
+        var trialStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await SeedTrialAsync(trialStart);
+        await SeedTrialForStoreAsync(storeB, trialStart);
+
+        var tick = trialStart.AddMonths(3).AddDays(7);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(tick, TimeSpan.Zero));
+        var logger = _factory.Services.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>();
+        var service = new ArggonStores.Api.Services.TrialLifecycleGapService(
+            _factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            logger,
+            initialDelay: TimeSpan.Zero,
+            period: TimeSpan.FromHours(1),
+            timeProvider: fakeTime);
+
+        await service.SweepAsync(CancellationToken.None);
+
+        Assert.Equal(SubscriptionStatus.ReadOnly, (await LoadAsync()).Status);
+        Assert.Equal(SubscriptionStatus.ReadOnly, (await LoadForStoreAsync(storeB)).Status);
+        Assert.Equal(SubscriptionGraceKind.EndOfTrial, (await LoadAsync()).GraceKind);
+    }
+
     private async Task ProcessAsync(DateTime nowUtc)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
@@ -306,15 +375,45 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
                 db.StoreSubscriptions.Remove(existing);
             await db.SaveChangesAsync();
 
-            // Trial started long before PastDue so GraceStartedAt != TrialEndsAt (path detect).
+            // Domain path: Trial → Active (test set) → EnterPastDue sets GraceKind=PastDue.
             var trialStart = graceStartedAt.AddMonths(-6);
             var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);
-            SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.PastDue);
+            SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.Active);
             SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
-            SetProp(sub, nameof(StoreSubscription.GraceStartedAt), graceStartedAt);
+            sub.EnterPastDue(graceStartedAt, graceStartedAt);
             db.StoreSubscriptions.Add(sub);
             await db.SaveChangesAsync();
             scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+        }
+    }
+
+    private async Task SeedTrialForStoreAsync(Guid storeId, DateTime trialStartUtc)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(storeId, "test-gap-seed"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == storeId);
+            if (existing is not null)
+                db.StoreSubscriptions.Remove(existing);
+            await db.SaveChangesAsync();
+
+            var sub = StoreSubscription.CreateTrial(storeId, trialStartUtc, SubscriptionPlan.SeedIds.B0);
+            db.StoreSubscriptions.Add(sub);
+            await db.SaveChangesAsync();
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(storeId);
+        }
+    }
+
+    private async Task<StoreSubscription> LoadForStoreAsync(Guid storeId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        using (tenant.RunAs(storeId, "test-gap-load"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            return await db.StoreSubscriptions.AsNoTracking().SingleAsync(s => s.StoreId == storeId);
         }
     }
 
