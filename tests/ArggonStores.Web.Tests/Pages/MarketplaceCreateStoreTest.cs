@@ -195,18 +195,26 @@ public class MarketplaceCreateStoreTest : BunitContext
     }
 
 
+    private const string TrialBlurbCancelOn =
+        "Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.";
+
+    private const string TrialBlurbCancelOff =
+        "Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.";
+
     [Fact]
-    public void ConfirmStep_TrialConsent_PointsToTerms_WhenSelfServiceCancelOff()
+    public void ConfirmStep_TrialBlurbAndConsent_PointToTerms_WhenSelfServiceCancelOff()
     {
         var cut = RenderAndFillStep1();
         AdvanceToConfirm(cut);
-        cut.WaitForAssertion(() => Assert.Contains("según los Términos", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains(TrialBlurbCancelOff, cut.Markup));
+        Assert.DoesNotContain("Podés darte de baja cuando quieras.", cut.Markup);
+        Assert.Contains("según los Términos", cut.Markup);
         Assert.DoesNotContain("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
     }
 
     [Fact]
-    public void ConfirmStep_TrialConsent_MentionsBajaButton_WhenSelfServiceCancelOn()
+    public void ConfirmStep_TrialBlurbAndConsent_MentionBaja_WhenSelfServiceCancelOn()
     {
         _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicBillingCatalogDto
@@ -228,7 +236,9 @@ public class MarketplaceCreateStoreTest : BunitContext
             });
         var cut = RenderAndFillStep1();
         AdvanceToConfirm(cut);
-        cut.WaitForAssertion(() => Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains(TrialBlurbCancelOn, cut.Markup));
+        Assert.DoesNotContain("Cómo cancelar está en los Términos.", cut.Markup);
+        Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.Contains("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.DoesNotContain("según los Términos", cut.Markup);
     }

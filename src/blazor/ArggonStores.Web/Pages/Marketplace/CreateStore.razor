@@ -114,8 +114,14 @@
             @if (_subscriptionsEnabled)
             {
                 <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
-                    Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda.
-                    No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                    @if (_selfServiceCancelEnabled)
+                    {
+                        @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                    }
+                    else
+                    {
+                        @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.
+                    }
                 </p>
             }
             else
