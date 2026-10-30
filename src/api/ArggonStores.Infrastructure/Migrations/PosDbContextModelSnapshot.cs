@@ -948,6 +948,55 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeStepAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorOrJobId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CorrelationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CountsJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("DryRun")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrelationId")
+                        .HasDatabaseName("IX_OperationalPurgeStepAudits_CorrelationId");
+
+                    b.HasIndex("StoreId", "At")
+                        .HasDatabaseName("IX_OperationalPurgeStepAudits_StoreId_At");
+
+                    b.ToTable("OperationalPurgeStepAudits", (string)null);
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2413,6 +2462,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_MerchantAgreementAcceptances_PublishedDocument");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeStepAudit", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.OrderAttentionHistory", b =>

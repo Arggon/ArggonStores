@@ -68,6 +68,10 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeStepAudits\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeStepAudits\" SET \"Step\" = \"Step\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
     }
 
     [Fact]
@@ -154,6 +158,8 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("lheu", "GRANT UPDATE ON \"StoreLegalHoldEvents\" TO {0};", "", "has UPDATE on append-only StoreLegalHoldEvents")]
     [InlineData("lhed", "GRANT DELETE ON \"StoreLegalHoldEvents\" TO {0};", "", "has DELETE on append-only StoreLegalHoldEvents")]
     [InlineData("purged", "GRANT DELETE ON \"StoreOperationalPurgeStates\" TO {0};", "", "has DELETE on append-only StoreOperationalPurgeStates")]
+    [InlineData("opau", "GRANT UPDATE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has UPDATE on append-only OperationalPurgeStepAudits")]
+    [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
     [InlineData("dsq", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;", "default privileges for arggon_app on sequences in public")]

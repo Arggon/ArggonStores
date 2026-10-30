@@ -1,0 +1,103 @@
+using System.Text.RegularExpressions;
+
+namespace ArggonStores.Tests.Retention;
+
+/// <summary>
+/// Architect arch tests for #1003b: archive DbSet allowlist, no destructive RunAsPlatform,
+/// explicit StoreId on purge deletes.
+/// </summary>
+public class OperationalPurgeArchitectureTests
+{
+    private static readonly string RepoRoot = Path.GetFullPath(
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+    private static readonly string[] ArchiveDbSetNames =
+    [
+        "FiscalArchiveBillingCharges",
+        "FiscalArchiveBillingEvents",
+        "FiscalArchiveMpPayments",
+        "StoreLegalHoldEvents",
+        "OperationalPurgeStepAudits",
+    ];
+
+    // Relative paths under src/ allowed to reference archive / legal-hold / purge-audit DbSets.
+    private static readonly string[] ArchiveReferenceAllowlist =
+    [
+        "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs",
+        "src/api/ArggonStores.Infrastructure/Data/Configurations/Retention/",
+        "src/api/ArggonStores.Infrastructure/Retention/",
+        "src/api/ArggonStores.Infrastructure/Migrations/",
+        "src/api/ArggonStores.Domain/Entities/",
+    ];
+
+    [Fact]
+    public void FiscalArchive_DbSet_References_AreAllowlisted()
+    {
+        var srcRoot = Path.Combine(RepoRoot, "src");
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
+            if (ArchiveReferenceAllowlist.Any(a =>
+                    relative.Equals(a.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith(a, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var text = File.ReadAllText(file);
+            foreach (var name in ArchiveDbSetNames)
+            {
+                if (text.Contains(name, StringComparison.Ordinal))
+                    offenders.Add($"{relative}: {name}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "Archive/legal-hold/purge-audit DbSets must stay on allowlisted paths (Security §8.2 / Architect):\n  - "
+            + string.Join("\n  - ", offenders));
+    }
+
+    [Fact]
+    public void OperationalPurge_DestructivePaths_Never_Call_RunAsPlatform()
+    {
+        var files = new[]
+        {
+            Path.Combine(RepoRoot, "src/api/ArggonStores.Application/Retention/OperationalPurgeProcessor.cs"),
+            Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs"),
+        };
+        foreach (var file in files)
+        {
+            Assert.True(File.Exists(file), $"Missing {file}");
+            var text = File.ReadAllText(file);
+            Assert.DoesNotContain("RunAsPlatform", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void OperationalPurgeRepository_DeleteBatch_AlwaysMentions_StoreId()
+    {
+        var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs");
+        var text = File.ReadAllText(file);
+        var methodStart = text.IndexOf("public async Task<int> DeleteBatchAsync", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0);
+        var methodEnd = text.IndexOf("public async Task TombstoneStoreAsync", methodStart, StringComparison.Ordinal);
+        Assert.True(methodEnd > methodStart);
+        var body = text[methodStart..methodEnd];
+        // Every ExecuteDelete path must include storeId predicate text.
+        var deletes = Regex.Matches(body, @"ExecuteDeleteAsync");
+        Assert.True(deletes.Count >= 10, $"Expected many ExecuteDeleteAsync call sites, found {deletes.Count}");
+        Assert.Contains("storeId", body, StringComparison.Ordinal);
+        // No bare ExecuteDelete without StoreId in the same case block — coarse: storeId appears more than delete count.
+        Assert.True(Regex.Matches(body, @"storeId").Count >= deletes.Count);
+    }
+
+    [Fact]
+    public void HostedService_PlatformReason_IsAllowlistedConstant()
+    {
+        var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs");
+        var text = File.ReadAllText(file);
+        Assert.Contains("operational-purge-candidate-sweep", text, StringComparison.Ordinal);
+        Assert.Contains("RunAsPlatform(PlatformSweepReason)", text, StringComparison.Ordinal);
+        Assert.Contains("RunAs(storeId, StoreProcessReason)", text, StringComparison.Ordinal);
+    }
+}
