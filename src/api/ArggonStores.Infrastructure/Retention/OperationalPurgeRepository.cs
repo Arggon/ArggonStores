@@ -326,132 +326,132 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         switch (tableKey)
         {
             case "SaleItems":
-            {
-                var ids = await _db.SaleItems
-                    .Where(i => _db.Sales.Any(s => s.Id == i.SaleId && s.StoreId == storeId))
-                    .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.SaleItems
-                    .Where(i => ids.Contains(i.Id) && _db.Sales.Any(s => s.Id == i.SaleId && s.StoreId == storeId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.SaleItems
+                        .Where(i => _db.Sales.Any(s => s.Id == i.SaleId && s.StoreId == storeId))
+                        .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.SaleItems
+                        .Where(i => ids.Contains(i.Id) && _db.Sales.Any(s => s.Id == i.SaleId && s.StoreId == storeId))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "Sales":
-            {
-                var ids = await _db.Sales.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.Sales.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.Sales.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.Sales.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "CashTransactions":
-            {
-                var ids = await _db.CashTransactions
-                    .Where(t => _db.CashShifts.Any(s => s.Id == t.CashShiftId && s.StoreId == storeId))
-                    .Select(t => t.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.CashTransactions
-                    .Where(t => ids.Contains(t.Id) && _db.CashShifts.Any(s => s.Id == t.CashShiftId && s.StoreId == storeId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.CashTransactions
+                        .Where(t => _db.CashShifts.Any(s => s.Id == t.CashShiftId && s.StoreId == storeId))
+                        .Select(t => t.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.CashTransactions
+                        .Where(t => ids.Contains(t.Id) && _db.CashShifts.Any(s => s.Id == t.CashShiftId && s.StoreId == storeId))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "CashShifts":
-            {
-                var ids = await _db.CashShifts.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.CashShifts.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.CashShifts.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.CashShifts.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StockMovements":
-            {
-                var ids = await _db.StockMovements.Where(m => m.StoreId == storeId).Select(m => m.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.StockMovements.Where(m => ids.Contains(m.Id) && m.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.StockMovements.Where(m => m.StoreId == storeId).Select(m => m.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.StockMovements.Where(m => ids.Contains(m.Id) && m.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "PaymentTransactions":
-            {
-                var purgeable = EcommerceOrderIdsPurgeable(storeId);
-                var ids = await _db.PaymentTransactions
-                    .Where(p => purgeable.Contains(p.EcommerceOrderId))
-                    .Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.PaymentTransactions
-                    .Where(p => ids.Contains(p.Id) && purgeable.Contains(p.EcommerceOrderId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var purgeable = EcommerceOrderIdsPurgeable(storeId);
+                    var ids = await _db.PaymentTransactions
+                        .Where(p => purgeable.Contains(p.EcommerceOrderId))
+                        .Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.PaymentTransactions
+                        .Where(p => ids.Contains(p.Id) && purgeable.Contains(p.EcommerceOrderId))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "EcommerceOrderItems":
-            {
-                var purgeable = EcommerceOrderIdsPurgeable(storeId);
-                var ids = await _db.EcommerceOrderItems
-                    .Where(i => purgeable.Contains(i.EcommerceOrderId))
-                    .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.EcommerceOrderItems
-                    .Where(i => ids.Contains(i.Id) && purgeable.Contains(i.EcommerceOrderId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var purgeable = EcommerceOrderIdsPurgeable(storeId);
+                    var ids = await _db.EcommerceOrderItems
+                        .Where(i => purgeable.Contains(i.EcommerceOrderId))
+                        .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.EcommerceOrderItems
+                        .Where(i => ids.Contains(i.Id) && purgeable.Contains(i.EcommerceOrderId))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "EcommerceOrders":
-            {
-                var purgeable = EcommerceOrderIdsPurgeable(storeId);
-                var ids = await purgeable.Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.EcommerceOrders
-                    .Where(o => ids.Contains(o.Id) && o.StoreId == storeId)
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var purgeable = EcommerceOrderIdsPurgeable(storeId);
+                    var ids = await purgeable.Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.EcommerceOrders
+                        .Where(o => ids.Contains(o.Id) && o.StoreId == storeId)
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "EcommerceCartItems":
-            {
-                var ids = await _db.EcommerceCartItems
-                    .Where(i => _db.EcommerceCarts.Any(c => c.Id == i.EcommerceCartId && c.StoreId == storeId))
-                    .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.EcommerceCartItems
-                    .Where(i => ids.Contains(i.Id) && _db.EcommerceCarts.Any(c => c.Id == i.EcommerceCartId && c.StoreId == storeId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.EcommerceCartItems
+                        .Where(i => _db.EcommerceCarts.Any(c => c.Id == i.EcommerceCartId && c.StoreId == storeId))
+                        .Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.EcommerceCartItems
+                        .Where(i => ids.Contains(i.Id) && _db.EcommerceCarts.Any(c => c.Id == i.EcommerceCartId && c.StoreId == storeId))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
             case "EcommerceCarts":
-            {
-                var ids = await _db.EcommerceCarts.Where(c => c.StoreId == storeId).Select(c => c.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.EcommerceCarts.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.EcommerceCarts.Where(c => c.StoreId == storeId).Select(c => c.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.EcommerceCarts.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StoreProductPrices":
-            {
-                var ids = await _db.StoreProductPrices.Where(p => p.StoreId == storeId).Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.StoreProductPrices.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.StoreProductPrices.Where(p => p.StoreId == storeId).Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.StoreProductPrices.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StoreInventories":
-            {
-                var ids = await _db.StoreInventories.Where(i => i.StoreId == storeId).Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.StoreInventories.Where(i => ids.Contains(i.Id) && i.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.StoreInventories.Where(i => i.StoreId == storeId).Select(i => i.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.StoreInventories.Where(i => ids.Contains(i.Id) && i.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StoreProducts":
-            {
-                var ids = await _db.StoreProducts.Where(p => p.StoreId == storeId).Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.StoreProducts.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.StoreProducts.Where(p => p.StoreId == storeId).Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.StoreProducts.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "ProductPriceHistories":
-            {
-                var ids = await _db.ProductPriceHistories.Where(h => h.StoreId == storeId).Select(h => h.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.ProductPriceHistories.Where(h => ids.Contains(h.Id) && h.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.ProductPriceHistories.Where(h => h.StoreId == storeId).Select(h => h.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.ProductPriceHistories.Where(h => ids.Contains(h.Id) && h.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StoreCustomers":
-            {
-                var ids = await _db.StoreCustomers.Where(c => c.StoreId == storeId).Select(c => c.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.StoreCustomers.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.StoreCustomers.Where(c => c.StoreId == storeId).Select(c => c.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.StoreCustomers.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "MercadoPagoOAuthStates":
-            {
-                var ids = await _db.MercadoPagoOAuthStates.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.MercadoPagoOAuthStates.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.MercadoPagoOAuthStates.Where(s => s.StoreId == storeId).Select(s => s.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.MercadoPagoOAuthStates.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "WebhookEvents":
-            {
-                var ids = await _db.WebhookEvents.Where(w => w.StoreId == storeId).Select(w => w.Id).Take(batchSize).ToListAsync(cancellationToken);
-                if (ids.Count == 0) return 0;
-                return await _db.WebhookEvents.Where(w => ids.Contains(w.Id) && w.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
-            }
+                {
+                    var ids = await _db.WebhookEvents.Where(w => w.StoreId == storeId).Select(w => w.Id).Take(batchSize).ToListAsync(cancellationToken);
+                    if (ids.Count == 0) return 0;
+                    return await _db.WebhookEvents.Where(w => ids.Contains(w.Id) && w.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+                }
             case "StoreSettings":
                 return await _db.StoreSettings.Where(s => s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
             default:
