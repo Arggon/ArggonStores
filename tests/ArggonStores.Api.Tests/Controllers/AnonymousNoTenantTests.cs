@@ -101,6 +101,7 @@ public class AnonymousNoTenantTests
             context,
             new OAuthClient(),
             tenant,
+            new NpgsqlDbExceptionInspector(),
             NullLogger<MercadoPagoOAuthService>.Instance,
             http);
 

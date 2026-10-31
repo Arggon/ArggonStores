@@ -1260,6 +1260,13 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .HasMaxLength(100);
 
+            // #1054: unique among linked stores. Unlinked rows keep NULL (excluded). Built
+            // CONCURRENTLY in AddUniqueMercadoPagoUserIdIndex; filter matches that SQL.
+            entity.HasIndex(x => x.MercadoPagoUserId)
+                .IsUnique()
+                .HasDatabaseName(global::ArggonStores.Domain.Entities.StoreSettings.MercadoPagoUserIdUniqueIndexName)
+                .HasFilter("\"MercadoPagoUserId\" IS NOT NULL");
+
             entity.Property(x => x.MercadoPagoRefreshTokenEncrypted)
                 .IsRequired(false)
                 .HasMaxLength(2000);
