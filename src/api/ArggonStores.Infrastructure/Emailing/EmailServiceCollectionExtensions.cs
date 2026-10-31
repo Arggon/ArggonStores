@@ -9,12 +9,13 @@ public static class EmailServiceCollectionExtensions
 {
     /// <summary>
     /// Binds <see cref="EmailOptions"/> and registers <see cref="IEmailSender"/>.
-    /// Default provider is Off (no-op). Smtp is selected only when configured.
+    /// Default provider is Off (no-op). Log / Smtp are selected when configured.
     /// </summary>
     public static IServiceCollection AddEmailSender(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailProviderEnvironmentValidator>();
         services.AddOptions<EmailOptions>().ValidateOnStart();
 
         services.AddSingleton<ISmtpClientFactory, SystemNetSmtpClientFactory>();
@@ -26,6 +27,7 @@ public static class EmailServiceCollectionExtensions
             return options.Provider switch
             {
                 EmailProvider.Smtp => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
+                EmailProvider.Log => ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp),
                 _ => ActivatorUtilities.CreateInstance<NoOpEmailSender>(sp),
             };
         });
