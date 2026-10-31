@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using ArggonStores.Application.Email;
 using ArggonStores.Infrastructure.Emailing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -75,6 +76,67 @@ public class SmtpEmailSenderTests
         }
     }
 
+
+    [Fact]
+    public async Task SendAsync_LogsMaskedTo_NotRawSubject()
+    {
+        var logger = new ListLogger<SmtpEmailSender>();
+        var capture = new CapturingSmtpClientFactory();
+        var sender = new SmtpEmailSender(
+            Options.Create(new EmailOptions
+            {
+                Provider = EmailProvider.Smtp,
+                FromAddress = "noreply@example.com",
+                Smtp = new SmtpEmailOptions { Host = "localhost", Port = 25, UseStartTls = false },
+            }),
+            capture,
+            logger);
+
+        await sender.SendAsync(new EmailMessage
+        {
+            To = "merchant@example.com",
+            Subject = "Trial ends in 7 days",
+            MessageType = "trial-reminder-7d",
+            HtmlBody = "<p>x</p>",
+        });
+
+        var entry = Assert.Single(logger.Entries, e => e.Level == LogLevel.Information);
+        Assert.Contains("m***@e***.com", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("trial-reminder-7d", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("merchant@example.com", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trial ends in 7 days", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendAsync_OnFailure_ReturnsGenericError_WithoutRelayDetail()
+    {
+        var logger = new ListLogger<SmtpEmailSender>();
+        var sender = new SmtpEmailSender(
+            Options.Create(new EmailOptions
+            {
+                Provider = EmailProvider.Smtp,
+                FromAddress = "noreply@example.com",
+                Smtp = new SmtpEmailOptions { Host = "localhost", Port = 25, UseStartTls = false },
+            }),
+            new ThrowingSmtpClientFactory(),
+            logger);
+
+        var result = await sender.SendAsync(new EmailMessage
+        {
+            To = "merchant@example.com",
+            Subject = "secret subject",
+            MessageType = "trial-reminder-7d",
+            HtmlBody = "<p>x</p>",
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("SMTP send failed.", result.Error);
+        Assert.DoesNotContain("relay-secret", result.Error!, StringComparison.Ordinal);
+        var entry = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
+        Assert.Contains("m***@e***.com", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret subject", entry.Message, StringComparison.Ordinal);
+    }
+
     private static SmtpEmailSender CreateSender(ISmtpClientFactory factory)
     {
         var options = Options.Create(new EmailOptions
@@ -132,6 +194,39 @@ public class SmtpEmailSenderTests
             }
 
             return clone;
+        }
+    }
+
+    private sealed class ThrowingSmtpClientFactory : ISmtpClientFactory
+    {
+        public ISmtpClient Create(SmtpEmailOptions smtp) => new ThrowingSmtpClient();
+    }
+
+    private sealed class ThrowingSmtpClient : ISmtpClient
+    {
+        public Task SendMailAsync(MailMessage message, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("relay-secret detail must not surface");
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
         }
     }
 }

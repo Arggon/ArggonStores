@@ -9,7 +9,7 @@ selected by `Email:Provider`.
 | Value | Implementation | When to use |
 |---|---|---|
 | `Off` (default) | `NoOpEmailSender` | CI, tests, and any environment until a real relay is configured. Silently succeeds. |
-| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker. Logs envelope + body byte lengths at Information (not body content). |
+| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker only. Logs masked recipient + MessageType + body byte lengths. **Rejected** outside Development/Testing (`ValidateOnStart`). |
 | `Smtp` | `SmtpEmailSender` | Real SMTP relay (SendGrid recommended) or the Aspire Mailpit container in local AppHost. |
 
 Config section: `Email` (`Email__*` env vars). Secrets (`Email__Smtp__Password`)
@@ -21,7 +21,8 @@ come from env / Key Vault — never commit real credentials.
 
 `appsettings.Development.json` sets `Email:Provider=Log` with
 `FromAddress=dev@localhost`. Watch the API console for
-`Email Provider=Log: sink …` lines when a caller invokes `IEmailSender`.
+`Email Provider=Log: sink …` lines (masked `To`, `MessageType`, body sizes — never raw Subject).
+Setting `Log` in Staging/Production fails host startup.
 
 ### Aspire AppHost (Mailpit)
 

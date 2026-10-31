@@ -1,7 +1,6 @@
 using ArggonStores.Infrastructure.Emailing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Emailing;
@@ -55,10 +54,11 @@ public class EmailProviderOffWarningServiceTests
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
     }
 
-
     [Fact]
-    public async Task StartAsync_LogInProduction_LogsWarning()
+    public async Task StartAsync_LogInProduction_DoesNotWarn()
     {
+        // Log is fail-closed by EmailProviderEnvironmentValidator; the warning service
+        // only cares about Off and must not treat Log as warn-only.
         var logger = new ListLogger<EmailProviderOffWarningService>();
         var svc = new EmailProviderOffWarningService(
             Options.Create(new EmailOptions
@@ -67,26 +67,6 @@ public class EmailProviderOffWarningServiceTests
                 FromAddress = "dev@localhost",
             }),
             new StubHostEnvironment("Production"),
-            logger);
-
-        await svc.StartAsync(CancellationToken.None);
-
-        Assert.Contains(
-            logger.Entries,
-            e => e.Level == LogLevel.Warning && e.Message.Contains("Email:Provider is Log", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task StartAsync_LogInDevelopment_DoesNotWarn()
-    {
-        var logger = new ListLogger<EmailProviderOffWarningService>();
-        var svc = new EmailProviderOffWarningService(
-            Options.Create(new EmailOptions
-            {
-                Provider = EmailProvider.Log,
-                FromAddress = "dev@localhost",
-            }),
-            new StubHostEnvironment("Development"),
             logger);
 
         await svc.StartAsync(CancellationToken.None);

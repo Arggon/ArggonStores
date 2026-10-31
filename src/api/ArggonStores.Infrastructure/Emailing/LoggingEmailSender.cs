@@ -6,10 +6,10 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
-/// Dev sink for <c>Email:Provider=Log</c>. Emits an Information log with envelope
-/// metadata and body byte lengths (not body content) so local callers can verify the
-/// pipeline without a relay. Do not use in Production — see
-/// <see cref="EmailProviderOffWarningService"/>.
+/// Dev sink for <c>Email:Provider=Log</c>. Emits an Information log with a masked
+/// recipient, non-PII <see cref="EmailMessage.MessageType"/>, and body byte lengths
+/// (not body content or Subject). Rejected outside Development/Testing by
+/// <see cref="EmailProviderEnvironmentValidator"/>.
 /// </summary>
 public sealed class LoggingEmailSender(
     IOptions<EmailOptions> options,
@@ -26,10 +26,10 @@ public sealed class LoggingEmailSender(
         var textBytes = message.TextBody is null ? 0 : Encoding.UTF8.GetByteCount(message.TextBody);
 
         logger.LogInformation(
-            "Email Provider=Log: sink To={To} From={From} Subject={Subject} HtmlBytes={HtmlBytes} TextBytes={TextBytes}",
-            message.To,
-            from,
-            message.Subject,
+            "Email Provider=Log: sink To={To} From={From} MessageType={MessageType} HtmlBytes={HtmlBytes} TextBytes={TextBytes}",
+            EmailLogRedaction.MaskEmail(message.To),
+            EmailLogRedaction.MaskEmail(from),
+            EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType),
             htmlBytes,
             textBytes);
 

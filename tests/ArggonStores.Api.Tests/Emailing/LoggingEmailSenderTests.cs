@@ -2,6 +2,7 @@ using ArggonStores.Application.Email;
 using ArggonStores.Infrastructure.Emailing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -10,7 +11,7 @@ namespace ArggonStores.Tests.Emailing;
 public class LoggingEmailSenderTests
 {
     [Fact]
-    public async Task SendAsync_LogsEnvelope_AndReturnsSuccess()
+    public async Task SendAsync_LogsMaskedEnvelope_NotRawToOrSubject()
     {
         var logger = new ListLogger<LoggingEmailSender>();
         var sender = new LoggingEmailSender(
@@ -25,18 +26,20 @@ public class LoggingEmailSenderTests
         {
             To = "merchant@example.com",
             Subject = "Trial ends in 7 days",
+            MessageType = "trial-reminder-7d",
             HtmlBody = "<p>Reminder</p>",
             TextBody = "Reminder",
         });
 
         Assert.True(result.Succeeded);
         Assert.Equal("log", result.ProviderMessageId);
-        Assert.Contains(
-            logger.Entries,
-            e => e.Level == LogLevel.Information
-                 && e.Message.Contains("Provider=Log", StringComparison.Ordinal)
-                 && e.Message.Contains("merchant@example.com", StringComparison.Ordinal)
-                 && e.Message.Contains("Trial ends in 7 days", StringComparison.Ordinal));
+
+        var entry = Assert.Single(logger.Entries, e => e.Level == LogLevel.Information);
+        Assert.Contains("Provider=Log", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("m***@e***.com", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("trial-reminder-7d", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("merchant@example.com", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trial ends in 7 days", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -44,6 +47,7 @@ public class LoggingEmailSenderTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment("Development"));
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -57,6 +61,15 @@ public class LoggingEmailSenderTests
 
         var sender = sp.GetRequiredService<IEmailSender>();
         Assert.IsType<LoggingEmailSender>(sender);
+    }
+
+    private sealed class StubHostEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "test";
+        public string ContentRootPath { get; set; } = "/";
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; }
+            = new Microsoft.Extensions.FileProviders.NullFileProvider();
     }
 
     private sealed class ListLogger<T> : ILogger<T>

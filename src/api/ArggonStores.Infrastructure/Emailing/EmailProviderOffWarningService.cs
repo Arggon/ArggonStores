@@ -5,9 +5,10 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
-/// Startup warning when <c>Email:Provider</c> is <see cref="EmailProvider.Off"/> or
-/// <see cref="EmailProvider.Log"/> outside Development/Testing so a forgotten sink
-/// does not silently drop (or only log) transactional mail in prod/staging.
+/// Startup warning when <c>Email:Provider</c> is <see cref="EmailProvider.Off"/>
+/// outside Development/Testing so a forgotten provider config does not silently drop
+/// transactional mail in prod/staging. <see cref="EmailProvider.Log"/> is rejected
+/// by <see cref="EmailProviderEnvironmentValidator"/> instead of warned.
 /// </summary>
 public sealed class EmailProviderOffWarningService(
     IOptions<EmailOptions> options,
@@ -16,8 +17,7 @@ public sealed class EmailProviderOffWarningService(
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var provider = options.Value.Provider;
-        if (provider is not (EmailProvider.Off or EmailProvider.Log))
+        if (options.Value.Provider != EmailProvider.Off)
         {
             return Task.CompletedTask;
         }
@@ -28,19 +28,9 @@ public sealed class EmailProviderOffWarningService(
             return Task.CompletedTask;
         }
 
-        if (provider == EmailProvider.Log)
-        {
-            logger.LogWarning(
-                "Email:Provider is Log in environment {EnvironmentName}; transactional emails are logged only and never delivered. Use Smtp (e.g. SendGrid) for real delivery.",
-                environment.EnvironmentName);
-        }
-        else
-        {
-            logger.LogWarning(
-                "Email:Provider is Off in environment {EnvironmentName}; transactional emails will be silently dropped until a real provider is configured.",
-                environment.EnvironmentName);
-        }
-
+        logger.LogWarning(
+            "Email:Provider is Off in environment {EnvironmentName}; transactional emails will be silently dropped until a real provider is configured.",
+            environment.EnvironmentName);
         return Task.CompletedTask;
     }
 

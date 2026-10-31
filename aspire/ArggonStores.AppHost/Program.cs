@@ -228,7 +228,7 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
 if (!builder.ExecutionContext.IsPublishMode
     && builder.Environment.EnvironmentName == "Development")
 {
-    var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.27.3")
+    var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.33.0")
         .WithEndpoint(port: 1025, targetPort: 1025, name: "smtp", scheme: "tcp")
         .WithHttpEndpoint(port: 8025, targetPort: 8025, name: "ui")
         .ExcludeFromManifest();
