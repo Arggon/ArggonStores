@@ -1,8 +1,8 @@
 # Anexo A — Encargado de tratamiento (Ley 25.326 art. 25) (borrador)
 
-> **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe.
+> **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-10-31-draft-1062`. Última actualización: 31/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-31-draft-2`. Última actualización: 31/10/2026 (America/Buenos_Aires).
 >
 > Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 (cláusulas modelo de transferencia).
 
@@ -39,7 +39,7 @@ ArggonStores **no** usa esos datos para fines propios ajenos al servicio (por ej
 | Venta en el punto de venta | Identificación del cliente asociado (si la hay) y nombre en el ticket | Clientes asociados a la venta | Punto de venta |
 | Metadatos de pago | Proveedor de pagos (Mercado Pago), montos, identificadores de la operación y estado; **sin número de tarjeta ni código de seguridad** | Relacionados al pedido o a la venta | Avisos y API de Mercado Pago |
 
-**Fuera de este Anexo (ArggonStores es responsable, no encargado):** cuentas de comprador del marketplace, cuentas de Manager y cajero, y datos de facturación de la suscripción al servicio de ArggonStores.
+**Fuera de este Anexo (ArggonStores es responsable, no encargado):** cuentas de comprador del marketplace, cuentas del personal de la tienda (gestión y caja), y datos de facturación de la suscripción al servicio de ArggonStores.
 
 El detalle campo a campo de qué es obligatorio u opcional para el deber de información del art. 6 se completa en la Política de Privacidad y en el inventario interno; este Anexo describe las categorías del encargo.
 
@@ -101,7 +101,7 @@ ArggonStores avisará al Comercio **por correo electrónico** a la dirección re
 
 ## A.8 Conservación, exportación, devolución y destrucción
 
-8.1. **Conservación operativa (política en Términos / Privacidad):** tras suspensión por fin de prueba sin medio de pago, los datos operativos del Comercio (catálogo, pedidos, configuración, cuenta) se conservan **noventa (90) días** desde la suspensión, con aviso de al menos siete (7) días por correo y en la aplicación antes de eliminar. Durante esos **noventa (90) días** posteriores a la suspensión, el encargo **continúa** a los solos fines de conservación, acceso, exportación y eventual reactivación; no habilita usos nuevos. La destrucción operativa al vencimiento se ejecuta por un proceso automatizado de depuración, sujeto a que El Comercio haya podido exportar y a las exclusiones del §8.1 bis, y se rige además por el §8.5 y por los Términos.
+8.1. **Conservación operativa (política en Términos / Privacidad):** tras suspensión por fin de prueba sin medio de pago, los datos operativos del Comercio (catálogo, pedidos, configuración, cuenta) se conservan **noventa (90) días** desde la suspensión, con aviso de al menos siete (7) días por correo y en la aplicación antes de eliminar. Durante esos **noventa (90) días** posteriores a la suspensión, el encargo **continúa** a los solos fines de conservación, acceso, exportación y eventual reactivación; no habilita usos nuevos. La destrucción operativa al vencimiento está prevista mediante un proceso automatizado **controlado** (exportación previa del Comercio, exclusiones del §8.1 bis y salvaguardas de la Plataforma). Ese proceso **no está habilitado por defecto en producción**; solo corre cuando la Plataforma lo activa de forma expresa bajo esas salvaguardas. Hasta entonces, la conservación y la destrucción se rigen por este Anexo, los Términos y la activación operativa de la Plataforma.
 
 8.1 bis. **Evidencia de aceptación del Acuerdo y de este Anexo:** los registros de aceptación (versión, huella digital del texto, idioma, rol, casilla y fecha) y los textos publicados aceptados **quedan fuera** de la depuración operativa a noventa (90) días y del borrado en cascada de la tienda. Se conservan hasta **cinco (5) años después de que termine la relación comercial** (plazo provisional alineado al CCyC art. 2560, sujeto a confirmación profesional), luego se destruyen con un proceso auditado. La dirección IP y el agente de usuario se registran solo como evidencia de aceptación.
 

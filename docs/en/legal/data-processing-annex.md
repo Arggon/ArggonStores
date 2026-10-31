@@ -1,8 +1,8 @@
 # Annex A — Data processing terms (Ley 25.326 art. 25) (draft)
 
-> **Draft — not in force in production.** Subject to review by a licensed Argentine lawyer. Does not publish or bind until Legal reviews it and Gonzalo approves.
+> **Draft — not in force in production.** Subject to review by a licensed Argentine lawyer. Does not publish or bind until Legal reviews it and it is approved for publication.
 >
-> Draft version: `2026-10-31-draft-1062`. Last updated: 31/10/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-31-draft-2`. Last updated: 31/10/2026 (America/Buenos_Aires).
 >
 > Annex to the [Merchant Agreement](merchant-agreement.md). Sources: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018; AAIP Res. 198/2023.
 
@@ -39,7 +39,7 @@ ArggonStores does **not** use that data for its own purposes unrelated to the se
 | Point-of-sale sale | Linked customer identity (if any) and name on the ticket | Customers linked to a sale | Point of sale |
 | Payment metadata | Payment provider (Mercado Pago), amounts, operation identifiers and status; **no card number or security code** | Related to the order or sale | Mercado Pago notices and API |
 
-**Outside this Annex (ArggonStores is controller):** marketplace shopper accounts, Manager and cashier accounts, and SaaS subscription billing data for ArggonStores.
+**Outside this Annex (ArggonStores is controller):** marketplace shopper accounts, store staff accounts (management and cashier), and SaaS subscription billing data for ArggonStores.
 
 Field-by-field mandatory/optional detail for Ley 25.326 art. 6 lives in the Privacy Policy and the internal inventory; this Annex describes the processing categories.
 
@@ -101,7 +101,7 @@ ArggonStores will email the Merchant at the registered address **at least fiftee
 
 ## A.8 Retention, export, return and destruction
 
-8.1. **Operational retention (Terms / Privacy policy):** after suspension for end-of-trial without a payment method, operational Merchant data (catalog, orders, configuration, account) is kept for **ninety (90) days** from suspension, with at least seven (7) days' email and in-app notice before deletion. During those **ninety (90) days** after suspension, the processing mandate **continues** solely for retention, access, export and possible reactivation; it does not authorize new uses. Operational destruction at the end of that window runs through an automated purge process, subject to the Merchant having had a chance to export and to the exclusions in §8.1 bis, and also follows §8.5 and the Terms.
+8.1. **Operational retention (Terms / Privacy policy):** after suspension for end-of-trial without a payment method, operational Merchant data (catalog, orders, configuration, account) is kept for **ninety (90) days** from suspension, with at least seven (7) days' email and in-app notice before deletion. During those **ninety (90) days** after suspension, the processing mandate **continues** solely for retention, access, export and possible reactivation; it does not authorize new uses. Operational destruction at the end of that window is provided for through a **controlled** automated process (prior Merchant export, §8.1 bis exclusions, and Platform safeguards). That process is **not enabled by default in production**; it runs only when the Platform expressly turns it on under those safeguards. Until then, retention and destruction follow this Annex, the Terms and the Platform's operational activation.
 
 8.1 bis. **Agreement and Annex acceptance evidence:** acceptance records (version, text fingerprint, locale, role, checkbox label and timestamp) and the published texts that were accepted are **excluded** from the ninety-day operational purge and from store-delete cascades. They are kept until **five (5) years after the commercial relationship ends** (provisional period aligned with CCyC art. 2560, subject to professional confirmation), then destroyed under an audited process. IP address and user agent are stored only as acceptance evidence.
 

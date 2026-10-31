@@ -139,8 +139,8 @@ public class MerchantAgreementAcceptanceServiceTests
     [Fact]
     public async Task GetStatus_OnlyDraft744DpaAcceptance_DpaCurrentFalse()
     {
-        // Security P3 twin for #1062: a store that accepted only the superseded DPA draft-744
-        // must not report DpaCurrent while Options point at draft-1062.
+        // Security P3 twin for #1062 / draft-2: a store that accepted only the superseded DPA draft-744
+        // must not report DpaCurrent while Options point at draft-2.
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;

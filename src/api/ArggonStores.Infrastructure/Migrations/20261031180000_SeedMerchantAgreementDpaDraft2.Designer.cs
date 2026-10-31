@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261031180000_SeedMerchantAgreementDpaDraft1062")]
-    partial class SeedMerchantAgreementDpaDraft1062
+    [Migration("20261031180000_SeedMerchantAgreementDpaDraft2")]
+    partial class SeedMerchantAgreementDpaDraft2
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
