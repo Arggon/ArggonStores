@@ -26,10 +26,12 @@ public class BillingCancelGateTests
             SubscriptionsEnabled = subscriptionsEnabled,
             SelfServiceCancelEnabled = selfServiceCancelEnabled,
         });
+        var startPreapproval = new Mock<IStartPreapprovalHandler>(MockBehavior.Strict);
         return new BillingController(
             accessCache.Object,
             evaluator.Object,
             queries.Object,
+            startPreapproval.Object,
             billing,
             TimeProvider.System);
     }

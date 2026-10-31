@@ -1,21 +1,66 @@
+using System.IdentityModel.Tokens.Jwt;
+using JwtClaims = System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
 /// <summary>
-/// F12 / A9 — pin tid/iss/aud and reject staff azp on every PlatformAdmin token.
-/// Also rejects StoreId on the admin principal at the token gate (A4 fail-closed).
+/// F12 / A9 / F6 — pin tid/iss/aud, reject staff azp, reject StoreId, reject groups overage,
+/// and enforce ≤15m access-token max age on every PlatformAdmin token.
 /// </summary>
 public static class PlatformAdminTokenValidation
 {
+    /// <summary>
+    /// F6 — ClockSkew ~30s; reject when (exp − iat) &gt; 15m or (utcNow − iat) &gt; 15m (plus skew).
+    /// Used on both Testing (HMAC) and non-Testing (Entra) paths.
+    /// </summary>
+    public static bool ValidateLifetime(
+        DateTime? notBefore,
+        DateTime? expires,
+        SecurityToken securityToken,
+        TokenValidationParameters validationParameters)
+    {
+        if (!expires.HasValue)
+            return false;
+
+        var skew = validationParameters.ClockSkew;
+        var now = DateTime.UtcNow;
+
+        if (expires.Value.ToUniversalTime() + skew < now)
+            return false;
+
+        if (notBefore.HasValue && notBefore.Value.ToUniversalTime() - skew > now)
+            return false;
+
+        var issued = TryReadIssuedAt(securityToken) ?? notBefore?.ToUniversalTime();
+        if (!issued.HasValue)
+            return false;
+
+        var issuedUtc = issued.Value.ToUniversalTime();
+        var max = PlatformAdminOptions.MaxAccessTokenLifetime;
+
+        if (now - issuedUtc > max + skew)
+            return false;
+
+        if (expires.Value.ToUniversalTime() - issuedUtc > max + skew)
+            return false;
+
+        return true;
+    }
+
     public static Task OnTokenValidated(TokenValidatedContext context)
     {
         var options = context.HttpContext.RequestServices
-            .GetRequiredService<IOptions<PlatformAdminOptions>>().Value;
+            .GetRequiredService<IOptionsMonitor<PlatformAdminOptions>>().CurrentValue;
+        var logger = context.HttpContext.RequestServices
+            .GetService<ILoggerFactory>()
+            ?.CreateLogger("ArggonStores.Api.Auth.PlatformAdmin");
 
         var principal = context.Principal;
         if (principal is null)
@@ -34,7 +79,7 @@ public static class PlatformAdminTokenValidation
         }
 
         var issuer = principal.FindFirst("iss")?.Value
-                     ?? principal.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Iss)?.Value;
+                     ?? principal.FindFirst(JwtClaims.Iss)?.Value;
         var expectedIssuer = options.ResolveIssuer();
         if (string.IsNullOrWhiteSpace(issuer) ||
             !string.Equals(issuer.TrimEnd('/'), expectedIssuer.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
@@ -49,9 +94,8 @@ public static class PlatformAdminTokenValidation
             return Task.CompletedTask;
         }
 
-        // Audience: JwtBearer ValidAudience already checked; also reject forbidden staff audiences on the principal.
         var audiences = principal.FindAll("aud")
-            .Concat(principal.FindAll(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Aud))
+            .Concat(principal.FindAll(JwtClaims.Aud))
             .Select(c => c.Value)
             .ToList();
         if (options.ForbiddenAudiences is { Length: > 0 })
@@ -71,7 +115,6 @@ public static class PlatformAdminTokenValidation
         if (!string.IsNullOrWhiteSpace(options.Audience) &&
             !audiences.Any(a => string.Equals(a, options.Audience.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            // When JwtBearer ValidateAudience is on this is redundant; keeps Testing SignatureValidator honest.
             context.Fail("PlatformAdmin token audience does not match PlatformAdmin:Audience (F12/A9).");
             return Task.CompletedTask;
         }
@@ -89,14 +132,27 @@ public static class PlatformAdminTokenValidation
             }
         }
 
-        // A4 — fail closed if StoreId appears on an admin token.
         if (principal.FindFirst("StoreId") is not null)
         {
             context.Fail("PlatformAdmin principal must not carry StoreId (P2-2/A4).");
             return Task.CompletedTask;
         }
 
-        // Ensure AuthenticationType is the PlatformAdmin scheme so the policy can bind to it (F18).
+        // M4 / Architect M2 — groups overage fail closed (no Graph expansion). Explicit reject
+        // when overage markers are present without a usable groups match for PlatformAdmin:GroupId.
+        var groupId = options.GroupId?.Trim();
+        var groupClaims = principal.FindAll(PlatformAdminAuthDefaults.GroupsClaimType).ToList();
+        var inGroup = !string.IsNullOrEmpty(groupId) &&
+                      groupClaims.Any(c => string.Equals(c.Value, groupId, StringComparison.OrdinalIgnoreCase));
+        if (HasGroupsOverageMarker(principal) && !inGroup)
+        {
+            logger?.LogWarning(
+                "PlatformAdmin token rejected: groups overage marker without usable groups match (path={Path}).",
+                context.HttpContext.Request.Path.Value);
+            context.Fail("PlatformAdmin token carries groups overage without a usable groups claim (no Graph).");
+            return Task.CompletedTask;
+        }
+
         if (principal.Identity is ClaimsIdentity identity &&
             !string.Equals(identity.AuthenticationType, PlatformAdminAuthDefaults.AuthenticationScheme, StringComparison.Ordinal))
         {
@@ -109,5 +165,43 @@ public static class PlatformAdminTokenValidation
         }
 
         return Task.CompletedTask;
+    }
+
+    public static bool HasGroupsOverageMarker(ClaimsPrincipal principal)
+    {
+        foreach (var claimType in PlatformAdminAuthDefaults.GroupsOverageClaimTypes)
+        {
+            if (principal.FindFirst(claimType) is not null)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static DateTime? TryReadIssuedAt(SecurityToken securityToken)
+    {
+        if (securityToken is JwtSecurityToken jwtSec)
+        {
+            // Prefer IssuedAt (IdentityModel 7+); fall back to raw iat seconds.
+            if (jwtSec.Payload.IssuedAt != default)
+                return DateTime.SpecifyKind(jwtSec.Payload.IssuedAt, DateTimeKind.Utc);
+            if (jwtSec.Payload.TryGetValue(JwtClaims.Iat, out var raw))
+            {
+                if (raw is long l)
+                    return DateTimeOffset.FromUnixTimeSeconds(l).UtcDateTime;
+                if (raw is int i)
+                    return DateTimeOffset.FromUnixTimeSeconds(i).UtcDateTime;
+                if (raw is string s && long.TryParse(s, out var parsed))
+                    return DateTimeOffset.FromUnixTimeSeconds(parsed).UtcDateTime;
+            }
+        }
+
+        if (securityToken is JsonWebToken jwtWeb)
+        {
+            if (jwtWeb.TryGetPayloadValue<long>(JwtClaims.Iat, out var iatUnix))
+                return DateTimeOffset.FromUnixTimeSeconds(iatUnix).UtcDateTime;
+        }
+
+        return null;
     }
 }

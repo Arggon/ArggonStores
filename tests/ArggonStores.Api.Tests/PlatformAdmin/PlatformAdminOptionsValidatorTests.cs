@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>A9 — startup refuses multi-tenant authority config (F12).</summary>
+/// <summary>A9 — startup refuses multi-tenant authority config (F12); GroupId GUID pin (#1101).</summary>
 public class PlatformAdminOptionsValidatorTests
 {
     private readonly PlatformAdminOptionsValidator _validator = new();
@@ -53,7 +53,26 @@ public class PlatformAdminOptionsValidatorTests
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures!, f => f.Contains("TenantId", StringComparison.Ordinal));
         Assert.Contains(result.Failures!, f => f.Contains("Audience", StringComparison.Ordinal));
-        Assert.Contains(result.Failures!, f => f.Contains("AdminGroupId", StringComparison.Ordinal));
+        Assert.Contains(result.Failures!, f => f.Contains("GroupId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Enabled_WithDisplayNameGroupId_Fails()
+    {
+        var tid = "22222222-2222-2222-2222-222222222222";
+        var options = new PlatformAdminOptions
+        {
+            Enabled = true,
+            TenantId = tid,
+            Audience = "api://arggonstores-platform-admin",
+            GroupId = "Platform Admins",
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, f => f.Contains("GroupId", StringComparison.Ordinal)
+                                               && f.Contains("GUID", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -65,7 +84,7 @@ public class PlatformAdminOptionsValidatorTests
             Enabled = true,
             TenantId = tid,
             Audience = "api://arggonstores-platform-admin",
-            AdminGroupId = "33333333-3333-3333-3333-333333333333",
+            GroupId = "33333333-3333-3333-3333-333333333333",
         };
 
         var result = _validator.Validate(Options.DefaultName, options);

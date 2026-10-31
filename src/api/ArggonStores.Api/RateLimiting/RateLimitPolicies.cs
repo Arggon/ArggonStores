@@ -20,6 +20,7 @@ internal static class RateLimitPolicies
     public const string AuthenticatedApi = "AuthenticatedApiPolicy";
     public const string Webhook = "WebhookPolicy";
     public const string DataExport = "DataExportPolicy";
+    public const string BillingPreapproval = "BillingPreapprovalPolicy";
 
     /// <summary>Fallback policy reported on rejections when the endpoint carries no explicit policy.</summary>
     public const string Default = Login;

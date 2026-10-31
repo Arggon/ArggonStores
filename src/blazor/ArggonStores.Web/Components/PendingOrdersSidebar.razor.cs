@@ -235,8 +235,8 @@ public partial class PendingOrdersSidebar
         string.Equals(order?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
     private string ConfirmButtonClass => confirmingAction?.Status == "Cancelled"
-        ? "flex-1 py-2 rounded-lg bg-error text-on-error hover:bg-error/90 text-sm font-medium transition-colors"
-        : "flex-1 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-sm font-medium transition-colors";
+        ? "flex-1 min-h-[44px] py-2 rounded-lg bg-error text-on-error hover:bg-error/90 text-sm font-medium transition-colors"
+        : "flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-sm font-medium transition-colors";
 
     private async Task ResolveDisplayZoneAsync()
     {

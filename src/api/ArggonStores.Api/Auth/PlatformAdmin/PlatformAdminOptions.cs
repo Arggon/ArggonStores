@@ -4,6 +4,7 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 /// ADR-0010 F12 / F19 — PlatformAdmin Entra validation and prod kill switch.
 /// Defaults fail-closed: <see cref="Enabled"/> is false until explicitly armed.
 /// Tenant id / issuer / audience / group id come from config (never hardcoded secrets).
+/// Config key for the admin Application Group object id is <c>PlatformAdmin:GroupId</c> (#1101 F3).
 /// </summary>
 public sealed class PlatformAdminOptions
 {
@@ -23,8 +24,11 @@ public sealed class PlatformAdminOptions
     /// <summary>Dedicated admin API audience (app id URI or client id). Separate from staff/storefront (F12).</summary>
     public string Audience { get; set; } = "";
 
-    /// <summary>Entra security-group object id that grants PlatformAdmin (validated via the <c>groups</c> claim).</summary>
-    public string AdminGroupId { get; set; } = "";
+    /// <summary>
+    /// Entra Application Group object id that grants PlatformAdmin (OID in the <c>groups</c> claim only —
+    /// never a display name, never Graph backfill). Bound from <c>PlatformAdmin:GroupId</c>.
+    /// </summary>
+    public string GroupId { get; set; } = "";
 
     /// <summary>
     /// Staff / storefront JWT audiences that must be rejected on the admin scheme (foreign audience, F12 / A9).
@@ -36,6 +40,12 @@ public sealed class PlatformAdminOptions
     /// Empty by default until S2-apply records the live staff app id.
     /// </summary>
     public string[] ForbiddenAuthorizedParties { get; set; } = [];
+
+    /// <summary>Maximum allowed access-token lifetime (F6). Tokens with (exp − iat) above this are rejected.</summary>
+    public static readonly TimeSpan MaxAccessTokenLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>Clock skew applied to lifetime checks (F6). Kept small so a long-lived issuer cannot stretch validity.</summary>
+    public static readonly TimeSpan AccessTokenClockSkew = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Resolved single-tenant authority. Prefer <see cref="Authority"/> when set; otherwise derive from <see cref="TenantId"/>.

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
@@ -10,23 +11,24 @@ public sealed class PlatformAdminRequirement : IAuthorizationRequirement
 }
 
 /// <summary>
-/// Requires: authenticated via the PlatformAdmin scheme, admin group claim present,
+/// Requires: authenticated via the PlatformAdmin scheme, <c>groups</c> ∋ <c>PlatformAdmin:GroupId</c>,
 /// no StoreId (P2-2 / A4), kill switch on (F19).
 /// </summary>
 public sealed class PlatformAdminAuthorizationHandler : AuthorizationHandler<PlatformAdminRequirement>
 {
-    private readonly PlatformAdminOptions _options;
+    private readonly IOptionsMonitor<PlatformAdminOptions> _options;
 
-    public PlatformAdminAuthorizationHandler(Microsoft.Extensions.Options.IOptions<PlatformAdminOptions> options)
+    public PlatformAdminAuthorizationHandler(IOptionsMonitor<PlatformAdminOptions> options)
     {
-        _options = options.Value;
+        _options = options;
     }
 
     protected override Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         PlatformAdminRequirement requirement)
     {
-        if (!_options.Enabled)
+        var opts = _options.CurrentValue;
+        if (!opts.Enabled)
             return Task.CompletedTask;
 
         var user = context.User;
@@ -44,7 +46,7 @@ public sealed class PlatformAdminAuthorizationHandler : AuthorizationHandler<Pla
         if (user.FindFirst("StoreId") is not null || adminIdentity.FindFirst("StoreId") is not null)
             return Task.CompletedTask;
 
-        var groupId = _options.AdminGroupId?.Trim();
+        var groupId = opts.GroupId?.Trim();
         if (string.IsNullOrEmpty(groupId))
             return Task.CompletedTask;
 

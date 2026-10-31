@@ -14,7 +14,7 @@
                      OnClose="HandleClose">
             <div class="flex items-center justify-between mb-4">
                 <h2 id="@titleId" class="text-xl font-bold text-on-surface">Gestionar categorías</h2>
-                <button @onclick="HandleClose" data-testid="category-modal-close" aria-label="Cerrar" class="text-on-surface-variant hover:text-on-surface">
+                <button @onclick="HandleClose" data-testid="category-modal-close" aria-label="Cerrar" class="min-h-11 min-w-11 inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>
@@ -43,10 +43,10 @@
                         }
 
                         <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-primary rounded-lg hover:bg-primary/10">
+                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="min-h-11 min-w-11 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary rounded-lg hover:bg-primary/10">
                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                             </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10">
+                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="min-h-11 min-w-11 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                             </button>
                         </div>

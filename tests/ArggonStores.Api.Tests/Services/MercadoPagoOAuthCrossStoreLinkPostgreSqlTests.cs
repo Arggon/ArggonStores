@@ -159,6 +159,7 @@ public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
             db,
             new OAuthClient(),
             tenant,
+            new NpgsqlDbExceptionInspector(),
             NullLogger<MercadoPagoOAuthService>.Instance,
             new HttpClient(handler));
     }

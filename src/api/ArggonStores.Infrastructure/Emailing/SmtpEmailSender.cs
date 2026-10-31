@@ -34,13 +34,21 @@ public sealed class SmtpEmailSender(
             cancellationToken.ThrowIfCancellationRequested();
             await client.SendMailAsync(mail, cancellationToken).ConfigureAwait(false);
 
-            logger.LogInformation("SMTP email accepted for To={To} Subject={Subject}", message.To, message.Subject);
+            logger.LogInformation(
+                "SMTP email accepted for To={To} MessageType={MessageType}",
+                EmailLogRedaction.MaskEmail(message.To),
+                EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
             return EmailSendResult.Ok();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "SMTP email failed for To={To} Subject={Subject}", message.To, message.Subject);
-            return EmailSendResult.Fail(ex.Message);
+            logger.LogError(
+                ex,
+                "SMTP email failed for To={To} MessageType={MessageType}",
+                EmailLogRedaction.MaskEmail(message.To),
+                EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
+            // Do not surface relay exception text to callers (may include host/auth detail).
+            return EmailSendResult.Fail("SMTP send failed.");
         }
     }
 

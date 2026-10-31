@@ -10,13 +10,15 @@ using Microsoft.IdentityModel.Tokens;
 namespace ArggonStores.Tests.PlatformAdmin;
 
 /// <summary>
-/// #1093 S1 arch tests A1–A4, A8 (injected claim), A9 (wrong tid/iss/aud) against the stub ping.
+/// #1093 S1 arch tests A1–A4, A8, A9 + F6 lifetime / overage / group deny against the stub ping.
+/// Tokens are HMAC-signed with <see cref="PlatformAdminAuthDefaults.TestingHmacKey"/> so the
+/// Testing host exercises real signature + lifetime validation (Security P2).
 /// </summary>
 public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<PlatformAdminAuthTests>>, IAsyncLifetime
 {
     private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string Audience = "api://arggonstores-platform-admin-test";
-    private const string AdminGroupId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string GroupId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
     private const string StaffAudience = "ArggonStores";
     private static readonly string Issuer = $"https://login.microsoftonline.com/{TenantId}/v2.0";
 
@@ -39,7 +41,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
                 ["PlatformAdmin:Enabled"] = "true",
                 ["PlatformAdmin:TenantId"] = TenantId,
                 ["PlatformAdmin:Audience"] = Audience,
-                ["PlatformAdmin:AdminGroupId"] = AdminGroupId,
+                ["PlatformAdmin:GroupId"] = GroupId,
                 ["PlatformAdmin:Authority"] = Issuer,
                 ["PlatformAdmin:ForbiddenAudiences:0"] = StaffAudience,
                 ["PlatformAdmin:ForbiddenAuthorizedParties:0"] = "staff-client-id",
@@ -98,7 +100,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     [Fact]
     public async Task A2_AdminSchemeTokenWithStoreId_RejectedOnStore()
     {
-        // M2 store side: admin-scheme token that also carries StoreId is rejected (401/403).
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(storeId: StoreId));
@@ -156,7 +157,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             new AuthenticationHeaderValue("Bearer", CreateStaffToken(
                 role: "Manager",
                 storeId: StoreId,
-                extraClaims: [new Claim(PlatformAdminAuthDefaults.GroupsClaimType, AdminGroupId)]));
+                extraClaims: [new Claim(PlatformAdminAuthDefaults.GroupsClaimType, GroupId)]));
 
         var response = await client.GetAsync("/api/platform-admin/ping");
 
@@ -224,6 +225,104 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     }
 
     [Fact]
+    public async Task F6_ExpiredAdminToken_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-20),
+                issuedAt: now.AddMinutes(-20),
+                expires: now.AddMinutes(-5)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_LongLivedTwoHourToken_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddHours(2)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_IssuedAtOlderThan15Minutes_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-20),
+                issuedAt: now.AddMinutes(-20),
+                expires: now.AddMinutes(5)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task M4_GroupsOverageWithoutGroupsMatch_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeGroup: false,
+                extraClaims:
+                [
+                    new Claim("_claim_names", "{\"groups\":\"src1\"}"),
+                    new Claim("hasgroups", "true"),
+                ]));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for groups overage, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Group_MissingGroupsClaim_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(includeGroup: false));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for missing groups, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Group_WrongGroupId_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeGroup: false,
+                extraClaims: [new Claim(PlatformAdminAuthDefaults.GroupsClaimType, "cccccccc-cccc-cccc-cccc-cccccccccccc")]));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for wrong group, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
     public async Task F19_KillSwitchOff_AdminEndpointReturns404()
     {
         await using var factory = new IntegrationTestFactory(
@@ -233,7 +332,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
                 ["PlatformAdmin:Enabled"] = "false",
                 ["PlatformAdmin:TenantId"] = TenantId,
                 ["PlatformAdmin:Audience"] = Audience,
-                ["PlatformAdmin:AdminGroupId"] = AdminGroupId,
+                ["PlatformAdmin:GroupId"] = GroupId,
                 ["PlatformAdmin:Authority"] = Issuer,
             });
         using var client = factory.CreateClient();
@@ -266,22 +365,32 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         string? issuer = null,
         string? audience = null,
         Guid? storeId = null,
-        Claim[]? extraClaims = null)
+        Claim[]? extraClaims = null,
+        bool includeGroup = true,
+        DateTime? notBefore = null,
+        DateTime? issuedAt = null,
+        DateTime? expires = null)
     {
+        var now = DateTime.UtcNow;
+        var nbf = notBefore ?? now.AddMinutes(-1);
+        var iat = issuedAt ?? nbf;
+        var exp = expires ?? now.AddMinutes(10);
+
         var claims = new List<Claim>
         {
             new(PlatformAdminAuthDefaults.TenantIdClaimType, tid ?? TenantId),
-            new("iss", issuer ?? Issuer),
             new(JwtRegisteredClaimNames.Sub, "platform-admin-test-user"),
             new("oid", Guid.NewGuid().ToString()),
-            new(PlatformAdminAuthDefaults.GroupsClaimType, AdminGroupId),
+            new(JwtRegisteredClaimNames.Iat, Epoch(iat), ClaimValueTypes.Integer64),
         };
+        if (includeGroup)
+            claims.Add(new Claim(PlatformAdminAuthDefaults.GroupsClaimType, GroupId));
         if (storeId is { } sid)
             claims.Add(new Claim("StoreId", sid.ToString()));
         if (extraClaims is not null)
             claims.AddRange(extraClaims);
 
-        return WriteUnsignedJwt(claims, issuer ?? Issuer, audience ?? Audience);
+        return WriteAdminJwt(claims, issuer ?? Issuer, audience ?? Audience, nbf, exp);
     }
 
     private static string CreateStaffToken(string role, Guid? storeId = null, Claim[]? extraClaims = null)
@@ -311,17 +420,16 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    /// <summary>
-    /// Testing PlatformAdmin scheme uses SignatureValidator(JsonWebToken) like staff —
-    /// any HMAC signature works; iss/aud/tid are pinned in OnTokenValidated (A9).
-    /// </summary>
-    private static string WriteUnsignedJwt(IEnumerable<Claim> claims, string issuer, string audience)
+    private static string WriteAdminJwt(
+        IEnumerable<Claim> claims,
+        string issuer,
+        string audience,
+        DateTime notBefore,
+        DateTime expires)
     {
-        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(PlatformAdminAuthDefaults.TestingHmacKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        // Drop duplicate iss claims; JwtSecurityToken sets iss/aud from ctor args.
         var filtered = claims
             .Where(c => c.Type is not "iss" and not JwtRegisteredClaimNames.Iss and not "aud"
                         and not JwtRegisteredClaimNames.Aud)
@@ -331,8 +439,12 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             issuer: issuer,
             audience: audience,
             claims: filtered,
-            expires: DateTime.UtcNow.AddHours(1),
+            notBefore: notBefore,
+            expires: expires,
             signingCredentials: creds);
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
+
+    private static string Epoch(DateTime utc) =>
+        ((long)(utc.ToUniversalTime() - DateTime.UnixEpoch).TotalSeconds).ToString();
 }

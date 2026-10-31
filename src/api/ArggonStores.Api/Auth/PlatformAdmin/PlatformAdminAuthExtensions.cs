@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -5,8 +6,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
@@ -17,6 +18,7 @@ public static class PlatformAdminAuthExtensions
     /// Registers PlatformAdmin options (F19 kill switch + F12 pins), the dedicated JwtBearer
     /// scheme, and the scheme-bound <c>PlatformAdmin</c> authorization policy (F18).
     /// Admin API is Bearer-only (F14) — no cookie / interactive OIDC session is registered.
+    /// Lifetime: ClockSkew ~30s; max (exp − iat) and age ≤ 15m (F6 / Security P2).
     /// </summary>
     public static AuthenticationBuilder AddPlatformAdminAuth(
         this AuthenticationBuilder authentication,
@@ -33,42 +35,44 @@ public static class PlatformAdminAuthExtensions
 
         authentication.AddJwtBearer(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
         {
-            // Resolved at request time via IOptions monitor inside events; capture config snapshot for handler setup.
             var snapshot = configuration.GetSection(PlatformAdminAuthDefaults.ConfigSection).Get<PlatformAdminOptions>()
                            ?? new PlatformAdminOptions();
+            var authority = snapshot.ResolveAuthority();
+            var audience = string.IsNullOrWhiteSpace(snapshot.Audience) ? null : snapshot.Audience.Trim();
+
+            // Shared F6 lifetime pins for Testing and non-Testing (Security P2 — never disable lifetime).
+            TokenValidationParameters BuildBase() => new()
+            {
+                ValidateIssuer = true,
+                ValidIssuer = string.IsNullOrWhiteSpace(authority) ? null : authority,
+                ValidateAudience = true,
+                ValidAudience = audience,
+                ValidateLifetime = true,
+                ClockSkew = PlatformAdminOptions.AccessTokenClockSkew,
+                LifetimeValidator = PlatformAdminTokenValidation.ValidateLifetime,
+                ValidateIssuerSigningKey = true,
+            };
 
             if (environment.IsEnvironment("Testing"))
             {
-                // Testing: accept unsigned JWTs (same pattern as staff) but still pin iss/aud/tid in OnTokenValidated (A9).
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = false,
-                    ValidateAudience = false,
-                    ValidateLifetime = false,
-                    ValidateIssuerSigningKey = false,
-                    SignatureValidator = (token, _) => new JsonWebToken(token),
-                };
+                // Real signature + lifetime validation with a dedicated test HMAC key
+                // (not SignatureValidator / ValidateLifetime=false — Security P2).
+                var tvp = BuildBase();
+                tvp.IssuerSigningKey = new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(PlatformAdminAuthDefaults.TestingHmacKey));
+                options.TokenValidationParameters = tvp;
+                options.RequireHttpsMetadata = false;
             }
             else
             {
-                var authority = snapshot.ResolveAuthority();
+                var tvp = BuildBase();
                 options.Authority = string.IsNullOrWhiteSpace(authority) ? null : authority;
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidIssuer = string.IsNullOrWhiteSpace(authority) ? null : authority,
-                    ValidateAudience = true,
-                    ValidAudience = string.IsNullOrWhiteSpace(snapshot.Audience) ? null : snapshot.Audience.Trim(),
-                    ValidateLifetime = true,
-                    ValidateIssuerSigningKey = true,
-                    // When kill switch is off and Entra is not configured, keep the scheme registered
-                    // but with no signing keys so any token fails closed.
-                    IssuerSigningKeys = string.IsNullOrWhiteSpace(authority)
-                        ? Array.Empty<SecurityKey>()
-                        : null,
-                };
-
-                // Require HTTPS metadata outside Development.
+                // When kill switch is off and Entra is not configured, keep the scheme registered
+                // but with no signing keys so any token fails closed.
+                tvp.IssuerSigningKeys = string.IsNullOrWhiteSpace(authority)
+                    ? Array.Empty<SecurityKey>()
+                    : null;
+                options.TokenValidationParameters = tvp;
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
             }
 
@@ -104,7 +108,7 @@ public static class PlatformAdminAuthExtensions
     {
         return app.Use(async (context, next) =>
         {
-            var options = context.RequestServices.GetRequiredService<IOptions<PlatformAdminOptions>>().Value;
+            var options = context.RequestServices.GetRequiredService<IOptionsMonitor<PlatformAdminOptions>>().CurrentValue;
             var path = context.Request.Path;
             var isAdminRoute = path.StartsWithSegments(
                 PlatformAdminAuthDefaults.RoutePrefix,
@@ -112,6 +116,11 @@ public static class PlatformAdminAuthExtensions
 
             if (isAdminRoute && !options.Enabled)
             {
+                var logger = context.RequestServices.GetService<ILoggerFactory>()
+                    ?.CreateLogger("ArggonStores.Api.Auth.PlatformAdmin");
+                logger?.LogInformation(
+                    "PlatformAdmin surface blocked by kill switch (path={Path}, reason=disabled).",
+                    path.Value);
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }

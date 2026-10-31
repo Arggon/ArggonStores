@@ -5,8 +5,8 @@ namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
 /// Default <see cref="IEmailSender"/> when <c>Email:Provider</c> is Off.
-/// Logs at Debug and returns success so callers can exercise the pipeline without
-/// sending real mail (CI, local, staging sink until a provider is wired).
+/// Logs at Debug (masked recipient + MessageType only) and returns success so
+/// callers can exercise the pipeline without sending real mail.
 /// </summary>
 public sealed class NoOpEmailSender(ILogger<NoOpEmailSender> logger) : IEmailSender
 {
@@ -14,9 +14,9 @@ public sealed class NoOpEmailSender(ILogger<NoOpEmailSender> logger) : IEmailSen
     {
         ArgumentNullException.ThrowIfNull(message);
         logger.LogDebug(
-            "Email Provider=Off: suppressed send To={To} Subject={Subject}",
-            message.To,
-            message.Subject);
+            "Email Provider=Off: suppressed send To={To} MessageType={MessageType}",
+            EmailLogRedaction.MaskEmail(message.To),
+            EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
         return Task.FromResult(EmailSendResult.Ok(providerMessageId: "noop"));
     }
 }

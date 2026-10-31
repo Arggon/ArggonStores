@@ -4,7 +4,7 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 
 /// <summary>
 /// F12 / A9 — refuse multi-tenant authority shapes at startup whenever Authority or TenantId is set.
-/// When <see cref="PlatformAdminOptions.Enabled"/> is true, also require TenantId, Audience and AdminGroupId.
+/// When <see cref="PlatformAdminOptions.Enabled"/> is true, also require TenantId, Audience and GroupId (GUID).
 /// </summary>
 public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdminOptions>
 {
@@ -45,8 +45,16 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
                 failures.Add("PlatformAdmin:TenantId is required when PlatformAdmin:Enabled is true (F12).");
             if (string.IsNullOrWhiteSpace(options.Audience))
                 failures.Add("PlatformAdmin:Audience is required when PlatformAdmin:Enabled is true (F12).");
-            if (string.IsNullOrWhiteSpace(options.AdminGroupId))
-                failures.Add("PlatformAdmin:AdminGroupId is required when PlatformAdmin:Enabled is true (F18).");
+            if (string.IsNullOrWhiteSpace(options.GroupId))
+            {
+                failures.Add("PlatformAdmin:GroupId is required when PlatformAdmin:Enabled is true (F18 / #1101).");
+            }
+            else if (!Guid.TryParse(options.GroupId.Trim(), out _))
+            {
+                failures.Add(
+                    "PlatformAdmin:GroupId must be an Entra group object id (GUID), not a display name (#1101).");
+            }
+
             if (string.IsNullOrWhiteSpace(authority))
                 failures.Add("PlatformAdmin:Authority could not be resolved when PlatformAdmin:Enabled is true (F12).");
         }
