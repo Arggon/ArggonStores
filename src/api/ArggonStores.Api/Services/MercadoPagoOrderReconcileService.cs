@@ -15,6 +15,7 @@ namespace ArggonStores.Api.Services;
 /// (status → Cancelled), so they are not searched in the lookback.
 /// #748c: period/config from <see cref="ReconcileOptions"/> (AppHost pins Enabled=false);
 /// exports candidates / reconciled / failed rollup metrics + pending-eligible gauge.
+/// #1089 P3: <see cref="IMercadoPagoReconcileSweepLock"/> prevents overlapping sweeps across ACA replicas.
 /// </summary>
 public sealed class MercadoPagoOrderReconcileService : BackgroundService
 {
@@ -31,6 +32,7 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<ReconcileOptions> _options;
     private readonly ILogger<MercadoPagoOrderReconcileService> _logger;
+    private readonly IMercadoPagoReconcileSweepLock _sweepLock;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _initialDelay;
 
@@ -38,12 +40,14 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
         IServiceScopeFactory scopeFactory,
         IOptionsMonitor<ReconcileOptions> options,
         ILogger<MercadoPagoOrderReconcileService> logger,
+        IMercadoPagoReconcileSweepLock sweepLock,
         TimeProvider? timeProvider = null,
         TimeSpan? initialDelay = null)
     {
         _scopeFactory = scopeFactory;
         _options = options;
         _logger = logger;
+        _sweepLock = sweepLock;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _initialDelay = initialDelay ?? TimeSpan.FromSeconds(Math.Max(0, options.CurrentValue.InitialDelaySeconds));
     }
@@ -59,6 +63,13 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 var opts = _options.CurrentValue;
                 if (opts.Enabled)
                 {
+                    // Small jitter reduces lock-stampede / post-lease MP herd across replicas (#1089 Reviewer L).
+                    var jitterMs = Random.Shared.Next(0, 3_000);
+                    if (jitterMs > 0)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(jitterMs), _timeProvider, stoppingToken);
+                    }
+
                     await SweepAsync(stoppingToken);
                 }
 
@@ -78,6 +89,15 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
         var opts = _options.CurrentValue;
         try
         {
+            await using var lease = await _sweepLock.TryAcquireAsync(stoppingToken);
+            if (lease is null)
+            {
+                _logger.LogInformation(
+                    "MP reconcile sweep {CorrelationId} skipped: another replica holds the advisory lease",
+                    correlationId);
+                return;
+            }
+
             IReadOnlyList<Guid> storeIds;
             using (var listScope = _scopeFactory.CreateScope())
             {
