@@ -4,6 +4,7 @@ using ArggonStores.Application.Billing;
 using ArggonStores.Shared.Billing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
@@ -22,6 +23,7 @@ public sealed class BillingController : ControllerBase
     private readonly IStoreSubscriptionAccessCache _accessCache;
     private readonly IStoreAccessEvaluator _evaluator;
     private readonly ISubscriptionBillingQueries _queries;
+    private readonly IStartPreapprovalHandler _startPreapproval;
     private readonly BillingOptions _options;
     private readonly TimeProvider _time;
 
@@ -29,12 +31,14 @@ public sealed class BillingController : ControllerBase
         IStoreSubscriptionAccessCache accessCache,
         IStoreAccessEvaluator evaluator,
         ISubscriptionBillingQueries queries,
+        IStartPreapprovalHandler startPreapproval,
         IOptions<BillingOptions> options,
         TimeProvider time)
     {
         _accessCache = accessCache;
         _evaluator = evaluator;
         _queries = queries;
+        _startPreapproval = startPreapproval;
         _options = options.Value;
         _time = time;
     }
@@ -148,4 +152,50 @@ public sealed class BillingController : ControllerBase
             Message = "Esta acción todavía no está disponible.",
         });
     }
+    /// <summary>
+    /// Start a platform Mercado Pago hosted preapproval (#973 Slice 3a).
+    /// Amount comes from the server plan row; client amount/planCode/preapprovalPlanId → 400.
+    /// Response <c>initPoint</c> is a full-page MP URL — never embed a card brick with amount.
+    /// </summary>
+    [HttpPost("preapproval/start")]
+    [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [ProducesResponseType(typeof(StartPreapprovalResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> StartPreapproval(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] StartPreapprovalRequest? body,
+        CancellationToken cancellationToken)
+    {
+        if (!_options.SubscriptionsEnabled)
+            return NotFound();
+
+        if (User.GetStoreId() is not { } storeId)
+            return Forbid();
+
+        var result = await _startPreapproval.HandleAsync(
+            storeId,
+            body ?? new StartPreapprovalRequest(),
+            cancellationToken);
+
+        return result switch
+        {
+            StartPreapprovalResult.Ok ok => Ok(ok.Response),
+            StartPreapprovalResult.FlagOff => NotFound(),
+            StartPreapprovalResult.NotFound nf => NotFound(Problem("not_found", nf.Detail, StatusCodes.Status404NotFound)),
+            StartPreapprovalResult.BadRequest br => BadRequest(Problem(br.Code, br.Detail, StatusCodes.Status400BadRequest)),
+            StartPreapprovalResult.Conflict cf => Conflict(Problem(cf.Code, cf.Detail, StatusCodes.Status409Conflict)),
+            _ => StatusCode(StatusCodes.Status500InternalServerError),
+        };
+    }
+
+    private static ProblemDetails Problem(string code, string detail, int status) => new()
+    {
+        Title = code,
+        Detail = detail,
+        Status = status,
+        Type = "about:blank",
+        Extensions = { ["code"] = code },
+    };
+
 }

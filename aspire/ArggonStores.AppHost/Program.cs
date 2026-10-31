@@ -134,6 +134,10 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("MercadoPagoApplication__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("MercadoPagoApplication__UseTestToken", mercadopagoUseTestToken)
     .WithEnvironment("PosSettings__MercadoPago__WebhookSecret", mercadopagoWebhookSecret)
+    // #973 Slice 3a: billing platform client reads PlatformMercadoPago:* (same Parameters /
+    // ADO secrets; distinct section from per-store OAuth resolver).
+    .WithEnvironment("PlatformMercadoPago__AccessToken", mercadopagoPlatformAccessToken)
+    .WithEnvironment("PlatformMercadoPago__WebhookSecret", mercadopagoWebhookSecret)
     // The OAuth callback redirects the Manager's browser back to the POS SPA. The
     // URI must be absolute: a relative path would resolve against the callback host
     // (the public API tunnel in local dev), not against the POS origin.

@@ -1,0 +1,230 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using ArggonStores.Application.Billing;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Billing;
+using ArggonStores.Tests.Billing.Sandbox;
+using ArggonStores.Tests.Common;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ArggonStores.Tests.Billing.Preapproval;
+
+/// <summary>#973 Slice 3a T-mp-1/2/5 — hosted preapproval start against FakePlatformMercadoPagoClient.</summary>
+public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<StartPreapprovalTests>>, IAsyncLifetime
+{
+    private static readonly Guid StoreId = Guid.Parse("97330001-0000-4000-8000-000000000001");
+    private static readonly Guid ManagerId = Guid.Parse("97330002-0000-4000-8000-000000000002");
+
+    private readonly PostgreSqlDatabaseFixture<StartPreapprovalTests> _fixture;
+    private WebApplicationFactory<Program> _factory = null!;
+    private FakePlatformMercadoPagoClient _fakeMp = null!;
+
+    public StartPreapprovalTests(PostgreSqlDatabaseFixture<StartPreapprovalTests> fixture) => _fixture = fixture;
+
+    public async Task InitializeAsync()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await new TestDataBuilder()
+            .WithStore(StoreId, "S3a Store", "1 Preapproval St", "s3a-973")
+            .WithUser(ManagerId, "s3aMgr", "Test123!", "S3a Manager", UserRole.Manager, StoreId)
+            .SaveAsync(_fixture.ConnectionString);
+
+        await SeedB0PlanAsync();
+        _fakeMp = new FakePlatformMercadoPagoClient();
+
+        _factory = new IntegrationTestFactory(
+                _fixture.ConnectionString,
+                extraConfig: new Dictionary<string, string?>
+                {
+                    ["Billing:SubscriptionsEnabled"] = "true",
+                    ["PlatformMercadoPago:AccessToken"] = "test-platform-token",
+                    ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
+                },
+                configureTestServices: services =>
+                {
+                    services.RemoveAll<IPlatformMercadoPagoClient>();
+                    services.AddSingleton<IPlatformMercadoPagoClient>(_fakeMp);
+                });
+    }
+
+    public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    [Fact]
+    public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+
+        using var client = AuthedClient();
+        var bad = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
+        {
+            returnUrl = "https://pos.example/billing",
+            amount = 1m,
+            planCode = "B9",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        using (var doc = JsonDocument.Parse(await bad.Content.ReadAsStringAsync()))
+            Assert.Equal("client_amount_forbidden", doc.RootElement.GetProperty("code").GetString());
+
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+
+        var ok = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
+        {
+            returnUrl = "https://pos.example/billing",
+        });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.Equal(19999.00m, _fakeMp.LastCreateRequest!.AmountArs);
+        Assert.Equal("ARS", _fakeMp.LastCreateRequest.Currency);
+        Assert.Equal($"store:{StoreId}", _fakeMp.LastCreateRequest.ExternalReference);
+    }
+
+    [Fact]
+    public async Task T_mp_2_ReturnsInitPoint_And_PersistsMpPreapprovalId()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl = "https://pos.example/x" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<StartPreapprovalResponseDto>();
+        Assert.NotNull(body);
+        Assert.False(string.IsNullOrWhiteSpace(body!.InitPoint));
+        Assert.StartsWith("https://sandbox.local/mp/init/", body.InitPoint, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(body.PreapprovalId));
+
+        await using var db = _fixture.CreateContext();
+        var sub = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        Assert.Equal(body.PreapprovalId, sub.MpPreapprovalId);
+    }
+
+    [Fact]
+    public async Task T_mp_5_BillingCapable_Statuses_CanStart_ActiveWithLink_Conflicts()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+        var first = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var again = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        using var doc = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
+        Assert.Equal("preapproval_already_linked", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task FlagOff_Returns404()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        await using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["Billing:SubscriptionsEnabled"] = "false",
+            },
+            configureTestServices: services =>
+            {
+                services.RemoveAll<IPlatformMercadoPagoClient>();
+                services.AddSingleton<IPlatformMercadoPagoClient>(_fakeMp);
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    private async Task SeedB0PlanAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        if (await context.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            return;
+        context.SubscriptionPlans.Add(SubscriptionPlan.Create(
+            SubscriptionPlan.SeedIds.B0,
+            "B0",
+            "Emprendedor",
+            19999.00m,
+            0m,
+            1_500_001m,
+            isSelfServe: true,
+            DateTime.UtcNow));
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedSubscriptionAsync(SubscriptionStatus status, SubscriptionAccessMode? accessMode = null)
+    {
+        await using var db = _fixture.CreateContext();
+        var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
+        if (existing is not null)
+            db.StoreSubscriptions.Remove(existing);
+        await db.SaveChangesAsync();
+
+        var now = DateTime.UtcNow;
+        var sub = StoreSubscription.CreateTrial(StoreId, now, SubscriptionPlan.SeedIds.B0);
+        SetProp(sub, nameof(StoreSubscription.Status), status);
+        if (status == SubscriptionStatus.AwaitingPaymentMethod)
+            SetProp(sub, nameof(StoreSubscription.AccessMode), accessMode ?? SubscriptionAccessMode.BillingOnly);
+        else
+            SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
+        if (status is SubscriptionStatus.PastDue or SubscriptionStatus.AwaitingPaymentMethod)
+            SetProp(sub, nameof(StoreSubscription.GraceStartedAt), now);
+
+        db.StoreSubscriptions.Add(sub);
+        await db.SaveChangesAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+    }
+
+    private HttpClient AuthedClient()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+        return client;
+    }
+
+    private static void SetProp(object target, string name, object? value)
+    {
+        var prop = target.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException(name);
+        prop.SetValue(target, value);
+    }
+
+    private static string GenerateTestToken(Guid storeId, Guid userId, string role)
+    {
+        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var claims = new List<Claim>
+        {
+            new("StoreId", storeId.ToString()),
+            new("UserId", userId.ToString()),
+            new("Username", $"user-{userId:N}"),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Sub, $"user-{userId:N}"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+        };
+        var token = new JwtSecurityToken(
+            issuer: "ArggonStores",
+            audience: "ArggonStores",
+            claims: claims,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: credentials);
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}

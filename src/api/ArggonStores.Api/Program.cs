@@ -248,6 +248,43 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCat
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapProcessor, ArggonStores.Application.Billing.TrialLifecycleGapProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
+builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
+    builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName));
+// Env overrides (ADO / deploy) — never log values.
+{
+    var platformMp = builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName);
+    var envToken = Environment.GetEnvironmentVariable("MERCADOPAGO_PLATFORM_ACCESS_TOKEN")
+        ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__AccessToken");
+    var envWebhook = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
+        ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__WebhookSecret");
+    // Fallback to existing AppHost wiring (MercadoPagoApplication__AccessToken /
+    // PosSettings__MercadoPago__WebhookSecret) so Parameters:mercadopago-platform-access-token
+    // and mercadopago-webhook-secret keep working without a second secret store.
+    if (string.IsNullOrWhiteSpace(envToken))
+        envToken = builder.Configuration["MercadoPagoApplication:AccessToken"];
+    if (string.IsNullOrWhiteSpace(envWebhook))
+        envWebhook = builder.Configuration["PosSettings:MercadoPago:WebhookSecret"];
+    builder.Services.PostConfigure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(opts =>
+    {
+        if (!string.IsNullOrWhiteSpace(envToken))
+            opts.AccessToken = envToken;
+        else if (string.IsNullOrWhiteSpace(opts.AccessToken))
+            opts.AccessToken = platformMp["AccessToken"] ?? "";
+        if (!string.IsNullOrWhiteSpace(envWebhook))
+            opts.WebhookSecret = envWebhook;
+        else if (string.IsNullOrWhiteSpace(opts.WebhookSecret))
+            opts.WebhookSecret = platformMp["WebhookSecret"] ?? "";
+        var mode = builder.Configuration["PosSettings:MercadoPago:Mode"];
+        if (string.Equals(mode, "production", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, "prod", StringComparison.OrdinalIgnoreCase))
+            opts.UseSandbox = false;
+    });
+}
+builder.Services.AddSingleton(_ => new MercadoPago.Client.Preapproval.PreapprovalClient());
+builder.Services.AddSingleton(_ => new MercadoPago.Client.AuthorizedPayment.AuthorizedPaymentClient());
+builder.Services.AddScoped<ArggonStores.Application.Billing.IPlatformMercadoPagoClient, ArggonStores.Infrastructure.Billing.PlatformMercadoPagoClient>();
+builder.Services.AddHostedService<ArggonStores.Api.Options.PlatformMercadoPagoStartupValidator>();
 builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeProcessor, ArggonStores.Application.Retention.OperationalPurgeProcessor>();
 builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeRepository, ArggonStores.Infrastructure.Retention.OperationalPurgeRepository>();
 // Fail-fast validation of the currency values that reach the public storefront
