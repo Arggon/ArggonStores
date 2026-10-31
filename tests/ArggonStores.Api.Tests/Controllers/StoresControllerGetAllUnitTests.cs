@@ -3,12 +3,15 @@ using ArggonStores.Api.Controllers;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Store;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -27,6 +30,7 @@ public class StoresControllerGetAllUnitTests
     {
         var controller = new StoresController(
             storeService.Object,
+            Mock.Of<IMerchantAgreementAcceptanceService>(),
             Mock.Of<IStoreProductService>(),
             Mock.Of<IStoreInventoryService>(),
             Mock.Of<IStoreProductPriceService>(),
@@ -35,6 +39,8 @@ public class StoresControllerGetAllUnitTests
             Mock.Of<IMercadoPagoOAuthService>(),
             Mock.Of<IMercadoPagoOAuthStateStore>(),
             Options.Create(new MercadoPagoApplicationSettings()),
+            Mock.Of<IConfiguration>(),
+            Mock.Of<IHostEnvironment>(),
             NullLogger<StoresController>.Instance);
         controller.ControllerContext = new ControllerContext
         {

@@ -8,21 +8,28 @@
 # workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
 #
 # Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
-# master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
+# master pushes (CI stage only; the deploy stage runs only from a manual run on master, #966). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
 # Pipelines exposes no documented draft variable for GitHub PRs, so the whole
 # pipeline waits until the PR is ready for review (incl. release PRs to master).
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
-# master push: CI stage, then the production deploy stage (needs Gonzalo's approval
-# on the `production` environment). PRs never deploy.
+# master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
+# (CI stage, then the deploy stage; checks 13, 14 and 15 still apply). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
-# releases whose migrations were applied by hand (skips the bundle step). Auto master deploys never need it: the bundle step sets the gate.
+# releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
+    type: boolean
+    default: false
+  # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
+  # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
+  # stops: nothing is applied or deployed. Still needs the checks 13/14/15 approvals.
+  - name: migrationDryRun
+    displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
     default: false
 
@@ -43,8 +50,11 @@ pr:
 # 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
 # alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
 # Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
+# Every self-hosted CI job runs only on arggon-pc-2.
 pool:
   name: Default
+  demands:
+  - Agent.Name -equals arggon-pc-2
 
 variables:
   # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
@@ -129,10 +139,16 @@ stages:
           displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
         - bash: ./scripts/tests/apply-migrations.test.sh
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
+        - bash: ./scripts/tests/check-table-owners.test.sh
+          displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/deploy-gates-yaml.test.sh
+          displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
+        - bash: ./scripts/tests/cleanup-testcontainers.test.sh
+          displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
 
@@ -437,6 +453,15 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
+        # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
+        # singleton never DisposeAsync'd before this fix — orphans accumulate. Remove ONLY
+        # containers labeled arggon.testcontainers=1 for this build (never ado-agent-*).
+        - bash: scripts/ci/cleanup-testcontainers.sh
+          displayName: Remove Api.Tests Testcontainers (labeled)
+          condition: always()
+          env:
+            BUILD_BUILDID: $(Build.BuildId)
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
@@ -525,12 +550,12 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      # e2e needs arggon-box: the AppHost containers are only reachable through its host
-      # networking. On arggon-pc-2 the fixture times out after 5 min (builds 557, 563).
+      # All CI runs on arggon-pc-2 (arggon-box is disabled in the pool). Its agent is a
+      # bridge-networked container, so "Run E2E tests" goes through run-host-network.sh.
       pool:
         name: Default
         demands:
-        - Agent.Name -equals arggon-box
+        - Agent.Name -equals arggon-pc-2
       dependsOn: [ci, pr_result]
       # Runs only after ci passed (so NOT when ci's path detection failed: the
       # fail-safe makes ci red), never after a cancel (a custom condition ignores
@@ -634,11 +659,23 @@ stages:
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
-            dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$trx/e2e.trx"
+            # arggon-pc-2 is a bridge-networked container: run in a host-network sibling so the
+            # AppHost reaches DCP's 127.0.0.1-published container ports (no-op elsewhere).
+            # A fresh sibling lacks the apt deps the install step put in the agent container's
+            # FS, so install them there when the headless shell's libs don't resolve.
+            pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+            RUN_HOST_NETWORK_NAME="e2e-$(Build.BuildId)-$(System.JobAttempt)" scripts/ci/run-host-network.sh bash -c '
+              scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
+                || pwsh "$1/playwright.ps1" install-deps chromium
+              exec dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$2/e2e.trx"' _ "$pw" "$trx"
           displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Remove the host-network e2e sibling even after a cancel or timeout (no-op if absent).
+        - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
+          displayName: Remove e2e host-network sibling
+          condition: always()
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish E2E test results (TRX)
@@ -673,7 +710,7 @@ stages:
             artifact: e2e-traces
 
   # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
-  # removed; this stage is the only deploy path). Only on a master push, only after CI passed, and only after
+  # removed; this stage is the only deploy path). Only on a manual run on master (#966), only after CI passed, and only after
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
@@ -683,7 +720,10 @@ stages:
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), ne(variables['Build.Reason'], 'PullRequest'))
+    # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
+    # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
+    # stage on its own and had to be cancelled. Checks 13/14/15 are unchanged.
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
@@ -732,6 +772,39 @@ stages:
                     versionSpec: 22.x
                 - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                   displayName: Install Aspire CLI
+                # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
+                # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
+                # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
+                # if any public table isn't owned by the migrator (ALTERs would fail halfway).
+                - task: AzureCLI@2
+                  name: pendingMigrations
+                  displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/deploy/apply-migrations.sh
+                    arguments: list
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    # Optional (#939 Data M1): the release's expected pending IDs, in order
+                    # (space-separated), and the last applied ID. Without them the gate still
+                    # fails closed on an unreachable DB; release/expected-pending.txt is used
+                    # when committed. Any mismatch fails the deploy.
+                    EXPECTED_PENDING: $(EXPECTED_PENDING)
+                    EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
+                - task: AzureCLI@2
+                  name: tableOwners
+                  displayName: 'Gate: prod table owners = migrator (read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                      scripts/deploy/check-table-owners.sh
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                 - task: AzureCLI@2
                   name: deployProd
                   displayName: Deploy, smoke-test and publish the POS
@@ -753,7 +826,10 @@ stages:
                     MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
                     ADMIN_USERNAME: $(ADMIN_USERNAME)
                     ADMIN_PASSWORD: $(ADMIN_PASSWORD)
-                    DRY_RUN: $(DEPLOY_DRY_RUN)
+                    ${{ if eq(parameters.migrationDryRun, true) }}:
+                      DRY_RUN: '1'
+                    ${{ else }}:
+                      DRY_RUN: $(DEPLOY_DRY_RUN)
                     ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
                     # Read by apply-migrations.sh (validated: whole seconds, 0 = none; default 900).
                     MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
@@ -763,7 +839,7 @@ stages:
                     # ignores anything but true/false, so prod keeps its current value.
                     TAXES_ENABLED: $(TAXES_ENABLED)
                     # #734/#820: manual ack for the migrations gate, from the runtime parameter
-                    # `migrationsApplied` (no UI variable needed). Auto deploys leave it 'no' and
+                    # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
                     # pass the gate through the bundle step (Entra token of this service connection).
                     ${{ if eq(parameters.migrationsApplied, true) }}:
                       MIGRATIONS_APPLIED: 'yes'

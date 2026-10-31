@@ -72,7 +72,7 @@ public class StorefrontProductServiceUnitTests
         SetupServerSide(storefrontRepository, [inStock, priced], 2);
 
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 BuildInventory(ProductId, StoreId, 5m),
@@ -109,7 +109,7 @@ public class StorefrontProductServiceUnitTests
         SetupServerSide(storefrontRepository, [alpha, bravo], 5);
 
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([BuildInventory(alpha.Id, StoreId, 5m), BuildInventory(bravo.Id, StoreId, 5m)]);
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
@@ -122,19 +122,13 @@ public class StorefrontProductServiceUnitTests
     }
 
     [Fact]
-    public async Task GetProducts_WithoutStore_AggregatesStockAcrossStores()
+    public async Task GetProducts_WithoutStore_DoesNotLoadStock()
     {
+        // #1034: no storeId → no inventory round-trip (defense in depth; HTTP always passes store).
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var product = BuildProduct(ProductId, "Milk", "123456");
         SetupServerSide(storefrontRepository, [product], 1);
-        inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                BuildInventory(ProductId, StoreId, 5m),
-                BuildInventory(ProductId, OtherStoreId, 3m)
-            ]);
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 8.50m });
@@ -142,8 +136,11 @@ public class StorefrontProductServiceUnitTests
         var result = await service.GetProductsAsync(null, 1, 10, null, null);
 
         var item = Assert.Single(result.Items);
-        Assert.Equal(8m, item.AvailableStock);
-        Assert.True(item.InStock);
+        Assert.Equal(0m, item.AvailableStock);
+        Assert.False(item.InStock);
+        inventoryRepository.Verify(
+            r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -154,7 +151,7 @@ public class StorefrontProductServiceUnitTests
         // The repository query excludes out-of-stock products server-side.
         SetupServerSide(storefrontRepository, new List<Product>(), 0);
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
@@ -176,7 +173,7 @@ public class StorefrontProductServiceUnitTests
         var milk = BuildProduct(ProductId, "Milk", "123456");
         var bread = BuildProduct(OtherProductId, "Bread", "654321");
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 BuildInventory(ProductId, StoreId, 5m),
@@ -205,7 +202,7 @@ public class StorefrontProductServiceUnitTests
 
         var milk = BuildProduct(ProductId, "Milk", "123456", CategoryId);
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([BuildInventory(ProductId, StoreId, 5m)]);
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
@@ -229,7 +226,7 @@ public class StorefrontProductServiceUnitTests
         var charlie = BuildProduct(Guid.NewGuid(), "Charlie", "300");
 
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { alpha, bravo, charlie }.Select(p => BuildInventory(p.Id, StoreId, 5m)).ToList());
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
@@ -253,7 +250,7 @@ public class StorefrontProductServiceUnitTests
     private static void SetupInventoryForProduct(Mock<IStoreInventoryRepository> inventoryRepository, List<StoreInventory> inventories)
     {
         inventoryRepository
-            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(inventories);
     }
 
@@ -326,19 +323,15 @@ public class StorefrontProductServiceUnitTests
     }
 
     [Fact]
-    public async Task GetProductById_WithoutStore_StockIsAggregated()
+    public async Task GetProductById_WithoutStore_DoesNotLoadStock()
     {
+        // #1034: no storeId → AvailableStock 0; repository not called.
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var product = BuildProduct(ProductId, "Milk", "123456");
         storefrontRepository
             .Setup(r => r.GetByIdWithStockAsync(ProductId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        SetupInventoryForProduct(inventoryRepository,
-        [
-            BuildInventory(ProductId, StoreId, 5m),
-            BuildInventory(ProductId, OtherStoreId, 3m)
-        ]);
         priceResolver
             .Setup(r => r.GetPriceAsync(ProductId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(10m);
@@ -346,7 +339,10 @@ public class StorefrontProductServiceUnitTests
         var result = await service.GetProductByIdAsync(ProductId, null);
 
         Assert.NotNull(result);
-        Assert.Equal(8m, result.AvailableStock);
-        Assert.True(result.InStock);
+        Assert.Equal(0m, result.AvailableStock);
+        Assert.False(result.InStock);
+        inventoryRepository.Verify(
+            r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

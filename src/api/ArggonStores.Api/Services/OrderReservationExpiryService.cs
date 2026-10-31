@@ -1,4 +1,5 @@
 using ArggonStores.Application.Orders;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -62,12 +63,18 @@ public class OrderReservationExpiryService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
-            var cancelled = await orders.ExpireStaleReservationsAsync(_cardTtl, _cashTtl, cancellationToken: stoppingToken);
-
-            if (cancelled > 0)
+            // Platform only for the cross-store listing; ExpireStaleReservationsAsync
+            // then RunAs each order's store for cancel/stock restore (#1006 S2).
+            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("order-reservation-expiry-sweep"))
             {
-                _logger.LogInformation("Cancelled {Count} pending orders with expired stock reservations", cancelled);
+                var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
+                var cancelled = await orders.ExpireStaleReservationsAsync(_cardTtl, _cashTtl, cancellationToken: stoppingToken);
+
+                if (cancelled > 0)
+                {
+                    _logger.LogInformation("Cancelled {Count} pending orders with expired stock reservations", cancelled);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)

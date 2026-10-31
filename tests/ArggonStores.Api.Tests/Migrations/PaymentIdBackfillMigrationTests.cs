@@ -30,18 +30,34 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
-        await context.Database.MigrateAsync();
-        await SeedBaseAsync();
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+            await context.Database.MigrateAsync();
+            await SeedBaseAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     // ── backfill ────────────────────────────────────────────────────────────
@@ -94,7 +110,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal(1, result.Candidates);
         Assert.Equal(0, result.Updated);
         Assert.False(result.IndexCreated);
-        Assert.False(await IndexExistsAsync(connection));
+        // #782: MigrateAsync already built the unique index; dry-run must leave it alone.
+        Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == row)).ProviderPaymentId);
     }
@@ -114,7 +131,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal("2000", duplicate.ProviderPaymentId);
         Assert.Equal(new[] { a, b }.OrderBy(x => x), duplicate.TransactionIds.OrderBy(x => x));
         Assert.Contains(a.ToString(), ex.Message);
-        Assert.False(await IndexExistsAsync(connection));
+        // #782: unique index already exists from MigrateAsync; duplicates abort before any write.
+        Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == other)).ProviderPaymentId);
     }
@@ -144,7 +162,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await using var connection = await OpenAsync();
         var states = await PaymentIdIndexes.GetStatesAsync(connection);
         Assert.All(PaymentIdIndexes.MigrationIndexes, i => Assert.Equal(IndexState.Valid, states[i.Name]));
-        Assert.Equal(IndexState.Missing, states[PaymentIdIndexes.ProviderPaymentIdUnique.Name]);
+        Assert.All(PaymentIdIndexes.ProviderPaymentIdMigrationIndexes, i => Assert.Equal(IndexState.Valid, states[i.Name]));
 
         await using var cmd = new NpgsqlCommand(
             "SELECT count(*) FROM pg_constraint WHERE conname = ANY(@n) AND convalidated", connection);
@@ -236,6 +254,180 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         return (uint)(await cmd.ExecuteScalarAsync())!;
     }
 
+    // ── #782: ProviderPaymentId unique index migration ───────────────────────
+
+    private const string ProviderPaymentIdIndexMigrationSuffix = "AddProviderPaymentIdUniqueIndex";
+
+    [Fact]
+    public async Task ProviderPaymentIdIndexMigration_BuildsIndex_AndDownDropsIt()
+    {
+        await using (var connection = await OpenAsync())
+        {
+            Assert.True(await IndexIsValidAsync(connection));
+        }
+
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.False(await IndexExistsAsync(connection));
+            Assert.Equal(
+                IndexState.Missing,
+                (await PaymentIdIndexes.GetStatesAsync(connection))[PaymentIdIndexes.ProviderPaymentIdUnique.Name]);
+        }
+
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.True(await IndexIsValidAsync(connection));
+            Assert.Equal(
+                IndexState.Valid,
+                (await PaymentIdIndexes.GetStatesAsync(connection))[PaymentIdIndexes.ProviderPaymentIdUnique.Name]);
+        }
+    }
+
+    [Fact]
+    public async Task ProviderPaymentIdIndexMigration_FailsFast_WhenAdvisoryLockIsHeld()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        await using (var holder = await OpenAsync())
+        {
+            await ExecAsync(holder, $"SELECT pg_advisory_lock({PaymentIdIndexes.AdvisoryLockKey})");
+            await using var context = CreateContext();
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => context.Database.MigrateAsync());
+            Assert.Contains("Advisory lock 7590001 is held", ex.MessageText);
+            await ExecAsync(holder, $"SELECT pg_advisory_unlock({PaymentIdIndexes.AdvisoryLockKey})");
+        }
+
+        NpgsqlConnection.ClearAllPools();
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.True(await IndexIsValidAsync(connection));
+        }
+    }
+
+    [Fact]
+    public async Task ProviderPaymentIdIndexMigration_AbortsOnDuplicateProviderPaymentIds()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        // Two rows with the same non-null ProviderPaymentId: Up must fail before CREATE UNIQUE INDEX.
+        var a = await SeedOrderWithRowAsync("782001", PaymentStatus.Paid, withItems: false);
+        var b = await SeedOrderWithRowAsync("782002", PaymentStatus.Paid, withItems: false);
+        await using (var connection = await OpenAsync())
+        {
+            await ExecAsync(connection, $"""
+                UPDATE "PaymentTransactions" SET "ProviderPaymentId" = 'dup-782'
+                WHERE "Id" IN ('{a}', '{b}')
+                """);
+        }
+
+        await using (var context = CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => context.Database.MigrateAsync());
+            Assert.Contains("duplicate (Provider, ProviderPaymentId)", ex.MessageText);
+            Assert.Contains("dup-782", ex.MessageText);
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.False(await IndexExistsAsync(connection));
+            // Migration must not be recorded as applied.
+            await using var cmd = new NpgsqlCommand(
+                """SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%AddProviderPaymentIdUniqueIndex'""",
+                connection);
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // Resolve duplicates so the fixture can MigrateAsync cleanly for later tests / Dispose.
+        await using (var connection = await OpenAsync())
+        {
+            await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "ProviderPaymentId" = NULL WHERE "Id" IN ('{a}', '{b}')""");
+        }
+
+        NpgsqlConnection.ClearAllPools();
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ProviderPaymentIdIndexMigration_KeepsValidCopy_RebuildsInvalidCopy()
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        var index = PaymentIdIndexes.ProviderPaymentIdUnique;
+        uint validOid;
+        await using (var connection = await OpenAsync())
+        {
+            await ExecAsync(connection, index.CreateSql);
+            validOid = await OidAsync(connection, index.Name);
+        }
+
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.Equal(IndexState.Valid, (await PaymentIdIndexes.GetStatesAsync(connection))[index.Name]);
+            Assert.Equal(validOid, await OidAsync(connection, index.Name));
+        }
+
+        // INVALID leftover: Down to before, plant INVALID, Up rebuilds under a new oid.
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
+        }
+
+        uint invalidOid;
+        await using (var connection = await OpenAsync())
+        {
+            await ExecAsync(connection, index.CreateSql);
+            await ExecAsync(connection, $"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '\"{index.Name}\"'::regclass");
+            invalidOid = await OidAsync(connection, index.Name);
+            Assert.Equal(IndexState.Invalid, (await PaymentIdIndexes.GetStatesAsync(connection))[index.Name]);
+        }
+
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = await OpenAsync())
+        {
+            Assert.Equal(IndexState.Valid, (await PaymentIdIndexes.GetStatesAsync(connection))[index.Name]);
+            Assert.NotEqual(invalidOid, await OidAsync(connection, index.Name));
+            await using var leftovers = new NpgsqlCommand(
+                """SELECT count(*) FROM pg_class WHERE relname LIKE '%\_inv782'""", connection);
+            Assert.Equal(0L, (long)(await leftovers.ExecuteScalarAsync())!);
+        }
+    }
+
     // ── Down ────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -315,7 +507,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     }
 
     /// <summary>Seeds a multi-item order with one payment row; returns the row id.</summary>
-    private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status)
+    // withItems: false when the schema is migrated to before later EcommerceOrderItems columns (e.g. QuantityRestored).
+    private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status, bool withItems = true)
     {
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
@@ -325,11 +518,13 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             null, null, null, null, null, null, 30m, 0m, 30m, now,
             paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment, status, paid ? now : null, now)
         {
-            Items =
-            [
-                new EcommerceOrderItem(Guid.NewGuid(), ProductA, "A", "", 10m, 1m, 0m, 10m, 0m, 10m),
-                new EcommerceOrderItem(Guid.NewGuid(), ProductB, "B", "", 10m, 2m, 0m, 20m, 0m, 20m),
-            ],
+            Items = withItems
+                ?
+                [
+                    new EcommerceOrderItem(Guid.NewGuid(), ProductA, "A", "", 10m, 1m, 0m, 10m, 0m, 10m),
+                    new EcommerceOrderItem(Guid.NewGuid(), ProductB, "B", "", 10m, 2m, 0m, 20m, 0m, 20m),
+                ]
+                : [],
             PaymentTransactions =
             [
                 new PaymentTransaction(rowId, "MercadoPago", 30m, status, now, providerReference, null, paid ? now : null),

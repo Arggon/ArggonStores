@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Text;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,19 +55,37 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
+        // Retain before migrate so a concurrent last-release cannot dispose under us.
+        // xUnit skips DisposeAsync when InitializeAsync throws — release in catch.
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
 
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
+            await using var context = CreateContext();
+            await context.Database.MigrateAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        if (_connectionString is not null)
+        try
         {
-            await using var context = CreateContext();
-            await context.Database.EnsureDeletedAsync();
+            if (_connectionString is not null)
+            {
+                await using var context = CreateContext();
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
         }
     }
 
@@ -79,6 +99,20 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
             .Options;
 
         return new PosDbContext(options);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="PosDbContext"/> wired to a runtime <see cref="ITenantContext"/>
+    /// so ADR-0008 / #1006 S2 <c>HasQueryFilter</c> is active (fail-closed when unset).
+    /// </summary>
+    public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql(_connectionString)
+            .Options;
+
+        return new PosDbContext(options, tenant);
     }
 
     /// <summary>
@@ -100,12 +134,43 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     /// DB-generated identity sequences so re-inserts are deterministic. Call it in each
     /// test's setup before seeding.
     /// </summary>
+    /// <remarks>
+    /// Keeps <c>MerchantAgreementDocuments</c> (migration-seeded published snapshots for
+    /// #1004). Same idea as billing's "seed must survive": register and acceptance flows
+    /// resolve SHA-256 from that catalog, so wiping it breaks every signup after reset.
+    /// Acceptance rows themselves are still truncated.
+    /// Append-only / fiscal-archive tables with BEFORE TRUNCATE guards (#1003b) are wiped
+    /// via DELETE under a test-only <c>session_replication_role = replica</c> transaction
+    /// (owner connection); the prod app role still cannot TRUNCATE or bypass those guards.
+    /// </remarks>
     public async Task ResetDatabaseAsync()
     {
         await using var context = CreateContext();
+        // Published legal snapshots are append-only seed; leave them for signup evidence.
+        var keepTables = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MerchantAgreementDocuments",
+        };
+        // Tables with BEFORE TRUNCATE statement triggers (#1003b). Excluding them from the
+        // explicit list is not enough: TRUNCATE ... CASCADE on Stores (and other parents)
+        // still pulls them in via FK. Cleanup therefore runs under session_replication_role
+        // = replica (test-only, table-owner connection) so user triggers are skipped — the
+        // same known owner bypass documented for OrderAttentionHistory. Production app role
+        // cannot set that GUC; REVOKE TRUNCATE + the triggers still bind arggon_app.
+        var truncateGuardedTables = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "FiscalArchiveBillingCharges",
+            "FiscalArchiveBillingEvents",
+            "FiscalArchiveMpPayments",
+            "StoreLegalHoldEvents",
+            "OperationalPurgeStepAudits",
+            "OperationalPurgeAuthorizations",
+        };
         var tableNames = context.Model.GetEntityTypes()
             .Select(e => (Schema: e.GetSchema(), Table: e.GetTableName()))
-            .Where(t => t.Table is not null)
+            .Where(t => t.Table is not null
+                && !keepTables.Contains(t.Table!)
+                && !truncateGuardedTables.Contains(t.Table!))
             .Select(t =>
             {
                 var schema = t.Schema;
@@ -119,8 +184,20 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
             return;
         }
 
-        var sql = $"TRUNCATE TABLE {string.Join(", ", tableNames)} RESTART IDENTITY CASCADE;";
-        await context.Database.ExecuteSqlRawAsync(sql);
+        var truncateSql = $"TRUNCATE TABLE {string.Join(", ", tableNames)} RESTART IDENTITY CASCADE;";
+        // DELETE the truncate-guarded tables as owner. Row-level append-only triggers on
+        // StoreLegalHoldEvents / OperationalPurgeStepAudits also block DELETE, so the same
+        // replica role is required for a clean wipe. FiscalArchive* have no row DELETE
+        // trigger for the owner, but stay in this path for one consistent cleanup.
+        var deleteSql = string.Join(
+            " ",
+            truncateGuardedTables.Select(t => $"DELETE FROM \"{t}\";"));
+
+        await using var tx = await context.Database.BeginTransactionAsync();
+        await context.Database.ExecuteSqlRawAsync("SET LOCAL session_replication_role = 'replica';");
+        await context.Database.ExecuteSqlRawAsync(truncateSql);
+        await context.Database.ExecuteSqlRawAsync(deleteSql);
+        await tx.CommitAsync();
     }
 
     private static string SanitizeDatabaseName(string className)

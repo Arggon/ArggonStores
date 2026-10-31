@@ -1,12 +1,10 @@
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Orders;
 
@@ -15,26 +13,20 @@ public class WebhookEventProcessor : IWebhookEventProcessor
     private readonly IMercadoPagoPaymentReader _paymentReader;
     private readonly IOrderService _orderService;
     private readonly IWebhookEventRepository _webhookEventRepository;
-    private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
-    private readonly string _expectedCurrency;
+    private readonly IMercadoPagoPaymentVerifier _paymentVerifier;
     private readonly ILogger<WebhookEventProcessor> _logger;
 
     public WebhookEventProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
         IWebhookEventRepository webhookEventRepository,
-        IStoreMercadoPagoResolver storeMercadoPagoResolver,
-        IOptions<PosSettings> posSettings,
+        IMercadoPagoPaymentVerifier paymentVerifier,
         ILogger<WebhookEventProcessor> logger)
     {
         _paymentReader = paymentReader;
         _orderService = orderService;
         _webhookEventRepository = webhookEventRepository;
-        _storeMercadoPagoResolver = storeMercadoPagoResolver;
-        // Same resolution as MercadoPagoGateway.ResolveCurrencyCode: the currency every
-        // preference and card payment is created in.
-        var code = posSettings.Value.CurrencyCode;
-        _expectedCurrency = string.IsNullOrWhiteSpace(code) ? PosSettings.DefaultCurrencyCode : code.Trim().ToUpperInvariant();
+        _paymentVerifier = paymentVerifier;
         _logger = logger;
     }
 
@@ -112,7 +104,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         var payment = await _paymentReader.GetPaymentAsync(storeId, webhookEvent.ProviderReference, cancellationToken);
 
-        if (payment is null || !TryMapPaymentStatus(payment.Status, out var mappedPaymentStatus))
+        if (payment is null || !_paymentVerifier.TryMapPaymentStatus(payment.Status, out var mappedPaymentStatus))
         {
             var reason = payment is null
                 ? "MercadoPago returned no payment data."
@@ -142,7 +134,8 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         // Store-level checks first (id, receiving account, currency): they need only the
         // MP payment truth and this store's credentials, so a payment that is not this
         // store's never causes an order lookup at all.
-        var storeFailure = await VerifyPaymentAgainstStoreAsync(webhookEvent, storeId, payment, cancellationToken);
+        var storeFailure = await _paymentVerifier.VerifyAgainstStoreAsync(
+            storeId, payment, webhookEvent.ProviderReference, cancellationToken);
         if (storeFailure is not null)
         {
             return await RejectAsync(webhookEvent, orderId, storeId, storeFailure, cancellationToken);
@@ -159,7 +152,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         // Security #723: the payment truth must belong to THIS store and THIS order.
         // Any mismatch is a permanent, logged rejection; the order is never touched.
-        var verificationFailure = VerifyPaymentAgainstOrder(storeId, payment, order);
+        var verificationFailure = _paymentVerifier.VerifyAgainstOrder(storeId, payment, order);
         if (verificationFailure is not null)
         {
             return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
@@ -167,7 +160,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         // #749: refunds, chargebacks, mediations and partial refunds of a paid order are
         // handled (not dead-lettered): OrderService decides under the order row lock.
-        if (ClassifyReversal(payment, order) is { } reversal)
+        if (_paymentVerifier.ClassifyReversal(payment, order) is { } reversal)
         {
             _logger.LogInformation(
                 "Applying MercadoPago {Reversal} ({ProviderStatus}) to order {OrderId} for {ProviderReference}.",
@@ -222,70 +215,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         return WebhookEventProcessingResult.PermanentFailure($"Rejected: {reason}");
     }
 
-    /// <summary>
-    /// Checks that need only the MP payment (fetched with the store's token) and the
-    /// store's credentials: the payment id, the receiving account and the currency.
-    /// </summary>
-    private async Task<string?> VerifyPaymentAgainstStoreAsync(
-        WebhookEvent webhookEvent,
-        Guid storeId,
-        MercadoPagoPaymentDetails payment,
-        CancellationToken cancellationToken)
-    {
-        // Security P3-1: the MP API must return the payment id, and it must be the
-        // notified (signed) one.
-        if (string.IsNullOrWhiteSpace(payment.Id))
-        {
-            return "MercadoPago returned a payment without an id.";
-        }
 
-        if (!string.Equals(payment.Id.Trim(), webhookEvent.ProviderReference.Trim(), StringComparison.Ordinal))
-        {
-            return $"payment id '{payment.Id}' does not match notified id '{webhookEvent.ProviderReference}'.";
-        }
 
-        var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeId, cancellationToken);
-        var expectedAccounts = new[] { credentials?.CollectorId, credentials?.UserId }
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => id!.Trim())
-            .ToArray();
-        if (expectedAccounts.Length == 0)
-        {
-            return "store has no MercadoPago collector/user id to verify the payment receiver.";
-        }
-
-        if (string.IsNullOrWhiteSpace(payment.CollectorId)
-            || !expectedAccounts.Contains(payment.CollectorId.Trim(), StringComparer.Ordinal))
-        {
-            return $"payment collector '{payment.CollectorId}' is not the store's MercadoPago account.";
-        }
-
-        if (!string.Equals(payment.CurrencyId?.Trim(), _expectedCurrency, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"payment currency '{payment.CurrencyId}' is not '{_expectedCurrency}'.";
-        }
-
-        return null;
-    }
-
-    private static string? VerifyPaymentAgainstOrder(Guid storeId, MercadoPagoPaymentDetails payment, EcommerceOrder order)
-    {
-        if (order.StoreId != storeId)
-        {
-            return $"order belongs to another store ({order.StoreId}).";
-        }
-
-        // Security P3-2: compare at 2 decimals (MP amounts are cents) so a Total with
-        // extra tax-computation decimals does not fail a legitimate payment forever.
-        if (payment.TransactionAmount is not { } amount
-            || RoundMoney(amount) != RoundMoney(order.Total))
-        {
-            return $"payment amount {payment.TransactionAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"} does not equal order total {order.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
-        }
-
-        return null;
-    }
-
+    // Money rounding shared with reconcile via IMercadoPagoPaymentVerifier (#748).
     internal static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private async Task MarkFailedPermanentlyAsync(WebhookEvent webhookEvent, string reason, CancellationToken cancellationToken)
@@ -297,55 +229,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         webhookEvent.MarkFailed(reason);
         await SaveOutcomeAsync(webhookEvent, cancellationToken);
-    }
-
-    /// <summary>
-    /// #749: which reversal (if any) a payment truth represents for this order.
-    /// refunded / charged_back always go to the reversal path (a non-Paid order is ignored
-    /// and logged there). in_mediation and a partially refunded approval only count once
-    /// the order was paid; before that they keep the existing Pending/Paid mapping.
-    /// </summary>
-    internal static PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, EcommerceOrder order)
-    {
-        var status = payment.Status?.Trim().ToLowerInvariant();
-        var orderWasPaid = order.Status is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded;
-
-        return status switch
-        {
-            "refunded" => PaymentReversal.Refunded,
-            "charged_back" => PaymentReversal.ChargedBack,
-            "in_mediation" when orderWasPaid => PaymentReversal.InMediation,
-            "approved" when orderWasPaid && payment.TransactionAmountRefunded > 0m => PaymentReversal.PartialRefund,
-            _ => null
-        };
-    }
-
-    // Mirrors the mapping previously inlined in MercadoPagoWebhookController.TryMapPaymentStatus.
-    private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out PaymentStatus paymentStatus)
-    {
-        switch (mercadoPagoStatus?.Trim().ToLowerInvariant())
-        {
-            case "approved":
-                paymentStatus = PaymentStatus.Paid;
-                return true;
-            case "rejected":
-            case "cancelled":
-                paymentStatus = PaymentStatus.Failed;
-                return true;
-            case "refunded":
-            case "charged_back":
-                // #749: routed to ApplyPaymentReversalAsync after the order checks.
-                paymentStatus = PaymentStatus.Refunded;
-                return true;
-            case "pending":
-            case "in_process":
-            case "in_mediation":
-                paymentStatus = PaymentStatus.Pending;
-                return true;
-            default:
-                paymentStatus = default;
-                return false;
-        }
     }
 
     // Classification is type-based only (spec-result-error-handling-092): never
@@ -360,7 +243,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             or InsufficientStockException
             // Security P2-a (#746): a lost race on the order row is retryable (bounded by
             // the dispatcher's retry budget), never a permanent drop of a real approval.
-            or OrderConcurrencyException;
+            or OrderConcurrencyException
+            // #748b: MP 429 from GetPaymentAsync must retry like other transient transport faults.
+            or MercadoPagoRateLimitedException;
     }
 
     /// <summary>

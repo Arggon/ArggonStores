@@ -28,6 +28,12 @@ public static class AppRoutes
     /// <summary>Marketplace home page (consumers: Login.razor post-customer-signin target).</summary>
     public const string Marketplace = "marketplace";
 
+    /// <summary>Public subscription bands page (#975).</summary>
+    public const string MarketplacePlanes = "marketplace/planes";
+
+    /// <summary>Manager subscription / rights surface (#975 / #745).</summary>
+    public const string InventorySubscription = "inventory/subscription";
+
     /// <summary>Cash reconciliation page.</summary>
     public const string CashReconciliation = "inventory/cash-reconciliation";
 

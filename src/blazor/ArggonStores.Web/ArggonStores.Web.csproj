@@ -27,4 +27,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
   </ItemGroup>
+  <!-- Reviewer on #1020: /dpa renders the published es-AR annex from the same
+       public doc path PublishedLegalSnapshotDriftTests (#1009) pin — no copied
+       body that can drift from docs/es-AR/legal/anexo-encargado-tratamiento.md. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\anexo-encargado-tratamiento.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md" />
+  </ItemGroup>
+
 </Project>

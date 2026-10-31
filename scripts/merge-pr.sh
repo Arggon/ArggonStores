@@ -281,4 +281,5 @@ if [ "$delete_branch" = "true" ]; then
 fi
 gh pr merge "$number" "${merge_flags[@]}" ${repo:+--repo "$repo"}
 echo "merge-pr: merged. (PR CI runs on Azure Pipelines for the PR head only since"
-echo "  task-ci-trim-free-tier — there is no base-branch rerun; a master merge triggers deploy.)"
+echo "  task-ci-trim-free-tier — there is no base-branch rerun; a master merge runs CI only;"
+echo "  prod deploys only from a manual run on master, checks 13/14/15 still apply, #966.)"

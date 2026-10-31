@@ -71,6 +71,8 @@ public record CustomerOrderDto
 /// </summary>
 public record CustomerOrderDetailDto
 {
+    /// <summary>#885: Mercado Pago is still reviewing a payment for this order; no retry offered.</summary>
+    public bool PaymentInReview { get; init; }
     /// <summary>Unique identifier for the order.</summary>
     public Guid Id { get; init; }
     /// <summary>Identifier of the vendor store the order belongs to.</summary>

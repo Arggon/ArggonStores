@@ -407,6 +407,36 @@
                             }
                             @if (AuthState.IsManager)
                             {
+                                @if (string.Equals(selectedOrder.AttentionReason, "PartialRefund", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <div class="mt-3 min-w-0 rounded-lg border border-outline-variant/30 bg-surface-container-lowest/60 p-3" data-testid="order-partial-refund-stock-picker">
+                                        <p class="text-sm font-medium">¿Qué mercadería te devolvieron?</p>
+                                        <p class="text-xs text-on-surface-variant mt-1">Opcional. Dejá en 0 lo que no volvió; si no elegís nada, se resuelve la alerta sin reponer stock.</p>
+                                        <ul class="mt-3 space-y-2">
+                                            @foreach (var item in selectedOrder.Items ?? [])
+                                            {
+                                                var remaining = item.Quantity - item.QuantityRestored;
+                                                <li class="flex min-w-0 flex-wrap items-center gap-2" data-testid="@($"order-partial-refund-line-{item.Id}")">
+                                                    <span class="min-w-0 flex-1 text-sm [overflow-wrap:break-word]">@item.ProductName <span class="text-on-surface-variant">(vendido @FormatQuantity(item.Quantity), ya repuesto @FormatQuantity(item.QuantityRestored))</span></span>
+                                                    <label class="inline-flex items-center gap-2 text-sm">
+                                                        <span class="sr-only">Cantidad a reponer de @item.ProductName</span>
+                                                        <input type="number"
+                                                               inputmode="decimal"
+                                                               min="0"
+                                                               max="@remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                               step="any"
+                                                               value="@GetPartialRestoreQty(item.Id)"
+                                                               disabled="@(remaining <= 0 || isResolvingAttention)"
+                                                               data-testid="@($"order-partial-refund-qty-{item.Id}")"
+                                                               class="w-24 min-h-11 rounded-md border border-outline-variant/40 bg-surface-container-lowest px-2 text-sm"
+                                                               @onchange="e => SetPartialRestoreQty(item.Id, e.Value, remaining)" />
+                                                        <span class="text-xs text-on-surface-variant">máx. @FormatQuantity(remaining)</span>
+                                                    </label>
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                }
                                 <button type="button" data-testid="order-attention-resolve"
                                         disabled="@isResolvingAttention"
                                         aria-busy="@(isResolvingAttention ? "true" : "false")"
@@ -610,6 +640,8 @@
     private bool attentionHistoryError;
     private string? resolveAttentionError;
     private string? resolvedToast;
+    // #749: PartialRefund resolve picker — OrderItemId → qty to restore (default 0).
+    private readonly Dictionary<Guid, decimal> partialRestoreQtyByItemId = new();
     private bool focusHeadingAfterRender;
     private ElementReference orderDetailHeading;
     private TimeZoneInfo? displayZone;
@@ -720,12 +752,17 @@
         }
 
         var id = order.Id;
+        var stockRestores = BuildPartialStockRestores(order);
 
         isResolvingAttention = true;
         resolveAttentionError = null;
         try
         {
-            var updated = await OrderService.ResolveAttentionAsync(id, order.AttentionReason ?? string.Empty, order.AttentionRaisedAt.Value);
+            var updated = await OrderService.ResolveAttentionAsync(
+                id,
+                order.AttentionReason ?? string.Empty,
+                order.AttentionRaisedAt.Value,
+                stockRestores);
             if (updated != null && selectedOrder?.Id == id)
             {
                 selectedOrder = updated;
@@ -808,6 +845,7 @@
         selectedOrder = order;
         attentionHistory = null;
         attentionHistoryError = false;
+        ResetPartialRestoreQty(order);
         _ = LoadAttentionHistory(order);
     }
 
@@ -848,6 +886,67 @@
     private void CloseOrderDetails()
     {
         selectedOrder = null;
+        partialRestoreQtyByItemId.Clear();
+    }
+
+    private void ResetPartialRestoreQty(EcommerceOrderDto order)
+    {
+        partialRestoreQtyByItemId.Clear();
+        foreach (var item in order.Items ?? [])
+        {
+            partialRestoreQtyByItemId[item.Id] = 0m;
+        }
+    }
+
+    private string GetPartialRestoreQty(Guid orderItemId)
+        => partialRestoreQtyByItemId.TryGetValue(orderItemId, out var qty)
+            ? qty.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "0";
+
+    private void SetPartialRestoreQty(Guid orderItemId, object? raw, decimal max)
+    {
+        var textValue = raw?.ToString()?.Trim() ?? "0";
+        if (!decimal.TryParse(textValue, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var qty)
+            && !decimal.TryParse(textValue, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.GetCultureInfo("es-AR"), out qty))
+        {
+            qty = 0m;
+        }
+
+        if (qty < 0m)
+        {
+            qty = 0m;
+        }
+
+        if (qty > max)
+        {
+            qty = max;
+        }
+
+        partialRestoreQtyByItemId[orderItemId] = qty;
+    }
+
+    private static string FormatQuantity(decimal qty)
+        => qty.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+
+    private List<PartialRefundStockRestoreLine>? BuildPartialStockRestores(EcommerceOrderDto order)
+    {
+        if (!string.Equals(order.AttentionReason, "PartialRefund", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var picks = new List<PartialRefundStockRestoreLine>();
+        foreach (var item in order.Items ?? [])
+        {
+            if (!partialRestoreQtyByItemId.TryGetValue(item.Id, out var qty) || qty <= 0m)
+            {
+                continue;
+            }
+
+            picks.Add(new PartialRefundStockRestoreLine { OrderItemId = item.Id, Quantity = qty });
+        }
+
+        return picks.Count == 0 ? null : picks;
     }
 
     // PagerNav callback (task-issue-4): the pager raises requests with the

@@ -1,9 +1,10 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-public class EcommerceOrder
+public class EcommerceOrder : ITenantScoped
 {
     public EcommerceOrder()
     {
@@ -375,7 +376,38 @@ public class EcommerceOrderItem
     public decimal LineTaxTotal { get; private set; }
     public decimal LineTotal { get; private set; }
 
+    /// <summary>
+    /// Units of this line already restored to inventory (#749). Never exceeds
+    /// <see cref="Quantity"/>. Full-order restores (#823) and merchant-picked
+    /// PartialRefund resolves both advance it.
+    /// </summary>
+    public decimal QuantityRestored { get; private set; }
+
+    /// <summary>Units still eligible to restore for this line.</summary>
+    public decimal RemainingRestorable => Quantity - QuantityRestored;
+
     public EcommerceOrder Order { get; set; } = null!;
+
+    /// <summary>
+    /// Records that <paramref name="quantity"/> more units were restored (#749).
+    /// Returns false when quantity is not positive or would exceed what was sold.
+    /// </summary>
+    public bool TryRecordRestoredQuantity(decimal quantity)
+    {
+        if (quantity <= 0m || quantity > RemainingRestorable)
+        {
+            return false;
+        }
+
+        QuantityRestored += quantity;
+        return true;
+    }
+
+    /// <summary>Marks the line fully restored (full-order refund/cancel path).</summary>
+    public void MarkFullyRestored()
+    {
+        QuantityRestored = Quantity;
+    }
 }
 
 public class PaymentTransaction
@@ -435,8 +467,9 @@ public class PaymentTransaction
     public decimal? RefundedAmount { get; private set; }
 
     /// <summary>
-    /// Global partial unique index on (Provider, ProviderPaymentId). Created by the
-    /// backfill-payment-ids DbScripts job after the duplicate check, not by a migration.
+    /// Global partial unique index on (Provider, ProviderPaymentId). Built CONCURRENTLY by
+    /// AddProviderPaymentIdUniqueIndex (#782) and by the backfill-payment-ids DbScripts job
+    /// after the duplicate check; intentionally not modelled in EF.
     /// </summary>
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
     public string? ProviderInitPoint { get; private set; }

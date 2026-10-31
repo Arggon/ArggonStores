@@ -4,8 +4,11 @@
 #
 #   apply-migrations.sh apply   build an EF Core migrations bundle from this commit and
 #                               apply it to prod; exit 0 only when every migration applied.
-#   apply-migrations.sh list    read-only: list migrations (pending ones have no "(Applied)").
-#                               Used by DRY_RUN. Never writes to the database.
+#   apply-migrations.sh list    read-only: list migrations (EF marks pending ones "(Pending)").
+#                               Used by DRY_RUN and the pendingMigrations gate. Never writes.
+#                               Fails (exit 1) when EF can't read the history ("Pending status
+#                               not shown") and, when an expected list is set, on any mismatch
+#                               of the pending IDs (in order) or the last applied ID.
 #   apply-migrations.sh verify  read-only, after apply: the last migration applied to prod must be
 #                               the newest migration in this commit (the bundle's expected last one)
 #                               and nothing may be pending. Prints both names; exit 1 on a mismatch.
@@ -109,6 +112,13 @@ expected_last_migration() {
 
 "$DOTNET" tool restore >/dev/null
 
+# Hosted deploy agents check out a clean tree (no obj/). `dotnet ef` builds the startup
+# project and needs project.assets.json; without a restore, list/verify fail with NETSDK1004
+# (build 636, master@84890d84). Restore the startup project so NuGet resolves via nuget.config
+# under the SDK already installed by UseDotNet@2. Bundle/apply also benefit on a cold agent.
+echo "== Restore packages for EF project and startup ($EF_STARTUP)"
+"$DOTNET" restore "$EF_STARTUP" --verbosity minimal
+
 if [ "$mode" = "verify" ]; then
   expected="$(expected_last_migration)"
   [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
@@ -118,8 +128,10 @@ if [ "$mode" = "verify" ]; then
   "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
   rc=$?
   set -e
-  # Without a DB connection EF still lists the files (no status); that must not pass.
-  if [ "$rc" -ne 0 ] || grep -qiE 'unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
+  # Without a DB connection EF still lists the files (no status); that must not pass. EF always
+  # prints 'Pending status not shown' then, whatever the error wording (#962). Applied rows carry
+  # no suffix, so a per-line status can't be required.
+  if [ "$rc" -ne 0 ] || grep -qiE 'Pending status not shown|unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
     rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
   fi
   ids="$(grep -oE '^[0-9]{14}_[A-Za-z0-9_]+( \((Pending|Applied)\))?' "$out" || true)"; rm -f "$out"
@@ -138,13 +150,62 @@ if [ "$mode" = "verify" ]; then
 fi
 
 if [ "$mode" = "list" ]; then
+  # Expected list (optional, #939 Data M1): EXPECTED_PENDING (space-separated IDs, in order)
+  # wins over EXPECTED_PENDING_FILE (default release/expected-pending.txt when it exists; one ID
+  # per line, '#' comments, plus an optional `applied: <id>` line). EXPECTED_LAST_APPLIED wins
+  # over the file's `applied:` line. IDs are validated before any token is fetched (exit 2).
+  exp_pending=""; exp_applied=""; exp_src=""
+  # An unset ADO variable reaches env as the literal "$(NAME)": treat that as unset.
+  for v in EXPECTED_PENDING EXPECTED_LAST_APPLIED EXPECTED_PENDING_FILE; do
+    case "${!v:-}" in '$('*')') printf -v "$v" '%s' "" ;; esac
+  done
+  EXPECTED_PENDING_FILE="${EXPECTED_PENDING_FILE:-}"
+  [ -n "$EXPECTED_PENDING_FILE" ] || { [ ! -f release/expected-pending.txt ] || EXPECTED_PENDING_FILE=release/expected-pending.txt; }
+  if [ -n "${EXPECTED_PENDING:-}" ]; then
+    exp_pending="$(tr -s ' \t' '\n\n' <<<"$EXPECTED_PENDING" | sed '/^$/d')"; exp_src="EXPECTED_PENDING"
+  elif [ -n "$EXPECTED_PENDING_FILE" ]; then
+    [ -f "$EXPECTED_PENDING_FILE" ] || { echo "##vso[task.logissue type=error]EXPECTED_PENDING_FILE does not exist." >&2; exit 2; }
+    exp_pending="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | grep -v '^applied:' | sed '/^$/d' || true)"
+    exp_applied="$(sed -n 's/^[[:space:]]*applied:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$EXPECTED_PENDING_FILE" | tail -n 1)"
+    exp_src="$EXPECTED_PENDING_FILE"
+  fi
+  [ -z "${EXPECTED_LAST_APPLIED:-}" ] || exp_applied="$EXPECTED_LAST_APPLIED"
+  idre='^[0-9]{14}_[A-Za-z0-9_]+$'
+  for id in $exp_pending $exp_applied; do
+    [[ "$id" =~ $idre ]] || { echo "##vso[task.logissue type=error]Expected migration list is invalid: IDs look like 20261022142715_Name (digits, '_', letters)." >&2; exit 2; }
+  done
+
   prod_connection
-  echo "== Migrations against prod (read-only; pending = no '(Applied)')"
+  echo "== Migrations against prod (read-only; EF marks pending ones '(Pending)')"
+  if [ -n "${EF_BUNDLE_DIR:-}" ]; then ldir="$EF_BUNDLE_DIR"; else ldir="$(mktemp -d)"; trap 'rm -rf "$ldir"' EXIT; fi
+  llog="$ldir/migrations-list.log"
   set +e
-  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize
+  "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color 2>&1 | neutralize | tee "$llog"
   rc=${PIPESTATUS[0]}
   set -e
   [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
+  # Fail closed: EF exits 0 when it can't reach the database and lists every migration with
+  # no status, which would look like a valid list.
+  if grep -qE 'Pending status not shown|An error occurred while accessing the database' "$llog"; then
+    echo "##vso[task.logissue type=error]EF could not read the prod migration history (database unreachable or sign-in failed); the pending list is unknown. Deploy stopped." >&2
+    exit 1
+  fi
+  got_pending="$(sed -nE 's/^([0-9]{14}_[A-Za-z0-9_]+) \(Pending\)$/\1/p' "$llog")"
+  got_applied="$(sed -nE 's/^([0-9]{14}_[A-Za-z0-9_]+)$/\1/p' "$llog" | tail -n 1)"
+  if [ -z "$exp_src" ] && [ -z "$exp_applied" ]; then
+    echo "##vso[task.logissue type=warning]No expected pending list (EXPECTED_PENDING / EXPECTED_PENDING_FILE): the list above was not compared."
+    exit 0
+  fi
+  bad=0
+  if [ -n "$exp_src" ] && [ "$got_pending" != "$exp_pending" ]; then bad=1; fi
+  if [ -n "$exp_applied" ] && [ "$got_applied" != "$exp_applied" ]; then bad=1; fi
+  if [ "$bad" = 1 ]; then
+    { echo "Expected pending (in order):"; printf '  %s\n' $exp_pending; echo "Actual pending (in order):"; printf '  %s\n' $got_pending
+      echo "Expected last applied: ${exp_applied:-(not checked)}"; echo "Actual last applied: ${got_applied:-(none)}"; } | neutralize
+    echo "##vso[task.logissue type=error]Pending prod migrations do not match the release's expected list; deploy stopped." >&2
+    exit 1
+  fi
+  echo "Pending migrations match the expected list ($(wc -w <<<"$exp_pending" | tr -d ' ') pending; last applied ${got_applied:-none})" | neutralize
   exit 0
 fi
 

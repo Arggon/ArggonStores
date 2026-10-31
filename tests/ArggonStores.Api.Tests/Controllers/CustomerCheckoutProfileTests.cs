@@ -234,27 +234,26 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     // ── 1.2 customer-scoped, paginated order history ──
 
     [Fact]
-    public async Task Orders_ReturnsOnlySessionCustomerOrders_WithStoreIdentity_AndClaimedGuestOrder()
+    public async Task Orders_ReturnsOnlySessionCustomerOrders_WithStoreIdentity()
     {
         var email = $"orders_{Guid.NewGuid():N}@test.com";
         var now = DateTime.UtcNow;
 
-        // One unclaimed guest order with this email (claimed at registration), plus a
-        // second order in another vendor store already linked to the customer (as if
-        // placed authenticated); plus one order of ANOTHER customer that must never leak.
+        // Two orders explicitly linked to the session customer across stores, plus one
+        // stranger order that must never leak. (Guest auto-claim at register is disabled
+        // per #1045 — linking is done explicitly here.)
+        Guid storeOrderId;
         Guid customerAndStoreOrderId;
         await using (var context = _fixture.CreateContext())
         {
             await SeedStoresAsync(context);
-            var claimed = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Guest Snapshot", email, null,
-                FulfillmentMethod.Delivery, "Line1", null, "City", "State", null, null, 1m, 0.1m, 1.1m, now);
             var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Stranger", "stranger@test.com", null,
                 FulfillmentMethod.Pickup, null, null, null, null, null, null, 3m, 0.3m, 3.3m, now);
-            await context.EcommerceOrders.AddRangeAsync(claimed, stranger);
+            await context.EcommerceOrders.AddAsync(stranger);
             await context.SaveChangesAsync();
         }
 
-        var auth = await RegisterAsync(email); // registration claims the matching guest order
+        var auth = await RegisterAsync(email);
 
         await using (var context = _fixture.CreateContext())
         {
@@ -262,11 +261,15 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 .Where(c => c.Email == email)
                 .Select(c => c.Id)
                 .SingleAsync();
+            var storeOrder = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Guest Snapshot", email, null,
+                FulfillmentMethod.Delivery, "Line1", null, "City", "State", null, null, 1m, 0.1m, 1.1m, now);
+            storeOrder.SetCustomer(customerId);
             var otherStoreOrder = new EcommerceOrder(Guid.NewGuid(), OtherStoreId, Guid.NewGuid(), null!, "Guest Snapshot 2", email, null,
                 FulfillmentMethod.Pickup, null, null, null, null, null, null, 2m, 0.2m, 2.2m, now.AddMinutes(-1));
             otherStoreOrder.SetCustomer(customerId);
-            await context.EcommerceOrders.AddAsync(otherStoreOrder);
+            await context.EcommerceOrders.AddRangeAsync(storeOrder, otherStoreOrder);
             await context.SaveChangesAsync();
+            storeOrderId = storeOrder.Id;
             customerAndStoreOrderId = otherStoreOrder.Id;
         }
 
@@ -288,7 +291,38 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Other Checkout Store", otherRows[0].StoreName);
         // the stranger's order (total 3.30) is never included
         Assert.All(page.Items, o => Assert.NotEqual(3.3m, o.Total));
+        Assert.Contains(storeOrderId, page.Items.Select(o => o.Id));
         Assert.Contains(customerAndStoreOrderId, page.Items.Select(o => o.Id));
+    }
+
+    [Fact]
+    public async Task Register_DoesNotClaimMatchingUnclaimedGuestOrder()
+    {
+        // #1045 hotfix: email match alone must not attach a guest order at register.
+        var email = $"noclaim_{Guid.NewGuid():N}@test.com";
+        var now = DateTime.UtcNow;
+        Guid guestOrderId;
+
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoresAsync(context);
+            var guest = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Guest Snapshot", email, null,
+                FulfillmentMethod.Delivery, "Line1", null, "City", "State", null, null, 1m, 0.1m, 1.1m, now);
+            await context.EcommerceOrders.AddAsync(guest);
+            await context.SaveChangesAsync();
+            guestOrderId = guest.Id;
+        }
+
+        var auth = await RegisterAsync(email);
+        Assert.False(string.IsNullOrEmpty(auth.AccessToken));
+
+        await using (var context = _fixture.CreateContext())
+        {
+            var order = await context.EcommerceOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == guestOrderId);
+            Assert.Null(order.CustomerId);
+            Assert.Equal(email, order.CustomerEmail);
+        }
     }
 
     [Fact]
@@ -783,6 +817,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 InitPoint = DefaultInitPoint,
                 PreferenceId = DefaultPreferenceId
             });
+
+
+        public Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(Guid storeId, string preferenceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<MercadoPagoPreferenceResult?>(null);
 
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
             => throw new NotImplementedException("Card payments are not exercised by the account pay-now tests.");

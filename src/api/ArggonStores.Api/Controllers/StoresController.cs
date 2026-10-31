@@ -1,3 +1,5 @@
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Domain.Abstractions;
@@ -8,11 +10,14 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using ArggonStores.Api.RateLimiting;
@@ -26,6 +31,7 @@ namespace ArggonStores.Api.Controllers;
 public class StoresController : ControllerBase
 {
     private readonly IStoreService _storeService;
+    private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
@@ -34,10 +40,13 @@ public class StoresController : ControllerBase
     private readonly IMercadoPagoOAuthService _mercadoPagoOAuthService;
     private readonly IMercadoPagoOAuthStateStore _mercadoPagoOAuthStateStore;
     private readonly IOptions<MercadoPagoApplicationSettings> _mercadoPagoApplicationOptions;
+    private readonly IConfiguration _configuration;
+    private readonly IHostEnvironment _environment;
     private readonly ILogger<StoresController> _logger;
 
     public StoresController(
         IStoreService storeService,
+        IMerchantAgreementAcceptanceService merchantAgreementAcceptance,
         IStoreProductService storeProductService,
         IStoreInventoryService storeInventoryService,
         IStoreProductPriceService storeProductPriceService,
@@ -46,9 +55,12 @@ public class StoresController : ControllerBase
         IMercadoPagoOAuthService mercadoPagoOAuthService,
         IMercadoPagoOAuthStateStore mercadoPagoOAuthStateStore,
         IOptions<MercadoPagoApplicationSettings> mercadoPagoApplicationOptions,
+        IConfiguration configuration,
+        IHostEnvironment environment,
         ILogger<StoresController> logger)
     {
         _storeService = storeService;
+        _merchantAgreementAcceptance = merchantAgreementAcceptance;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
@@ -57,6 +69,8 @@ public class StoresController : ControllerBase
         _mercadoPagoOAuthService = mercadoPagoOAuthService;
         _mercadoPagoOAuthStateStore = mercadoPagoOAuthStateStore;
         _mercadoPagoApplicationOptions = mercadoPagoApplicationOptions;
+        _configuration = configuration;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -185,9 +199,21 @@ public class StoresController : ControllerBase
     /// response, and 302s to MercadoPago. Any failure clears that store's nonce cookie.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Security #752: before redeeming the ticket, require <c>Origin</c> and/or <c>Referer</c> to
+    /// match <c>Cors:AllowedOrigins</c> (the POS / manager web origin). A cross-site or missing
+    /// origin/referer start is refused so an attacker-hosted page cannot 302 a victim into a
+    /// freshly minted ticket. Legitimate POS flow uses <c>window.location.assign</c> (see
+    /// <c>StoreSettings.razor.cs</c>): top-level navigations typically omit <c>Origin</c> but send
+    /// <c>Referer</c>, so Referer alone is enough when it matches; when both headers are present,
+    /// every present candidate must match (a mismatched Origin cannot ride along with a good Referer).
+    /// </para>
+    /// <para>
     /// Residual risk: a ticket leaked to another browser within its 60 s, single-use window could
-    /// still start a flow there. The short TTL and single use bound it; the owner-notification
-    /// follow-up (task-mp-oauth-owner-notification) covers detection.
+    /// still start a flow there if that browser also presents an allowed origin. The short TTL and
+    /// single use bound it; the owner-notification follow-up (task-mp-oauth-owner-notification)
+    /// covers detection.
+    /// </para>
     /// </remarks>
     [HttpGet("{id:guid}/settings/mercadopago/oauth/start")]
     [AllowAnonymous]
@@ -196,6 +222,18 @@ public class StoresController : ControllerBase
     {
         var failureUri = AppendQuery(_mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri, "oauth", "error");
         var cookieName = MercadoPagoOAuthNonceCookieName(id);
+
+        // #752 Reviewer: do not leak the start URL (ticket) via Referer to MercadoPago.
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
+        if (!IsAllowedOAuthStartOrigin(Request))
+        {
+            _logger.LogWarning(
+                "MercadoPago OAuth start rejected for store {StoreId}: Origin/Referer missing or not in Cors:AllowedOrigins.",
+                id);
+            Response.Cookies.Delete(cookieName, BuildOAuthNonceCookieOptions(forDelete: true));
+            return Redirect(failureUri);
+        }
 
         var issued = await _mercadoPagoOAuthStateStore.StartAsync(id, ticket, HttpContext.RequestAborted);
         if (issued is null)
@@ -288,6 +326,75 @@ public class StoresController : ControllerBase
         }
     }
 
+
+    /// <summary>
+    /// Published Merchant Agreement + DPA version ids for signup checkboxes (#1004 / #975).
+    /// Anonymous so Create Store can render the click-wrap before an account exists.
+    /// PublicRead rate limit + 400 for unsupported locale (Security P3 on #1020;
+    /// endpoint originated in #1009 and ships the hardening here).
+    /// </summary>
+    [HttpGet("agreement-versions")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    [ProducesResponseType(typeof(MerchantAgreementCurrentVersionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MerchantAgreementCurrentVersionsDto>> GetAgreementVersions(
+        [FromQuery] string? locale = null)
+    {
+        try
+        {
+            return Ok(await _merchantAgreementAcceptance.GetCurrentVersionsAsync(locale, HttpContext.RequestAborted));
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Whether the caller's store has accepted the currently published Terms and DPA (#1004).
+    /// Product Designer (#975) uses this to gate renewal / version-bump UI.
+    /// </summary>
+    [HttpGet("{id:guid}/agreement-acceptance")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> GetAgreementAcceptance(Guid id)
+        => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
+
+    /// <summary>
+    /// Re-accept the currently published Terms and/or DPA (version bump or renewal) (#1004).
+    /// Client sends accepted=true flags only; versions are assigned server-side.
+    /// </summary>
+    [HttpPost("{id:guid}/agreement-acceptance")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    [StoreAccessAllow(StoreAccessAllowKind.CatalogMutate)]
+    [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> AcceptAgreement(
+        Guid id,
+        [FromBody] AcceptMerchantAgreementDto request)
+    {
+        if (User.GetUserId() is not { } userId)
+            return Forbid();
+
+        // No separate Owner role exists (signup creates a Manager). Record AcceptedByRole and
+        // require Terms to state that the accepting Manager declares authority to bind El Comercio.
+        var role = User.IsInRole(nameof(UserRole.Manager)) ? UserRole.Manager : UserRole.Cashier;
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var result = await _merchantAgreementAcceptance.AcceptCurrentAsync(
+            id, userId, role, request, ip, userAgent, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Agreement acceptance rejected for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+
+        return Ok(result.Value);
+    }
+
     [HttpGet("subdomain/{subdomain}")]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
@@ -308,7 +415,10 @@ public class StoresController : ControllerBase
         // No catch — an unexpected exception here goes to the global exception
         // handler, which returns a generic 500 that never echoes exception detail
         // to this anonymous endpoint.
-        var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
+        // #1004: IP/UA are server-captured for the append-only acceptance audit; versions are not client-supplied.
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var result = await _storeService.RegisterAsync(request, ip, userAgent, HttpContext.RequestAborted);
         if (result.IsError)
         {
             _logger.LogWarning("Error registering store: {Error}", result.FirstError.Description);
@@ -452,6 +562,86 @@ public class StoresController : ControllerBase
         var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
     }
+
+
+    /// <summary>
+    /// Security #752: POS-origin gate for the anonymous OAuth start navigation.
+    /// </summary>
+    /// <remarks>
+    /// Why Referer is enough for the happy path: <c>window.location.assign</c> is a top-level
+    /// GET, so browsers usually omit <c>Origin</c> and send <c>Referer</c> from the manager SPA.
+    /// Dev/Testing with <c>Cors:AllowAnyOrigin</c> and an empty allow-list still require a real
+    /// http(s) Origin or Referer so a blank-header start is refused.
+    /// </remarks>
+    internal bool IsAllowedOAuthStartOrigin(HttpRequest request)
+    {
+        var candidates = CollectOAuthStartOriginCandidates(request);
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        var cors = _configuration.GetSection("Cors");
+        var allowed = cors.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+        var normalizedAllowed = new HashSet<string>(
+            allowed.Where(static o => !string.IsNullOrWhiteSpace(o)).Select(NormalizeOrigin),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (normalizedAllowed.Count > 0)
+        {
+            return candidates.All(normalizedAllowed.Contains);
+        }
+
+        var allowAny = cors.GetValue("AllowAnyOrigin", false);
+        if (allowAny && (_environment.IsDevelopment() || _environment.IsEnvironment("Testing")))
+        {
+            // Explicit list empty: still require absolute http(s) candidates (already filtered).
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Collects normalized Origin and Referer-authority candidates from the request.</summary>
+    internal static List<string> CollectOAuthStartOriginCandidates(HttpRequest request)
+    {
+        var candidates = new List<string>(2);
+        var originHeader = request.Headers.Origin.ToString();
+        if (TryNormalizeHttpOrigin(originHeader, out var fromOrigin))
+        {
+            candidates.Add(fromOrigin);
+        }
+
+        var refererHeader = request.Headers.Referer.ToString();
+        if (!string.IsNullOrWhiteSpace(refererHeader)
+            && Uri.TryCreate(refererHeader, UriKind.Absolute, out var referer)
+            && (referer.Scheme == Uri.UriSchemeHttp || referer.Scheme == Uri.UriSchemeHttps))
+        {
+            candidates.Add(NormalizeOrigin(referer.GetLeftPart(UriPartial.Authority)));
+        }
+
+        return candidates;
+    }
+
+    private static bool TryNormalizeHttpOrigin(string? value, out string origin)
+    {
+        origin = string.Empty;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        origin = NormalizeOrigin(uri.GetLeftPart(UriPartial.Authority));
+        return true;
+    }
+
+    private static string NormalizeOrigin(string origin) => origin.Trim().TrimEnd('/');
 
     private CookieOptions BuildOAuthNonceCookieOptions(bool forDelete) => new()
     {

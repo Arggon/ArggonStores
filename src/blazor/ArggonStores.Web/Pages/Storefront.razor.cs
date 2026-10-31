@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
@@ -115,6 +114,14 @@ public partial class Storefront
             if (PaymentStatusQuery is not null)
             {
                 StripPaymentReturnParamsFromUrl();
+                return;
+            }
+
+            // Designer P3 (#887): hard refresh of the cleaned URL — restore the last
+            // payment-return confirmation from the non-secret receipt id + order token.
+            if (orderConfirmation is null)
+            {
+                await TryRestorePaymentReceiptAsync();
             }
 
             return;
@@ -169,20 +176,30 @@ public partial class Storefront
                     var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
                     if (orderResult.Data != null)
                     {
-                        orderConfirmation = orderResult.Data;
-                        paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+                        // #885 / Designer P3: keep guest token in memory for Actualizar
+                        // / Pagar ahora when the status DTO omits OrderToken. Clear
+                        // stale preference URL so retry creates a fresh one.
+                        orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
+                            ? orderResult.Data with { OrderToken = savedToken }
+                            : orderResult.Data;
+                        paymentPreferenceUrl = null;
+                        // Security P3 (#887): once the order is resolved, drive the
+                        // banner only from the persisted PaymentStatus. Never fall
+                        // back to the query's paymentStatus — a null/empty DB status
+                        // means pending/unknown, not "paid because MP said so in the URL".
+                        paymentReturnStatus = string.IsNullOrWhiteSpace(orderResult.Data.PaymentStatus)
+                            ? null
+                            : orderResult.Data.PaymentStatus.ToLowerInvariant();
 
-                        // Issue #64 token hygiene: once the return lookup resolved the
-                        // order and its payment reached a terminal state, the stored
-                        // token has no future consumer — "Pagar ahora" retries use the
-                        // in-memory OrderToken — so remove the credential from
-                        // localStorage instead of accumulating valid order tokens in
-                        // the browser. Non-terminal orders (pending/authorized) keep
-                        // the token: the post-payment return of this same order still
-                        // needs it for the status lookup above.
-                        if (IsTerminalPaymentStatus(paymentReturnStatus))
+                        await PersistPaymentReceiptAsync(orderId);
+
+                        // Designer P3 (#887): keep the token on Paid so a hard refresh
+                        // of the cleaned URL can re-fetch the confirmation. Clear only
+                        // for failed/refunded/cancelled.
+                        if (ShouldClearOrderToken(paymentReturnStatus))
                         {
                             await JSRuntime.InvokeVoidAsync("localStorage.removeItem", tokenKey);
+                            await ClearPaymentReceiptAsync();
                         }
                     }
                     else
@@ -209,28 +226,23 @@ public partial class Storefront
         StripPaymentReturnParamsFromUrl();
     }
 
-    // Shared URL cleanup for both payment-return branches (bug-issue-66): drops
-    // orderId/paymentStatus from the query string (keeping e.g. ?page) and
-    // re-navigates with replace-state semantics — no new history entry.
-    private void StripPaymentReturnParamsFromUrl()
-    {
-        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = QueryHelpers.ParseQuery(uri.Query);
-        var remainingParams = query
-            .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
-            .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
-        var cleanUrl = QueryHelpers.AddQueryString(uri.GetLeftPart(UriPartial.Path), remainingParams);
-        if (cleanUrl != NavigationManager.Uri)
-        {
-            NavigationManager.NavigateTo(cleanUrl, forceLoad: false, replace: true);
-        }
-    }
+    // Shared with MyOrderDetail via PaymentReturnUrl (Security P3 #887 / #898).
+    private void StripPaymentReturnParamsFromUrl() =>
+        PaymentReturnUrl.StripFromNavigation(NavigationManager);
 
-    // Issue #64: payment statuses that end the order's payment lifecycle. The API
-    // serializes the PaymentStatus enum with ToString(), so comparisons are
-    // case-insensitive names. ("success" is the MercadoPago return param spelling.)
-    private static bool IsTerminalPaymentStatus(string? paymentStatus) =>
-        paymentStatus is "paid" or "success" or "failed" or "refunded" or "cancelled";
+    // Designer P3 (#887): keep the order token on Paid/success so a hard refresh of
+    // the cleaned URL can re-show the confirmation (with the session receipt id).
+    // Still drop the token for failed/refunded/cancelled — no paid receipt to restore.
+    private static bool ShouldClearOrderToken(string? paymentStatus)
+    {
+        if (string.IsNullOrWhiteSpace(paymentStatus))
+        {
+            return false;
+        }
+
+        var s = paymentStatus.Trim().ToLowerInvariant();
+        return s is "failed" or "failure" or "refunded" or "cancelled" or "canceled";
+    }
 
     // The catalog's background store load resolved the visit's branding; kept here
     // for the order-confirmation view (its currency symbol), which renders while
@@ -314,9 +326,146 @@ public partial class Storefront
         }
         catch (Exception ex)
         {
-            checkoutError = "Error inesperado al iniciar el pago.";
+            checkoutError = "No pudimos iniciar el pago. Intentá de nuevo; si el pedido ya venció, hacé un pedido nuevo.";
             Logger.LogWarning(ex, "Error starting payment for order {OrderId}", orderConfirmation.Id);
             isRedirecting = false;
+        }
+    }
+
+    private async Task HandleRefreshPaymentStatus()
+    {
+        if (orderConfirmation is null || string.IsNullOrEmpty(orderConfirmation.OrderToken))
+        {
+            // Token may still be in localStorage when Paid (Designer P3).
+            if (orderConfirmation is null)
+            {
+                return;
+            }
+
+            var tokenKey = $"order_token_{orderConfirmation.Id}";
+            try
+            {
+                var stored = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+                var token = OrderTokenStorage.ExtractToken(stored);
+                if (string.IsNullOrEmpty(token))
+                {
+                    return;
+                }
+
+                orderConfirmation = orderConfirmation with { OrderToken = token };
+            }
+            catch (JSException)
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            var orderResult = await StorefrontService.GetOrderStatusAsync(orderConfirmation.OrderToken!);
+            if (orderResult.Data is null)
+            {
+                return;
+            }
+
+            orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
+                ? orderResult.Data with { OrderToken = orderConfirmation.OrderToken }
+                : orderResult.Data;
+            paymentReturnStatus = string.IsNullOrWhiteSpace(orderResult.Data.PaymentStatus)
+                ? null
+                : orderResult.Data.PaymentStatus.ToLowerInvariant();
+            returningFromPayment = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error refreshing order status for order {OrderId}", orderConfirmation.Id);
+        }
+    }
+
+    private async Task PersistPaymentReceiptAsync(Guid orderId)
+    {
+        if (string.IsNullOrEmpty(Subdomain))
+        {
+            return;
+        }
+
+        try
+        {
+            await JSRuntime.InvokeVoidAsync(
+                "sessionStorage.setItem",
+                PaymentReturnUrl.ReceiptStorageKey(Subdomain),
+                orderId.ToString());
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error saving payment receipt for order {OrderId}", orderId);
+        }
+    }
+
+    private async Task ClearPaymentReceiptAsync()
+    {
+        if (string.IsNullOrEmpty(Subdomain))
+        {
+            return;
+        }
+
+        try
+        {
+            await JSRuntime.InvokeVoidAsync(
+                "sessionStorage.removeItem",
+                PaymentReturnUrl.ReceiptStorageKey(Subdomain));
+        }
+        catch (JSException)
+        {
+            // Best-effort cleanup.
+        }
+    }
+
+    private async Task TryRestorePaymentReceiptAsync()
+    {
+        if (string.IsNullOrEmpty(Subdomain))
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = await JSRuntime.InvokeAsync<string>(
+                "sessionStorage.getItem",
+                PaymentReturnUrl.ReceiptStorageKey(Subdomain));
+            if (!Guid.TryParse(raw, out var orderId))
+            {
+                return;
+            }
+
+            var tokenKey = $"order_token_{orderId}";
+            var storedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+            var savedToken = OrderTokenStorage.ExtractToken(storedToken);
+            if (string.IsNullOrEmpty(savedToken))
+            {
+                await ClearPaymentReceiptAsync();
+                return;
+            }
+
+            var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
+            if (orderResult.Data is null)
+            {
+                await ClearPaymentReceiptAsync();
+                return;
+            }
+
+            orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
+                ? orderResult.Data with { OrderToken = savedToken }
+                : orderResult.Data;
+            paymentReturnOrderId = orderId.ToString();
+            paymentReturnStatus = string.IsNullOrWhiteSpace(orderResult.Data.PaymentStatus)
+                ? null
+                : orderResult.Data.PaymentStatus.ToLowerInvariant();
+            returningFromPayment = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error restoring payment receipt for subdomain {Subdomain}", Subdomain);
         }
     }
 
@@ -327,6 +476,7 @@ public partial class Storefront
         paymentReturnOrderId = null;
         paymentReturnStatus = null;
         returningFromPayment = false;
+        await ClearPaymentReceiptAsync();
         // Deliberately no identity reset here (OpenSpec 241 task 3.1): ResetStore stays on
         // the same subdomain, so a retained cart id (from a failed delete) retries the
         // delete against the same store on the next empty-cart sync — the desired outcome.

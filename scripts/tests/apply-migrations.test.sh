@@ -32,7 +32,9 @@ echo "dotnet $*" >> "$LOG"
 echo "ENV_CONN[$1 $2 $3]=$ConnectionStrings__DefaultConnection" >> "$LOG"
 case "$1 $2 $3" in
   "tool restore "*) exit 0 ;;
-  "ef migrations list") if [ -n "${LIST_STDOUT:-}" ]; then printf '%s\n' "$LIST_STDOUT"; else echo "20260101_Init (Applied)"; echo "20261020_New"; fi; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
+  "restore "*) exit 0 ;;
+  "ef migrations list") if [ -n "${LIST_STDOUT:-}" ]; then printf '%s
+' "$LIST_STDOUT"; elif [ -n "${LIST_UNREACHABLE:-}" ]; then echo "An error occurred while accessing the database. Continuing without the information provided by the database."; echo "20260101000000_Init"; echo "20261020000000_New"; echo "Pending status not shown."; else echo "Build started..."; echo "20260101000000_Init"; echo "20261020000000_New (Pending)"; echo "20261021000000_Next (Pending)"; fi; [ -z "${LIST_OUT:-}" ] || echo "$LIST_OUT" >&2; exit "${LIST_EXIT:-0}" ;;
   "ef migrations bundle")
     [ "${BUILD_EXIT:-0}" = 0 ] || exit "$BUILD_EXIT"
     out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
@@ -82,7 +84,28 @@ MODE=apply MUST="task.setsecret\]${TOKEN}\$" case_am "apply: token masked under 
 MODE=apply MUST="task.setsecret\]Host=.*Options=-c lock_timeout=5s\$" case_am "apply: full connection string masked under ADO" 0 TF_BUILD=True
 no_leak "apply under ADO"
 MODE=list MUST='migrations list' MUSTNOT='bundle' case_am "list: read-only, no bundle built or run" 0
+MODE=list MUST='^dotnet restore src/api/ArggonStores\.Api' case_am "list: restores startup project before ef (build 636 NETSDK1004)" 0
+if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migrations list/{e=NR} END{exit !(r && e && r<e)}' "$T/log"; then ok "list: restore runs before ef migrations list"; else ko "list: restore runs before ef migrations list"; fi
+MODE=apply MUST='^dotnet restore src/api/ArggonStores\.Api' case_am "apply: restores startup project before bundle" 0
+if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migrations bundle/{e=NR} END{exit !(r && e && r<e)}' "$T/log"; then ok "apply: restore runs before ef migrations bundle"; else ko "apply: restore runs before ef migrations bundle"; fi
 no_leak "list"
+# #939 Data M1: fail closed on an unreachable DB; compare pending IDs (in order) + last applied.
+MODE=list MUST='could not read the prod migration history' case_am "list: unreachable DB (EF exits 0, 'Pending status not shown') fails" 1 LIST_UNREACHABLE=1
+MODE=list MUST='could not read' case_am "list: unreachable DB fails even with an expected list" 1 LIST_UNREACHABLE=1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next"
+MODE=list MUST='was not compared' case_am "list: no expected list warns, exit 0" 0
+MODE=list MUST='was not compared' case_am "list: unset ADO macros (\$(EXPECTED_PENDING)) count as unset" 0 'EXPECTED_PENDING=$(EXPECTED_PENDING)' 'EXPECTED_LAST_APPLIED=$(EXPECTED_LAST_APPLIED)'
+MODE=list MUST='match the expected list \(2 pending; last applied 20260101000000_Init\)' case_am "list: EXPECTED_PENDING + last applied match passes" 0 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next" EXPECTED_LAST_APPLIED=20260101000000_Init
+MODE=list MUST='do not match' case_am "list: wrong order fails" 1 "EXPECTED_PENDING=20261021000000_Next 20261020000000_New"
+MODE=list MUST='do not match' case_am "list: missing pending migration (extra in prod) fails" 1 "EXPECTED_PENDING=20261020000000_New"
+MODE=list MUST='do not match' case_am "list: expected migration not pending fails" 1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next 20261022000000_More"
+MODE=list MUST='Actual last applied: 20260101000000_Init' case_am "list: last applied mismatch fails" 1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next" EXPECTED_LAST_APPLIED=20261016184042_AddSaleCustomer
+printf '# D1\napplied: 20260101000000_Init\n20261020000000_New\n20261021000000_Next\n' > "$T/exp-ok.txt"
+printf 'applied: 20260101000000_Init\n20261021000000_Next\n' > "$T/exp-bad.txt"
+MODE=list MUST='match the expected list' case_am "list: EXPECTED_PENDING_FILE match passes" 0 EXPECTED_PENDING_FILE="$T/exp-ok.txt"
+MODE=list MUST='do not match' case_am "list: EXPECTED_PENDING_FILE mismatch fails" 1 EXPECTED_PENDING_FILE="$T/exp-bad.txt"
+MODE=list MUST='EXPECTED_PENDING_FILE does not exist' MUSTNOT='get-access-token' case_am "list: missing expected file exits 2 before any token" 2 EXPECTED_PENDING_FILE="$T/nope.txt"
+MODE=list MUST='Expected migration list is invalid' MUSTNOT='get-access-token|##vso\[task.setvariable' case_am "list: invalid expected ID exits 2, not echoed" 2 'EXPECTED_PENDING=##vso[task.setvariable]x'
+
 MODE=list MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "list: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=bogus case_am "usage error exits 2" 2
 # #826 (c): bounded command timeout + session lock_timeout, overridable, validated first.
@@ -158,11 +181,20 @@ MODE=verify MUST='does not match' case_am "verify: prod ahead/behind (different 
 MODE=verify MUST='Could not read applied migrations' case_am "verify: EF could not connect (no status) fails" 1 "LIST_STDOUT=$LAST
 Unable to connect to the database"
 MODE=verify MUST='Could not read applied migrations' case_am "verify: list failure fails" 1 LIST_EXIT=4
+MODE=verify MUST='Could not read applied migrations' case_am "verify: no status + unfamiliar error wording fails (#962)" 1 "LIST_STDOUT=Connection refused (some new wording)
+$PREV
+$LAST
+Pending status not shown."
+MODE=verify MUST='Could not read applied migrations' case_am "verify: 'Pending status not shown' fails (#962)" 1 LIST_UNREACHABLE=1
+MODE=verify MUST='does not match' case_am "verify: no migration lines with a clean EF exit fails (#962)" 1 "LIST_STDOUT=Build started...
+Done."
 MODE=verify MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "verify: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=verify MUST='Migration history check passed' case_am "verify: EF '(Applied)' suffix tolerated" 0 "LIST_STDOUT=$PREV (Applied)
 $LAST (Applied)"
 
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
+# dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
+# the fake's default '(Pending)' output; the `list` cases above cover it (#962).
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \

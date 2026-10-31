@@ -43,19 +43,35 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
 
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
-        await context.Database.MigrateAsync(GetMigrationBefore(context));
-        await SeedLegacyCatalogAsync();
-        await context.Database.MigrateAsync();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+            await context.Database.MigrateAsync(GetMigrationBefore(context));
+            await SeedLegacyCatalogAsync();
+            await context.Database.MigrateAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     [Fact]
@@ -157,15 +173,15 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     private async Task SeedLegacyCatalogAsync()
     {
-        // Stores and StoreProducts are unchanged by the migration, so the EF model can
-        // seed them; Products/Categories use raw SQL because the new columns do not exist yet.
-        await new TestDataBuilder()
-            .WithStore(Store1, "Store 1", "Addr 1", "mig-729-one")
-            .WithStore(Store2, "Store 2", "Addr 2", "mig-729-two")
-            .SaveAsync(_connectionString);
-
+        // Products/Categories use raw SQL because ownership columns do not exist yet.
+        // Stores also use raw SQL: later migrations (#1003a LegalHold) add columns the
+        // current EF model expects, so EF insert against the pre-AddCatalogOwnership
+        // schema would fail. StoreProducts are unchanged and can still use EF.
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
+        await LegacyStoreSql.InsertAsync(context, Store1, "Store 1", "Addr 1", "mig-729-one", now);
+        await LegacyStoreSql.InsertAsync(context, Store2, "Store 2", "Addr 2", "mig-729-two", now);
+
         foreach (var (id, name) in new[] { (SingleStoreCategory, "Single"), (MixedCategory, "Mixed"), (EmptyCategory, "Empty"), (SoftDeletedOnlyCategory, "SoftDeletedOnly") })
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO \"Categories\" (\"Id\", \"Name\", \"ParentCategoryId\") VALUES ({id}, {name}, NULL)");

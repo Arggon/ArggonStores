@@ -41,6 +41,8 @@ public class MarketplaceController : ControllerBase
     }
 
     [HttpGet("products/{productId:guid}/stores")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<List<StoreProductResult>>> GetProductStores(Guid productId)
     {
         var results = await _searchService.GetProductStoresAsync(productId, HttpContext.RequestAborted);

@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Data.Maintenance;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +55,8 @@ public class PaymentIndexesHealthCheck : IHealthCheck
     public static async Task<IReadOnlyList<string>> FindProblemsAsync(IServiceScopeFactory scopeFactory, CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
+        using var platformScope = scope.ServiceProvider.GetRequiredService<ITenantContext>()
+            .RunAsPlatform("health-payment-indexes");
         var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         if (dbContext.Database.GetDbConnection() is not NpgsqlConnection connection)
         {

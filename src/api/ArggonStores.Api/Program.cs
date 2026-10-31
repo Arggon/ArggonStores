@@ -21,6 +21,7 @@ using ArggonStores.Api.ForwardedHeaders;
 using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Observability;
+using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Options;
 using ArggonStores.Api.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
@@ -68,7 +69,12 @@ builder.WebHost.ConfigureKestrel(options =>
 // must never diverge, or shared caches would expire at a different pace than
 // the origin caches. Both read the value lazily (DI-resolved configuration /
 // first-request policy build) so configuration overrides apply.
-builder.Services.AddControllers()
+builder.Services.AddScoped<ArggonStores.Api.Filters.StoreAccessGateFilter>();
+builder.Services.AddControllers(options =>
+    {
+        // #973 Slice 2: subscription access gate (no-op when Billing:SubscriptionsEnabled is false).
+        options.Filters.AddService<ArggonStores.Api.Filters.StoreAccessGateFilter>();
+    })
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -230,6 +236,20 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
+builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Retention.RetentionOptions.SectionName));
+builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAccessCache, ArggonStores.Application.Billing.StoreSubscriptionAccessCache>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapProcessor, ArggonStores.Application.Billing.TrialLifecycleGapProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeProcessor, ArggonStores.Application.Retention.OperationalPurgeProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeRepository, ArggonStores.Infrastructure.Retention.OperationalPurgeRepository>();
 // Fail-fast validation of the currency values that reach the public storefront
 // payload (task-issue-75): empty/oversized/control-character values abort startup
 // instead of propagating silently. Defaults ("$" / "ARS") pass, so environments
@@ -404,12 +424,16 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPag
 // Storefront stock reservations (task-storefront-stock-reservation): pending orders
 // release their reserved stock after a TTL. Orders:Reservation:* is optional.
 var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
+// #885: one card window for the reservation expiry, the "Pagar ahora" retry window
+// and the MercadoPago preference expiration (PaymentRetryPolicy).
+var paymentRetryPolicy = new PaymentRetryPolicy(
+    TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", PaymentRetryPolicy.DefaultCardTtlMinutes)));
 if (reservationSection.GetValue("ExpiryEnabled", true))
 {
     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OrderReservationExpiryService(
         sp.GetRequiredService<IServiceScopeFactory>(),
         sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OrderReservationExpiryService>>(),
-        cardTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", 60)),
+        cardTtl: paymentRetryPolicy.Window,
         cashTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CashPickupTtlMinutes", 1440)),
         period: TimeSpan.FromMinutes(reservationSection.GetValue("SweepIntervalMinutes", 5)),
         timeProvider: sp.GetRequiredService<TimeProvider>()));
@@ -428,6 +452,22 @@ builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
     retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
 
+// #973 Slice 4: trial lifecycle + gap-policy job (no-op while Billing:SubscriptionsEnabled is false).
+var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifecycleGapService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
+    initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
+    period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
+    timeProvider: sp.GetService<TimeProvider>()));
+
+// #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
+builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
+
 // Application services
 builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -438,12 +478,22 @@ builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
 builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Payments.IMercadoPagoPaymentVerifier, ArggonStores.Application.Payments.MercadoPagoPaymentVerifier>();
+builder.Services.AddScoped<IMercadoPagoOrderReconciler, MercadoPagoOrderReconciler>();
+builder.Services.AddSingleton(paymentRetryPolicy);
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ArggonStores.Application.Reports.IReportService, ArggonStores.Application.Reports.ReportService>();
+builder.Services.Configure<ArggonStores.Application.Export.MerchantDataExportOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Export.MerchantDataExportOptions.SectionName));
+builder.Services.AddSingleton<ArggonStores.Application.Export.IMerchantDataExportConcurrencyGate, ArggonStores.Application.Export.MerchantDataExportConcurrencyGate>();
+builder.Services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportService, ArggonStores.Application.Export.MerchantDataExportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.Configure<MerchantAgreementOptions>(
+    builder.Configuration.GetSection(MerchantAgreementOptions.SectionName));
+builder.Services.AddScoped<ArggonStores.Application.Legal.IMerchantAgreementAcceptanceService, ArggonStores.Application.Legal.MerchantAgreementAcceptanceService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();
 builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
@@ -473,7 +523,7 @@ var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? en
 // MercadoPagoConfig.AccessToken only when the rollback fallback flag is enabled
 // (design D6). In per-store mode the global block is not read for payment runtime, so no
 // global credentials are required and the static is never mutated.
-var isProduction = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
+var isProduction = builder.Environment.IsProductionLike();
 var isMercadoPagoEnabled = mercadopagoFallbackEnabled
     && builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
 
@@ -556,9 +606,38 @@ if (isMercadoPagoEnabled)
     }
 }
 
+// HSTS for Production-like hosts (ACA ingress terminates TLS; Kestrel must emit the header —
+// confirmed absent on prod /health at 2026-10-28). Conservative max-age; no preload (#982).
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromSeconds(31_536_000); // 365 days
+    options.IncludeSubDomains = true;
+    options.Preload = false;
+});
+
+
+// ADR-0008 / #1006 S1 Security P3: the Testing env enables the tenant probe and skips
+// real JWT setup. Refuse to boot if Testing is set under Azure Container Apps (or any
+// host that advertises CONTAINER_APP_NAME / WEBSITE_SITE_NAME).
+if (builder.Environment.IsEnvironment("Testing")
+    && (Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 }
+        || Environment.GetEnvironmentVariable("CONTAINER_APP_HOSTNAME") is { Length: > 0 }))
+{
+    throw new InvalidOperationException(
+        "ASPNETCORE_ENVIRONMENT=Testing is not allowed on Azure Container Apps / App Service. " +
+        "The Testing environment enables diagnostic endpoints and relaxed auth for integration tests only.");
+}
+
 var app = builder.Build();
 
 app.UseAppForwardedHeaders();
+
+if (app.Environment.IsProductionLike())
+{
+    // After forwarded headers so Request.IsHttps reflects X-Forwarded-Proto from ACA.
+    app.UseHsts();
+}
 
 app.UseExceptionHandler(appBuilder =>
 {
@@ -595,6 +674,9 @@ app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+// ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
+// resolves subdomain → ITenantContext.RunAs.
+app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -626,6 +708,19 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
     ResponseWriter = WriteSanitizedResponse
 });
+
+if (app.Environment.IsEnvironment("Testing"))
+{
+    app.MapGet("/__test/tenant-context", (ArggonStores.Domain.Tenancy.ITenantContext tenant) =>
+    {
+        return Results.Json(new
+        {
+            hasStore = tenant.HasStore,
+            isPlatform = tenant.IsPlatform,
+            storeId = tenant.HasStore ? tenant.StoreId : (Guid?)null
+        });
+    });
+}
 
 app.MapControllers();
 app.MapHub<OrdersHub>("/hubs/orders");
