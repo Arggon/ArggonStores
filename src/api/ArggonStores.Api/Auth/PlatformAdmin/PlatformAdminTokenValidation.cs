@@ -17,8 +17,8 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 public static class PlatformAdminTokenValidation
 {
     /// <summary>
-    /// F6 — ClockSkew ~30s; require <c>iat</c> (no nbf fallback); reject future <c>iat</c>,
-    /// <c>nbf &gt; iat</c>, (exp − iat) &gt; 15m, or (utcNow − iat) &gt; 15m (plus skew).
+    /// F6 — ClockSkew ~30s; require <c>iat</c> (no nbf fallback); reject future <c>iat</c>/<c>nbf</c>,
+    /// <c>nbf &gt; iat</c>, (exp − iat)/(exp − nbf) &gt; 15m, or (utcNow − iat) &gt; 15m (plus skew).
     /// Used on both Testing (HMAC) and non-Testing (Entra) paths.
     /// </summary>
     public static bool ValidateLifetime(
@@ -32,8 +32,9 @@ public static class PlatformAdminTokenValidation
 
         var skew = validationParameters.ClockSkew;
         var now = DateTime.UtcNow;
+        var expiresUtc = expires.Value.ToUniversalTime();
 
-        if (expires.Value.ToUniversalTime() + skew < now)
+        if (expiresUtc + skew < now)
             return false;
 
         if (notBefore.HasValue && notBefore.Value.ToUniversalTime() - skew > now)
@@ -59,7 +60,11 @@ public static class PlatformAdminTokenValidation
         if (now - issuedUtc > max + skew)
             return false;
 
-        if (expires.Value.ToUniversalTime() - issuedUtc > max + skew)
+        if (expiresUtc - issuedUtc > max + skew)
+            return false;
+
+        // Also cap (exp − nbf) so an ancient nbf cannot open a long window beside a fresh iat.
+        if (notBefore.HasValue && expiresUtc - notBefore.Value.ToUniversalTime() > max + skew)
             return false;
 
         return true;

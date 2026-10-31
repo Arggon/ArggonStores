@@ -389,6 +389,40 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     }
 
     [Fact]
+    public async Task F6_FutureNotBeforeOnly_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // Valid iat in the past; nbf alone is in the future beyond ClockSkew.
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(5),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_ExpMinusNbfOver15Minutes_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // Fresh iat; ancient nbf so (exp − nbf) > 15m while (exp − iat) stays short.
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddHours(-2),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task F6_AlgNoneUnsignedToken_Rejected()
     {
         using var client = _factory.CreateClient();

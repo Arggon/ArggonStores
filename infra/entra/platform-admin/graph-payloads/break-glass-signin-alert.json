@@ -1,0 +1,19 @@
+{
+  "_comment": "#1093 S2 — Break-glass sign-in alert sketch (F9). Alert destination = Gonzalo's email configured in the alerting setup — NEVER put the address in this repo. DO NOT apply until Gonzalo OK.",
+  "manualPrereqs": [
+    "Create the break-glass Entra account OUT OF BAND (no password in IaC; Graph Bicep users require passwordProfile — do not use it here).",
+    "Register a FIDO2 security key; Gonzalo holds the key (decision 2, 2026-10-31).",
+    "Exclude the break-glass object id from the PlatformAdmin CA policy (see conditional-access-policy.json).",
+    "Wire the action group / notification channel to Gonzalo's email via the existing alerting setup config — never commit the address."
+  ],
+  "logAnalyticsScheduledQuery": {
+    "displayName": "PlatformAdmin break-glass sign-in",
+    "description": "Fires on any successful sign-in by the break-glass account. Destination from alerting setup (Gonzalo email) — not in-repo.",
+    "severity": 2,
+    "evaluationFrequency": "PT5M",
+    "windowSize": "PT5M",
+    "query": "SigninLogs\n| where ResultType == 0\n| where UserId == \"{{BREAK_GLASS_OBJECT_ID}}\"\n| project TimeGenerated, UserPrincipalName, AppDisplayName, IPAddress, Location, AuthenticationRequirement, CorrelationId",
+    "threshold": 0,
+    "operator": "GreaterThan"
+  }
+}

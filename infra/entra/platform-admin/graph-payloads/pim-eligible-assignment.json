@@ -1,0 +1,28 @@
+{
+  "_comment": "#1093 S2 — PIM eligible assignment for PlatformAdmin group membership (F3). NOT permanent active. Needs Entra ID P2. DO NOT POST until Gonzalo OK.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/identityGovernance/privilegedAccess/group/eligibilityScheduleRequests",
+  "body": {
+    "accessId": "member",
+    "principalId": "{{ELIGIBLE_USER_OBJECT_ID}}",
+    "groupId": "{{PLATFORM_ADMIN_GROUP_ID}}",
+    "action": "adminAssign",
+    "scheduleInfo": {
+      "startDateTime": "{{START_UTC}}",
+      "expiration": {
+        "type": "noExpiration"
+      }
+    },
+    "justification": "PlatformAdmin eligible membership per ADR-0010 F3 / #1093 S2-apply"
+  },
+  "roleSettingsChecklist": [
+    "On activation: require MFA (or CA authentication context = PlatformAdmin ACR)",
+    "Maximum activation duration: ≤ 8 hours (tune at apply; step-up window in-app remains 15 min F5)",
+    "Require justification on activation",
+    "Do NOT create permanent active assignments for PlatformAdmin"
+  ],
+  "notes": [
+    "PIM for Groups is an Entra ID P2 feature — cost needs Gonzalo OK (decision 1).",
+    "Never seed PlatformAdmin via app roles alone without the group+PIM path (M13)."
+  ]
+}
