@@ -35,8 +35,9 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         ArgumentNullException.ThrowIfNull(request);
         if (request.Currency is not "ARS")
             throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
+        // Mirrors live client: IdempotencyKey is sent as X-Idempotency-Key (Architect M1).
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
-            throw new ArgumentException("IdempotencyKey is required.", nameof(request));
+            throw new ArgumentException("IdempotencyKey is required (maps to X-Idempotency-Key).", nameof(request));
 
         lock (_gate)
         {

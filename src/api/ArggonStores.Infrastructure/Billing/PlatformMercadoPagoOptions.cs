@@ -2,11 +2,12 @@ namespace ArggonStores.Infrastructure.Billing;
 
 /// <summary>
 /// Platform MP credentials for seller subscription preapprovals (#973 Slice 3a).
-/// Distinct config section from per-store OAuth (<c>per-store OAuth resolver</c>).
-/// Bound from <c>PlatformMercadoPago</c> and/or env
+/// Distinct config section from per-store OAuth tokens (shopper checkout) and from
+/// <c>MercadoPagoApplication</c> (OAuth marketplace ClientId/Secret + AccessToken for
+/// <c>GET /users/me</c>). Bound from <c>PlatformMercadoPago</c> and/or env
 /// <c>MERCADOPAGO_PLATFORM_ACCESS_TOKEN</c> / <c>MERCADOPAGO_WEBHOOK_SECRET</c>
 /// (AppHost Parameters:mercadopago-platform-access-token / mercadopago-webhook-secret).
-/// Never log these values.
+/// Never fall back to <c>MercadoPagoApplication:AccessToken</c> (Architect H2). Never log values.
 /// </summary>
 public sealed class PlatformMercadoPagoOptions
 {

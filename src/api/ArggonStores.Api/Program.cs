@@ -256,15 +256,16 @@ builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPa
 // Env overrides (ADO / deploy) — never log values.
 {
     var platformMp = builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName);
+    // Architect H2: platform billing credentials stay on PlatformMercadoPago / 
+    // MERCADOPAGO_PLATFORM_* only — never fall back to MercadoPagoApplication:AccessToken
+    // (OAuth marketplace app token for GET /users/me). AppHost injects
+    // PlatformMercadoPago__AccessToken from Parameters:mercadopago-platform-access-token.
     var envToken = Environment.GetEnvironmentVariable("MERCADOPAGO_PLATFORM_ACCESS_TOKEN")
         ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__AccessToken");
     var envWebhook = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__WebhookSecret");
-    // Fallback to existing AppHost wiring (MercadoPagoApplication__AccessToken /
-    // PosSettings__MercadoPago__WebhookSecret) so Parameters:mercadopago-platform-access-token
-    // and mercadopago-webhook-secret keep working without a second secret store.
-    if (string.IsNullOrWhiteSpace(envToken))
-        envToken = builder.Configuration["MercadoPagoApplication:AccessToken"];
+    // Webhook secret may still share the AppHost Parameter with PosSettings for local
+    // (same marketplace notification secret); Prefer PlatformMercadoPago:WebhookSecret.
     if (string.IsNullOrWhiteSpace(envWebhook))
         envWebhook = builder.Configuration["PosSettings:MercadoPago:WebhookSecret"];
     builder.Services.PostConfigure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(opts =>

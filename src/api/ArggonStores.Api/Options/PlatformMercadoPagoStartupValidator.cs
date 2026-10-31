@@ -11,6 +11,7 @@ namespace ArggonStores.Api.Options;
 /// platform token/webhook secret, or sandbox/TEST- token / UseSandbox, → fail host startup.
 /// Non-Production logs Error and continues so flag-off / local paths keep working.
 /// Exception messages name config keys only — never secret values.
+/// Does not consult <c>MercadoPagoApplication:AccessToken</c> (Architect H2).
 /// </summary>
 public sealed class PlatformMercadoPagoStartupValidator : IHostedService
 {

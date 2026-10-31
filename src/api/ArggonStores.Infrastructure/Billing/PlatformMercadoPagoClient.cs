@@ -25,17 +25,39 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     private readonly PreapprovalClient _preapprovalClient;
     private readonly AuthorizedPaymentClient _authorizedPaymentClient;
     private readonly ILogger<PlatformMercadoPagoClient> _logger;
+    private readonly Func<PreapprovalCreateRequest, RequestOptions, CancellationToken, Task<Preapproval>> _createPreapproval;
 
     public PlatformMercadoPagoClient(
         IOptions<PlatformMercadoPagoOptions> options,
         PreapprovalClient preapprovalClient,
         AuthorizedPaymentClient authorizedPaymentClient,
         ILogger<PlatformMercadoPagoClient> logger)
+        : this(
+            options,
+            preapprovalClient,
+            authorizedPaymentClient,
+            logger,
+            createPreapproval: null)
+    {
+    }
+
+    /// <summary>
+    /// Test seam (Architect M1): inject a create delegate to assert
+    /// <c>X-Idempotency-Key</c> on <see cref="RequestOptions.CustomHeaders"/> without hitting MP.
+    /// </summary>
+    internal PlatformMercadoPagoClient(
+        IOptions<PlatformMercadoPagoOptions> options,
+        PreapprovalClient preapprovalClient,
+        AuthorizedPaymentClient authorizedPaymentClient,
+        ILogger<PlatformMercadoPagoClient> logger,
+        Func<PreapprovalCreateRequest, RequestOptions, CancellationToken, Task<Preapproval>>? createPreapproval)
     {
         _options = options.Value;
         _preapprovalClient = preapprovalClient;
         _authorizedPaymentClient = authorizedPaymentClient;
         _logger = logger;
+        _createPreapproval = createPreapproval
+            ?? ((req, opts, ct) => _preapprovalClient.CreateAsync(req, opts, ct));
         if (DefaultHttpClient.DefaultHttpTimeout != ExpectedSdkHttpTimeout)
         {
             _logger.LogWarning(
@@ -75,16 +97,12 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             },
         };
 
-        // Reviewer M1 / Security P2-3: stable X-Idempotency-Key so retries collapse at MP.
-        var requestOptions = new RequestOptions { AccessToken = token };
-        requestOptions.CustomHeaders[Headers.IDEMPOTENCY_KEY] = request.IdempotencyKey.Trim();
+        // Architect M1 / Reviewer M1 / Security P2-3: stable X-Idempotency-Key so retries collapse at MP.
+        var requestOptions = BuildCreateRequestOptions(token, request.IdempotencyKey);
 
         try
         {
-            var created = await _preapprovalClient.CreateAsync(
-                createRequest,
-                requestOptions,
-                cancellationToken);
+            var created = await _createPreapproval(createRequest, requestOptions, cancellationToken);
 
             var id = created.Id ?? throw new InvalidOperationException("Mercado Pago preapproval create returned no id.");
             var initPoint = ResolveInitPoint(created);
@@ -112,6 +130,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 "Mercado Pago rejected the preapproval create.",
                 StatusOf(ex));
         }
+    }
+
+    /// <summary>
+    /// Builds SDK <see cref="RequestOptions"/> for preapproval create, including the
+    /// stable <c>X-Idempotency-Key</c> header (Architect M1).
+    /// </summary>
+    internal static RequestOptions BuildCreateRequestOptions(string accessToken, string idempotencyKey)
+    {
+        var requestOptions = new RequestOptions { AccessToken = accessToken };
+        requestOptions.CustomHeaders[Headers.IDEMPOTENCY_KEY] = idempotencyKey.Trim();
+        return requestOptions;
     }
 
     public async Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
@@ -191,8 +220,7 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         PlatformPreapprovalCreateRequest request,
         bool includeException)
     {
-        // Do not pass <paramref name="ex"/> as the exception argument — Message/ApiError may
-        // contain payer or preference payload fragments.
+        // Do not pass ex as the exception argument — Message/ApiError may contain payload fragments.
         if (includeException)
         {
             _logger.LogError(
@@ -216,7 +244,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             throw new InvalidOperationException(
                 "PlatformMercadoPago:AccessToken is not configured. Set AppHost user-secret " +
                 "Parameters:mercadopago-platform-access-token or env MERCADOPAGO_PLATFORM_ACCESS_TOKEN " +
-                "(ADO group arggonstores-prod). Never commit the value.");
+                "(ADO group arggonstores-prod). Never commit the value. " +
+                "Do not reuse MercadoPagoApplication:AccessToken (OAuth marketplace app token).");
         }
 
         return _options.AccessToken.Trim();

@@ -131,11 +131,14 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("MercadoPagoApplication__ClientId", mercadopagoClientId)
     .WithEnvironment("MercadoPagoApplication__ClientSecret", mercadopagoClientSecret)
     .WithEnvironment("MercadoPagoApplication__RedirectUri", mercadopagoRedirectUri)
+    // OAuth marketplace AccessToken (GET /users/me for seller country) — not billing create.
     .WithEnvironment("MercadoPagoApplication__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("MercadoPagoApplication__UseTestToken", mercadopagoUseTestToken)
     .WithEnvironment("PosSettings__MercadoPago__WebhookSecret", mercadopagoWebhookSecret)
-    // #973 Slice 3a: billing platform client reads PlatformMercadoPago:* (same Parameters /
-    // ADO secrets; distinct section from per-store OAuth resolver).
+    // #973 Slice 3a / Architect H2: billing platform client reads ONLY PlatformMercadoPago:*
+    // (API does not fall back to MercadoPagoApplication:AccessToken). Same AppHost Parameter
+    // is injected into both env vars for local convenience; Production/ACA must set
+    // PlatformMercadoPago__AccessToken / MERCADOPAGO_PLATFORM_ACCESS_TOKEN explicitly.
     .WithEnvironment("PlatformMercadoPago__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("PlatformMercadoPago__WebhookSecret", mercadopagoWebhookSecret)
     // The OAuth callback redirects the Manager's browser back to the POS SPA. The
