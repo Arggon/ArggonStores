@@ -35,7 +35,7 @@
                     <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0" data-testid="@($"category-modal-row-{category.Id}")">
                         @if (editingCategoryId == category.Id)
                         {
-                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
+                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded-lg bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
                         }
                         else
                         {
@@ -43,10 +43,10 @@
                         }
 
                         <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
+                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-primary rounded-lg hover:bg-primary/10">
                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                             </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
+                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                             </button>
                         </div>
