@@ -857,6 +857,33 @@ public class PendingOrdersSidebarTest : BunitContext
         }
     }
 
+    // Follow-up to #1091 P2: ConfirmButtonClass (primary + destructive) must keep the
+    // same 44px floor as the sibling Volver / action-row buttons.
+    [Theory]
+    [InlineData("Pagar", "Confirmar pago")]
+    [InlineData("Cancelar", "Confirmar cancelación")]
+    public void ConfirmButtonClass_IncludesMinHeight44px(string actionLabel, string confirmLabel)
+    {
+        SetupPendingAndPaidOrders();
+        Services.AddSingleton(SetupUpdatingOrderService().Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+
+        // Cancelar exists on the paid-order detail; Pagar on the pending one.
+        var customer = actionLabel == "Cancelar" ? "Cliente Pagado" : "Cliente Pendiente";
+        OpenDetailFor(cut, customer);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
+
+        ClickDetailButton(cut, actionLabel);
+        cut.WaitForAssertion(() => Assert.Contains(confirmLabel, cut.Markup));
+
+        var confirm = cut.Find("[role='dialog']")
+            .QuerySelectorAll("button")
+            .Single(b => b.TextContent.Trim() == confirmLabel);
+        Assert.Contains("min-h-[44px]", confirm.ClassList);
+    }
+
     // The order card header is the full-width button that opens the detail
     // overlay.
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)

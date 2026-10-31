@@ -15,8 +15,8 @@
                      OnClose="HandleClose">
             <p class="text-on-surface">Eliminarás este producto permanentemente de tu registro de inventario</p>
             <div class="flex gap-3 justify-end mt-6">
-                <button type="button" @onclick="HandleClose" data-testid="inventory-delete-modal-cancel" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
-                <button type="button" @onclick="HandleConfirm" data-testid="inventory-delete-modal-confirm" class="px-4 py-2 bg-error text-on-error rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar</button>
+                <button type="button" @onclick="HandleClose" data-testid="inventory-delete-modal-cancel" class="min-h-11 px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
+                <button type="button" @onclick="HandleConfirm" data-testid="inventory-delete-modal-confirm" class="min-h-11 px-4 py-2 bg-error text-on-error rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar</button>
             </div>
         </ModalDialog>
     </div>
