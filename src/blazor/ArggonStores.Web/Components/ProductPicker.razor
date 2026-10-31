@@ -14,7 +14,7 @@
          @onclick="OnClose">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="bg-surface-container-lowest w-full max-w-4xl rounded-xl shadow-lg flex flex-col max-h-[90vh]"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-4xl flex flex-col max-h-[90vh]"
                      OnClose="OnClose">
             <!-- Header -->
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
@@ -116,13 +116,13 @@
                 <div class="flex items-center gap-3 w-full sm:w-auto">
                     <button type="button"
                             @onclick="OnClose"
-                            class="px-4 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors font-medium text-sm flex-1 sm:flex-none">
+                            class="px-4 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors font-medium text-sm flex-1 sm:flex-none">
                         Cancelar
                     </button>
                     <button type="button"
                             @onclick="HandleSave"
                             disabled="@(selectedIds.Count == 0 || isSaving)"
-                            class="flex items-center justify-center gap-2 px-6 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none">
+                            class="flex items-center justify-center gap-2 px-6 py-2.5 bg-primary text-on-primary rounded-xl font-medium text-sm hover:bg-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none">
                         @if (isSaving)
                         {
                             <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-on-primary"></div>

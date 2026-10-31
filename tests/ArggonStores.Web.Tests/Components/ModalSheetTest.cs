@@ -101,7 +101,13 @@ public class ModalSheetTest : BunitContext
     {
         var cut = RenderSheet(p => p.Add(x => x.Show, true));
 
-        cut.Find("[data-testid='modal-sheet-backdrop']").Click();
+        var backdrop = cut.Find("[data-testid='modal-sheet-backdrop']");
+        // Standard modal backdrop palette (bug-modal-style-incongruences): the
+        // old bg-black/50 scrim converged to bg-on-surface/20 (blur-sm kept —
+        // the sheet slides in).
+        Assert.Contains("bg-on-surface/20", backdrop.GetAttribute("class")!);
+        Assert.Contains("backdrop-blur-sm", backdrop.GetAttribute("class")!);
+        backdrop.Click();
 
         Assert.Equal(1, _closeCount);
     }

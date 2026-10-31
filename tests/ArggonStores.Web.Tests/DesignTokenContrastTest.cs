@@ -138,15 +138,19 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnPrimaryFixed_OnPrimaryFixedSurfaces_MeetsAA()
     {
-        // PendingOrdersSidebar detail-modal action buttons, measured 3.73:1 on
-        // primary-fixed and 2.85:1 on primary-fixed-dim with text-primary before
-        // the fix (bug-pendingorders-contrast). Per M3, on-primary-fixed is the
-        // text tone for both primary-fixed and primary-fixed-dim backgrounds:
-        // the modal buttons are normal-size (text-sm) text, so 4.5:1 applies.
+        // Tinted primary-family button SURFACES pair on-primary-fixed with the tint
+        // (originally the pending-orders detail-modal buttons, measured 3.73:1 on
+        // primary-fixed and 2.85:1 on primary-fixed-dim with text-primary,
+        // bug-pendingorders-contrast; that action row moved to the standard
+        // bg-primary palette in bug-modal-style-incongruences — the pairing rule
+        // stands for every tinted surface that stays, e.g. the checkout-card
+        // gradient and the status chips). Per M3, on-primary-fixed is the text
+        // tone for both primary-fixed and primary-fixed-dim backgrounds; the
+        // chips/buttons are normal-size text, so 4.5:1 applies.
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
         AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
-        // The print button's tinted surfaces are alpha utilities over the modal
+        // The pairing rule also covers primary-family tint utilities over a glass
         // panel (glass-modal since bug-pos-pending-orders-detail-modal-light-background:
         // rgba(247,249,251,0.85) over a blurred backdrop). Assumption: the
         // 0.85-alpha glass base #F7F9FB is modeled as blended over chrome-dark,
@@ -214,6 +218,21 @@ public class DesignTokenContrastTest
         // The dismiss button's hover swaps the surface to bg-secondary while the
         // text token stays on-secondary-container.
         AssertMeetsAA("on-secondary-container/secondary", ContrastRatio(Token(tokens, "on-secondary-container"), Token(tokens, "secondary")));
+    }
+
+    [Fact]
+    public void OnSuccess_PositiveAmountSurfaces_MeetsAA()
+    {
+        // bug-modal-style-incongruences: ShiftReportModal's raw text-green-500
+        // pay-in amounts moved to text-on-success. on-success is the TEXT tone:
+        // it must pass AA on the row surface (bg-surface-container) and the
+        // white ModalSheet panel; success is the light positive surface it
+        // pairs with (same container/on-container shape as the warning pair).
+        // Token() fails the build if either token is ever removed.
+        var tokens = LoadColorTokens();
+        AssertMeetsAA("on-success/success", ContrastRatio(Token(tokens, "on-success"), Token(tokens, "success")));
+        AssertMeetsAA("on-success/surface-container", ContrastRatio(Token(tokens, "on-success"), Token(tokens, "surface-container")));
+        AssertMeetsAA("on-success/surface-container-lowest", ContrastRatio(Token(tokens, "on-success"), Token(tokens, "surface-container-lowest")));
     }
 
     [Fact]
