@@ -13,7 +13,7 @@ public sealed class MerchantAgreementOptions
     public const string SectionName = "MerchantAgreement";
 
     public const string DefaultTermsVersion = "2026-10-29-draft-1017";
-    public const string DefaultDpaVersion = "2026-10-28-draft-744";
+    public const string DefaultDpaVersion = "2026-10-31-draft-1062";
     public const string DefaultCheckboxLabelVersion = "2026-10-28-checkbox-v1";
     public const string DefaultLocale = MerchantAgreementDocument.LocaleEsAr;
 

@@ -137,6 +137,33 @@ public class MerchantAgreementAcceptanceServiceTests
     }
 
     [Fact]
+    public async Task GetStatus_OnlyDraft744DpaAcceptance_DpaCurrentFalse()
+    {
+        // Security P3 twin for #1062: a store that accepted only the superseded DPA draft-744
+        // must not report DpaCurrent while Options point at draft-1062.
+        var storeId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var at = DateTime.UtcNow;
+        var latest = new Dictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>
+        {
+            [MerchantAgreementDocumentType.Dpa] = Acceptance(
+                storeId, userId, MerchantAgreementDocumentType.Dpa, "2026-10-28-draft-744", at),
+        };
+        var (sut, repo, _, _, _) = Create();
+        repo.Setup(r => r.GetLatestByStoreAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(latest);
+
+        var status = await sut.GetStatusAsync(storeId);
+
+        Assert.Equal("2026-10-28-draft-744", status.AcceptedDpaVersion);
+        Assert.Equal(MerchantAgreementOptions.DefaultDpaVersion, status.CurrentDpaVersion);
+        Assert.NotEqual("2026-10-28-draft-744", MerchantAgreementOptions.DefaultDpaVersion);
+        Assert.False(status.DpaCurrent);
+        Assert.False(status.TermsCurrent);
+        Assert.False(status.AllCurrent);
+        Assert.False(await sut.HasAcceptedCurrentAsync(storeId));
+    }
+
+    [Fact]
     public async Task AcceptCurrent_NeitherFlag_ValidationError()
     {
         var (sut, _, _, uow, _) = Create();
