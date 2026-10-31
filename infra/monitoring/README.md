@@ -8,6 +8,12 @@ Applying creates Application Insights scheduled-query alert rules. Cost is the A
 Monitor alert-rule free tier until you exceed included rules; still treat apply as a
 spend decision and get Gonzalo OK first. This folder is IaC-only: no pipeline deploys it.
 
+## Multi-replica lease (#1089 P3)
+
+Sweeps take a Postgres session advisory lock (`pg_try_advisory_lock(7481089)`) so overlapping
+ACA replicas skip instead of N× MP search. Documented in the runbook; `Reconcile:Enabled`
+stays false until Gonzalo OK.
+
 ## Metrics (exported via OTel meter `ArggonStores.MercadoPago.Reconcile`)
 
 | Metric | Meaning |
@@ -23,8 +29,21 @@ spend decision and get Gonzalo OK first. This folder is IaC-only: no pipeline de
 ## Alerts (see `mp-reconcile-alerts.bicep`)
 
 1. **Sweep failure** — `MP reconcile sweep … failed` Error log (or `sweep{result=error}`) sustained.
-2. **Heartbeat loss** — no successful sweep log for > 2× `PeriodMinutes` (30m default). Enable **only** when `Reconcile:Enabled=true`.
+2. **Heartbeat loss** — no successful sweep log for > 2× `PeriodMinutes`. Enable **only** when `Reconcile:Enabled=true`.
 3. **Drift** — `pending_eligible_gauge` high while `reconciled` stays 0 across several sweeps (token revoked / search broken).
+4. **DoubleCharge** (#1089 P3) — `AUDIT order-attention-raised` with `raised DoubleCharge` (webhook or reconcile). Default `enableDoubleChargeAlert=true` in the template; still not applied until Gonzalo OK.
+
+### `periodMinutes` → Azure Monitor windows (#1089 P3)
+
+Pass the same value as `Reconcile:PeriodMinutes`. Do **not** edit `evaluationFrequency` / `windowSize` by hand — they are derived:
+
+| `periodMinutes` | evaluationFrequency | heartbeat window (2×) | drift window (4×) |
+|---|---|---|---|
+| 15 (default) | PT15M | PT30M | PT1H |
+| 30 | PT30M | PT1H | PT2H |
+| 60 | PT1H | PT2H | PT4H |
+
+Only 15 / 30 / 60 are `@allowed` (Azure Monitor rejects durations like PT60M / PT120M). KQL `bin(...)` uses the same minute value.
 
 ## Apply (manual, after enablement OK)
 
@@ -36,7 +55,7 @@ ACTION=<action-group-resource-id>
 
 az deployment group create -g "$RG" -f infra/monitoring/mp-reconcile-alerts.bicep \
   -p appInsightsName="$AI" logAnalyticsWorkspaceId="$LAW" actionGroupId="$ACTION" \
-     enableHeartbeatAlert=true
+     periodMinutes=15 enableHeartbeatAlert=true enableDoubleChargeAlert=true
 ```
 
 Runbook: [`ArggonManager/docs/runbooks/mp-order-reconcile.md`](../../ArggonManager/docs/runbooks/mp-order-reconcile.md).

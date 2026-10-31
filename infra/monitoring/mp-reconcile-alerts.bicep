@@ -1,5 +1,8 @@
 // #748c — MercadoPago order reconcile alerts. Do not deploy until Reconcile:Enabled
 // is approved. Parameterized so non-prod and prod can share the same template.
+// #1089 P3: heartbeat / DoubleCharge windows derive from periodMinutes; dedicated
+// DoubleCharge alert. Still IaC-only — no pipeline applies this.
+
 @description('Application Insights component name in the target resource group.')
 param appInsightsName string
 
@@ -15,8 +18,21 @@ param enableHeartbeatAlert bool = false
 @description('Enable the candidates-without-reconcile drift alert.')
 param enableDriftAlert bool = false
 
-@description('Period minutes used by Reconcile:PeriodMinutes (default 15). Heartbeat window is 2x.')
+@description('Enable the DoubleCharge attention alert. Safe to leave true in the template; apply only after Gonzalo OK.')
+param enableDoubleChargeAlert bool = true
+
+@description('Period minutes used by Reconcile:PeriodMinutes (default 15). Heartbeat window is 2x. Restricted to values whose 1x/2x/4x ISO durations Azure Monitor accepts.')
+@allowed([
+  15
+  30
+  60
+])
 param periodMinutes int = 15
+
+// Map to Azure Monitor scheduledQueryRules ISO durations (PT60M is not accepted — use PT1H).
+var evaluationFrequencyIso = periodMinutes == 60 ? 'PT1H' : 'PT${periodMinutes}M'
+var heartbeatWindowIso = periodMinutes == 15 ? 'PT30M' : (periodMinutes == 30 ? 'PT1H' : 'PT2H')
+var driftWindowIso = periodMinutes == 15 ? 'PT1H' : (periodMinutes == 30 ? 'PT2H' : 'PT4H')
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
@@ -27,11 +43,11 @@ resource sweepFailure 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
   location: resourceGroup().location
   properties: {
     displayName: 'MP reconcile sweep failure (#748)'
-    description: 'Fires when MercadoPagoOrderReconcileService logs a sweep failure. Safe while Enabled=false (no sweeps).'
+    description: 'Fires when MercadoPagoOrderReconcileService logs a sweep failure. Safe while Enabled=false (no sweeps). Evaluation ${evaluationFrequencyIso} / window ${heartbeatWindowIso}.'
     severity: 2
     enabled: true
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT30M'
+    evaluationFrequency: evaluationFrequencyIso
+    windowSize: heartbeatWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
@@ -40,7 +56,7 @@ resource sweepFailure 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
 AppTraces
 | where Message has "MP reconcile sweep" and Message has "failed"
 | where SeverityLevel >= 3
-| summarize Failures=count() by bin(TimeGenerated, 15m)
+| summarize Failures=count() by bin(TimeGenerated, ${periodMinutes}m)
 | where Failures > 0
 '''
           timeAggregation: 'Count'
@@ -64,11 +80,11 @@ resource heartbeat 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
   location: resourceGroup().location
   properties: {
     displayName: 'MP reconcile heartbeat missing (#748)'
-    description: 'No successful sweep log for > 2 periods (window PT30M assumes PeriodMinutes=${periodMinutes}). Only enable when Reconcile:Enabled=true.'
+    description: 'No successful sweep log for > 2 periods (window ${heartbeatWindowIso} from PeriodMinutes=${periodMinutes}). Only enable when Reconcile:Enabled=true.'
     severity: 2
     enabled: true
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT30M'
+    evaluationFrequency: evaluationFrequencyIso
+    windowSize: heartbeatWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
@@ -76,7 +92,7 @@ resource heartbeat 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
           query: '''
 AppTraces
 | where Message has "MP reconcile sweep" and Message has "finished"
-| summarize Sweeps=count() by bin(TimeGenerated, 15m)
+| summarize Sweeps=count() by bin(TimeGenerated, ${periodMinutes}m)
 '''
           timeAggregation: 'Count'
           operator: 'LessThan'
@@ -99,11 +115,11 @@ resource drift 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if 
   location: resourceGroup().location
   properties: {
     displayName: 'MP reconcile drift: candidates without reconcile (#748)'
-    description: 'Sweeps report candidates>0 and reconciled=0 for sustained windows (search/token drift).'
+    description: 'Sweeps report candidates>0 and reconciled=0 for sustained windows (search/token drift). Window ${driftWindowIso} from PeriodMinutes=${periodMinutes}.'
     severity: 3
     enabled: true
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT1H'
+    evaluationFrequency: evaluationFrequencyIso
+    windowSize: driftWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
@@ -114,7 +130,7 @@ AppTraces
 | extend Candidates = toint(extract(@"candidates=(\\d+)", 1, Message))
 | extend Reconciled = toint(extract(@"reconciled=(\\d+)", 1, Message))
 | where Candidates > 0 and Reconciled == 0
-| summarize DriftSweeps=count() by bin(TimeGenerated, 15m)
+| summarize DriftSweeps=count() by bin(TimeGenerated, ${periodMinutes}m)
 | where DriftSweeps > 0
 '''
           timeAggregation: 'Count'
@@ -133,7 +149,44 @@ AppTraces
   }
 }
 
+resource doubleCharge 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (enableDoubleChargeAlert) {
+  name: 'mp-reconcile-double-charge'
+  location: resourceGroup().location
+  properties: {
+    displayName: 'MP DoubleCharge attention raised (#748/#759)'
+    description: 'Fires when AUDIT order-attention-raised logs RaisedReason=DoubleCharge (webhook or reconcile). Low cardinality — message match only. Apply with the rest of this template after Gonzalo OK; keep Reconcile:Enabled=false until then.'
+    severity: 2
+    enabled: true
+    evaluationFrequency: evaluationFrequencyIso
+    windowSize: heartbeatWindowIso
+    scopes: [ logAnalyticsWorkspaceId ]
+    criteria: {
+      allOf: [
+        {
+          query: '''
+AppTraces
+| where Message has "AUDIT order-attention-raised" and Message has "raised DoubleCharge"
+| summarize Raises=count() by bin(TimeGenerated, ${periodMinutes}m)
+| where Raises > 0
+'''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [ actionGroupId ]
+    }
+  }
+}
+
 output sweepFailureAlertId string = sweepFailure.id
 output heartbeatAlertId string = enableHeartbeatAlert ? heartbeat.id : ''
 output driftAlertId string = enableDriftAlert ? drift.id : ''
+output doubleChargeAlertId string = enableDoubleChargeAlert ? doubleCharge.id : ''
 output appInsightsId string = appInsights.id

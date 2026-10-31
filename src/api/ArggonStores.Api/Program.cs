@@ -506,6 +506,9 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Operationa
     timeProvider: sp.GetService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
+// #1089 P3: Postgres advisory lease so multi-replica ACA does not overlap sweeps.
+builder.Services.AddSingleton<ArggonStores.Api.Services.IMercadoPagoReconcileSweepLock,
+    ArggonStores.Api.Services.PostgresMercadoPagoReconcileSweepLock>();
 builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
 
 // Application services

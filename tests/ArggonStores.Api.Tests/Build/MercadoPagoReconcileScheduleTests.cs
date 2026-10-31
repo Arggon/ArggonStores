@@ -61,4 +61,35 @@ public class MercadoPagoReconcileScheduleTests
         Assert.True(File.Exists(Path.Combine(RepoRoot, "ArggonManager/docs/runbooks/mp-order-reconcile.md")));
         Assert.True(File.Exists(Path.Combine(RepoRoot, "docs/runbooks/mp-order-reconcile.md")));
     }
+
+    [Fact]
+    public void MonitoringIaC_DerivesWindowsFromPeriodMinutes_AndHasDoubleChargeAlert()
+    {
+        // #1089 P3: no hard-coded PT15M/PT30M on heartbeat; DoubleCharge rule present.
+        var text = File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep"));
+        Assert.Contains("param periodMinutes int = 15", text, StringComparison.Ordinal);
+        Assert.Contains("var evaluationFrequencyIso", text, StringComparison.Ordinal);
+        Assert.Contains("var heartbeatWindowIso", text, StringComparison.Ordinal);
+        Assert.Contains("mp-reconcile-double-charge", text, StringComparison.Ordinal);
+        Assert.Contains("raised DoubleCharge", text, StringComparison.Ordinal);
+        Assert.Contains("enableDoubleChargeAlert", text, StringComparison.Ordinal);
+        // Heartbeat must use derived vars, not literal PT15M/PT30M property assignments.
+        Assert.Contains("evaluationFrequency: evaluationFrequencyIso", text, StringComparison.Ordinal);
+        Assert.Contains("windowSize: heartbeatWindowIso", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("evaluationFrequency: 'PT15M'", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("windowSize: 'PT30M'", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HostedService_UsesAdvisorySweepLock()
+    {
+        var service = File.ReadAllText(Path.Combine(RepoRoot, "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs"));
+        var lockFile = File.ReadAllText(Path.Combine(RepoRoot, "src/api/ArggonStores.Api/Services/MercadoPagoReconcileSweepLock.cs"));
+        Assert.Contains("IMercadoPagoReconcileSweepLock", service, StringComparison.Ordinal);
+        Assert.Contains("TryAcquireAsync", service, StringComparison.Ordinal);
+        Assert.Contains("another replica holds the advisory lease", service, StringComparison.Ordinal);
+        Assert.Contains("pg_try_advisory_lock", lockFile, StringComparison.Ordinal);
+        Assert.Contains("748_1089L", lockFile, StringComparison.Ordinal);
+        Assert.Contains("pg_advisory_unlock", lockFile, StringComparison.Ordinal);
+    }
 }
