@@ -2,9 +2,10 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
-    "description": "#1093 S2 params. Placeholders only. allowTenantApply MUST remain false until Gonzalo OK on S2-apply + Entra ID P2 cost. Never commit real tenant secrets, break-glass UPNs, or email addresses."
+    "description": "#1093 S2 Development params. allowTenantApply MUST remain false until Gonzalo OK. Localhost redirects are Development-only (P2-3)."
   },
   "parameters": {
+    "deploymentTier": { "value": "Development" },
     "groupDisplayName": { "value": "ArggonStores PlatformAdmin" },
     "groupUniqueName": { "value": "arggonstores-platform-admin" },
     "groupMailNickname": { "value": "arggonstores-platform-admin" },

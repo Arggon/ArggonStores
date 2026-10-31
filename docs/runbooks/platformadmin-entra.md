@@ -8,100 +8,161 @@ Plan: [design-729-slice-plan.md](../../ArggonManager/docs/design/design-729-slic
 
 | Slice | State |
 |---|---|
-| **S2 — templates** | Checked into git. Offline `az bicep build` only. |
+| **S2 — templates** | In progress on PR until Security + Architect + Reviewer sign-off on the head. |
 | **S2-apply — tenant create** | **Blocked** on **Gonzalo's OK** (Entra object create + **Entra ID P2** licence cost). |
-| **P2 licence cost** | Open decision 1 — **needs Gonzalo's OK**. Do not buy or assume a licence from automation. |
+| **P2 licence / LAW retention cost** | Need **Gonzalo's OK** before buy or before raising LAW retention (cost impact). |
 
 Do **not** run `az deployment`, `what-if` against the tenant, Graph `POST`, or
 portal creates from the S2 templates PR or from CI.
 
+## Authz model (ONE — groups claim)
+
+ADR-0010 **F3** + Reviewer **M1**: membership is an Entra **security group
+claim**. This is the only authorization path.
+
+| Piece | Value |
+|---|---|
+| Group | PlatformAdmin security group (role-assignable; PIM **eligible** only) |
+| App | `groupMembershipClaims: SecurityGroup`; optionalClaims emit `groups` |
+| Service principal | `appRoleAssignmentRequired: **false**` |
+| App role `PlatformAdmin` | Documentation only — **not** checked by the API |
+| S1 API policy `PlatformAdmin` | Bound to the **admin scheme** (F18). Requires `groups` contains configured `PlatformAdmin:GroupId`. **Never** `User.IsInRole("PlatformAdmin")`, never `UserRole`, never app-issued JWT |
+
+After S2-apply, a PIM-activated member of the group receives a token with that
+group object id in `groups` and can pass the S1 policy. No out-of-band
+group→app-role assignment is required.
+
+### S1 config keys (Architect H2 — lock before S1)
+
+| Config key | Meaning | Template source |
+|---|---|---|
+| `PlatformAdmin:Enabled` | Prod kill switch (F19); fail-closed until armed | S1 |
+| `PlatformAdmin:TenantId` | Entra tenant id (`tid` pin, F12) | S2-apply record |
+| `PlatformAdmin:Authority` | `https://login.microsoftonline.com/{tid}/v2.0` only — never `/common`, `/organizations`, `/consumers` | derived |
+| `PlatformAdmin:Audience` | `api://arggonstores-platform-admin` (dedicated admin audience) | `identifierUri` |
+| `PlatformAdmin:ClientId` | Admin app client id | app output |
+| `PlatformAdmin:GroupId` | PlatformAdmin security group object id (`groups` claim value) | group create output |
+| `PlatformAdmin:AuthenticationContext` | Live ACR id (placeholder until apply: `acr:platformadmin-stepup`) | ACR payload |
+
 ## F13 — there is no admin refresh token
 
-**Binding (ADR-0010 F13):** PlatformAdmin issues **no long-lived refresh
-tokens**. Prefer access-token-only (≤ 15 minutes, F6). If a refresh is ever
-unavoidable, it must also be ACR-gated and short-lived. Continuous Access
-Evaluation is preferred when available.
+**Binding:** PlatformAdmin issues **no long-lived refresh tokens**. Prefer
+access-token-only (≤ 15 minutes, F6). App tag `F13-no-refresh-token`; empty
+`requiredResourceAccess` (no `offline_access`); `isFallbackPublicClient: false`.
 
-S2 templates encode this so **S2-apply can check** it:
+## Confidential client credentials (Reviewer L3 / Security P3)
 
-- App tag `F13-no-refresh-token`
-- `requiredResourceAccess: []` (no `offline_access`)
-- `isFallbackPublicClient: false`
-- Implicit id/access token issuance disabled
-- `graph-payloads/token-lifetime-policy.json` sets access token lifetime to
-  **15 minutes** and lists the F13 verification checklist
+S2-apply **MUST** use a **certificate** (`keyCredentials`) or a **federated
+identity credential** (`graph-payloads/federated-identity-credential.json`).
+**Never** create or store a client secret (`passwordCredentials`) in the repo,
+in appsettings, or in Key Vault-less config.
 
-## What S2 templates cover
+## Deployer identity (Security P3)
 
-| Artifact | Path | ADR |
-|---|---|---|
-| Security group | `modules/admin-group.bicep` | F3 |
-| Single-tenant admin app + SP | `modules/admin-app.bicep` | F1, F12, F13 |
-| Composition + no-apply param | `main.bicep` (`allowTenantApply=false`) | — |
-| ACR placeholder payload | `graph-payloads/authentication-context.json` | F4 |
-| CA policy payload | `graph-payloads/conditional-access-policy.json` | F4, F5 |
-| PIM eligible payload | `graph-payloads/pim-eligible-assignment.json` | F3 |
-| Token lifetime / F13 check | `graph-payloads/token-lifetime-policy.json` | F6, F13 |
-| Break-glass alert sketch | `graph-payloads/break-glass-signin-alert.json` | F9 |
-| Diagnostics → LAW | `diagnostics/entra-signins-to-law.bicep` | M11 |
+Apply from a **PIM-elevated** or break-glass identity — **not** standing Global
+Administrator and **not** CI. Typical least-privilege roles for apply:
 
-Graph Bicep cannot declare PIM or Conditional Access yet; those stay as JSON
-payloads until types exist.
+- Application Administrator (app + FIC/certificate)
+- Groups Administrator / Privileged Role Administrator (role-assignable group + owners)
+- Conditional Access Administrator (CA + ACR)
+- Privileged Role Administrator / Identity Governance Administrator (PIM for Groups)
 
 ## Offline validation (allowed anytime)
 
 ```bash
 az bicep build --file infra/entra/platform-admin/main.bicep
 az bicep build --file infra/entra/platform-admin/diagnostics/entra-signins-to-law.bicep
+python3 infra/entra/platform-admin/scripts/validate-params.py \
+  infra/entra/platform-admin/params/platform-admin.parameters.json
+python3 infra/entra/platform-admin/scripts/validate-params.py \
+  infra/entra/platform-admin/params/platform-admin.staging.parameters.example.json
 ```
 
-No Azure login required for `az bicep build`. Do **not** add a tenant
-deployment or what-if step to CI for these files until S2-apply is approved.
+`main.bicep` also asserts: if `deploymentTier` is `Staging` or `Production`,
+`webRedirectUris` must not contain `localhost` or `127.0.0.1` (Security P2-3).
+
+## What S2 templates cover
+
+| Artifact | Path | Notes |
+|---|---|---|
+| Security group (intent) | `modules/admin-group.bicep` | `isAssignableToRole: true`; deploy via payload |
+| Role-assignable group + owners | `graph-payloads/role-assignable-group.json` | Security P2-2; owners at apply time |
+| Single-tenant admin app + SP | `modules/admin-app.bicep` | groups-claim authz |
+| ACR placeholder | `graph-payloads/authentication-context.json` | F4 |
+| CA MFA + admin app | `graph-payloads/conditional-access-policy.json` | F4/F5 + Security P3 |
+| CA block legacy | `graph-payloads/conditional-access-block-legacy.json` | Security P2-1 |
+| PIM eligible | `graph-payloads/pim-eligible-assignment.json` | F3; needs Entra ID P2 |
+| Token lifetime / F13 | `graph-payloads/token-lifetime-policy.json` | F6/F13 |
+| FIC (no client secret) | `graph-payloads/federated-identity-credential.json` | L3 |
+| Break-glass alert | `graph-payloads/break-glass-signin-alert.json` | F9 |
+| Diagnostics → LAW | `diagnostics/entra-signins-to-law.bicep` | M11; PIM via **AuditLogs** (Architect H1) |
 
 ## S2-apply checklist (after Gonzalo OK)
 
-Record Gonzalo's OK via Agent Lead before any step below. Entra ID **P2**
-cost (decision 1) and live ACR id (decision 5) are part of that OK.
+Record Gonzalo's OK via Agent Lead before any step. Entra ID **P2** cost
+(decision 1), live ACR id (decision 5), and any **LAW retention ≥ 365 days**
+cost impact need that OK.
 
-1. Confirm `params/platform-admin.parameters.json` still has
-   `allowTenantApply: false` in git; use a **local** override only for apply.
-2. Deploy Graph Bicep (`main.bicep`) with a privileged identity that can
-   create applications and groups — **not** from CI on every PR.
-3. POST `graph-payloads/authentication-context.json`; write the **live ACR id**
-   back to app config (`acr:platformadmin-stepup` placeholder) and an ADR note.
-4. POST CA policy (start report-only); bind phishing-resistant MFA + ACR.
-5. Configure PIM for Groups on the PlatformAdmin group: **eligible** members
-   only; on activation require the PlatformAdmin ACR; no permanent active.
-6. Apply token-lifetime policy; run the **F13 verification list** in
-   `token-lifetime-policy.json` and record evidence in the apply notes.
-7. Create break-glass account **manually** (no password in IaC). Register
-   FIDO2; **Gonzalo holds the key**. Wire sign-in alert to **Gonzalo's email
-   (configured in the alerting setup)** — never put the address in the repo.
-8. Deploy `diagnostics/entra-signins-to-law.bicep` to the agreed LAW.
-9. Update config keys: tenant id, admin audience / client id, live ACR id.
-10. Security + DevOps sign-off; leave S1/S3 code gates unchanged.
+1. Confirm git params keep `allowTenantApply: false`; use a **local** override only.
+2. Run `validate-params.py` on the apply params file (fails if Staging/Production has localhost).
+3. Create the **role-assignable** group via `role-assignable-group.json` with
+   owners = Gonzalo + break-glass object ids (never commit the ids). Record
+   `PlatformAdmin:GroupId`.
+4. Deploy Graph Bicep app/SP (`main.bicep` app module) **or** equivalent Graph
+   calls matching `admin-app.bicep` (groups claim, `appRoleAssignmentRequired: false`).
+5. Attach certificate or federated credential — **never** a client secret.
+6. Staging/Production redirects: HTTPS only, **no localhost** (P2-3).
+7. POST ACR; write live ACR id to `PlatformAdmin:AuthenticationContext`.
+8. POST CA MFA policy (report-only) including admin app client id; POST block-legacy (report-only).
+9. Configure PIM for Groups: **eligible** only; on activation require PlatformAdmin ACR.
+10. Apply token-lifetime policy; run **F13 verification** list; empirically check access-token lifetime.
+11. Break-glass: manual account + FIDO2 (Gonzalo holds key); alert to Gonzalo's email via alerting setup — never put the address in the repo.
+12. Deploy diagnostics to LAW; set workspace retention **≥ 365 days** (M11 / Architect H3) — **cost needs Gonzalo OK**.
+13. Update config keys table above; Security + DevOps sign-off.
+
+## Rollback / tear-down (Reviewer L1)
+
+Ordered undo after a bad apply (stop at the first step that was never done):
+
+1. **Disable** both Conditional Access policies (MFA + block-legacy) — set
+   `state: disabled` (do not delete until sign-in impact is reviewed).
+2. **Remove PIM eligibility** schedule requests / assignments for the PlatformAdmin group.
+3. **Remove** token-lifetime policy assignment from the admin application; delete the policy if unused elsewhere.
+4. **Remove** federated credentials / certificates from the admin app (leave no orphaned secrets — there should be no client secret).
+5. **Disable or delete** diagnostic settings for Entra → LAW (`entra-signins-to-law`).
+6. **Disable** break-glass sign-in alert rule (scheduled query / action group link). Alert rules are often append-only in audit history — disable rather than destroy if compliance requires the trail.
+7. **Delete** the admin service principal, then the application registration.
+8. **Remove group owners** if needed, then **delete** the PlatformAdmin security group (only after membership is empty / PIM cleared). Role-assignable group delete may need Privileged Role Administrator.
+9. **Revert** app config keys (`PlatformAdmin:*`) to unset / kill-switch off (`PlatformAdmin:Enabled=false`).
+10. File a short note on #1093 with what was rolled back and why.
+
+Do **not** leave a partially applied CA policy in `enabled` after rollback.
 
 ## Quarterly access review (F10 / P2-1)
 
-Every calendar quarter:
+Every calendar quarter: export PIM eligible/active for the group; remove stale
+eligibility; never convert eligible → permanent active; confirm break-glass
+FIDO2 still with Gonzalo and alert channel still from alerting setup; spot-check
+SignInLogs / AuditLogs (PIM activations appear in **AuditLogs** — Architect H1).
 
-1. Export eligible + active PIM assignments for the PlatformAdmin group.
-2. Confirm each eligible principal still needs catalog-steward access (F8).
-3. Remove stale eligibility; never convert eligible → permanent active.
-4. Confirm break-glass FIDO2 still held by Gonzalo and the alert channel still
-   points at the configured alerting destination.
-5. Spot-check sign-in logs for admin audience anomalies (M11).
-6. File a short note under the #1093 epic (or successor) with date + reviewer.
+### Sample KQL (PIM activation on PlatformAdmin group)
+
+```kusto
+AuditLogs
+| where TimeGenerated > ago(90d)
+| where OperationName has "Add member to role" or OperationName has "Add eligible member" or ActivityDisplayName has "PIM"
+| where TargetResources has "{{PLATFORM_ADMIN_GROUP_ID}}"
+| project TimeGenerated, OperationName, Result, Identity=Identity, InitiatedBy, TargetResources
+```
 
 ## Break-glass (F9)
 
 - Owner: **Gonzalo** (decision 2, 2026-10-31).
-- Authenticator: **FIDO2** security key (Gonzalo holds it).
-- Alerts: Gonzalo's email via the **alerting setup** — never commit the
-  address.
-- Excluded from the PlatformAdmin CA policy; still monitored via SignInLogs.
+- Authenticator: **FIDO2** (Gonzalo holds the key).
+- Alerts: Gonzalo's email via the **alerting setup** — never commit the address.
+- Excluded from PlatformAdmin CA policies; still monitored via SignInLogs.
 
 ## Related
 
 - S2-apply task: `ArggonManager/platform-admin/.../task-1093-s2-apply-entra.md`
-- Email prep / SMTP staging gate (unrelated): #1100
+- Email SMTP staging gate (unrelated): #1100

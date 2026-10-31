@@ -1,9 +1,11 @@
 // #1093 S2 — Entra ID diagnostic settings → Log Analytics (M11 dependency).
 // DO NOT deploy from this PR. S2-apply + Entra ID P2 diagnostics NEED GONZALO'S OK.
 //
-// M11 (ADR-0010): sign-in / audit log export for PlatformAdmin monitoring.
-// Category names follow the Entra diagnostic settings contract; confirm against
-// the live tenant catalog at apply time (API versions drift).
+// M11: SignInLogs + AuditLogs. PIM activation/eligibility events appear in
+// AuditLogs — Entra has no separate "PIM" diagnostic category (Architect H1).
+// S2-apply MUST set the target LAW retention to >= 365 days (Architect H3 /
+// Security P3). Raising retention has a cost impact — needs Gonzalo's OK.
+// Category names: confirm against the live tenant catalog at apply time.
 
 @description('Log Analytics workspace resource id that receives Entra logs.')
 param logAnalyticsWorkspaceId string
