@@ -16,6 +16,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Auth;
+using ArggonStores.Api.Auth.PlatformAdmin;
 using ArggonStores.Api.Controllers;
 using ArggonStores.Api.ForwardedHeaders;
 using ArggonStores.Api.Hubs;
@@ -31,6 +32,7 @@ using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using MercadoPago.Config;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
@@ -316,14 +318,15 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
 }
 
-// JWT Authentication - skip in Testing environment
+// JWT Authentication (staff scheme) + PlatformAdmin Entra scheme (#1093 S1 / ADR-0010 F12/F14/F18/F19).
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ArggonStores";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ArggonStores";
 
+AuthenticationBuilder authBuilder;
 if (builder.Environment.IsEnvironment("Testing"))
 {
-    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    authBuilder = builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters
@@ -357,7 +360,7 @@ else
         throw new InvalidOperationException("Jwt:Secret is not configured.");
     }
 
-    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    authBuilder = builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters
@@ -386,6 +389,8 @@ else
             };
         });
 }
+
+authBuilder.AddPlatformAdminAuth(builder.Services, builder.Configuration, builder.Environment);
 
 builder.Services.AddMemoryCache();
 builder.Services.AddAuthorization(options =>
@@ -673,6 +678,8 @@ app.UseOutputCache();
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
+// #1093 S1: F19 kill switch (404) + A3 admin-token-on-store-route (403).
+app.UsePlatformAdminGate();
 app.UseAuthorization();
 // ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
 // resolves subdomain → ITenantContext.RunAs.
