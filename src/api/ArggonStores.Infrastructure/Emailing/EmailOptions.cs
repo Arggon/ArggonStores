@@ -2,9 +2,10 @@ namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
 /// #1005: binds the <c>Email</c> configuration section. Default provider is
-/// <see cref="EmailProvider.Off"/> (no-op). SMTP is the first real provider —
-/// compatible with SendGrid SMTP relay, Amazon SES SMTP, Brevo, etc. Secrets
-/// (password/API key) come from env / Key Vault, never from the repo.
+/// <see cref="EmailProvider.Off"/> (no-op). <see cref="EmailProvider.Log"/> is
+/// the local sink; <see cref="EmailProvider.Smtp"/> is the first real provider —
+/// compatible with SendGrid SMTP relay, Amazon SES SMTP, Brevo, Mailpit, etc.
+/// Secrets (password/API key) come from env / Key Vault, never from the repo.
 /// </summary>
 public sealed class EmailOptions
 {
@@ -80,11 +81,14 @@ public sealed class EmailOptions
 
 public enum EmailProvider
 {
-    /// <summary>No-op sink; default for local, CI, and until a provider is configured.</summary>
+    /// <summary>No-op sink; default for CI/tests and until a provider is configured.</summary>
     Off = 0,
 
-    /// <summary>Generic SMTP (SendGrid SMTP, SES, Brevo, ACS SMTP while available, etc.).</summary>
+    /// <summary>Generic SMTP (SendGrid SMTP, SES, Brevo, Mailpit, etc.).</summary>
     Smtp = 1,
+
+    /// <summary>Information-level log sink for local Development without a relay.</summary>
+    Log = 2,
 }
 
 public sealed class SmtpEmailOptions

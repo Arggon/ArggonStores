@@ -1,3 +1,4 @@
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
 
@@ -221,6 +222,27 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
     });
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
+// #1005: Mailpit SMTP sink — local Development only. Never published to ACA
+// (gated on !IsPublishMode + Development, plus ExcludeFromManifest). Overrides
+// Email:* so the API talks to Mailpit (anonymous SMTP, no STARTTLS). UI: :8025.
+if (!builder.ExecutionContext.IsPublishMode
+    && builder.Environment.EnvironmentName == "Development")
+{
+    var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.27.3")
+        .WithEndpoint(port: 1025, targetPort: 1025, name: "smtp", scheme: "tcp")
+        .WithHttpEndpoint(port: 8025, targetPort: 8025, name: "ui")
+        .ExcludeFromManifest();
+
+    var smtpEndpoint = mailpit.GetEndpoint("smtp");
+    api.WithEnvironment("Email__Provider", "Smtp");
+    api.WithEnvironment("Email__FromAddress", "dev@localhost");
+    api.WithEnvironment("Email__FromDisplayName", "ArggonStores Dev");
+    api.WithEnvironment("Email__Smtp__Host", smtpEndpoint.Property(EndpointProperty.Host));
+    api.WithEnvironment("Email__Smtp__Port", smtpEndpoint.Property(EndpointProperty.Port));
+    api.WithEnvironment("Email__Smtp__UseStartTls", "false");
+    api.WaitFor(mailpit);
+}
+
 // #748c: MercadoPago order reconcile schedule wiring. Period is 15 minutes (design-748).
 // Reconcile__Enabled stays false in EVERY environment until Gonzalo OK — do not flip here.
 api.WithEnvironment("Reconcile__Enabled", "false");

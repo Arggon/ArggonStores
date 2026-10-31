@@ -55,6 +55,45 @@ public class EmailProviderOffWarningServiceTests
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
     }
 
+
+    [Fact]
+    public async Task StartAsync_LogInProduction_LogsWarning()
+    {
+        var logger = new ListLogger<EmailProviderOffWarningService>();
+        var svc = new EmailProviderOffWarningService(
+            Options.Create(new EmailOptions
+            {
+                Provider = EmailProvider.Log,
+                FromAddress = "dev@localhost",
+            }),
+            new StubHostEnvironment("Production"),
+            logger);
+
+        await svc.StartAsync(CancellationToken.None);
+
+        Assert.Contains(
+            logger.Entries,
+            e => e.Level == LogLevel.Warning && e.Message.Contains("Email:Provider is Log", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StartAsync_LogInDevelopment_DoesNotWarn()
+    {
+        var logger = new ListLogger<EmailProviderOffWarningService>();
+        var svc = new EmailProviderOffWarningService(
+            Options.Create(new EmailOptions
+            {
+                Provider = EmailProvider.Log,
+                FromAddress = "dev@localhost",
+            }),
+            new StubHostEnvironment("Development"),
+            logger);
+
+        await svc.StartAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
+    }
+
     private sealed class StubHostEnvironment(string name) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = name;
