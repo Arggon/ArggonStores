@@ -24,6 +24,13 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
     public Task<StoreSubscription?> GetTrackedByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default) =>
         _db.StoreSubscriptions.FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 
+    public Task<StoreSubscription?> GetTrackedByStoreIdForUpdateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
+        // xmin is a PostgreSQL system column — not included in SELECT * — but the entity maps
+        // it as IsRowVersion, so FromSql must project it explicitly or EF fails with 42703.
+        _db.StoreSubscriptions
+            .FromSql($"""SELECT *, xmin FROM "StoreSubscriptions" WHERE "StoreId" = {storeId} FOR UPDATE""")
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(
         DateTime nowUtc,
         int reminderHorizonDays,

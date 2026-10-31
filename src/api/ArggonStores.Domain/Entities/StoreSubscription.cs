@@ -256,6 +256,27 @@ public sealed class StoreSubscription : ITenantScoped
         AccessMode = mode;
     }
 
+    /// <summary>
+    /// Persist the platform MP preapproval id returned from hosted create (#973 Slice 3a).
+    /// Idempotent when the same id is already linked; rejects a different id.
+    /// </summary>
+    public void LinkMpPreapproval(string preapprovalId, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new DomainValidationException("MpPreapprovalId is required.");
+        var trimmed = preapprovalId.Trim();
+        if (MpPreapprovalId is { } existing)
+        {
+            if (!string.Equals(existing, trimmed, StringComparison.Ordinal))
+                throw new DomainValidationException("Store already has a different MpPreapprovalId linked.");
+            return;
+        }
+
+        MpPreapprovalId = trimmed;
+        Touch(nowUtc);
+    }
+
     private void Touch(DateTime nowUtc) => UpdatedAt = nowUtc;
 
     private static void EnsureUtc(DateTime nowUtc)

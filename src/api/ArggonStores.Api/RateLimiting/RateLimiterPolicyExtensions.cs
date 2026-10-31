@@ -138,6 +138,30 @@ public static class RateLimiterPolicyExtensions
                         timeProvider));
             });
 
+
+            // Seller subscription preapproval start (#973 S3a Security P2-4): strict per-store
+            // (fallback IP) budget — 5 starts / 15 minutes. Double-submit / scrape guard; Manager
+            // retries still fit. Idempotency key + FOR UPDATE remain the primary race defenses.
+            options.AddPolicy(RateLimitPolicies.BillingPreapproval, context =>
+            {
+                var section = ResolveConfig(context).GetSection("RateLimiting:BillingPreapproval");
+                var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits: 5, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
+                var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+                var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
+                var storeId = context.User?.FindFirst("StoreId")?.Value;
+                var key = !string.IsNullOrEmpty(storeId) ? "store:" + storeId : "ip:" + ResolveClientIp(context);
+                return RateLimitPartition.Get(
+                    key,
+                    _ => new TimeProviderFixedWindowRateLimiter(
+                        new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = pl,
+                            Window = window,
+                            QueueLimit = 0
+                        },
+                        timeProvider));
+            });
+
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var policyName = context.HttpContext.GetEndpoint()?.Metadata

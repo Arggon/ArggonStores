@@ -65,3 +65,14 @@ public sealed record PublicBillingCatalogDto
     public bool SelfServiceCancelEnabled { get; init; }
     public IReadOnlyList<SubscriptionPlanDto> Plans { get; init; } = Array.Empty<SubscriptionPlanDto>();
 }
+
+/// <summary>
+/// Hosted MP preapproval start (#973 Slice 3a). Front-end must navigate to <see cref="InitPoint"/>
+/// (full page) — never embed a card form with a client-side amount.
+/// </summary>
+public sealed record StartPreapprovalResponseDto
+{
+    public string InitPoint { get; init; } = "";
+    public string PreapprovalId { get; init; } = "";
+}
+
