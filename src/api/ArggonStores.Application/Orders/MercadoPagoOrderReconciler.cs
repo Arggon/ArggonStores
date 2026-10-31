@@ -297,11 +297,23 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                 {
                     // Design §5.3 / #759: every approved id must reach UpdatePaymentStatusAsync.
                     // First pays; later ids record DoubleCharge attention (do not return early).
-                    await _orderService.UpdatePaymentStatusAsync(
+                    // #1086 L3: log paid only on Pending→Paid; DoubleCharge / already-Paid no-ops
+                    // get accurate outcomes (MapStaffOrder exposes AttentionReason on that path).
+                    var wasAlreadyPaid = order.Status is EcommerceOrderStatus.Paid
+                        or EcommerceOrderStatus.Fulfilled;
+                    var dto = await _orderService.UpdatePaymentStatusAsync(
                         orderId, hit.Id, mapped.ToString(), payment.Status, cancellationToken);
+                    var outcomeLabel = string.Equals(
+                            dto.AttentionReason,
+                            nameof(OrderAttentionReason.DoubleCharge),
+                            StringComparison.Ordinal)
+                        ? "double_charge"
+                        : wasAlreadyPaid
+                            ? "noop_already_paid"
+                            : "paid";
                     _logger.LogInformation(
-                        "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: paid",
-                        correlationId, storeId, orderId, hit.Id);
+                        "MP reconcile {CorrelationId} store {StoreId} order {OrderId} payment {PaymentId}: {Outcome}",
+                        correlationId, storeId, orderId, hit.Id, outcomeLabel);
                     paidAny = true;
                 }
                 catch (PaymentAfterCancellationException)
