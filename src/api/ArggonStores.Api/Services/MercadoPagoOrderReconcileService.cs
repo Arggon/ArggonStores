@@ -63,6 +63,13 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 var opts = _options.CurrentValue;
                 if (opts.Enabled)
                 {
+                    // Small jitter reduces lock-stampede / post-lease MP herd across replicas (#1089 Reviewer L).
+                    var jitterMs = Random.Shared.Next(0, 3_000);
+                    if (jitterMs > 0)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(jitterMs), _timeProvider, stoppingToken);
+                    }
+
                     await SweepAsync(stoppingToken);
                 }
 

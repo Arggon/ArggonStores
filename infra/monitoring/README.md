@@ -10,8 +10,9 @@ spend decision and get Gonzalo OK first. This folder is IaC-only: no pipeline de
 
 ## Multi-replica lease (#1089 P3)
 
-Sweeps take a Postgres session advisory lock (`pg_try_advisory_lock(7481089)`) so overlapping
-ACA replicas skip instead of N× MP search. Documented in the runbook; `Reconcile:Enabled`
+Sweeps take a Postgres session advisory lock (`pg_try_advisory_lock(7481089)` on a
+`Pooling=false` lease connection) so overlapping ACA replicas skip instead of N× MP search.
+Documented in the runbook (including the advisory-key registry); `Reconcile:Enabled`
 stays false until Gonzalo OK.
 
 ## Metrics (exported via OTel meter `ArggonStores.MercadoPago.Reconcile`)

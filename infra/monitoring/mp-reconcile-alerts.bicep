@@ -2,6 +2,7 @@
 // is approved. Parameterized so non-prod and prod can share the same template.
 // #1089 P3: heartbeat / DoubleCharge windows derive from periodMinutes; dedicated
 // DoubleCharge alert. Still IaC-only — no pipeline applies this.
+// DevOps #1106: KQL queries use format() so periodMinutes interpolates (''' ${} does not).
 
 @description('Application Insights component name in the target resource group.')
 param appInsightsName string
@@ -34,6 +35,38 @@ var evaluationFrequencyIso = periodMinutes == 60 ? 'PT1H' : 'PT${periodMinutes}M
 var heartbeatWindowIso = periodMinutes == 15 ? 'PT30M' : (periodMinutes == 30 ? 'PT1H' : 'PT2H')
 var driftWindowIso = periodMinutes == 15 ? 'PT1H' : (periodMinutes == 30 ? 'PT2H' : 'PT4H')
 
+// Multiline ''' strings do not interpolate ${periodMinutes}; build KQL with format().
+var sweepFailureQuery = format('''
+AppTraces
+| where Message has "MP reconcile sweep" and Message has "failed"
+| where SeverityLevel >= 3
+| summarize Failures=count() by bin(TimeGenerated, {0}m)
+| where Failures > 0
+''', periodMinutes)
+
+var heartbeatQuery = format('''
+AppTraces
+| where Message has "MP reconcile sweep" and Message has "finished"
+| summarize Sweeps=count() by bin(TimeGenerated, {0}m)
+''', periodMinutes)
+
+var driftQuery = format('''
+AppTraces
+| where Message has "MP reconcile sweep" and Message has "finished"
+| extend Candidates = toint(extract(@"candidates=(\\d+)", 1, Message))
+| extend Reconciled = toint(extract(@"reconciled=(\\d+)", 1, Message))
+| where Candidates > 0 and Reconciled == 0
+| summarize DriftSweeps=count() by bin(TimeGenerated, {0}m)
+| where DriftSweeps > 0
+''', periodMinutes)
+
+var doubleChargeQuery = format('''
+AppTraces
+| where Message has "AUDIT order-attention-raised" and Message has "raised DoubleCharge"
+| summarize Raises=count() by bin(TimeGenerated, {0}m)
+| where Raises > 0
+''', periodMinutes)
+
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
 }
@@ -46,19 +79,14 @@ resource sweepFailure 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
     description: 'Fires when MercadoPagoOrderReconcileService logs a sweep failure. Safe while Enabled=false (no sweeps). Evaluation ${evaluationFrequencyIso} / window ${heartbeatWindowIso}.'
     severity: 2
     enabled: true
+    autoMitigate: true
     evaluationFrequency: evaluationFrequencyIso
     windowSize: heartbeatWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
         {
-          query: '''
-AppTraces
-| where Message has "MP reconcile sweep" and Message has "failed"
-| where SeverityLevel >= 3
-| summarize Failures=count() by bin(TimeGenerated, ${periodMinutes}m)
-| where Failures > 0
-'''
+          query: sweepFailureQuery
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0
@@ -83,17 +111,14 @@ resource heartbeat 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
     description: 'No successful sweep log for > 2 periods (window ${heartbeatWindowIso} from PeriodMinutes=${periodMinutes}). Only enable when Reconcile:Enabled=true.'
     severity: 2
     enabled: true
+    autoMitigate: true
     evaluationFrequency: evaluationFrequencyIso
     windowSize: heartbeatWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
         {
-          query: '''
-AppTraces
-| where Message has "MP reconcile sweep" and Message has "finished"
-| summarize Sweeps=count() by bin(TimeGenerated, ${periodMinutes}m)
-'''
+          query: heartbeatQuery
           timeAggregation: 'Count'
           operator: 'LessThan'
           threshold: 1
@@ -118,21 +143,14 @@ resource drift 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if 
     description: 'Sweeps report candidates>0 and reconciled=0 for sustained windows (search/token drift). Window ${driftWindowIso} from PeriodMinutes=${periodMinutes}.'
     severity: 3
     enabled: true
+    autoMitigate: true
     evaluationFrequency: evaluationFrequencyIso
     windowSize: driftWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
         {
-          query: '''
-AppTraces
-| where Message has "MP reconcile sweep" and Message has "finished"
-| extend Candidates = toint(extract(@"candidates=(\\d+)", 1, Message))
-| extend Reconciled = toint(extract(@"reconciled=(\\d+)", 1, Message))
-| where Candidates > 0 and Reconciled == 0
-| summarize DriftSweeps=count() by bin(TimeGenerated, ${periodMinutes}m)
-| where DriftSweeps > 0
-'''
+          query: driftQuery
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 2
@@ -154,21 +172,17 @@ resource doubleCharge 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
   location: resourceGroup().location
   properties: {
     displayName: 'MP DoubleCharge attention raised (#748/#759)'
-    description: 'Fires when AUDIT order-attention-raised logs RaisedReason=DoubleCharge (webhook or reconcile). Low cardinality — message match only. Apply with the rest of this template after Gonzalo OK; keep Reconcile:Enabled=false until then.'
+    description: 'Fires when AUDIT order-attention-raised logs contain the rendered text "raised DoubleCharge" (OrderAttentionReason.DoubleCharge via webhook or reconcile). Low cardinality — message match only. Apply with the rest of this template after Gonzalo OK; keep Reconcile:Enabled=false until then.'
     severity: 2
     enabled: true
+    autoMitigate: true
     evaluationFrequency: evaluationFrequencyIso
     windowSize: heartbeatWindowIso
     scopes: [ logAnalyticsWorkspaceId ]
     criteria: {
       allOf: [
         {
-          query: '''
-AppTraces
-| where Message has "AUDIT order-attention-raised" and Message has "raised DoubleCharge"
-| summarize Raises=count() by bin(TimeGenerated, ${periodMinutes}m)
-| where Raises > 0
-'''
+          query: doubleChargeQuery
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0

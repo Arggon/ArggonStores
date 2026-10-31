@@ -91,5 +91,10 @@ public class MercadoPagoReconcileScheduleTests
         Assert.Contains("pg_try_advisory_lock", lockFile, StringComparison.Ordinal);
         Assert.Contains("748_1089L", lockFile, StringComparison.Ordinal);
         Assert.Contains("pg_advisory_unlock", lockFile, StringComparison.Ordinal);
+        Assert.Contains("Pooling = false", lockFile, StringComparison.Ordinal);
+        Assert.Contains("Multiplexing = false", lockFile, StringComparison.Ordinal);
+        Assert.Contains("autoMitigate: true", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
+        Assert.Contains("format(", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
+        Assert.DoesNotContain("RaisedReason=DoubleCharge", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
     }
 }
