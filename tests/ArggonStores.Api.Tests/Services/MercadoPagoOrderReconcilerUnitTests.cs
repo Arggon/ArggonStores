@@ -6,6 +6,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Products;
+using ArggonStores.Tests.Common;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Options;
@@ -77,13 +78,14 @@ public class MercadoPagoOrderReconcilerUnitTests
     private static MercadoPagoOrderReconciler Create(
         Mock<IOrderRepository> orders,
         Mock<IOrderService> orderService,
-        Mock<IMercadoPagoPaymentReader> reader) =>
+        Mock<IMercadoPagoPaymentReader> reader,
+        Microsoft.Extensions.Logging.ILogger<MercadoPagoOrderReconciler>? logger = null) =>
         new(
             orders.Object,
             orderService.Object,
             reader.Object,
             Verifier(),
-            NullLogger<MercadoPagoOrderReconciler>.Instance);
+            logger ?? NullLogger<MercadoPagoOrderReconciler>.Instance);
 
     private static EcommerceOrderDto PaidDto() => new()
     {
@@ -334,6 +336,125 @@ public class MercadoPagoOrderReconcilerUnitTests
             OrderId, payA, "Paid", "approved", It.IsAny<CancellationToken>()), Times.Once);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(
             OrderId, payB, "Paid", "approved", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static EcommerceOrderDto PaidDtoWithAttention(string? attentionReason) => new()
+    {
+        Id = OrderId,
+        Status = EcommerceOrderStatus.Paid.ToString(),
+        Total = Total,
+        AttentionReason = attentionReason
+    };
+
+    private static EcommerceOrder PaidCardOrder() =>
+        new(
+            OrderId,
+            StoreId,
+            CartId,
+            "order-token",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Pickup,
+            null, null, null, null, null, null,
+            100m, 10m, Total,
+            DateTime.UtcNow.AddHours(-2),
+            EcommerceOrderStatus.Paid,
+            PaymentStatus.Paid,
+            null,
+            paymentMethod: PaymentMethod.Card);
+
+    [Fact]
+    public async Task TwoApprovedHits_SecondLogsDoubleCharge_NotPaid()
+    {
+        // #1086 L3: second approved id must log double_charge, never "paid".
+        const string payA = "111";
+        const string payB = "222";
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId });
+
+        var orderService = new Mock<IOrderService>();
+        var getCalls = 0;
+        orderService.Setup(s => s.GetOrderEntityByIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                getCalls++;
+                // First hit still Pending; after pay-A the order is Paid for pay-B verification.
+                return getCalls == 1 ? PendingCardOrder() : PaidCardOrder();
+            });
+        orderService.Setup(s => s.UpdatePaymentStatusAsync(
+                OrderId, payA, "Paid", "approved", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidDto());
+        orderService.Setup(s => s.UpdatePaymentStatusAsync(
+                OrderId, payB, "Paid", "approved", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidDtoWithAttention(nameof(OrderAttentionReason.DoubleCharge)));
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentSearchPage
+            {
+                Results = [ApprovedPaymentWithId(payA), ApprovedPaymentWithId(payB)],
+                Total = 2,
+                Limit = 50
+            });
+        reader.Setup(r => r.GetPaymentAsync(StoreId, payA, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(payA));
+        reader.Setup(r => r.GetPaymentAsync(StoreId, payB, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPaymentWithId(payB));
+
+        var logger = new CapturingLogger<MercadoPagoOrderReconciler>();
+        var result = await Create(orders, orderService, reader, logger)
+            .ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+
+        Assert.Equal(1, result.Paid);
+        Assert.Contains(logger.Entries, e => e.Message.Contains($": paid", StringComparison.Ordinal)
+            && e.Message.Contains(payA, StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, e => e.Message.Contains(": double_charge", StringComparison.Ordinal)
+            && e.Message.Contains(payB, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains(payB, StringComparison.Ordinal)
+            && e.Message.Contains(": paid", StringComparison.Ordinal)
+            && !e.Message.Contains("double_charge", StringComparison.Ordinal)
+            && !e.Message.Contains("noop_already_paid", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AlreadyPaidSamePaymentId_LogsNoopAlreadyPaid()
+    {
+        // #1086 L3: replay of the same id on an already-Paid order is noop_already_paid.
+        var orders = new Mock<IOrderRepository>();
+        orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
+                StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Guid> { OrderId });
+
+        var orderService = new Mock<IOrderService>();
+        orderService.Setup(s => s.GetOrderEntityByIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidCardOrder());
+        orderService.Setup(s => s.UpdatePaymentStatusAsync(
+                OrderId, PaymentId, "Paid", "approved", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidDtoWithAttention(nameof(OrderAttentionReason.None)));
+
+        var reader = new Mock<IMercadoPagoPaymentReader>();
+        reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentSearchPage
+            {
+                Results = [ApprovedPayment()],
+                Total = 1,
+                Limit = 50
+            });
+        reader.Setup(r => r.GetPaymentAsync(StoreId, PaymentId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApprovedPayment());
+
+        var logger = new CapturingLogger<MercadoPagoOrderReconciler>();
+        await Create(orders, orderService, reader, logger)
+            .ReconcileStoreAsync(StoreId, Opts(), "corr", CancellationToken.None);
+
+        Assert.Contains(logger.Entries, e => e.Message.Contains(": noop_already_paid", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains(": paid", StringComparison.Ordinal)
+            && !e.Message.Contains("noop_already_paid", StringComparison.Ordinal)
+            && !e.Message.Contains("double_charge", StringComparison.Ordinal)
+            && !e.Message.Contains("paid_after_cancel", StringComparison.Ordinal));
     }
 
     [Fact]

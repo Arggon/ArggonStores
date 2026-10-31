@@ -1284,7 +1284,8 @@ public class OrderService : IOrderService
             await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
         }
 
-        return MapOrder(order!);
+        // Staff mapping so callers (748b reconcile) can read AttentionReason after DoubleCharge (#1086 L3).
+        return MapStaffOrder(order!);
     }
 
     /// <summary>Under the order row lock: the order is Paid/Fulfilled (#759).</summary>
