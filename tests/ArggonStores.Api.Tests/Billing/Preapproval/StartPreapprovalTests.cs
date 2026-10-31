@@ -21,7 +21,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>#973 Slice 3a T-mp-1/2/5 — hosted preapproval start against FakePlatformMercadoPagoClient.</summary>
+/// <summary>#973 Slice 3a T-mp-1/2/5 + Security/Reviewer follow-ups — hosted preapproval start against FakePlatformMercadoPagoClient.</summary>
 public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<StartPreapprovalTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97330001-0000-4000-8000-000000000001");
@@ -46,12 +46,7 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
 
         _factory = new IntegrationTestFactory(
                 _fixture.ConnectionString,
-                extraConfig: new Dictionary<string, string?>
-                {
-                    ["Billing:SubscriptionsEnabled"] = "true",
-                    ["PlatformMercadoPago:AccessToken"] = "test-platform-token",
-                    ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
-                },
+                extraConfig: DefaultConfig(),
                 configureTestServices: services =>
                 {
                     services.RemoveAll<IPlatformMercadoPagoClient>();
@@ -60,6 +55,15 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     }
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    private static Dictionary<string, string?> DefaultConfig() => new()
+    {
+        ["Billing:SubscriptionsEnabled"] = "true",
+        ["PlatformMercadoPago:AccessToken"] = "APP_USR-test-platform-token",
+        ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
+        ["Cors:AllowAnyOrigin"] = "false",
+        ["Cors:AllowedOrigins:0"] = "https://pos.example",
+    };
 
     [Fact]
     public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
@@ -89,6 +93,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(19999.00m, _fakeMp.LastCreateRequest!.AmountArs);
         Assert.Equal("ARS", _fakeMp.LastCreateRequest.Currency);
         Assert.Equal($"store:{StoreId}", _fakeMp.LastCreateRequest.ExternalReference);
+        Assert.Equal($"preapproval:store:{StoreId}", _fakeMp.LastCreateRequest.IdempotencyKey);
+        Assert.Equal("https://pos.example/billing", _fakeMp.LastCreateRequest.BackUrl);
     }
 
     [Fact]
@@ -102,7 +108,7 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         var body = await response.Content.ReadFromJsonAsync<StartPreapprovalResponseDto>();
         Assert.NotNull(body);
         Assert.False(string.IsNullOrWhiteSpace(body!.InitPoint));
-        Assert.StartsWith("https://sandbox.local/mp/init/", body.InitPoint, StringComparison.Ordinal);
+        Assert.StartsWith("https://sandbox.mercadopago.com/", body.InitPoint, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(body.PreapprovalId));
 
         await using var db = _fixture.CreateContext();
@@ -122,6 +128,40 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         using var doc = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
         Assert.Equal("preapproval_already_linked", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task ReturnUrl_NotInAllowlist_IsRejected()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
+        {
+            returnUrl = "https://evil.example/phish",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("return_url_forbidden", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Cancelled_Start_TransitionsToAwaitingBillingOnly()
+    {
+        await SeedSubscriptionAsync(SubscriptionStatus.Cancelled);
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
+        {
+            returnUrl = "https://pos.example/billing",
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
+
+        await using var db = _fixture.CreateContext();
+        var sub = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, sub.Status);
+        Assert.Equal(SubscriptionAccessMode.BillingOnly, sub.AccessMode);
+        Assert.False(string.IsNullOrEmpty(sub.MpPreapprovalId));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using MercadoPago.Client;
 using MercadoPago.Client.AuthorizedPayment;
 using MercadoPago.Client.Preapproval;
 using MercadoPago.Error;
+using MercadoPago.Http;
 using MercadoPago.Resource.PreApproval;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,10 @@ namespace ArggonStores.Infrastructure.Billing;
 /// </summary>
 public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
+    // Security P3: SDK DefaultHttpClient.DefaultHttpTimeout is 30s (read-only). Documented here
+    // so a future SDK bump that changes the default is noticed in review.
+    private static readonly TimeSpan ExpectedSdkHttpTimeout = TimeSpan.FromSeconds(30);
+
     private readonly PlatformMercadoPagoOptions _options;
     private readonly PreapprovalClient _preapprovalClient;
     private readonly AuthorizedPaymentClient _authorizedPaymentClient;
@@ -31,6 +36,13 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         _preapprovalClient = preapprovalClient;
         _authorizedPaymentClient = authorizedPaymentClient;
         _logger = logger;
+        if (DefaultHttpClient.DefaultHttpTimeout != ExpectedSdkHttpTimeout)
+        {
+            _logger.LogWarning(
+                "MercadoPago DefaultHttpClient.DefaultHttpTimeout is {Actual}; expected {Expected}. Review SDK upgrade.",
+                DefaultHttpClient.DefaultHttpTimeout,
+                ExpectedSdkHttpTimeout);
+        }
     }
 
     public async Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(
@@ -42,6 +54,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             throw new ArgumentException("Platform MP preapproval currency must be ARS.", nameof(request));
         if (request.AmountArs <= 0)
             throw new ArgumentException("Platform MP preapproval amount must be positive.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            throw new ArgumentException("Platform MP preapproval IdempotencyKey is required.", nameof(request));
 
         var token = RequireAccessToken();
         var createRequest = new PreapprovalCreateRequest
@@ -61,11 +75,15 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             },
         };
 
+        // Reviewer M1 / Security P2-3: stable X-Idempotency-Key so retries collapse at MP.
+        var requestOptions = new RequestOptions { AccessToken = token };
+        requestOptions.CustomHeaders[Headers.IDEMPOTENCY_KEY] = request.IdempotencyKey.Trim();
+
         try
         {
             var created = await _preapprovalClient.CreateAsync(
                 createRequest,
-                new RequestOptions { AccessToken = token },
+                requestOptions,
                 cancellationToken);
 
             var id = created.Id ?? throw new InvalidOperationException("Mercado Pago preapproval create returned no id.");
@@ -76,14 +94,23 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 Status: created.Status ?? "pending",
                 ExternalReference: created.ExternalReference ?? request.ExternalReference);
         }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            LogCreateFailure(ex, request, includeException: false);
+            throw ToRateLimited(ex);
+        }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            LogCreateFailure(ex, request, includeException: false);
+            throw ToServerError(ex);
+        }
         catch (MercadoPagoApiException ex)
         {
-            _logger.LogError(
-                ex,
-                "Platform MP preapproval create failed (status {StatusCode}, external_reference present={HasRef})",
-                ex.StatusCode,
-                !string.IsNullOrEmpty(request.ExternalReference));
-            throw;
+            // Security P3: never log raw ApiError / response body — status + presence flags only.
+            LogCreateFailure(ex, request, includeException: false);
+            throw new PlatformMercadoPagoRequestException(
+                "Mercado Pago rejected the preapproval create.",
+                StatusOf(ex));
         }
     }
 
@@ -159,6 +186,29 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
+    private void LogCreateFailure(
+        MercadoPagoApiException ex,
+        PlatformPreapprovalCreateRequest request,
+        bool includeException)
+    {
+        // Do not pass <paramref name="ex"/> as the exception argument — Message/ApiError may
+        // contain payer or preference payload fragments.
+        if (includeException)
+        {
+            _logger.LogError(
+                ex,
+                "Platform MP preapproval create failed (status {StatusCode}, hasExternalReference={HasRef})",
+                StatusOf(ex),
+                !string.IsNullOrEmpty(request.ExternalReference));
+            return;
+        }
+
+        _logger.LogError(
+            "Platform MP preapproval create failed (status {StatusCode}, hasExternalReference={HasRef})",
+            StatusOf(ex),
+            !string.IsNullOrEmpty(request.ExternalReference));
+    }
+
     private string RequireAccessToken()
     {
         if (string.IsNullOrWhiteSpace(_options.AccessToken))
@@ -180,4 +230,21 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             return resource.InitPoint;
         return resource.SandboxInitPoint;
     }
+
+    private static bool IsRateLimited(MercadoPagoApiException ex) => StatusOf(ex) == 429;
+
+    private static bool IsServerError(MercadoPagoApiException ex)
+    {
+        var status = StatusOf(ex);
+        return status is >= 500 and <= 599;
+    }
+
+    private static int? StatusOf(MercadoPagoApiException ex) =>
+        ex.StatusCode ?? ex.ApiResponse?.StatusCode;
+
+    private static PlatformMercadoPagoUpstreamException ToRateLimited(MercadoPagoApiException ex) =>
+        new("MercadoPago rate limited the request.", StatusOf(ex), rateLimited: true);
+
+    private static PlatformMercadoPagoUpstreamException ToServerError(MercadoPagoApiException ex) =>
+        new("MercadoPago returned a server error.", StatusOf(ex), rateLimited: false);
 }

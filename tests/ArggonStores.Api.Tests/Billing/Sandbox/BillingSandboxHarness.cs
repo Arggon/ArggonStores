@@ -48,7 +48,8 @@ public sealed class BillingSandboxHarness
                 draft.ExternalReference, amountArs, "ARS",
                 Reason: "sandbox",
                 PayerEmail: null,
-                BackUrl: null), ct);
+                BackUrl: null,
+                IdempotencyKey: $"preapproval:{draft.ExternalReference}"), ct);
         var snap = PlatformMp.AuthorizePreapproval(created.PreapprovalId);
         var sub = BillingSandboxFixtures.ActiveWithPreapproval(trialStart, created.PreapprovalId, storeId);
         return (sub, snap);

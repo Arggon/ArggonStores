@@ -35,6 +35,8 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         ArgumentNullException.ThrowIfNull(request);
         if (request.Currency is not "ARS")
             throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            throw new ArgumentException("IdempotencyKey is required.", nameof(request));
 
         lock (_gate)
         {
@@ -48,7 +50,7 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 ExternalReference = request.ExternalReference,
                 AutoRecurringAmount = request.AmountArs,
                 CurrencyId = "ARS",
-                InitPoint = $"https://sandbox.local/mp/init/{id}",
+                InitPoint = $"https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id={id}",
             };
             _preapprovals[id] = snap;
             return Task.FromResult(new PlatformPreapprovalCreateResult(

@@ -7,7 +7,9 @@ public sealed record PlatformPreapprovalCreateRequest(
     string Currency,
     string Reason,
     string? PayerEmail,
-    string? BackUrl);
+    string? BackUrl,
+    /// <summary>Stable MP <c>X-Idempotency-Key</c> value, e.g. <c>preapproval:{external_reference}</c>.</summary>
+    string IdempotencyKey);
 
 public sealed record PlatformPreapprovalCreateResult(
     string PreapprovalId,

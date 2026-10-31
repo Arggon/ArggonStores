@@ -4,6 +4,8 @@ using ArggonStores.Application.Billing;
 using ArggonStores.Shared.Billing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using ArggonStores.Api.RateLimiting;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Options;
 
@@ -159,10 +161,13 @@ public sealed class BillingController : ControllerBase
     /// </summary>
     [HttpPost("preapproval/start")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [EnableRateLimiting(RateLimitPolicies.BillingPreapproval)]
     [ProducesResponseType(typeof(StartPreapprovalResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> StartPreapproval(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] StartPreapprovalRequest? body,
         CancellationToken cancellationToken)
@@ -185,6 +190,9 @@ public sealed class BillingController : ControllerBase
             StartPreapprovalResult.NotFound nf => NotFound(Problem("not_found", nf.Detail, StatusCodes.Status404NotFound)),
             StartPreapprovalResult.BadRequest br => BadRequest(Problem(br.Code, br.Detail, StatusCodes.Status400BadRequest)),
             StartPreapprovalResult.Conflict cf => Conflict(Problem(cf.Code, cf.Detail, StatusCodes.Status409Conflict)),
+            StartPreapprovalResult.UpstreamUnavailable u => StatusCode(
+                StatusCodes.Status502BadGateway,
+                Problem(u.Code, u.Detail, StatusCodes.Status502BadGateway)),
             _ => StatusCode(StatusCodes.Status500InternalServerError),
         };
     }
