@@ -303,6 +303,7 @@ public class MercadoPagoOAuthServiceUnitTests
             dbContext.Object,
             oauthClient,
             tenant,
+            new NpgsqlDbExceptionInspector(),
             NullLogger<MercadoPagoOAuthService>.Instance,
             httpClient);
 

@@ -5,8 +5,10 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
-/// Startup warning when Email:Provider=Off outside Development/Testing so a
-/// forgotten provider config does not silently drop transactional mail in prod/staging.
+/// Startup warning when <c>Email:Provider</c> is <see cref="EmailProvider.Off"/>
+/// outside Development/Testing so a forgotten provider config does not silently drop
+/// transactional mail in prod/staging. <see cref="EmailProvider.Log"/> is rejected
+/// by <see cref="EmailProviderEnvironmentValidator"/> instead of warned.
 /// </summary>
 public sealed class EmailProviderOffWarningService(
     IOptions<EmailOptions> options,

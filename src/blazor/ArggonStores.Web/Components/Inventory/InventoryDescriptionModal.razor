@@ -27,8 +27,8 @@
                class="text-xs text-on-surface-variant text-right mt-1 mb-4">@DescriptionDraft.Length/@ProductValidator.DescriptionMaxLength</p>
             <p class="sr-only" aria-live="polite" data-testid="inventory-description-modal-limit-status">@LimitStatus</p>
             <div class="flex justify-end gap-3">
-                <button type="button" @onclick="HandleClose" data-testid="inventory-description-modal-cancel" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
-                <button type="button" @onclick="HandleSave" data-testid="inventory-description-modal-save" class="px-4 py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors">Guardar</button>
+                <button type="button" @onclick="HandleClose" data-testid="inventory-description-modal-cancel" class="min-h-11 px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
+                <button type="button" @onclick="HandleSave" data-testid="inventory-description-modal-save" class="min-h-11 px-4 py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors">Guardar</button>
             </div>
         </ModalDialog>
     </div>

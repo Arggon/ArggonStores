@@ -1885,6 +1885,11 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("MercadoPagoUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StoreSettings_MercadoPagoUserId")
+                        .HasFilter("\"MercadoPagoUserId\" IS NOT NULL");
+
                     b.HasIndex("StoreId")
                         .IsUnique();
 

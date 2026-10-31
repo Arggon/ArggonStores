@@ -1,105 +1,71 @@
+using ArggonStores.Application.Billing;
+
 namespace ArggonStores.Tests.Billing.Sandbox;
 
 /// <summary>
-/// Test-local mirror of design-973 Slice 3 <c>IPlatformMercadoPagoClient</c>.
-/// Lives in the test project so #976b does not start Slice 3; when 3a lands,
-/// Application owns the port and this type implements it (or moves beside it).
-/// Never calls the network — free-tier / every-PR safe.
+/// In-process fake for <see cref="IPlatformMercadoPagoClient"/> (#976b / #973 Slice 3a).
+/// Never calls the network — free-tier / every-PR safe. Script approved / declined
+/// payments and cancelled preapprovals; tracks fetch counts for reconcile assertions.
 /// </summary>
-public interface ISandboxPlatformMercadoPagoClient
-{
-    Task<SandboxPreapprovalSnapshot> CreatePreapprovalAsync(
-        SandboxPreapprovalCreateRequest request, CancellationToken ct = default);
-
-    Task<SandboxPreapprovalSnapshot?> GetPreapprovalAsync(
-        string preapprovalId, CancellationToken ct = default);
-
-    Task<SandboxAuthorizedPaymentSnapshot?> GetAuthorizedPaymentAsync(
-        string paymentId, CancellationToken ct = default);
-}
-
-public sealed record SandboxPreapprovalCreateRequest(
-    string ExternalReference,
-    decimal AmountArs,
-    string Currency,
-    string? PayerEmail);
-
-public sealed class SandboxPreapprovalSnapshot
-{
-    public required string Id { get; init; }
-    public required string Status { get; set; }
-    public required string ExternalReference { get; init; }
-    public decimal AutoRecurringAmount { get; init; }
-    public string CurrencyId { get; init; } = "ARS";
-    public string? InitPoint { get; init; }
-}
-
-public sealed class SandboxAuthorizedPaymentSnapshot
-{
-    public required string Id { get; init; }
-    public required string Status { get; set; }
-    public required string PreapprovalId { get; init; }
-    public required string ExternalReference { get; init; }
-    public decimal TransactionAmount { get; init; }
-    public string CurrencyId { get; init; } = "ARS";
-    public string? StatusDetail { get; set; }
-}
-
-/// <summary>
-/// In-process fake platform MP. Script approved / declined payments and
-/// cancelled preapprovals; tracks fetch counts for idempotency / reconcile
-/// assertions. No HTTP.
-/// </summary>
-public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoClient
+public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, SandboxPreapprovalSnapshot> _preapprovals = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SandboxAuthorizedPaymentSnapshot> _payments = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PlatformPreapprovalSnapshot> _preapprovals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PlatformPaymentSnapshot> _payments = new(StringComparer.Ordinal);
     private int _nextPreapproval;
     private int _nextPayment;
+    private readonly HashSet<string> _fetchedPayments = new(StringComparer.Ordinal);
 
     public int CreatePreapprovalCalls { get; private set; }
     public int GetPreapprovalCalls { get; private set; }
     public int GetAuthorizedPaymentCalls { get; private set; }
 
-    /// <summary>Payment ids already returned by <see cref="GetAuthorizedPaymentAsync"/> (reconcile / duplicate checks).</summary>
+    /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
+    public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
+
     public IReadOnlyCollection<string> FetchedPaymentIds
     {
         get { lock (_gate) return _fetchedPayments.ToArray(); }
     }
 
-    private readonly HashSet<string> _fetchedPayments = new(StringComparer.Ordinal);
-
-    public Task<SandboxPreapprovalSnapshot> CreatePreapprovalAsync(
-        SandboxPreapprovalCreateRequest request, CancellationToken ct = default)
+    public Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(
+        PlatformPreapprovalCreateRequest request, CancellationToken cancellationToken = default)
     {
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
         if (request.Currency is not "ARS")
             throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
+        // Mirrors live client: IdempotencyKey is sent as X-Idempotency-Key (Architect M1).
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            throw new ArgumentException("IdempotencyKey is required (maps to X-Idempotency-Key).", nameof(request));
 
         lock (_gate)
         {
             CreatePreapprovalCalls++;
+            LastCreateRequest = request;
             var id = $"preapproval-sandbox-{++_nextPreapproval}";
-            var snap = new SandboxPreapprovalSnapshot
+            var snap = new PlatformPreapprovalSnapshot
             {
                 Id = id,
                 Status = "pending",
                 ExternalReference = request.ExternalReference,
                 AutoRecurringAmount = request.AmountArs,
                 CurrencyId = "ARS",
-                InitPoint = $"https://sandbox.local/mp/init/{id}",
+                InitPoint = $"https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id={id}",
             };
             _preapprovals[id] = snap;
-            return Task.FromResult(snap);
+            return Task.FromResult(new PlatformPreapprovalCreateResult(
+                PreapprovalId: id,
+                InitPoint: snap.InitPoint!,
+                Status: snap.Status,
+                ExternalReference: snap.ExternalReference));
         }
     }
 
-    public Task<SandboxPreapprovalSnapshot?> GetPreapprovalAsync(
-        string preapprovalId, CancellationToken ct = default)
+    public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
+        string preapprovalId, CancellationToken cancellationToken = default)
     {
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             GetPreapprovalCalls++;
@@ -108,22 +74,21 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    public Task<SandboxAuthorizedPaymentSnapshot?> GetAuthorizedPaymentAsync(
-        string paymentId, CancellationToken ct = default)
+    public Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(
+        string paymentId, CancellationToken cancellationToken = default)
     {
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             GetAuthorizedPaymentCalls++;
             if (!_payments.TryGetValue(paymentId, out var snap))
-                return Task.FromResult<SandboxAuthorizedPaymentSnapshot?>(null);
+                return Task.FromResult<PlatformPaymentSnapshot?>(null);
             _fetchedPayments.Add(paymentId);
-            return Task.FromResult<SandboxAuthorizedPaymentSnapshot?>(ClonePayment(snap));
+            return Task.FromResult<PlatformPaymentSnapshot?>(ClonePayment(snap));
         }
     }
 
-    /// <summary>Authorize a pending preapproval (card linked on MP hosted page).</summary>
-    public SandboxPreapprovalSnapshot AuthorizePreapproval(string preapprovalId)
+    public PlatformPreapprovalSnapshot AuthorizePreapproval(string preapprovalId)
     {
         lock (_gate)
         {
@@ -134,8 +99,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    /// <summary>Cancel a preapproval (baja / MP-side cancel).</summary>
-    public SandboxPreapprovalSnapshot CancelPreapproval(string preapprovalId)
+    public PlatformPreapprovalSnapshot CancelPreapproval(string preapprovalId)
     {
         lock (_gate)
         {
@@ -146,8 +110,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    /// <summary>Seed an approved authorized_payment for a preapproval (first charge / renewal).</summary>
-    public SandboxAuthorizedPaymentSnapshot SeedApprovedPayment(
+    public PlatformPaymentSnapshot SeedApprovedPayment(
         string preapprovalId,
         decimal? amount = null,
         string? paymentId = null)
@@ -157,7 +120,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
             if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
                 throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
             var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
-            var snap = new SandboxAuthorizedPaymentSnapshot
+            var snap = new PlatformPaymentSnapshot
             {
                 Id = id,
                 Status = "approved",
@@ -172,8 +135,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    /// <summary>Seed a declined / rejected authorized_payment (PastDue entry).</summary>
-    public SandboxAuthorizedPaymentSnapshot SeedDeclinedPayment(
+    public PlatformPaymentSnapshot SeedDeclinedPayment(
         string preapprovalId,
         string statusDetail = "cc_rejected_insufficient_amount",
         string? paymentId = null)
@@ -183,7 +145,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
             if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
                 throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
             var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
-            var snap = new SandboxAuthorizedPaymentSnapshot
+            var snap = new PlatformPaymentSnapshot
             {
                 Id = id,
                 Status = "rejected",
@@ -198,11 +160,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    /// <summary>
-    /// Payments seeded for a preapproval that have never been fetched —
-    /// the "missed webhook + reconcile" matrix row drives apply from these.
-    /// </summary>
-    public IReadOnlyList<SandboxAuthorizedPaymentSnapshot> ListUnfetchedPayments(string preapprovalId)
+    public IReadOnlyList<PlatformPaymentSnapshot> ListUnfetchedPayments(string preapprovalId)
     {
         lock (_gate)
         {
@@ -213,7 +171,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         }
     }
 
-    private static SandboxPreapprovalSnapshot ClonePreapproval(SandboxPreapprovalSnapshot s) => new()
+    private static PlatformPreapprovalSnapshot ClonePreapproval(PlatformPreapprovalSnapshot s) => new()
     {
         Id = s.Id,
         Status = s.Status,
@@ -223,7 +181,7 @@ public sealed class FakePlatformMercadoPagoClient : ISandboxPlatformMercadoPagoC
         InitPoint = s.InitPoint,
     };
 
-    private static SandboxAuthorizedPaymentSnapshot ClonePayment(SandboxAuthorizedPaymentSnapshot s) => new()
+    private static PlatformPaymentSnapshot ClonePayment(PlatformPaymentSnapshot s) => new()
     {
         Id = s.Id,
         Status = s.Status,

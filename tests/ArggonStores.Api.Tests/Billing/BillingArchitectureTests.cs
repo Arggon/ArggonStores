@@ -101,4 +101,46 @@ public class BillingArchitectureTests
         var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs"));
         Assert.DoesNotContain("MapPost(\"/api/", program);
     }
+
+    [Fact]
+    public void InfrastructureBilling_HasNoReferenceToShopperMpPorts()
+    {
+        var billingDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Infrastructure", "Billing");
+        Assert.True(Directory.Exists(billingDir), $"Missing {billingDir}");
+
+        var forbidden = new[]
+        {
+            "IMercadoPagoGateway",
+            "IStoreMercadoPagoResolver",
+            "ArggonStores.Application.Payments",
+            "IFiscalInvoicingGateway",
+        };
+
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(billingDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            foreach (var token in forbidden)
+            {
+                if (text.Contains(token, StringComparison.Ordinal))
+                    violations.Add($"{Path.GetFileName(file)}: {token}");
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "Infrastructure.Billing references forbidden shopper/fiscal ports:\n  - " +
+            string.Join("\n  - ", violations));
+    }
+
+    [Fact]
+    public void T_mp_4_ApplicationBilling_DefinesPlatformMercadoPagoPort()
+    {
+        var port = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "IPlatformMercadoPagoClient.cs");
+        Assert.True(File.Exists(port));
+        var text = File.ReadAllText(port);
+        Assert.Contains("CreatePreapprovalAsync", text, StringComparison.Ordinal);
+        Assert.Contains("GetPreapprovalAsync", text, StringComparison.Ordinal);
+        Assert.Contains("GetAuthorizedPaymentAsync", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal); // no token params on port
+    }
 }

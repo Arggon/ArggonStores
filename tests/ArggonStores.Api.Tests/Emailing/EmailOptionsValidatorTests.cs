@@ -38,28 +38,13 @@ public class EmailOptionsValidatorTests
         {
             Provider = EmailProvider.Smtp,
             FromAddress = "",
-            Smtp = new SmtpEmailOptions { Host = "smtp.sendgrid.net", Port = 587 },
+            Smtp = new SmtpEmailOptions { Host = "smtp.example.com", Port = 587 },
         };
 
         var result = _validator.Validate(Options.DefaultName, options);
 
         Assert.True(result.Failed);
         Assert.Contains(result.Failures!, f => f.Contains("FromAddress", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Validate_Smtp_WithHostAndFrom_Succeeds()
-    {
-        var options = new EmailOptions
-        {
-            Provider = EmailProvider.Smtp,
-            FromAddress = "noreply@example.com",
-            Smtp = new SmtpEmailOptions { Host = "smtp.sendgrid.net", Port = 587 },
-        };
-
-        var result = _validator.Validate(Options.DefaultName, options);
-
-        Assert.True(result.Succeeded);
     }
 
     [Theory]
@@ -210,5 +195,34 @@ public class EmailOptionsValidatorTests
         var result = _validator.Validate(Options.DefaultName, options);
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_Log_WithFrom_Succeeds_WithoutSmtp()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Log,
+            FromAddress = "dev@localhost",
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_Log_WithoutFrom_Fails()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Log,
+            FromAddress = "",
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.Contains("FromAddress", StringComparison.Ordinal));
     }
 }

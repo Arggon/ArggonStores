@@ -245,7 +245,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             // the dispatcher's retry budget), never a permanent drop of a real approval.
             or OrderConcurrencyException
             // #748b: MP 429 from GetPaymentAsync must retry like other transient transport faults.
-            or MercadoPagoRateLimitedException;
+            or MercadoPagoRateLimitedException
+            // #1086 / #973 S3a Reviewer: platform MP 5xx must retry like other upstream faults.
+            or MercadoPagoServerException;
     }
 
     /// <summary>

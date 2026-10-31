@@ -20,8 +20,8 @@
                 <p id="stock-modal-error" data-testid="stock-modal-error" role="alert" class="text-sm text-error -mt-2 mb-4">@stockError</p>
             }
             <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high">Cancelar</button>
-                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-xl hover:bg-primary-container disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
+                <button type="button" @onclick="HandleClose" class="min-h-11 px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high">Cancelar</button>
+                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="min-h-11 px-4 py-2 bg-primary text-on-primary rounded-xl hover:bg-primary-container disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
             </div>
         </ModalDialog>
     </div>

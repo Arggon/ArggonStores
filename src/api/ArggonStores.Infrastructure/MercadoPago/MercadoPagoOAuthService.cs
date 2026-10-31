@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArggonStores.Application.Common;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
@@ -48,7 +49,12 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     private readonly OAuthClient _oauthClient;
     private readonly HttpClient? _httpClient;
     private readonly ITenantContext _tenantContext;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ILogger<MercadoPagoOAuthService> _logger;
+
+    /// <summary>#1049 / #1054: same copy for the app-level cross-store refusal and the 23505 race loser.</summary>
+    private const string CrossStoreMpAccountConflictDescription =
+        "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.";
 
     public MercadoPagoOAuthService(
         IOptions<MercadoPagoApplicationSettings> appSettings,
@@ -56,6 +62,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         PosDbContext dbContext,
         OAuthClient oauthClient,
         ITenantContext tenantContext,
+        IDbExceptionInspector dbExceptionInspector,
         ILogger<MercadoPagoOAuthService> logger,
         HttpClient? httpClient = null)
     {
@@ -64,6 +71,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         _dbContext = dbContext;
         _oauthClient = oauthClient;
         _tenantContext = tenantContext;
+        _dbExceptionInspector = dbExceptionInspector;
         _httpClient = httpClient;
         _logger = logger;
     }
@@ -208,8 +216,7 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                 _logger.LogWarning(
                     "Refused MercadoPago OAuth link: MP user {MercadoPagoUserId} already linked to store {ExistingStoreId}; requested store {StoreId}.",
                     userId, conflictingStoreId, storeId);
-                return Error.Conflict(
-                    description: "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.");
+                return Error.Conflict(description: CrossStoreMpAccountConflictDescription);
             }
         }
 
@@ -248,6 +255,18 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             try
             {
                 await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(
+                ex, StoreSettings.MercadoPagoUserIdUniqueIndexName))
+            {
+                // #1054: race loser lost to UX_StoreSettings_MercadoPagoUserId after both
+                // stores passed the #1049 app check. Same Conflict copy as the app refusal.
+                _logger.LogWarning(
+                    ex,
+                    "Refused MercadoPago OAuth link (unique index): MP user {MercadoPagoUserId} race for store {StoreId}.",
+                    userId,
+                    storeId);
+                return Error.Conflict(description: CrossStoreMpAccountConflictDescription);
             }
             catch (DbUpdateException ex)
             {
