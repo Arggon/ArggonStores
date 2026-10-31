@@ -3,13 +3,17 @@
 //
 // === Authz model (ADR-0010 F3 — ONE model, complete) ===
 // Membership = Entra **security group claim** on the dedicated admin scheme:
-//   - groupMembershipClaims: SecurityGroup
-//   - optionalClaims emit `groups` on access + id tokens
-//   - appRoleAssignmentRequired: false (group claim is the gate, not app-role assignment)
+//   - groupMembershipClaims: ApplicationGroup (assigned groups only — avoids overage)
+//   - optionalClaims emit `groups` (object ids only; no display-name claim)
+//   - At S2-apply: assign the PlatformAdmin group to this enterprise app
+//     (appRoleId zero GUID) so the OID is emitted — see graph-payloads/
+//     assign-group-to-enterprise-app.json
+//   - appRoleAssignmentRequired: false (assignment is for claim emission only;
+//     authz is still groups ∋ PlatformAdmin:GroupId, not an app-role check)
 //   - S1 API policy PlatformAdmin MUST require: scheme == admin AND
 //     groups claim contains configured PlatformAdmin:GroupId (never UserRole / IsInRole)
-// The PlatformAdmin app role is retained only as documentation / future option;
-// it is NOT the authorization path (F18 forbids role-string checks).
+//   - `groups` contains GroupId ONLY while PIM activation is active
+// No PlatformAdmin app role is defined (removed — avoid roles-claim footgun).
 //
 // F13: NO long-lived refresh token (access-token-only ≤ 15 min, F6).
 // L3 / Security P3: confidential client uses certificate or federated credential
@@ -30,9 +34,6 @@ param webRedirectUris array = [
   'https://localhost:7201/signin-oidc'
 ]
 
-@description('Stable GUID for the PlatformAdmin app role (documentation only — authz is groups claim).')
-param platformAdminAppRoleId string = 'a1000001-1093-4000-8000-000000000001'
-
 @description('Stable GUID for the PlatformAdmin.Access delegated scope.')
 param platformAdminScopeId string = 'a1000001-1093-4000-8000-000000000002'
 
@@ -43,7 +44,7 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
   signInAudience: 'AzureADMyOrg' // F12: single-tenant only
   isFallbackPublicClient: false
   // F3 / M1: emit security group object ids in tokens for the PlatformAdmin group check.
-  groupMembershipClaims: 'SecurityGroup'
+  groupMembershipClaims: 'ApplicationGroup' // assigned groups only (Architect M1 / Reviewer L1)
   identifierUris: [
     identifierUri
   ]
@@ -84,18 +85,7 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       }
     ]
   }
-  appRoles: [
-    {
-      id: platformAdminAppRoleId
-      displayName: 'PlatformAdmin'
-      description: 'NOT the S1 authz path. Membership is the Entra security group claim (F3). Kept for documentation only.'
-      value: 'PlatformAdmin'
-      allowedMemberTypes: [
-        'User'
-      ]
-      isEnabled: true
-    }
-  ]
+  // No appRoles — authz is groups claim only (Architect H1 nit).
   // F13: intentionally empty — do NOT add offline_access.
   requiredResourceAccess: []
   tags: [
@@ -125,8 +115,7 @@ output applicationClientId string = adminApp.appId
 output applicationObjectId string = adminApp.id
 output servicePrincipalId string = adminSp.id
 output identifierUriOut string = identifierUri
-output platformAdminAppRoleIdOut string = platformAdminAppRoleId
 output f13NoRefreshTokenClaim string = 'F13-no-refresh-token'
 output authzModel string = 'groups-claim'
-output groupMembershipClaimsOut string = 'SecurityGroup'
+output groupMembershipClaimsOut string = 'ApplicationGroup'
 output appRoleAssignmentRequiredOut bool = false

@@ -12,6 +12,7 @@ They are **not** applied by this PR. Applying them needs **Gonzalo's OK**.
 | File | Purpose | ADR / review |
 |---|---|---|
 | `role-assignable-group.json` | Create role-assignable PlatformAdmin group + owners | F3, Security P2-2 |
+| `assign-group-to-enterprise-app.json` | Assign group to enterprise app (ApplicationGroup emission) | Architect M1 / Reviewer L1 |
 | `authentication-context.json` | CA authentication context (ACR) placeholder | F4 |
 | `conditional-access-policy.json` | Phishing-resistant MFA → ACR + admin cloud app | F4/F5, Architect/Security P3 |
 | `conditional-access-block-legacy.json` | Block legacy auth for PlatformAdmin | Security P2-1 |
@@ -20,4 +21,4 @@ They are **not** applied by this PR. Applying them needs **Gonzalo's OK**.
 | `federated-identity-credential.json` | Confidential client cred (FIC) — never client secret | Reviewer L3, Security P3 |
 | `break-glass-signin-alert.json` | Break-glass sign-in alert sketch | F9 |
 
-Authz model (complete): **groups claim** — see runbook §Authz model.
+Authz model (complete): **ApplicationGroup** groups claim — see runbook §Authz model.

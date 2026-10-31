@@ -8,13 +8,16 @@ Checked-in **templates and runbook only**. Does **not** create anything in the E
 | Plan | [design-729-slice-plan.md](../../../ArggonManager/docs/design/design-729-slice-plan.md) § S2 |
 | Runbook | [`docs/runbooks/platformadmin-entra.md`](../../../docs/runbooks/platformadmin-entra.md) |
 
-## Authz model (complete — groups claim)
+## Authz model (complete — ApplicationGroup claim)
 
-ADR-0010 **F3**: membership = Entra **security group claim**.
+ADR-0010 **F3** / Architect **M1**: membership = Entra **security group claim**
+for groups **assigned to this app only**.
 
-- App: `groupMembershipClaims: SecurityGroup` + optionalClaims `groups`
-- SP: `appRoleAssignmentRequired: false`
-- S1 policy: admin scheme + `groups` contains `PlatformAdmin:GroupId` (never `UserRole` / `IsInRole`)
+- App: `groupMembershipClaims: ApplicationGroup` + optionalClaims `groups` (object ids)
+- S2-apply: assign PlatformAdmin group to the enterprise app (`assign-group-to-enterprise-app.json`)
+- SP: `appRoleAssignmentRequired: false` (claim emission only)
+- No `PlatformAdmin` app role
+- S1 policy: admin scheme + `groups` ∋ `PlatformAdmin:GroupId` **only while PIM is active**
 
 ## Offline validate
 

@@ -2,23 +2,40 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "metadata": {
-    "description": "EXAMPLE Staging params for S2-apply. Replace redirect host. No localhost. allowTenantApply stays false in git — flip only in a local override after Gonzalo OK. Never commit real owner object ids or secrets."
+    "description": "EXAMPLE Staging params for S2-apply. Replace redirect host. No localhost. allowTenantApply stays false in git \u2014 flip only in a local override after Gonzalo OK. Never commit real owner object ids or secrets."
   },
   "parameters": {
-    "deploymentTier": { "value": "Staging" },
-    "groupDisplayName": { "value": "ArggonStores PlatformAdmin" },
-    "groupUniqueName": { "value": "arggonstores-platform-admin" },
-    "groupMailNickname": { "value": "arggonstores-platform-admin" },
-    "appDisplayName": { "value": "ArggonStores PlatformAdmin" },
-    "appUniqueName": { "value": "arggonstores-platform-admin-app" },
-    "identifierUri": { "value": "api://arggonstores-platform-admin" },
+    "deploymentTier": {
+      "value": "Staging"
+    },
+    "groupDisplayName": {
+      "value": "ArggonStores PlatformAdmin"
+    },
+    "groupUniqueName": {
+      "value": "arggonstores-platform-admin"
+    },
+    "groupMailNickname": {
+      "value": "arggonstores-platform-admin"
+    },
+    "appDisplayName": {
+      "value": "ArggonStores PlatformAdmin"
+    },
+    "appUniqueName": {
+      "value": "arggonstores-platform-admin-app"
+    },
+    "identifierUri": {
+      "value": "api://arggonstores-platform-admin"
+    },
     "webRedirectUris": {
       "value": [
         "https://platform-admin.staging.example.com/signin-oidc"
       ]
     },
-    "platformAdminAppRoleId": { "value": "a1000001-1093-4000-8000-000000000001" },
-    "platformAdminScopeId": { "value": "a1000001-1093-4000-8000-000000000002" },
-    "allowTenantApply": { "value": false }
+    "platformAdminScopeId": {
+      "value": "a1000001-1093-4000-8000-000000000002"
+    },
+    "allowTenantApply": {
+      "value": false
+    }
   }
 }

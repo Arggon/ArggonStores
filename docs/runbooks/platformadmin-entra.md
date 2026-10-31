@@ -15,22 +15,26 @@ Plan: [design-729-slice-plan.md](../../ArggonManager/docs/design/design-729-slic
 Do **not** run `az deployment`, `what-if` against the tenant, Graph `POST`, or
 portal creates from the S2 templates PR or from CI.
 
-## Authz model (ONE — groups claim)
+## Authz model (ONE — groups claim via ApplicationGroup)
 
-ADR-0010 **F3** + Reviewer **M1**: membership is an Entra **security group
-claim**. This is the only authorization path.
+ADR-0010 **F3** + Architect **M1** / Reviewer **L1**: membership is an Entra
+**security group claim** emitted only for groups **assigned to this admin app**.
+This is the only authorization path.
 
 | Piece | Value |
 |---|---|
 | Group | PlatformAdmin security group (role-assignable; PIM **eligible** only) |
-| App | `groupMembershipClaims: SecurityGroup`; optionalClaims emit `groups` |
-| Service principal | `appRoleAssignmentRequired: **false**` |
-| App role `PlatformAdmin` | Documentation only — **not** checked by the API |
-| S1 API policy `PlatformAdmin` | Bound to the **admin scheme** (F18). Requires `groups` contains configured `PlatformAdmin:GroupId`. **Never** `User.IsInRole("PlatformAdmin")`, never `UserRole`, never app-issued JWT |
+| App | `groupMembershipClaims: **ApplicationGroup**`; optionalClaims emit `groups` (**object ids only** — no display-name claim) |
+| Enterprise-app assignment | At S2-apply, assign the PlatformAdmin group to this SP (`assign-group-to-enterprise-app.json`, zero-GUID `appRoleId`) so the OID is emitted |
+| Service principal | `appRoleAssignmentRequired: **false**` (assignment is for claim emission only; not an app-role authz gate) |
+| App role `PlatformAdmin` | **Removed** — do not create one; never authorize on `roles` |
+| S1 API policy `PlatformAdmin` | Bound to the **admin scheme** (F18). Requires `groups` contains configured `PlatformAdmin:GroupId` (**object id**). **Never** `User.IsInRole`, never `UserRole`, never app-issued JWT |
+| PIM timing | `groups` contains `GroupId` **only while PIM activation is active**. Eligible-but-not-activated ⇒ claim **absent** ⇒ policy fails closed |
+| Overage | ApplicationGroup + single assigned group rules out JWT groups overage (`_claim_names` / `_claim_sources`). If those markers ever appear without a usable `groups` value, S1 **fails closed** |
 
-After S2-apply, a PIM-activated member of the group receives a token with that
-group object id in `groups` and can pass the S1 policy. No out-of-band
-group→app-role assignment is required.
+After S2-apply (group assigned to the enterprise app), a **PIM-activated**
+member receives a token with that group object id in `groups` and can pass the
+S1 policy. Eligible-only (not activated) users do not get the claim.
 
 ### S1 config keys (Architect H2 — lock before S1)
 
@@ -87,7 +91,8 @@ python3 infra/entra/platform-admin/scripts/validate-params.py \
 |---|---|---|
 | Security group (intent) | `modules/admin-group.bicep` | `isAssignableToRole: true`; deploy via payload |
 | Role-assignable group + owners | `graph-payloads/role-assignable-group.json` | Security P2-2; owners at apply time |
-| Single-tenant admin app + SP | `modules/admin-app.bicep` | groups-claim authz |
+| Single-tenant admin app + SP | `modules/admin-app.bicep` | ApplicationGroup groups-claim authz |
+| Assign group → enterprise app | `graph-payloads/assign-group-to-enterprise-app.json` | Architect M1 — claim emission |
 | ACR placeholder | `graph-payloads/authentication-context.json` | F4 |
 | CA MFA + admin app | `graph-payloads/conditional-access-policy.json` | F4/F5 + Security P3 |
 | CA block legacy | `graph-payloads/conditional-access-block-legacy.json` | Security P2-1 |
@@ -109,16 +114,20 @@ cost impact need that OK.
    owners = Gonzalo + break-glass object ids (never commit the ids). Record
    `PlatformAdmin:GroupId`.
 4. Deploy Graph Bicep app/SP (`main.bicep` app module) **or** equivalent Graph
-   calls matching `admin-app.bicep` (groups claim, `appRoleAssignmentRequired: false`).
-5. Attach certificate or federated credential — **never** a client secret.
-6. Staging/Production redirects: HTTPS only, **no localhost** (P2-3).
-7. POST ACR; write live ACR id to `PlatformAdmin:AuthenticationContext`.
-8. POST CA MFA policy (report-only) including admin app client id; POST block-legacy (report-only).
-9. Configure PIM for Groups: **eligible** only; on activation require PlatformAdmin ACR.
-10. Apply token-lifetime policy; run **F13 verification** list; empirically check access-token lifetime.
-11. Break-glass: manual account + FIDO2 (Gonzalo holds key); alert to Gonzalo's email via alerting setup — never put the address in the repo.
-12. Deploy diagnostics to LAW; set workspace retention **≥ 365 days** (M11 / Architect H3) — **cost needs Gonzalo OK**.
-13. Update config keys table above; Security + DevOps sign-off.
+   calls matching `admin-app.bicep` (`ApplicationGroup`, `appRoleAssignmentRequired: false`).
+5. **Assign** the PlatformAdmin group to the enterprise app via
+   `graph-payloads/assign-group-to-enterprise-app.json` (required for
+   `ApplicationGroup` to emit `PlatformAdmin:GroupId`). Keep
+   `appRoleAssignmentRequired: false`.
+6. Attach certificate or federated credential — **never** a client secret.
+7. Staging/Production redirects: HTTPS only, **no localhost** (P2-3).
+8. POST ACR; write live ACR id to `PlatformAdmin:AuthenticationContext`.
+9. POST CA MFA policy (report-only) including admin app client id; POST block-legacy (report-only).
+10. Configure PIM for Groups: **eligible** only; on activation require PlatformAdmin ACR.
+11. Apply token-lifetime policy; run **F13 verification** list; empirically check access-token lifetime.
+12. Break-glass: manual account + FIDO2 (Gonzalo holds key); alert to Gonzalo's email via alerting setup — never put the address in the repo.
+13. Deploy diagnostics to LAW; set workspace retention **≥ 365 days** (M11 / Architect H3) — **cost needs Gonzalo OK**.
+14. Update config keys table above; Security + DevOps sign-off.
 
 ## Rollback / tear-down (Reviewer L1)
 
