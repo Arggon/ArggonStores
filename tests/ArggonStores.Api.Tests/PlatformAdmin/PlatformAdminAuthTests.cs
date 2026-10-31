@@ -323,6 +323,84 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     }
 
     [Fact]
+    public async Task F6_FutureIssuedAt_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(14),
+                expires: now.AddMinutes(29)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_FutureIssuedAtFarFuture_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        var iat = now.AddDays(100);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: iat,
+                expires: iat.AddMinutes(14)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_MissingIssuedAt_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeIat: false,
+                notBefore: now.AddMinutes(-1),
+                expires: now.AddMinutes(10)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_NotBeforeAfterIssuedAt_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // nbf still in the past relative to now, but after iat (inconsistent shape).
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-2),
+                issuedAt: now.AddMinutes(-10),
+                expires: now.AddMinutes(5)));
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task F6_AlgNoneUnsignedToken_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAlgNoneAdminToken());
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task F19_KillSwitchOff_AdminEndpointReturns404()
     {
         await using var factory = new IntegrationTestFactory(
@@ -367,6 +445,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         Guid? storeId = null,
         Claim[]? extraClaims = null,
         bool includeGroup = true,
+        bool includeIat = true,
         DateTime? notBefore = null,
         DateTime? issuedAt = null,
         DateTime? expires = null)
@@ -381,8 +460,9 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             new(PlatformAdminAuthDefaults.TenantIdClaimType, tid ?? TenantId),
             new(JwtRegisteredClaimNames.Sub, "platform-admin-test-user"),
             new("oid", Guid.NewGuid().ToString()),
-            new(JwtRegisteredClaimNames.Iat, Epoch(iat), ClaimValueTypes.Integer64),
         };
+        if (includeIat)
+            claims.Add(new Claim(JwtRegisteredClaimNames.Iat, Epoch(iat), ClaimValueTypes.Integer64));
         if (includeGroup)
             claims.Add(new Claim(PlatformAdminAuthDefaults.GroupsClaimType, GroupId));
         if (storeId is { } sid)
@@ -390,7 +470,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         if (extraClaims is not null)
             claims.AddRange(extraClaims);
 
-        return WriteAdminJwt(claims, issuer ?? Issuer, audience ?? Audience, nbf, exp);
+        return WriteAdminJwt(claims, issuer ?? Issuer, audience ?? Audience, nbf, exp, includeIat, iat);
     }
 
     private static string CreateStaffToken(string role, Guid? storeId = null, Claim[]? extraClaims = null)
@@ -425,15 +505,24 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         string issuer,
         string audience,
         DateTime notBefore,
-        DateTime expires)
+        DateTime expires,
+        bool includeIat = true,
+        DateTime? issuedAt = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(PlatformAdminAuthDefaults.TestingHmacKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var filtered = claims
             .Where(c => c.Type is not "iss" and not JwtRegisteredClaimNames.Iss and not "aud"
-                        and not JwtRegisteredClaimNames.Aud)
+                        and not JwtRegisteredClaimNames.Aud
+                        and not JwtRegisteredClaimNames.Iat and not "iat")
             .ToList();
+
+        if (includeIat)
+        {
+            var iat = issuedAt ?? notBefore;
+            filtered.Add(new Claim(JwtRegisteredClaimNames.Iat, Epoch(iat), ClaimValueTypes.Integer64));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -442,7 +531,42 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             notBefore: notBefore,
             expires: expires,
             signingCredentials: creds);
+
+        // JwtSecurityToken may auto-stamp iat; strip it when the test needs missing-iat fail-closed.
+        if (!includeIat)
+            token.Payload.Remove(JwtRegisteredClaimNames.Iat);
+
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    /// <summary>Unsigned JWT with <c>alg:none</c> (Security P3 — must be rejected on real validation path).</summary>
+    private static string CreateAlgNoneAdminToken()
+    {
+        var now = DateTime.UtcNow;
+        var headerJson = """{"alg":"none","typ":"JWT"}""";
+        var payload = new Dictionary<string, object>
+        {
+            ["tid"] = TenantId,
+            ["iss"] = Issuer,
+            ["aud"] = Audience,
+            ["sub"] = "platform-admin-test-user",
+            ["oid"] = Guid.NewGuid().ToString(),
+            ["groups"] = GroupId,
+            ["iat"] = EpochLong(now.AddMinutes(-1)),
+            ["nbf"] = EpochLong(now.AddMinutes(-1)),
+            ["exp"] = EpochLong(now.AddMinutes(10)),
+        };
+        var payloadJson = System.Text.Json.JsonSerializer.Serialize(payload);
+        return $"{Base64Url(headerJson)}.{Base64Url(payloadJson)}.";
+    }
+
+    private static long EpochLong(DateTime utc) =>
+        (long)(utc.ToUniversalTime() - DateTime.UnixEpoch).TotalSeconds;
+
+    private static string Base64Url(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     private static string Epoch(DateTime utc) =>
