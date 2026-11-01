@@ -186,17 +186,19 @@ or when neither an accepted MFA `amr` nor a matching `acrs` value is present.
 
 | Claim | In optionalClaims? | How it actually appears on the access token the API validates |
 |---|---|---|
-| `groups` | Yes (essential) | After PlatformAdmin group is assigned to the enterprise app (`ApplicationGroup`) |
-| `auth_time` | Yes (essential) — Architect **H2** | Emitted once optionalClaims are applied; required for the 15-minute window |
-| `amr` | Yes (essential) | Present for interactive user tokens after MFA; optionalClaims keeps it on v2 access tokens |
-| `acrs` | Yes (essential) | **Only when** Conditional Access auth-context was satisfied **and** the client requested that context (claims challenge / MSAL `claims` / `client capabilities`). Registration alone does not mint `acrs`. |
+| `groups` | Yes (`essential: true`) | After PlatformAdmin group is assigned to the enterprise app (`ApplicationGroup`) |
+| `auth_time` | Yes (`essential: false`) — Architect **H2** | Emitted once optionalClaims are applied; required for the 15-minute window. App-manifest `essential` is cosmetic (not OIDC fail-closed). |
+| `amr` | Yes (`essential: false`) | Present for interactive user tokens after MFA; optionalClaims keeps it on v2 access tokens |
+| `acrs` | Yes (`essential: false`) | **Only when** Conditional Access auth-context was satisfied **and** the client requested that context (claims challenge / MSAL `claims` / client capabilities). Registration alone does not mint `acrs`. |
+
+**Security P3-1 — `acrs` value shape:** the access token carries the Graph authentication-context **`id`** (e.g. `c1` from `graph-payloads/authentication-context.json`), **not** the human placeholder/`displayName` string (`acr:platformadmin-stepup`). `PlatformAdmin:AuthenticationContext` must equal that live Graph **`id`** so RequireRecentStepUp's ACR match succeeds. MFA `amr` OR still covers step-up if the ACR pin is wrong.
 
 ### Manual steps that cannot be done in Bicep (S2-apply / admin client)
 
-1. Create the live Authentication Context (ACR) via `graph-payloads/authentication-context.json`; write the live id to `PlatformAdmin:AuthenticationContext` (never leave the placeholder once Enabled).
+1. Create the live Authentication Context (ACR) via `graph-payloads/authentication-context.json`; write the live Graph **`id`** (e.g. `c1`) to `PlatformAdmin:AuthenticationContext` — never leave the human placeholder once Enabled (Security P3-1).
 2. Enable the CA policy that references that ACR + the admin cloud app (`conditional-access-policy.json`).
-3. Admin **client** must request the auth context when calling the PlatformAdmin API (claims challenge / MSAL) so Entra returns `acrs` on the access token. Without that request, MFA `amr` alone can still satisfy F5 (OR), but ACR-only paths will not.
-4. After apply, decode a live admin access token and confirm `auth_time`, `amr` (or `acrs`), and `groups` before setting `PlatformAdmin:Enabled=true`.
+3. Admin **client** must request the auth context when calling the PlatformAdmin API (claims challenge / MSAL) so Entra returns `acrs` on the access token. Pair the request with client capabilities **`xms_cc` / `cp1`** (Security P3-2 — MS documents `acrs` “often used along with” `xms_cc`) so the ACR path is operable end-to-end. Without that request, MFA `amr` alone can still satisfy F5 (OR), but ACR-only paths will not.
+4. After apply, decode a live admin access token and confirm `auth_time`, `amr` (or `acrs` matching the Graph ACR **`id`**), and `groups` before setting `PlatformAdmin:Enabled=true`. Applying templates / arming Enabled needs explicit owner approval (S2-apply gate); do not run `az deployment` from this runbook alone.
 
 Without `auth_time` (and without MFA/ACR), every admin call returns 401/403 even with a valid group.
 

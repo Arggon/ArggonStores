@@ -76,15 +76,15 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       }
       {
         name: 'auth_time'
-        essential: true
+        essential: false
       }
       {
         name: 'amr'
-        essential: true
+        essential: false
       }
       {
         name: 'acrs'
-        essential: true
+        essential: false
       }
     ]
     idToken: [
@@ -94,15 +94,15 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       }
       {
         name: 'auth_time'
-        essential: true
+        essential: false
       }
       {
         name: 'amr'
-        essential: true
+        essential: false
       }
       {
         name: 'acrs'
-        essential: true
+        essential: false
       }
     ]
     saml2Token: []

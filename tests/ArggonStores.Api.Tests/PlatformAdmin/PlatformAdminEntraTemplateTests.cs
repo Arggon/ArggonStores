@@ -70,7 +70,28 @@ public class PlatformAdminEntraTemplateTests
         Assert.Contains("claims challenge", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("PlatformAdmin:AuthenticationContext", text, StringComparison.Ordinal);
         Assert.Contains("Do **not** run `az deployment`", text, StringComparison.Ordinal);
-        Assert.Contains("Gonzalo", text, StringComparison.Ordinal);
+        // Approval gate without pinning a personal name (Reviewer low on #1110).
+        Assert.Contains("explicit owner approval", text, StringComparison.OrdinalIgnoreCase);
+        // Security P3-1/P3-2 — Graph ACR id shape + xms_cc/cp1 client note.
+        Assert.Contains("Graph", text, StringComparison.Ordinal);
+        Assert.Contains("xms_cc", text, StringComparison.Ordinal);
+        Assert.Contains("cp1", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void H2_AdminApp_F5OptionalClaims_UseEssentialFalse()
+    {
+        var text = File.ReadAllText(AdminAppBicep).Replace("\r\n", "\n");
+        // groups remains essential:true; F5 claims follow MS samples (essential:false).
+        Assert.Matches(
+            new Regex(@"name:\s*'groups'\s*\n\s*essential:\s*true", RegexOptions.CultureInvariant),
+            text);
+        foreach (var claim in new[] { "auth_time", "amr", "acrs" })
+        {
+            Assert.Matches(
+                new Regex($@"name:\s*'{claim}'\s*\n\s*essential:\s*false", RegexOptions.CultureInvariant),
+                text);
+        }
     }
 
     [Fact]
