@@ -44,8 +44,8 @@
                 No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-29-draft-legal3</span>.
-                Última actualización del borrador: <span class="font-medium text-on-surface">29/10/2026</span>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-11-01-draft-2</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">01/11/2026</span>
                 (America/Buenos_Aires).
                 @* TODO(legal): fijar fecha de vigencia al publicar. *@
             </p>
@@ -186,24 +186,27 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* BLOCKED(#1002 export / #1003 90-day purge / #1005 transactional email):
-                           policy text only; do not ship to prod until these land (PR body gates). *@
+                        @* #1071 / #1023: merchant CSV/JSON export is live. Purge remains off by default
+                           (OperationalPurgeEnabled=false). Transactional email notice (#1005) still pending. *@
                         <strong class="text-on-surface">Datos operativos de la tienda</strong>
                         (catálogo, pedidos, configuración, cuenta) tras una
                         <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
                         se conservan <strong class="text-on-surface">90 días</strong> desde la suspensión.
-                        La política prevé <strong class="text-on-surface">exportación</strong> de esos datos
-                        y aviso con al menos <strong class="text-on-surface">7 días</strong> de antelación
-                        por correo e in-app antes del borrado operativo; esas capacidades de producto
-                        aún no están disponibles.
+                        El Comercio puede <strong class="text-on-surface">exportar</strong> esos datos en CSV o JSON
+                        desde el panel de gestión en todos los estados de la cuenta (incluida Suspendida o Cancelada),
+                        sin condicionar la exportación al pago. La política prevé aviso con al menos
+                        <strong class="text-on-surface">7 días</strong> de antelación por correo e in-app antes del
+                        borrado operativo; el correo transaccional de aviso aún no está habilitado. El borrado
+                        operativo al vencimiento está previsto mediante un proceso automatizado
+                        <strong class="text-on-surface">controlado</strong> que
+                        <strong class="text-on-surface">no está habilitado por defecto en producción</strong>.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Legal verbatim fiscal-archive paragraph (PR #987).
-                           BLOCKED(#1003/#1005): ≥7-day email/in-app notice + purge not implemented yet. *@
-                        Al vencer el plazo de conservación operativa se eliminan catálogo, pedidos, configuración y demás datos operativos del Comercio, luego del aviso de ≥7 días por correo e in-app que la política prevé (capacidades de aviso y borrado aún no disponibles). Se conservan en un <strong class="text-on-surface">archivo fiscal separado</strong>, de acceso restringido: Facturas C y NC emitidas por ArggonStores (CAE/QR/XML), cobros y montos por banda, eventos de facturación (cambios de banda, avisos, bajas) y registros de pago/reembolso de Mercado Pago necesarios, durante <strong class="text-on-surface">diez (10) años</strong> desde el cierre del ejercicio al que correspondan, más los datos sujetos a retención legal hasta su liberación. Solo se conservan los datos de identificación del Comercio indispensables para esos registros.
+                        @* Fiscal archive (PR #987). Purge off by default; email notice still pending (#1005). *@
+                        Al vencer el plazo de conservación operativa, la política prevé eliminar catálogo, pedidos, configuración y demás datos operativos del Comercio, luego del aviso de ≥7 días por correo e in-app (el correo transaccional aún no está habilitado; el borrado operativo no está habilitado por defecto en producción). Se conservan en un <strong class="text-on-surface">archivo fiscal separado</strong>, de acceso restringido: Facturas C y NC emitidas por ArggonStores (CAE/QR/XML), cobros y montos por banda, eventos de facturación (cambios de banda, avisos, bajas) y registros de pago/reembolso de Mercado Pago necesarios, durante <strong class="text-on-surface">diez (10) años</strong> desde el cierre del ejercicio al que correspondan, más los datos sujetos a retención legal hasta su liberación. Solo se conservan los datos de identificación del Comercio indispensables para esos registros.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5 min-w-0">
