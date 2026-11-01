@@ -549,17 +549,22 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     public async Task A5_WrongAcrWithoutMfa_Rejected()
     {
         using var client = _factory.CreateClient();
+        // Present-but-wrong acrs + non-MFA amr (pwd) — neither path satisfies F5 OR (Security P2-1).
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 includeMfaAmr: false,
                 includeAcr: false,
-                extraClaims: [new Claim(PlatformAdminAuthDefaults.AcrsClaimType, "c1:not-the-configured-value")]));
+                extraClaims:
+                [
+                    new Claim(PlatformAdminAuthDefaults.AcrsClaimType, "c1:not-the-configured-value"),
+                    new Claim(PlatformAdminAuthDefaults.AmrClaimType, "pwd"),
+                ]));
 
         var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
 
         Assert.True(
             response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
-            $"Expected 401/403 for wrong ACR without MFA, got {(int)response.StatusCode}");
+            $"Expected 401/403 for wrong ACR + non-MFA amr, got {(int)response.StatusCode}");
     }
 
     [Fact]

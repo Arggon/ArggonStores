@@ -109,6 +109,8 @@ public class PlatformAdminArchitectureTests
     [Fact]
     public void F13_NoAdminRefreshOrOidcInteractiveSession()
     {
+        // F13 — Bearer-only admin scheme; no refresh / interactive OIDC (ADR-0010).
+        // Step-up placement is covered by S3_* scans below (Architect H1).
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
         Assert.Contains("F13", ext);
@@ -116,10 +118,6 @@ public class PlatformAdminArchitectureTests
         Assert.DoesNotContain("offline_access", ext, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
         Assert.DoesNotContain("RefreshToken", ext);
-
-        var controller = File.ReadAllText(Path.Combine(
-            RepoRoot, "src", "api", "ArggonStores.Api", "Controllers", "PlatformAdminController.cs"));
-        Assert.Contains("RequireRecentStepUpPolicyName", controller);
     }
 
     [Fact]
@@ -140,30 +138,141 @@ public class PlatformAdminArchitectureTests
         Assert.DoesNotContain("IsInRole", handler);
     }
 
+    /// <summary>
+    /// Architect H1 — RequireRecentStepUp [Authorize] may appear only on the platform-admin
+    /// controller surface (<c>PlatformAdminController</c> / <c>api/platform-admin</c>).
+    /// Policy registration under Auth/PlatformAdmin is allowed; endpoint attributes elsewhere are not.
+    /// </summary>
     [Fact]
-    public void S3_EveryPlatformAdminAuthorize_AlsoRequiresRecentStepUp()
+    public void S3_RequireRecentStepUp_AuthorizeOnlyOnPlatformAdminController()
     {
-        var controllersRoot = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api");
-        var violations = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(controllersRoot, "*.cs", SearchOption.AllDirectories))
+        var apiRoot = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api");
+        var allowedAuthorizeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            var source = File.ReadAllText(file);
-            var hasPlatformAdmin =
-                source.Contains("Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)", StringComparison.Ordinal) ||
-                source.Contains("Policy = \"PlatformAdmin\"", StringComparison.Ordinal);
-            if (!hasPlatformAdmin)
+            Path.Combine(apiRoot, "Controllers", "PlatformAdminController.cs"),
+        };
+        // Mentions of the policy name for registration / docs (not endpoint [Authorize]).
+        var allowedNonAuthorizeRoots = new[]
+        {
+            Path.Combine(apiRoot, "Auth", "PlatformAdmin"),
+        };
+
+        var authorizeMarkers = new[]
+        {
+            "Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)",
+            "Authorize(Policy = \"RequireRecentStepUp\")",
+            "Policy = \"RequireRecentStepUp\"",
+        };
+
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(apiRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            if (allowedAuthorizeFiles.Contains(file))
+                continue;
+            if (allowedNonAuthorizeRoots.Any(root =>
+                    file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                    file.StartsWith(root + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
-            var hasStepUp =
-                source.Contains("Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)", StringComparison.Ordinal) ||
-                source.Contains("Policy = \"RequireRecentStepUp\"", StringComparison.Ordinal);
-            if (!hasStepUp)
-                violations.Add(Path.GetRelativePath(RepoRoot, file));
+            var source = File.ReadAllText(file);
+            foreach (var marker in authorizeMarkers)
+            {
+                if (!source.Contains(marker, StringComparison.Ordinal))
+                    continue;
+                // Policy = "RequireRecentStepUp" without Authorize is still an endpoint attribute shape —
+                // only PlatformAdminController may carry it. Auth folder already excluded above.
+                violations.Add($"{Path.GetRelativePath(RepoRoot, file)}: {marker}");
+            }
         }
 
         Assert.True(
             violations.Count == 0,
-            "Every PlatformAdmin [Authorize] must also carry RequireRecentStepUp (S3; document exceptions if any):\n  - " +
+            "RequireRecentStepUp [Authorize] must appear only on PlatformAdminController (Architect H1):\n  - " +
             string.Join("\n  - ", violations));
     }
+
+    /// <summary>
+    /// Architect H1 — every admin controller / route carries both PlatformAdmin and RequireRecentStepUp.
+    /// Today that is class-level on <c>PlatformAdminController</c> covering all actions under
+    /// <c>api/platform-admin</c>; no action may opt out with <c>AllowAnonymous</c>.
+    /// </summary>
+    [Fact]
+    public void S3_EveryAdminRoute_HasPlatformAdminAndRequireRecentStepUp()
+    {
+        var controllersRoot = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Controllers");
+        var adminAuthorizeMarkers = new[]
+        {
+            "Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)",
+            "Authorize(Policy = \"PlatformAdmin\")",
+            "Policy = \"PlatformAdmin\"",
+        };
+        var stepUpAuthorizeMarkers = new[]
+        {
+            "Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)",
+            "Authorize(Policy = \"RequireRecentStepUp\")",
+            "Policy = \"RequireRecentStepUp\"",
+        };
+
+        var missingStepUp = new List<string>();
+        var missingPlatformAdmin = new List<string>();
+        var platformAdminFiles = new List<string>();
+
+        foreach (var file in Directory.EnumerateFiles(controllersRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(file);
+            var rel = Path.GetRelativePath(RepoRoot, file);
+            var hasPlatformAdmin = adminAuthorizeMarkers.Any(m => source.Contains(m, StringComparison.Ordinal));
+            var hasStepUp = stepUpAuthorizeMarkers.Any(m => source.Contains(m, StringComparison.Ordinal));
+            var isPlatformAdminRoute = source.Contains("api/platform-admin", StringComparison.OrdinalIgnoreCase)
+                || file.EndsWith("PlatformAdminController.cs", StringComparison.OrdinalIgnoreCase);
+
+            if (hasPlatformAdmin || isPlatformAdminRoute)
+            {
+                platformAdminFiles.Add(rel);
+                if (!hasPlatformAdmin)
+                    missingPlatformAdmin.Add(rel);
+                if (!hasStepUp)
+                    missingStepUp.Add(rel);
+            }
+            else if (hasStepUp)
+            {
+                missingPlatformAdmin.Add(rel + " (RequireRecentStepUp without PlatformAdmin)");
+            }
+        }
+
+        Assert.True(
+            platformAdminFiles.Count > 0,
+            "Expected at least one PlatformAdmin controller under Controllers/");
+
+        Assert.True(
+            missingPlatformAdmin.Count == 0,
+            "Every admin controller must carry [Authorize(PlatformAdmin)] (Architect H1):\n  - " +
+            string.Join("\n  - ", missingPlatformAdmin));
+
+        Assert.True(
+            missingStepUp.Count == 0,
+            "Every admin controller must also carry [Authorize(RequireRecentStepUp)] (Architect H1):\n  - " +
+            string.Join("\n  - ", missingStepUp));
+
+        // Class-level both policies + no anonymous escape hatches on the stub surface.
+        var controllerPath = Path.Combine(controllersRoot, "PlatformAdminController.cs");
+        var controller = File.ReadAllText(controllerPath);
+        Assert.Contains("[Route(\"api/platform-admin\")]", controller);
+        Assert.Contains("Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)", controller);
+        Assert.Contains("Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)", controller);
+        Assert.DoesNotContain("AllowAnonymous", controller);
+
+        // Every Http* action on PlatformAdminController is covered by the class-level pair
+        // (no method-level policy stripping). Count actions for a minimal surface pin.
+        var httpActions = 0;
+        foreach (var line in controller.Split('\n'))
+        {
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("[Http", StringComparison.Ordinal))
+                httpActions++;
+        }
+
+        Assert.True(httpActions >= 2, $"Expected ping + step-up-check (and future admin routes) on PlatformAdminController, found {httpActions} Http* attributes.");
+    }
 }
+
