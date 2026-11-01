@@ -24,7 +24,7 @@ This is the only authorization path.
 | Piece | Value |
 |---|---|
 | Group | PlatformAdmin security group (role-assignable; PIM **eligible** only) |
-| App | `groupMembershipClaims: **ApplicationGroup**`; optionalClaims emit `groups` (**object ids only** — no display-name claim) |
+| App | `groupMembershipClaims: **ApplicationGroup**`; optionalClaims emit `groups` (**object ids only**), plus F5 `auth_time` / `amr` / `acrs` on access + id tokens (Architect H2) |
 | Enterprise-app assignment | At S2-apply, assign the PlatformAdmin group to this SP (`assign-group-to-enterprise-app.json`, zero-GUID `appRoleId`) so the OID is emitted |
 | Service principal | `appRoleAssignmentRequired: **false**` (assignment is for claim emission only; not an app-role authz gate) |
 | App role `PlatformAdmin` | **Removed** — do not create one; never authorize on `roles` |
@@ -114,7 +114,8 @@ cost impact need that OK.
    owners = Gonzalo + break-glass object ids (never commit the ids). Record
    `PlatformAdmin:GroupId`.
 4. Deploy Graph Bicep app/SP (`main.bicep` app module) **or** equivalent Graph
-   calls matching `admin-app.bicep` (`ApplicationGroup`, `appRoleAssignmentRequired: false`).
+   calls matching `admin-app.bicep` (`ApplicationGroup`, `appRoleAssignmentRequired: false`,
+   optionalClaims `groups` + `auth_time` + `amr` + `acrs`).
 5. **Assign** the PlatformAdmin group to the enterprise app via
    `graph-payloads/assign-group-to-enterprise-app.json` (required for
    `ApplicationGroup` to emit `PlatformAdmin:GroupId`). Keep
@@ -176,11 +177,26 @@ AuditLogs
 - S2-apply task: `ArggonManager/platform-admin/.../task-1093-s2-apply-entra.md`
 - Email SMTP staging gate (unrelated): #1100
 
-## S3 enablement note — `auth_time` on admin access tokens
+## F5 / H2 — step-up claims on admin access tokens (`auth_time`, `amr`, `acrs`)
 
-`RequireRecentStepUp` (F5) **fail-closes** when `auth_time` is missing or unparseable.
-At S2-apply / when arming `PlatformAdmin:Enabled`, confirm the admin app's optional
-claims (or token configuration) emit **`auth_time`** on access tokens for the
-dedicated admin audience. Without it, every admin call returns 401/403 even with
-a valid group + MFA/ACR.
+`RequireRecentStepUp` (F5) **fail-closes** when `auth_time` is missing/unparseable,
+or when neither an accepted MFA `amr` nor a matching `acrs` value is present.
+
+`admin-app.bicep` registers optionalClaims on **accessToken** and **idToken**:
+
+| Claim | In optionalClaims? | How it actually appears on the access token the API validates |
+|---|---|---|
+| `groups` | Yes (essential) | After PlatformAdmin group is assigned to the enterprise app (`ApplicationGroup`) |
+| `auth_time` | Yes (essential) — Architect **H2** | Emitted once optionalClaims are applied; required for the 15-minute window |
+| `amr` | Yes (essential) | Present for interactive user tokens after MFA; optionalClaims keeps it on v2 access tokens |
+| `acrs` | Yes (essential) | **Only when** Conditional Access auth-context was satisfied **and** the client requested that context (claims challenge / MSAL `claims` / `client capabilities`). Registration alone does not mint `acrs`. |
+
+### Manual steps that cannot be done in Bicep (S2-apply / admin client)
+
+1. Create the live Authentication Context (ACR) via `graph-payloads/authentication-context.json`; write the live id to `PlatformAdmin:AuthenticationContext` (never leave the placeholder once Enabled).
+2. Enable the CA policy that references that ACR + the admin cloud app (`conditional-access-policy.json`).
+3. Admin **client** must request the auth context when calling the PlatformAdmin API (claims challenge / MSAL) so Entra returns `acrs` on the access token. Without that request, MFA `amr` alone can still satisfy F5 (OR), but ACR-only paths will not.
+4. After apply, decode a live admin access token and confirm `auth_time`, `amr` (or `acrs`), and `groups` before setting `PlatformAdmin:Enabled=true`.
+
+Without `auth_time` (and without MFA/ACR), every admin call returns 401/403 even with a valid group.
 

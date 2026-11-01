@@ -13,7 +13,7 @@ Checked-in **templates and runbook only**. Does **not** create anything in the E
 ADR-0010 **F3** / Architect **M1**: membership = Entra **security group claim**
 for groups **assigned to this app only**.
 
-- App: `groupMembershipClaims: ApplicationGroup` + optionalClaims `groups` (object ids)
+- App: `groupMembershipClaims: ApplicationGroup` + optionalClaims `groups` + F5 `auth_time`/`amr`/`acrs` (Architect H2)
 - S2-apply: assign PlatformAdmin group to the enterprise app (`assign-group-to-enterprise-app.json`)
 - SP: `appRoleAssignmentRequired: false` (claim emission only)
 - No `PlatformAdmin` app role

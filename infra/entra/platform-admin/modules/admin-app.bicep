@@ -4,7 +4,10 @@
 // === Authz model (ADR-0010 F3 — ONE model, complete) ===
 // Membership = Entra **security group claim** on the dedicated admin scheme:
 //   - groupMembershipClaims: ApplicationGroup (assigned groups only — avoids overage)
-//   - optionalClaims emit `groups` (object ids only; no display-name claim)
+//   - optionalClaims emit `groups` (object ids only; no display-name claim),
+//     plus F5 step-up claims on the access token: `auth_time`, `amr`, `acrs`
+//     (Architect H2 / #1093). `acrs` still only appears when CA auth-context
+//     was satisfied and the client requested the claim (see runbook).
 //   - At S2-apply: assign the PlatformAdmin group to this enterprise app
 //     (appRoleId zero GUID) so the OID is emitted — see graph-payloads/
 //     assign-group-to-enterprise-app.json
@@ -55,16 +58,50 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       enableAccessTokenIssuance: false
     }
   }
+  // F5 / Architect H2 (#1093): RequireRecentStepUp reads auth_time + MFA amr
+  // and/or matching acrs from the admin access token. Without auth_time the
+  // API fail-closes every PlatformAdmin call once Enabled=true.
+  // amr: request explicitly so SPA/public-client shapes and v2 access tokens
+  // keep Authentication Method References (MS optional-claims reference).
+  // acrs: optionalClaims registration alone does not mint the claim — the
+  // client must request the auth context (claims challenge / MSAL) and CA
+  // must have granted that ACR (graph-payloads/authentication-context.json +
+  // conditional-access-policy.json). Record live ACR id in
+  // PlatformAdmin:AuthenticationContext at S2-apply.
   optionalClaims: {
     accessToken: [
       {
         name: 'groups'
         essential: true
       }
+      {
+        name: 'auth_time'
+        essential: true
+      }
+      {
+        name: 'amr'
+        essential: true
+      }
+      {
+        name: 'acrs'
+        essential: true
+      }
     ]
     idToken: [
       {
         name: 'groups'
+        essential: true
+      }
+      {
+        name: 'auth_time'
+        essential: true
+      }
+      {
+        name: 'amr'
+        essential: true
+      }
+      {
+        name: 'acrs'
         essential: true
       }
     ]
@@ -93,6 +130,7 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
     'F13-no-refresh-token'
     'authz-groups-claim'
     'S2-templates-no-apply'
+    'F5-step-up-optional-claims'
     'epic-1093'
   ]
 }
