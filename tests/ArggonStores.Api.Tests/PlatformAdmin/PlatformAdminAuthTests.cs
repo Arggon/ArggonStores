@@ -455,6 +455,33 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             $"Expected 401/403 for stale auth_time, got {(int)response.StatusCode}");
     }
 
+
+    [Fact]
+    public async Task A5_FutureAuthTime_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // Fresh iat/exp + valid MFA; auth_time alone is in the future beyond ClockSkew (F5).
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10),
+                authTime: now.AddMinutes(10),
+                includeMfaAmr: true,
+                includeAcr: true));
+
+        var write = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+        Assert.True(
+            write.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for future auth_time on write, got {(int)write.StatusCode}");
+
+        var ping = await client.GetAsync("/api/platform-admin/ping");
+        Assert.True(
+            ping.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for future auth_time on ping, got {(int)ping.StatusCode}");
+    }
+
     [Fact]
     public async Task A5_MissingAmrAndAcr_Rejected()
     {

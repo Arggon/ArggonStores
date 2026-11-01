@@ -175,3 +175,12 @@ AuditLogs
 
 - S2-apply task: `ArggonManager/platform-admin/.../task-1093-s2-apply-entra.md`
 - Email SMTP staging gate (unrelated): #1100
+
+## S3 enablement note — `auth_time` on admin access tokens
+
+`RequireRecentStepUp` (F5) **fail-closes** when `auth_time` is missing or unparseable.
+At S2-apply / when arming `PlatformAdmin:Enabled`, confirm the admin app's optional
+claims (or token configuration) emit **`auth_time`** on access tokens for the
+dedicated admin audience. Without it, every admin call returns 401/403 even with
+a valid group + MFA/ACR.
+

@@ -50,6 +50,7 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
         var now = DateTime.UtcNow;
         var skew = PlatformAdminOptions.AccessTokenClockSkew;
         var maxAge = PlatformAdminOptions.MaxStepUpAge;
+        // Future auth_time (beyond ClockSkew) fail-closed — clock skew / forged claim (A5).
         if (authTimeUtc - skew > now)
             return Task.CompletedTask;
         if (now - authTimeUtc > maxAge + skew)

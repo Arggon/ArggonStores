@@ -139,4 +139,31 @@ public class PlatformAdminArchitectureTests
         Assert.Contains("MaxStepUpAge", handler);
         Assert.DoesNotContain("IsInRole", handler);
     }
+
+    [Fact]
+    public void S3_EveryPlatformAdminAuthorize_AlsoRequiresRecentStepUp()
+    {
+        var controllersRoot = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api");
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(controllersRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(file);
+            var hasPlatformAdmin =
+                source.Contains("Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)", StringComparison.Ordinal) ||
+                source.Contains("Policy = \"PlatformAdmin\"", StringComparison.Ordinal);
+            if (!hasPlatformAdmin)
+                continue;
+
+            var hasStepUp =
+                source.Contains("Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)", StringComparison.Ordinal) ||
+                source.Contains("Policy = \"RequireRecentStepUp\"", StringComparison.Ordinal);
+            if (!hasStepUp)
+                violations.Add(Path.GetRelativePath(RepoRoot, file));
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            "Every PlatformAdmin [Authorize] must also carry RequireRecentStepUp (S3; document exceptions if any):\n  - " +
+            string.Join("\n  - ", violations));
+    }
 }
