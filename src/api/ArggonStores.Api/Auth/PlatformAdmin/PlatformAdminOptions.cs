@@ -1,7 +1,7 @@
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
 /// <summary>
-/// ADR-0010 F12 / F19 — PlatformAdmin Entra validation and prod kill switch.
+/// ADR-0010 F12 / F19 / F5 — PlatformAdmin Entra validation, kill switch, and step-up ACR.
 /// Defaults fail-closed: <see cref="Enabled"/> is false until explicitly armed.
 /// Tenant id / issuer / audience / group id come from config (never hardcoded secrets).
 /// Config key for the admin Application Group object id is <c>PlatformAdmin:GroupId</c> (#1101 F3).
@@ -41,8 +41,18 @@ public sealed class PlatformAdminOptions
     /// </summary>
     public string[] ForbiddenAuthorizedParties { get; set; } = [];
 
+    /// <summary>
+    /// Conditional Access authentication-context id expected in the <c>acrs</c> claim (F4/F5).
+    /// Placeholder until S2-apply: <c>acr:platformadmin-stepup</c>. Empty disables the ACR path
+    /// (MFA <c>amr</c> alone can still satisfy RequireRecentStepUp).
+    /// </summary>
+    public string AuthenticationContext { get; set; } = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext;
+
     /// <summary>Maximum allowed access-token lifetime (F6). Tokens with (exp − iat) above this are rejected.</summary>
     public static readonly TimeSpan MaxAccessTokenLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>Maximum age of <c>auth_time</c> for RequireRecentStepUp (F5). Matches the 15-minute window.</summary>
+    public static readonly TimeSpan MaxStepUpAge = TimeSpan.FromMinutes(15);
 
     /// <summary>Clock skew applied to lifetime checks (F6). Kept small so a long-lived issuer cannot stretch validity.</summary>
     public static readonly TimeSpan AccessTokenClockSkew = TimeSpan.FromSeconds(30);

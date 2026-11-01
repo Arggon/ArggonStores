@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace ArggonStores.Tests.PlatformAdmin;
 
 /// <summary>
-/// #1093 S1 arch tests A1–A4, A8, A9 + F6 lifetime / overage / group deny against the stub ping.
+/// #1093 S1/S3 arch tests A1–A5, A8, A9 + F6 lifetime / overage / group deny against the stub surface.
 /// Tokens are HMAC-signed with <see cref="PlatformAdminAuthDefaults.TestingHmacKey"/> so the
 /// Testing host exercises real signature + lifetime validation (Security P2).
 /// </summary>
@@ -45,6 +45,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
                 ["PlatformAdmin:Authority"] = Issuer,
                 ["PlatformAdmin:ForbiddenAudiences:0"] = StaffAudience,
                 ["PlatformAdmin:ForbiddenAuthorizedParties:0"] = "staff-client-id",
+                ["PlatformAdmin:AuthenticationContext"] = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext,
             });
         await _fixture.ResetDatabaseAsync();
         await new TestDataBuilder()
@@ -434,6 +435,113 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+
+    [Fact]
+    public async Task A5_StaleAuthTime_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10),
+                authTime: now.AddMinutes(-20)));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for stale auth_time, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_MissingAmrAndAcr_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: false,
+                includeAcr: false));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for missing MFA/ACR, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_MissingAuthTime_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(includeAuthTime: false));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for missing auth_time, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_ExpiredToken_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-20),
+                issuedAt: now.AddMinutes(-20),
+                expires: now.AddMinutes(-5),
+                authTime: now.AddMinutes(-10)));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A5_RecentStepUpWithAmrOnly_Accepted()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: true,
+                includeAcr: false));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A5_RecentStepUpWithAcrOnly_Accepted()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: false,
+                includeAcr: true));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A5_RecentStepUp_OnPing_Returns200()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken());
+
+        var response = await client.GetAsync("/api/platform-admin/ping");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task F19_KillSwitchOff_AdminEndpointReturns404()
     {
@@ -480,14 +588,19 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         Claim[]? extraClaims = null,
         bool includeGroup = true,
         bool includeIat = true,
+        bool includeAuthTime = true,
+        bool includeMfaAmr = true,
+        bool includeAcr = true,
         DateTime? notBefore = null,
         DateTime? issuedAt = null,
-        DateTime? expires = null)
+        DateTime? expires = null,
+        DateTime? authTime = null)
     {
         var now = DateTime.UtcNow;
         var nbf = notBefore ?? now.AddMinutes(-1);
         var iat = issuedAt ?? nbf;
         var exp = expires ?? now.AddMinutes(10);
+        var at = authTime ?? iat;
 
         var claims = new List<Claim>
         {
@@ -497,6 +610,14 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
         };
         if (includeIat)
             claims.Add(new Claim(JwtRegisteredClaimNames.Iat, Epoch(iat), ClaimValueTypes.Integer64));
+        if (includeAuthTime)
+            claims.Add(new Claim(PlatformAdminAuthDefaults.AuthTimeClaimType, Epoch(at), ClaimValueTypes.Integer64));
+        if (includeMfaAmr)
+            claims.Add(new Claim(PlatformAdminAuthDefaults.AmrClaimType, "mfa"));
+        if (includeAcr)
+            claims.Add(new Claim(
+                PlatformAdminAuthDefaults.AcrsClaimType,
+                PlatformAdminAuthDefaults.PlaceholderAuthenticationContext));
         if (includeGroup)
             claims.Add(new Claim(PlatformAdminAuthDefaults.GroupsClaimType, GroupId));
         if (storeId is { } sid)
@@ -586,6 +707,9 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             ["sub"] = "platform-admin-test-user",
             ["oid"] = Guid.NewGuid().ToString(),
             ["groups"] = GroupId,
+            ["auth_time"] = EpochLong(now.AddMinutes(-1)),
+            ["amr"] = "mfa",
+            ["acrs"] = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext,
             ["iat"] = EpochLong(now.AddMinutes(-1)),
             ["nbf"] = EpochLong(now.AddMinutes(-1)),
             ["exp"] = EpochLong(now.AddMinutes(10)),

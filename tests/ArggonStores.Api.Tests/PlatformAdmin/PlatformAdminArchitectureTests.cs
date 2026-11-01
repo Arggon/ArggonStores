@@ -105,4 +105,38 @@ public class PlatformAdminArchitectureTests
         Assert.DoesNotContain("AddCookie", ext);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
     }
+
+    [Fact]
+    public void F13_NoAdminRefreshOrOidcInteractiveSession()
+    {
+        var ext = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
+        Assert.Contains("F13", ext);
+        Assert.Contains("no long-lived admin refresh", ext, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("offline_access", ext, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("AddOpenIdConnect", ext);
+        Assert.DoesNotContain("RefreshToken", ext);
+
+        var controller = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Api", "Controllers", "PlatformAdminController.cs"));
+        Assert.Contains("RequireRecentStepUpPolicyName", controller);
+    }
+
+    [Fact]
+    public void S3_RequireRecentStepUp_PolicyIsRegisteredAndSchemeBound()
+    {
+        var ext = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
+        Assert.Contains("RequireRecentStepUpPolicyName", ext);
+        Assert.Contains("RequireRecentStepUpRequirement", ext);
+        Assert.Contains("RequireRecentStepUpAuthorizationHandler", ext);
+
+        var handler = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "RequireRecentStepUpRequirement.cs"));
+        Assert.Contains("AuthTimeClaimType", handler);
+        Assert.Contains("AmrClaimType", handler);
+        Assert.Contains("AcrsClaimType", handler);
+        Assert.Contains("MaxStepUpAge", handler);
+        Assert.DoesNotContain("IsInRole", handler);
+    }
 }

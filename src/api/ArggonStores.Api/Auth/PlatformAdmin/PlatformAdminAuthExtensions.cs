@@ -16,9 +16,10 @@ public static class PlatformAdminAuthExtensions
 {
     /// <summary>
     /// Registers PlatformAdmin options (F19 kill switch + F12 pins), the dedicated JwtBearer
-    /// scheme, and the scheme-bound <c>PlatformAdmin</c> authorization policy (F18).
+    /// scheme, the scheme-bound <c>PlatformAdmin</c> policy (F18), and <c>RequireRecentStepUp</c> (F5/S3).
     /// Admin API is Bearer-only (F14) — no cookie / interactive OIDC session is registered.
-    /// Lifetime: ClockSkew ~30s; max (exp − iat) and age ≤ 15m (F6 / Security P2).
+    /// Lifetime: ClockSkew ~30s; max (exp − iat) and age ≤ 15m (F6 / F13 / Security P2).
+    /// F13 — no long-lived admin refresh is registered or requested (access-token-only).
     /// </summary>
     public static AuthenticationBuilder AddPlatformAdminAuth(
         this AuthenticationBuilder authentication,
@@ -32,6 +33,7 @@ public static class PlatformAdminAuthExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IAuthorizationHandler, PlatformAdminAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, RequireRecentStepUpAuthorizationHandler>();
 
         authentication.AddJwtBearer(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
         {
@@ -94,6 +96,14 @@ public static class PlatformAdminAuthExtensions
                 policy.AddAuthenticationSchemes(PlatformAdminAuthDefaults.AuthenticationScheme);
                 policy.RequireAuthenticatedUser();
                 policy.Requirements.Add(new PlatformAdminRequirement());
+            });
+
+            // F5 / S3 — recent auth_time + MFA amr and/or matching ACR. Scheme-bound like PlatformAdmin.
+            options.AddPolicy(PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName, policy =>
+            {
+                policy.AddAuthenticationSchemes(PlatformAdminAuthDefaults.AuthenticationScheme);
+                policy.RequireAuthenticatedUser();
+                policy.Requirements.Add(new RequireRecentStepUpRequirement());
             });
         });
 
