@@ -107,7 +107,7 @@ public class Product
     /// <summary>
     /// Deny by default: only a Store-owned row owned by <paramref name="storeId"/> qualifies.
     /// Platform rows and any unknown owner type are denied to every store.
-    /// TODO(#729): a future platform-admin role should be able to manage Platform-owned products.
+    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
     /// </summary>
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 

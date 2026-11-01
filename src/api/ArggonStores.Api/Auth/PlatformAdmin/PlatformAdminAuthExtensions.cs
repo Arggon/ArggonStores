@@ -34,6 +34,7 @@ public static class PlatformAdminAuthExtensions
 
         services.AddSingleton<IAuthorizationHandler, PlatformAdminAuthorizationHandler>();
         services.AddSingleton<IAuthorizationHandler, RequireRecentStepUpAuthorizationHandler>();
+        services.AddSingleton<PlatformAdminAuthFailureTracker>();
 
         authentication.AddJwtBearer(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
         {
@@ -77,6 +78,9 @@ public static class PlatformAdminAuthExtensions
                 options.TokenValidationParameters = tvp;
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
             }
+
+            // Keep JWT claim types as issued (oid/amr/acrs) — do not map to long WS-* URIs.
+            options.MapInboundClaims = false;
 
             options.Events = new JwtBearerEvents
             {
@@ -148,4 +152,8 @@ public static class PlatformAdminAuthExtensions
             await next();
         });
     }
+
+    /// <summary>#1093 S4 / F15 — count admin-route 401s and lock out the IP after the configured threshold.</summary>
+    public static IApplicationBuilder UsePlatformAdminAuthLockout(this IApplicationBuilder app) =>
+        app.UseMiddleware<PlatformAdminAuthLockoutMiddleware>();
 }

@@ -27,6 +27,13 @@ public static class PlatformAdminAuthDefaults
     /// <summary>Entra group object-id claim type (OIDC <c>groups</c>).</summary>
     public const string GroupsClaimType = "groups";
 
+    /// <summary>Entra object id claim (<c>oid</c>).</summary>
+    public const string ObjectIdClaimType = "oid";
+
+    /// <summary>Mapped inbound form of <c>oid</c> when <c>MapInboundClaims</c> is enabled.</summary>
+    public const string ObjectIdClaimTypeMapped = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+
+
     /// <summary>Tenant id claim on Entra access tokens.</summary>
     public const string TenantIdClaimType = "tid";
 

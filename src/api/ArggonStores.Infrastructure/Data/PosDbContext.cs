@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ArggonStores.Infrastructure.Data.Configurations.Billing;
 using ArggonStores.Infrastructure.Data.Configurations.Retention;
+using ArggonStores.Infrastructure.Data.Configurations.PlatformAdmin;
 
 namespace ArggonStores.Infrastructure.Data;
 
@@ -102,6 +103,7 @@ public class PosDbContext : DbContext
     public DbSet<StoreLegalHoldEvent> StoreLegalHoldEvents => Set<StoreLegalHoldEvent>();
     public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
     public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
+    public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1489,6 +1491,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StoreLegalHoldEventConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

@@ -93,6 +93,7 @@ BEGIN
                          ('FiscalArchiveMpPayments', 'UPDATE'), ('FiscalArchiveMpPayments', 'DELETE'),
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
+                         ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'), ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
                          ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),

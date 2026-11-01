@@ -142,6 +142,7 @@ public static class ServiceCollectionExtensions
     {
         // Repositories
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();

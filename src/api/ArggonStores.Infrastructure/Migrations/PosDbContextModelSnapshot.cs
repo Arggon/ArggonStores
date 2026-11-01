@@ -1139,6 +1139,77 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AcrsSummary")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ActorOid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("AfterJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("AmrSummary")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("AuthTime")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("CorrelationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorOid")
+                        .HasDatabaseName("IX_PlatformAudits_ActorOid");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_PlatformAudits_AtUtc");
+
+                    b.HasIndex("CorrelationId")
+                        .HasDatabaseName("IX_PlatformAudits_CorrelationId");
+
+                    b.HasIndex("ResourceType", "ResourceId", "AtUtc")
+                        .HasDatabaseName("IX_PlatformAudits_Resource_AtUtc");
+
+                    b.ToTable("PlatformAudits", (string)null);
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
                 {
                     b.Property<Guid>("Id")
