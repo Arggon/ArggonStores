@@ -136,6 +136,24 @@ public class PlatformAdminOptionsValidatorTests
         Assert.True(result.Succeeded);
     }
 
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AuthFailureLimit_ZeroOrNegative_Fails(int limit)
+    {
+        var options = new PlatformAdminOptions
+        {
+            Enabled = false,
+            AuthFailureLimit = limit,
+        };
+
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, f => f.Contains("AuthFailureLimit", StringComparison.Ordinal));
+    }
+
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;

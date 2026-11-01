@@ -48,6 +48,16 @@ public sealed class PlatformAdminOptions
     /// </summary>
     public string AuthenticationContext { get; set; } = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext;
 
+    /// <summary>#1093 S4 / F15 — failed admin-audience auth attempts before lockout (per IP).</summary>
+    public int AuthFailureLimit { get; set; } = 10;
+
+    /// <summary>#1093 S4 / F15 — sliding window that counts auth failures.</summary>
+    public int AuthFailureWindowMinutes { get; set; } = 15;
+
+    /// <summary>#1093 S4 / F15 — how long an IP stays locked after crossing <see cref="AuthFailureLimit"/>.</summary>
+    public int AuthLockoutMinutes { get; set; } = 15;
+
+
     /// <summary>Maximum allowed access-token lifetime (F6). Tokens with (exp − iat) above this are rejected.</summary>
     public static readonly TimeSpan MaxAccessTokenLifetime = TimeSpan.FromMinutes(15);
 

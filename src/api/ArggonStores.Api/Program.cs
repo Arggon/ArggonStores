@@ -8,6 +8,7 @@ using ArggonStores.Application.Marketplace;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
+using ArggonStores.Application.PlatformAdmin;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
 using System.Text;
@@ -520,6 +521,7 @@ builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReco
 builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IPlatformCatalogService, PlatformCatalogService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
@@ -723,7 +725,9 @@ app.UseMiddleware<SubdomainMiddleware>();
 app.UseAuthentication();
 // #1093 S1: F19 kill switch (404) + A3 admin-token-on-store-route (403).
 app.UsePlatformAdminGate();
+app.UsePlatformAdminAuthLockout();
 app.UseAuthorization();
+app.UsePlatformAdminWriteRateLimit();
 // ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
 // resolves subdomain → ITenantContext.RunAs.
 app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();

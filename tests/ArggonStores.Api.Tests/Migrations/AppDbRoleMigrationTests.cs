@@ -85,6 +85,12 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "TRUNCATE \"StoreLegalHoldEvents\";");
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeStepAudits\";");
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeAuthorizations\";");
+
+        // #1093 S4 — PlatformAudits insert-only (Data low).
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformAudits\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"PlatformAudits\" SET \"Reason\" = \"Reason\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformAudits\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformAudits\";");
     }
 
     [Fact]
@@ -173,6 +179,8 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("purged", "GRANT DELETE ON \"StoreOperationalPurgeStates\" TO {0};", "", "has DELETE on append-only StoreOperationalPurgeStates")]
     [InlineData("opau", "GRANT UPDATE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has UPDATE on append-only OperationalPurgeStepAudits")]
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
+    [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
+    [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
     [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
