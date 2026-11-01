@@ -1,12 +1,15 @@
 using ArggonStores.Api.Auth.PlatformAdmin;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>A9 — startup refuses multi-tenant authority config (F12); GroupId GUID pin (#1101).</summary>
+/// <summary>A9 — startup refuses multi-tenant authority config (F12); GroupId GUID pin (#1101); AuthenticationContext (P3-1).</summary>
 public class PlatformAdminOptionsValidatorTests
 {
-    private readonly PlatformAdminOptionsValidator _validator = new();
+    private static PlatformAdminOptionsValidator ValidatorFor(string environmentName) =>
+        new(new StubHostEnvironment(environmentName));
 
     [Theory]
     [InlineData("https://login.microsoftonline.com/common/v2.0")]
@@ -21,7 +24,7 @@ public class PlatformAdminOptionsValidatorTests
             Authority = authority,
         };
 
-        var result = _validator.Validate(Options.DefaultName, options);
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures!, f => f.Contains("single-tenant", StringComparison.OrdinalIgnoreCase)
@@ -38,7 +41,7 @@ public class PlatformAdminOptionsValidatorTests
             Authority = "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
         };
 
-        var result = _validator.Validate(Options.DefaultName, options);
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
 
         Assert.True(result.Succeeded);
     }
@@ -48,7 +51,7 @@ public class PlatformAdminOptionsValidatorTests
     {
         var options = new PlatformAdminOptions { Enabled = true };
 
-        var result = _validator.Validate(Options.DefaultName, options);
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures!, f => f.Contains("TenantId", StringComparison.Ordinal));
@@ -68,7 +71,7 @@ public class PlatformAdminOptionsValidatorTests
             GroupId = "Platform Admins",
         };
 
-        var result = _validator.Validate(Options.DefaultName, options);
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures!, f => f.Contains("GroupId", StringComparison.Ordinal)
@@ -85,11 +88,59 @@ public class PlatformAdminOptionsValidatorTests
             TenantId = tid,
             Audience = "api://arggonstores-platform-admin",
             GroupId = "33333333-3333-3333-3333-333333333333",
+            AuthenticationContext = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext,
         };
 
-        var result = _validator.Validate(Options.DefaultName, options);
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
 
         Assert.True(result.Succeeded);
         Assert.Equal($"https://login.microsoftonline.com/{tid}/v2.0", options.ResolveAuthority());
+    }
+
+    [Fact]
+    public void Enabled_Production_EmptyAuthenticationContext_Fails()
+    {
+        var tid = "22222222-2222-2222-2222-222222222222";
+        var options = new PlatformAdminOptions
+        {
+            Enabled = true,
+            TenantId = tid,
+            Audience = "api://arggonstores-platform-admin",
+            GroupId = "33333333-3333-3333-3333-333333333333",
+            AuthenticationContext = "",
+        };
+
+        var result = ValidatorFor("Production").Validate(Options.DefaultName, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, f => f.Contains("AuthenticationContext", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void Enabled_DevOrTesting_EmptyAuthenticationContext_Succeeds(string environmentName)
+    {
+        var tid = "22222222-2222-2222-2222-222222222222";
+        var options = new PlatformAdminOptions
+        {
+            Enabled = true,
+            TenantId = tid,
+            Audience = "api://arggonstores-platform-admin",
+            GroupId = "33333333-3333-3333-3333-333333333333",
+            AuthenticationContext = "",
+        };
+
+        var result = ValidatorFor(environmentName).Validate(Options.DefaultName, options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "ArggonStores.Tests";
+        public string ContentRootPath { get; set; } = ".";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

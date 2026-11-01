@@ -482,6 +482,119 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             $"Expected 401/403 for future auth_time on ping, got {(int)ping.StatusCode}");
     }
 
+
+    [Fact]
+    public async Task A5_AuthTimeExactly15Minutes_Accepted()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // Exactly MaxStepUpAge: still inside MaxStepUpAge + ClockSkew → accept.
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10),
+                authTime: now.AddMinutes(-15),
+                includeMfaAmr: true,
+                includeAcr: true));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A5_AuthTime15mPlus1s_StillInsideSkew_Accepted()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // 15m+1s is still within MaxStepUpAge + ClockSkew(30s) — Security note on skew semantics.
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10),
+                authTime: now.AddMinutes(-15).AddSeconds(-1),
+                includeMfaAmr: true,
+                includeAcr: true));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A5_AuthTimeJustPast15mPlusSkew_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        var now = DateTime.UtcNow;
+        // First reject beyond MaxStepUpAge + ClockSkew: 15m + 31s.
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                notBefore: now.AddMinutes(-1),
+                issuedAt: now.AddMinutes(-1),
+                expires: now.AddMinutes(10),
+                authTime: now.AddMinutes(-15).AddSeconds(-31),
+                includeMfaAmr: true,
+                includeAcr: true));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for auth_time beyond 15m+skew, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_WrongAcrWithoutMfa_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: false,
+                includeAcr: false,
+                extraClaims: [new Claim(PlatformAdminAuthDefaults.AcrsClaimType, "c1:not-the-configured-value")]));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for wrong ACR without MFA, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_NonMfaAmrWithoutAcr_Rejected()
+    {
+        using var client = _factory.CreateClient();
+        // amr=pwd is not an accepted MFA method; no matching ACR → reject (Security P2-1).
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: false,
+                includeAcr: false,
+                extraClaims: [new Claim(PlatformAdminAuthDefaults.AmrClaimType, "pwd")]));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for non-MFA amr without ACR, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task A5_ValidAcrWithoutMfaAmr_Accepted()
+    {
+        // ADR-0010 F5 / Security #1108: MFA amr OR matching ACR (not AND). Valid ACR alone succeeds.
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(
+                includeMfaAmr: false,
+                includeAcr: true));
+
+        var response = await client.PostAsync("/api/platform-admin/step-up-check", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task A5_MissingAmrAndAcr_Rejected()
     {

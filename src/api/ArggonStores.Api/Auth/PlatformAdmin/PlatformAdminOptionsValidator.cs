@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
@@ -5,6 +6,7 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 /// <summary>
 /// F12 / A9 — refuse multi-tenant authority shapes at startup whenever Authority or TenantId is set.
 /// When <see cref="PlatformAdminOptions.Enabled"/> is true, also require TenantId, Audience and GroupId (GUID).
+/// Outside Development/Testing, Enabled also requires non-empty AuthenticationContext (Security P3-1 / F4).
 /// </summary>
 public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdminOptions>
 {
@@ -14,6 +16,13 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
         "/organizations",
         "/consumers",
     ];
+
+    private readonly IHostEnvironment _environment;
+
+    public PlatformAdminOptionsValidator(IHostEnvironment environment)
+    {
+        _environment = environment;
+    }
 
     public ValidateOptionsResult Validate(string? name, PlatformAdminOptions options)
     {
@@ -57,6 +66,14 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
 
             if (string.IsNullOrWhiteSpace(authority))
                 failures.Add("PlatformAdmin:Authority could not be resolved when PlatformAdmin:Enabled is true (F12).");
+
+            // Security P3-1 — outside Dev/Testing, ACR pin must stay set when the surface is armed.
+            if (!IsDevOrTestEnvironment() && string.IsNullOrWhiteSpace(options.AuthenticationContext))
+            {
+                failures.Add(
+                    "PlatformAdmin:AuthenticationContext is required when PlatformAdmin:Enabled is true " +
+                    "outside Development/Testing (ADR-0010 F4 / Security P3-1).");
+            }
         }
 
         return failures.Count == 0
@@ -70,4 +87,8 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
         return ForbiddenAuthoritySegments.Any(segment =>
             normalized.Contains(segment, StringComparison.Ordinal));
     }
+
+    private bool IsDevOrTestEnvironment() =>
+        _environment.IsDevelopment() ||
+        _environment.IsEnvironment("Testing");
 }
