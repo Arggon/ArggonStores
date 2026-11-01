@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -7,11 +8,20 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 /// <summary>
 /// #1093 S4 / F15 — post-auth write budget for PlatformAdmin state-changing routes.
 /// Must run after <c>UseAuthorization</c> so the partition key is the validated oid (P2-2).
-/// Partition is oid-only (Architect H2); missing oid skips the budget rather than falling back to IP.
-/// Unexpected <c>AcquireAsync</c> faults fail open (Architect H1): log + continue, never 500 the write surface.
+/// Partition is oid-only (Architect H2); missing oid on a write fails closed with 403
+/// (Reviewer M1 / Architect H2) — never skip the budget.
+/// Unexpected <c>AcquireAsync</c> faults fail open (Architect H1): log + metric + continue,
+/// never 500 the write surface.
 /// </summary>
 public sealed class PlatformAdminWriteRateLimitMiddleware
 {
+    /// <summary>Meter name for PlatformAdmin write-limiter instrumentation.</summary>
+    public const string MeterName = "ArggonStores.PlatformAdmin.WriteRateLimit";
+
+    private static readonly Meter Meter = new(MeterName, "1.0.0");
+    private static readonly Counter<long> FailOpenCounter =
+        Meter.CreateCounter<long>("pa.write_limiter.fail_open");
+
     private readonly RequestDelegate _next;
 
     public PlatformAdminWriteRateLimitMiddleware(RequestDelegate next)
@@ -56,11 +66,12 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
             ?? context.User.FindFirstValue(PlatformAdminAuthDefaults.ObjectIdClaimTypeMapped);
         if (string.IsNullOrWhiteSpace(oid))
         {
-            // Architect H2 — oid-only partition; no IP fallback. BuildActor still requires oid on writes.
+            // Reviewer M1 / Architect H2 — fail closed: authenticated write without oid
+            // must not bypass the budget (step-up-check and catalog writes alike).
             logger.LogWarning(
-                "PlatformAdmin write rate limit skipped: authenticated principal missing oid (path={Path}).",
+                "PlatformAdmin write rejected: authenticated principal missing oid (path={Path}).",
                 path.Value);
-            await _next(context);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
@@ -90,6 +101,7 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
             // Architect H1 — explicit fail-open: limiter infrastructure faults must not 500
             // the admin write surface. Prefer allowing the write (authz already passed) over
             // turning a process-local store glitch into an outage for stewards.
+            FailOpenCounter.Add(1);
             logger.LogWarning(
                 ex,
                 "PlatformAdmin write rate limiter failed open after AcquireAsync fault (path={Path}).",

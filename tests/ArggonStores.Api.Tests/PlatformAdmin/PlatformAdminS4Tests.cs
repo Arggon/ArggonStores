@@ -359,6 +359,8 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var payload = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("23505", payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("IX_", payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("Barcode", payload, StringComparison.Ordinal);
         Assert.Contains("Intentá", payload, StringComparison.Ordinal);
 
         await using (var nameCmd = new NpgsqlCommand(
