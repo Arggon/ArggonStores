@@ -1159,6 +1159,11 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("ActorTid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("AfterJson")
                         .HasColumnType("jsonb");
 
@@ -1197,6 +1202,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("ActorOid")
                         .HasDatabaseName("IX_PlatformAudits_ActorOid");
+
+                    b.HasIndex("ActorTid")
+                        .HasDatabaseName("IX_PlatformAudits_ActorTid");
 
                     b.HasIndex("AtUtc")
                         .HasDatabaseName("IX_PlatformAudits_AtUtc");

@@ -108,7 +108,7 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
         await conn.OpenAsync();
         await using (var cmd = new NpgsqlCommand(
             """
-            SELECT "ActorOid", "Action", "ResourceType", "ResourceId", "Reason",
+            SELECT "ActorOid", "ActorTid", "Action", "ResourceType", "ResourceId", "Reason",
                    "BeforeJson"::text, "AfterJson"::text, "AmrSummary", "AcrsSummary"
             FROM "PlatformAudits" WHERE "Id" = @id
             """, conn))
@@ -117,19 +117,20 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             await using var reader = await cmd.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal(ActorOid, reader.GetString(0));
-            Assert.Equal(PlatformAudit.Actions.CatalogProductUpdate, reader.GetString(1));
-            Assert.Equal(PlatformAudit.ResourceTypes.Product, reader.GetString(2));
-            Assert.Equal(PlatformProductId.ToString("D"), reader.GetString(3));
-            Assert.Equal("fix spelling of platform catalog name", reader.GetString(4));
-            var beforeJson = reader.GetString(5);
-            var afterJson = reader.GetString(6);
+            Assert.Equal(TenantId, reader.GetString(1)); // ActorTid (Security P2-1)
+            Assert.Equal(PlatformAudit.Actions.CatalogProductUpdate, reader.GetString(2));
+            Assert.Equal(PlatformAudit.ResourceTypes.Product, reader.GetString(3));
+            Assert.Equal(PlatformProductId.ToString("D"), reader.GetString(4));
+            Assert.Equal("fix spelling of platform catalog name", reader.GetString(5));
+            var beforeJson = reader.GetString(6);
+            var afterJson = reader.GetString(7);
             Assert.Contains("S4 Platform Product", beforeJson, StringComparison.Ordinal);
             Assert.Contains("S4 Platform Product Renamed", afterJson, StringComparison.Ordinal);
             Assert.DoesNotContain("@", beforeJson + afterJson, StringComparison.Ordinal);
             Assert.DoesNotContain("password", beforeJson + afterJson, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret", beforeJson + afterJson, StringComparison.OrdinalIgnoreCase);
-            Assert.False(reader.IsDBNull(7)); // amr
-            Assert.False(reader.IsDBNull(8)); // acrs
+            Assert.False(reader.IsDBNull(8)); // amr
+            Assert.False(reader.IsDBNull(9)); // acrs
         }
 
         // Append-only: UPDATE/DELETE fail under the connection role (trigger).
@@ -241,7 +242,7 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
     }
 
     [Fact]
-    public async Task F15_AuthLockout_AfterRepeated401_Returns429()
+    public async Task F15_AuthLockout_CountsOnlyAuthFailures_AndNeverBlocksValidToken()
     {
         await using var factory = CreateFactory(new Dictionary<string, string?>
         {
@@ -259,10 +260,73 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
         }
 
+        // Security P2-3 — validated admin token must succeed even after IP lockout trip.
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
-        var locked = await client.GetAsync("/api/platform-admin/ping");
-        Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+        var ok = await client.GetAsync("/api/platform-admin/ping");
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        // Successful auth lifts lockout; fresh junk still gets 401 (not sticky 429 from prior trip).
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
+        var afterLift = await client.GetAsync("/api/platform-admin/ping");
+        Assert.Equal(HttpStatusCode.Unauthorized, afterLift.StatusCode);
+    }
+
+
+    [Fact]
+    public async Task A6_CatalogEdit_RollsBackProductAndAudit_OnUniqueBarcodeConflict()
+    {
+        var otherId = Guid.Parse("95555555-5555-5555-5555-555555555551");
+        await new TestDataBuilder()
+            .WithProduct(otherId, "s4-barcode-taken", "Other Platform Product", UnitType.Unit, 0.21m, CategoryId, true)
+            .SaveAsync(_fixture.ConnectionString);
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using (var nameCmd = new NpgsqlCommand(
+            """SELECT "Name" FROM "Products" WHERE "Id" = @id""", conn))
+        {
+            nameCmd.Parameters.AddWithValue("id", PlatformProductId);
+            var beforeName = (string)(await nameCmd.ExecuteScalarAsync())!;
+            Assert.Equal("S4 Platform Product", beforeName);
+        }
+
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
+
+        var body = new UpdatePlatformProductRequest
+        {
+            Barcode = "s4-barcode-taken", // conflicts with otherId
+            Name = "Should Roll Back",
+            Description = "atomic",
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            CategoryId = CategoryId,
+            Reason = "force unique barcode conflict for atomicity",
+        };
+
+        var response = await client.PutAsJsonAsync($"/api/platform-admin/products/{PlatformProductId}", body);
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+
+        await using (var nameCmd = new NpgsqlCommand(
+            """SELECT "Name", "Barcode" FROM "Products" WHERE "Id" = @id""", conn))
+        {
+            nameCmd.Parameters.AddWithValue("id", PlatformProductId);
+            await using var reader = await nameCmd.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal("S4 Platform Product", reader.GetString(0));
+            Assert.Equal("s4-barcode-001", reader.GetString(1));
+        }
+
+        await using (var auditCmd = new NpgsqlCommand(
+            """SELECT count(*) FROM "PlatformAudits" WHERE "ResourceId" = @id""", conn))
+        {
+            auditCmd.Parameters.AddWithValue("id", PlatformProductId.ToString("D"));
+            var count = (long)(await auditCmd.ExecuteScalarAsync())!;
+            Assert.Equal(0, count);
+        }
     }
 
     private static string CreateAdminToken(string? oid = null)

@@ -15,7 +15,7 @@ namespace ArggonStores.Api.Controllers;
 /// F14 — Bearer-only. F18 — <see cref="PlatformAdminAuthDefaults.PolicyName"/>.
 /// F5 / S3 — <see cref="PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName"/> on every admin route.
 /// F19 — hidden with 404 while <c>PlatformAdmin:Enabled</c> is false (middleware gate).
-/// F15 — write routes use <see cref="RateLimitPolicies.PlatformAdminWrite"/>.
+/// F15 — write routes rate-limited post-auth by <c>PlatformAdminWriteRateLimitMiddleware</c> (validated oid).
 /// </summary>
 [ApiController]
 [Route("api/platform-admin")]
@@ -52,7 +52,6 @@ public sealed class PlatformAdminController : ControllerBase
     /// Stub write so A5 can exercise RequireRecentStepUp on a state-changing verb.
     /// </summary>
     [HttpPost("step-up-check")]
-    [EnableRateLimiting(RateLimitPolicies.PlatformAdminWrite)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -68,7 +67,6 @@ public sealed class PlatformAdminController : ControllerBase
     /// Does not touch store price, stock, fiscal, CUIT, MP, sales or customers.
     /// </summary>
     [HttpPut("products/{id:guid}")]
-    [EnableRateLimiting(RateLimitPolicies.PlatformAdminWrite)]
     [ProducesResponseType(typeof(PlatformProductDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -106,6 +104,11 @@ public sealed class PlatformAdminController : ControllerBase
         if (string.IsNullOrWhiteSpace(oid))
             throw new DomainValidationException("Admin principal is missing oid.");
 
+        var tid = User.FindFirstValue(PlatformAdminAuthDefaults.TenantIdClaimType)
+            ?? User.FindFirstValue(PlatformAdminAuthDefaults.TenantIdClaimTypeMapped);
+        if (string.IsNullOrWhiteSpace(tid))
+            throw new DomainValidationException("Admin principal is missing tid.");
+
         long? authTime = null;
         var authTimeRaw = User.FindFirstValue(PlatformAdminAuthDefaults.AuthTimeClaimType);
         if (long.TryParse(authTimeRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var at))
@@ -133,6 +136,7 @@ public sealed class PlatformAdminController : ControllerBase
         return new PlatformAuditActor
         {
             ActorOid = oid,
+            ActorTid = tid,
             AuthTime = authTime,
             AmrSummary = string.IsNullOrEmpty(amr) ? null : amr,
             AcrsSummary = string.IsNullOrEmpty(acrs) ? null : acrs,

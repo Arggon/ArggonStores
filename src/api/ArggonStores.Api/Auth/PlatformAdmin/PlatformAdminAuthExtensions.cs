@@ -35,6 +35,7 @@ public static class PlatformAdminAuthExtensions
         services.AddSingleton<IAuthorizationHandler, PlatformAdminAuthorizationHandler>();
         services.AddSingleton<IAuthorizationHandler, RequireRecentStepUpAuthorizationHandler>();
         services.AddSingleton<PlatformAdminAuthFailureTracker>();
+        services.AddSingleton<PlatformAdminWriteRateLimiter>();
 
         authentication.AddJwtBearer(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
         {
@@ -156,4 +157,11 @@ public static class PlatformAdminAuthExtensions
     /// <summary>#1093 S4 / F15 — count admin-route 401s and lock out the IP after the configured threshold.</summary>
     public static IApplicationBuilder UsePlatformAdminAuthLockout(this IApplicationBuilder app) =>
         app.UseMiddleware<PlatformAdminAuthLockoutMiddleware>();
+
+    /// <summary>
+    /// #1093 S4 / F15 — post-auth write budget keyed on validated oid (Security P2-2).
+    /// Register after <c>UseAuthorization</c>.
+    /// </summary>
+    public static IApplicationBuilder UsePlatformAdminWriteRateLimit(this IApplicationBuilder app) =>
+        app.UseMiddleware<PlatformAdminWriteRateLimitMiddleware>();
 }

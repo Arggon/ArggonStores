@@ -727,6 +727,7 @@ app.UseAuthentication();
 app.UsePlatformAdminGate();
 app.UsePlatformAdminAuthLockout();
 app.UseAuthorization();
+app.UsePlatformAdminWriteRateLimit();
 // ADR-0008 / #1006 S1: after auth so JWT claims are available; storefront path
 // resolves subdomain → ITenantContext.RunAs.
 app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();

@@ -162,27 +162,6 @@ public static class RateLimiterPolicyExtensions
                         timeProvider));
             });
 
-            // #1093 S4 / F15 — per-principal (oid from bearer payload, else IP) budget on admin writes.
-            // Defaults: 20 writes / 15 minutes. Numeric thresholds tuned in S4; override via RateLimiting:PlatformAdminWrite.
-            options.AddPolicy(RateLimitPolicies.PlatformAdminWrite, context =>
-            {
-                var section = ResolveConfig(context).GetSection("RateLimiting:PlatformAdminWrite");
-                var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits: 20, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
-                var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
-                var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
-                var principal = TryPeekBearerOid(context) ?? ("ip:" + ResolveClientIp(context));
-                return RateLimitPartition.Get(
-                    "pa-write:" + principal,
-                    _ => new TimeProviderFixedWindowRateLimiter(
-                        new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = pl,
-                            Window = window,
-                            QueueLimit = 0
-                        },
-                        timeProvider));
-            });
-
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var policyName = context.HttpContext.GetEndpoint()?.Metadata
@@ -288,41 +267,6 @@ public static class RateLimiterPolicyExtensions
             });
     }
 
-    /// <summary>
-    /// Best-effort oid from an unvalidated JWT payload for rate-limit partitioning only
-    /// (UseRateLimiter runs before UseAuthentication). Not an authentication decision.
-    /// </summary>
-    private static string? TryPeekBearerOid(HttpContext context)
-    {
-        var auth = context.Request.Headers.Authorization.ToString();
-        if (string.IsNullOrEmpty(auth) || !auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            return null;
-        var token = auth["Bearer ".Length..].Trim();
-        var parts = token.Split('.');
-        if (parts.Length < 2)
-            return null;
-        try
-        {
-            var payload = parts[1].Replace('-', '+').Replace('_', '/');
-            switch (payload.Length % 4)
-            {
-                case 2: payload += "=="; break;
-                case 3: payload += "="; break;
-            }
-            var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("oid", out var oid) && oid.ValueKind == System.Text.Json.JsonValueKind.String)
-            {
-                var v = oid.GetString();
-                return string.IsNullOrWhiteSpace(v) ? null : v;
-            }
-        }
-        catch
-        {
-            // Malformed token → fall back to IP partition.
-        }
-        return null;
-    }
 
     private static string ResolveClientIp(HttpContext context)
     {

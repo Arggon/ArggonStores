@@ -76,6 +76,7 @@ public sealed class PlatformCatalogService : IPlatformCatalogService
             var audit = PlatformAudit.Create(
                 atUtc: DateTime.UtcNow,
                 actorOid: actor.ActorOid,
+                actorTid: actor.ActorTid,
                 action: PlatformAudit.Actions.CatalogProductUpdate,
                 resourceType: PlatformAudit.ResourceTypes.Product,
                 resourceId: product.Id.ToString("D"),

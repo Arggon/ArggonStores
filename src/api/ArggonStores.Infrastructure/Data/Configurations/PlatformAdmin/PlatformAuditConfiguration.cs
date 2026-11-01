@@ -12,6 +12,7 @@ public sealed class PlatformAuditConfiguration : IEntityTypeConfiguration<Platfo
         builder.HasKey(x => x.Id);
         builder.Property(x => x.AtUtc).IsRequired();
         builder.Property(x => x.ActorOid).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.ActorTid).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Action).HasMaxLength(128).IsRequired();
         builder.Property(x => x.ResourceType).HasMaxLength(64).IsRequired();
         builder.Property(x => x.ResourceId).HasMaxLength(64).IsRequired();
@@ -23,6 +24,7 @@ public sealed class PlatformAuditConfiguration : IEntityTypeConfiguration<Platfo
         builder.Property(x => x.AfterJson).HasColumnType("jsonb");
         builder.HasIndex(x => x.AtUtc).HasDatabaseName("IX_PlatformAudits_AtUtc");
         builder.HasIndex(x => x.ActorOid).HasDatabaseName("IX_PlatformAudits_ActorOid");
+        builder.HasIndex(x => x.ActorTid).HasDatabaseName("IX_PlatformAudits_ActorTid");
         builder.HasIndex(x => x.CorrelationId).HasDatabaseName("IX_PlatformAudits_CorrelationId");
         builder.HasIndex(x => new { x.ResourceType, x.ResourceId, x.AtUtc })
             .HasDatabaseName("IX_PlatformAudits_Resource_AtUtc");

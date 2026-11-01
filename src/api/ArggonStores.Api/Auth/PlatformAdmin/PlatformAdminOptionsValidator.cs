@@ -7,6 +7,7 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 /// F12 / A9 — refuse multi-tenant authority shapes at startup whenever Authority or TenantId is set.
 /// When <see cref="PlatformAdminOptions.Enabled"/> is true, also require TenantId, Audience and GroupId (GUID).
 /// Outside Development/Testing, Enabled also requires non-empty AuthenticationContext (Security P3-1 / F4).
+/// AuthFailureLimit must be &gt; 0 (Reviewer L4).
 /// </summary>
 public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdminOptions>
 {
@@ -74,6 +75,12 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
                     "PlatformAdmin:AuthenticationContext is required when PlatformAdmin:Enabled is true " +
                     "outside Development/Testing (ADR-0010 F4 / Security P3-1).");
             }
+        }
+
+        if (options.AuthFailureLimit <= 0)
+        {
+            failures.Add(
+                "PlatformAdmin:AuthFailureLimit must be greater than 0 (Reviewer L4 / F15).");
         }
 
         return failures.Count == 0

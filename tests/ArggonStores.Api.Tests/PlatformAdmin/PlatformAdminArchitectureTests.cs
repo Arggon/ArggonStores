@@ -274,5 +274,42 @@ public class PlatformAdminArchitectureTests
 
         Assert.True(httpActions >= 2, $"Expected ping + step-up-check (and future admin routes) on PlatformAdminController, found {httpActions} Http* attributes.");
     }
+
+    /// <summary>
+    /// Architect H1 — S4 source pins: insert-only audit repo, same-txn catalog edit,
+    /// no tenant bypass on Application/PlatformAdmin, migration guards + SELECT/INSERT grants.
+    /// </summary>
+    [Fact]
+    public void S4_PlatformAudit_SourcePins_InsertOnlySameTxnNoTenantBypass()
+    {
+        var auditRepo = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Domain", "Abstractions", "IPlatformAuditRepository.cs"));
+        Assert.Contains("AddAsync", auditRepo);
+        Assert.DoesNotContain("UpdateAsync", auditRepo);
+        Assert.DoesNotContain("DeleteAsync", auditRepo);
+        Assert.DoesNotContain("RemoveAsync", auditRepo);
+
+        var service = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Application", "PlatformAdmin", "PlatformCatalogService.cs"));
+        Assert.Contains("ExecuteInTransactionAsync", service);
+        Assert.Contains("AddAsync", service);
+        Assert.Contains("SaveChangesAsync", service);
+
+        var appAdminRoot = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "PlatformAdmin");
+        foreach (var file in Directory.EnumerateFiles(appAdminRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            Assert.DoesNotContain("IgnoreQueryFilters", text);
+            Assert.DoesNotContain("RunAsPlatform", text);
+        }
+
+        var migration = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Infrastructure", "Migrations",
+            "20261101165826_AddPlatformAudits1093S4.cs"));
+        Assert.Contains("PlatformAudits_guard", migration);
+        Assert.Contains("GRANT SELECT, INSERT ON TABLE public.\"PlatformAudits\"", migration);
+        Assert.Contains("REVOKE UPDATE, DELETE ON TABLE public.\"PlatformAudits\"", migration);
+        Assert.Contains("ActorTid", migration);
+    }
 }
 

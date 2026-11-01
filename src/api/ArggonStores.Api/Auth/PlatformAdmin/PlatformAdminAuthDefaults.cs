@@ -37,6 +37,9 @@ public static class PlatformAdminAuthDefaults
     /// <summary>Tenant id claim on Entra access tokens.</summary>
     public const string TenantIdClaimType = "tid";
 
+    /// <summary>Mapped inbound form of <c>tid</c> when <c>MapInboundClaims</c> is enabled.</summary>
+    public const string TenantIdClaimTypeMapped = "http://schemas.microsoft.com/identity/claims/tenantid";
+
     /// <summary>OIDC authentication-time claim (unix seconds) for F5 step-up age.</summary>
     public const string AuthTimeClaimType = "auth_time";
 

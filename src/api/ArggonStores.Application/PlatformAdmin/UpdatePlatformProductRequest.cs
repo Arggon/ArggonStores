@@ -34,6 +34,7 @@ public sealed class PlatformProductDto
 public sealed class PlatformAuditActor
 {
     public required string ActorOid { get; init; }
+    public required string ActorTid { get; init; }
     public long? AuthTime { get; init; }
     public string? AmrSummary { get; init; }
     public string? AcrsSummary { get; init; }

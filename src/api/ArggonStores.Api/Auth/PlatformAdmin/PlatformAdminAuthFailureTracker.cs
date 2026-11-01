@@ -77,9 +77,9 @@ public sealed class PlatformAdminAuthFailureTracker
         {
             lock (entry.Gate)
             {
-                // Successful auth clears the failure streak but does not lift an active lockout early.
-                if (entry.LockedUntil is null)
-                    entry.Failures.Clear();
+                // Valid PlatformAdmin auth clears failures and lifts IP lockout (Security P2-3).
+                entry.Failures.Clear();
+                entry.LockedUntil = null;
             }
         }
     }

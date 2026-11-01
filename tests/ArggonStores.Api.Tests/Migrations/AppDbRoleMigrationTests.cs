@@ -85,6 +85,12 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "TRUNCATE \"StoreLegalHoldEvents\";");
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeStepAudits\";");
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeAuthorizations\";");
+
+        // #1093 S4 — PlatformAudits insert-only (Data low).
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformAudits\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"PlatformAudits\" SET \"Reason\" = \"Reason\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformAudits\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformAudits\";");
     }
 
     [Fact]

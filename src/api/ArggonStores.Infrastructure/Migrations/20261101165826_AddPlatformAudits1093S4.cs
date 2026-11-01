@@ -22,6 +22,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     AtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     ActorOid = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    ActorTid = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Action = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     ResourceType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     ResourceId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -42,6 +43,11 @@ namespace ArggonStores.Infrastructure.Migrations
                 name: "IX_PlatformAudits_ActorOid",
                 table: "PlatformAudits",
                 column: "ActorOid");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PlatformAudits_ActorTid",
+                table: "PlatformAudits",
+                column: "ActorTid");
 
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformAudits_AtUtc",

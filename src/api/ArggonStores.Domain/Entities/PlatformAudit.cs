@@ -16,6 +16,8 @@ public sealed class PlatformAudit
     public DateTime AtUtc { get; private set; }
     /// <summary>Entra object id (oid) — never email/name.</summary>
     public string ActorOid { get; private set; } = string.Empty;
+    /// <summary>Entra tenant id (tid) — F12 forensic pin (Security P2-1 / Architect H2).</summary>
+    public string ActorTid { get; private set; } = string.Empty;
     public string Action { get; private set; } = string.Empty;
     public string ResourceType { get; private set; } = string.Empty;
     public string ResourceId { get; private set; } = string.Empty;
@@ -45,6 +47,7 @@ public sealed class PlatformAudit
     public static PlatformAudit Create(
         DateTime atUtc,
         string actorOid,
+        string actorTid,
         string action,
         string resourceType,
         string resourceId,
@@ -58,6 +61,8 @@ public sealed class PlatformAudit
     {
         if (string.IsNullOrWhiteSpace(actorOid))
             throw new DomainValidationException("ActorOid is required.");
+        if (string.IsNullOrWhiteSpace(actorTid))
+            throw new DomainValidationException("ActorTid is required.");
         if (string.IsNullOrWhiteSpace(action))
             throw new DomainValidationException("Action is required.");
         if (string.IsNullOrWhiteSpace(resourceType))
@@ -74,6 +79,7 @@ public sealed class PlatformAudit
             Id = Guid.NewGuid(),
             AtUtc = DateTime.SpecifyKind(atUtc, DateTimeKind.Utc),
             ActorOid = actorOid.Trim(),
+            ActorTid = actorTid.Trim(),
             Action = action.Trim(),
             ResourceType = resourceType.Trim(),
             ResourceId = resourceId.Trim(),
