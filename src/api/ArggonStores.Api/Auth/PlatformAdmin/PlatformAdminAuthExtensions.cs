@@ -36,6 +36,7 @@ public static class PlatformAdminAuthExtensions
         services.AddSingleton<IAuthorizationHandler, RequireRecentStepUpAuthorizationHandler>();
         services.AddSingleton<PlatformAdminAuthFailureTracker>();
         services.AddSingleton<PlatformAdminWriteRateLimiter>();
+        services.AddSingleton<IPlatformAdminWriteRateLimiter>(sp => sp.GetRequiredService<PlatformAdminWriteRateLimiter>());
 
         authentication.AddJwtBearer(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
         {

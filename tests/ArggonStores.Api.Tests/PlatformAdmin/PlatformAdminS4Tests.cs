@@ -308,7 +308,9 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
         };
 
         var response = await client.PutAsJsonAsync($"/api/platform-admin/products/{PlatformProductId}", body);
-        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var payload = await response.Content.ReadAsStringAsync();
+        Assert.Contains("23505", payload, StringComparison.Ordinal);
 
         await using (var nameCmd = new NpgsqlCommand(
             """SELECT "Name", "Barcode" FROM "Products" WHERE "Id" = @id""", conn))

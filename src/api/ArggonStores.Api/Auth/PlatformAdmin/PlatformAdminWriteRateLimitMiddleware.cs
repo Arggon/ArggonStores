@@ -7,6 +7,8 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 /// <summary>
 /// #1093 S4 / F15 — post-auth write budget for PlatformAdmin state-changing routes.
 /// Must run after <c>UseAuthorization</c> so the partition key is the validated oid (P2-2).
+/// Partition is oid-only (Architect H2); missing oid skips the budget rather than falling back to IP.
+/// Unexpected <c>AcquireAsync</c> faults fail open (Architect H1): log + continue, never 500 the write surface.
 /// </summary>
 public sealed class PlatformAdminWriteRateLimitMiddleware
 {
@@ -19,7 +21,7 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
 
     public async Task InvokeAsync(
         HttpContext context,
-        PlatformAdminWriteRateLimiter limiter,
+        IPlatformAdminWriteRateLimiter limiter,
         IOptionsMonitor<PlatformAdminOptions> optionsMonitor,
         IConfiguration configuration,
         ILogger<PlatformAdminWriteRateLimitMiddleware> logger)
@@ -52,9 +54,17 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
 
         var oid = context.User.FindFirstValue(PlatformAdminAuthDefaults.ObjectIdClaimType)
             ?? context.User.FindFirstValue(PlatformAdminAuthDefaults.ObjectIdClaimTypeMapped);
-        var partition = !string.IsNullOrWhiteSpace(oid)
-            ? "oid:" + oid
-            : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        if (string.IsNullOrWhiteSpace(oid))
+        {
+            // Architect H2 — oid-only partition; no IP fallback. BuildActor still requires oid on writes.
+            logger.LogWarning(
+                "PlatformAdmin write rate limit skipped: authenticated principal missing oid (path={Path}).",
+                path.Value);
+            await _next(context);
+            return;
+        }
+
+        var partition = "oid:" + oid;
 
         var section = configuration.GetSection("RateLimiting:PlatformAdminWrite");
         var permitLimit = section.GetValue("PermitLimit", 20);
@@ -66,26 +76,44 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
             ? TimeSpan.FromSeconds(windowSeconds)
             : TimeSpan.FromMinutes(windowMinutes > 0 ? windowMinutes : 15);
 
-        using var lease = await limiter.AcquireAsync(
-            "pa-write:" + partition,
-            permitLimit,
-            window,
-            context.RequestAborted);
-
-        if (!lease.IsAcquired)
+        RateLimitLease? lease = null;
+        try
         {
-            logger.LogInformation(
-                "PlatformAdmin write rejected by rate limit (path={Path}, partition={Partition}).",
-                path.Value,
-                partition.StartsWith("oid:", StringComparison.Ordinal) ? "oid" : partition);
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            var retryAfterSeconds = (int)Math.Max(1, window.TotalSeconds);
-            if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                retryAfterSeconds = (int)Math.Max(1, retryAfter.TotalSeconds);
-            context.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+            lease = await limiter.AcquireAsync(
+                "pa-write:" + partition,
+                permitLimit,
+                window,
+                context.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Architect H1 — explicit fail-open: limiter infrastructure faults must not 500
+            // the admin write surface. Prefer allowing the write (authz already passed) over
+            // turning a process-local store glitch into an outage for stewards.
+            logger.LogWarning(
+                ex,
+                "PlatformAdmin write rate limiter failed open after AcquireAsync fault (path={Path}).",
+                path.Value);
+            await _next(context);
             return;
         }
 
-        await _next(context);
+        using (lease)
+        {
+            if (!lease.IsAcquired)
+            {
+                logger.LogInformation(
+                    "PlatformAdmin write rejected by rate limit (path={Path}, partition=oid).",
+                    path.Value);
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                var retryAfterSeconds = (int)Math.Max(1, window.TotalSeconds);
+                if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    retryAfterSeconds = (int)Math.Max(1, retryAfter.TotalSeconds);
+                context.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+                return;
+            }
+
+            await _next(context);
+        }
     }
 }

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Products;
+using Microsoft.EntityFrameworkCore;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -18,17 +20,20 @@ public sealed class PlatformCatalogService : IPlatformCatalogService
     private readonly ICategoryRepository _categoryRepository;
     private readonly IPlatformAuditRepository _auditRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
 
     public PlatformCatalogService(
         IProductRepository productRepository,
         ICategoryRepository categoryRepository,
         IPlatformAuditRepository auditRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IDbExceptionInspector dbExceptionInspector)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
         _auditRepository = auditRepository;
         _unitOfWork = unitOfWork;
+        _dbExceptionInspector = dbExceptionInspector;
     }
 
     public async Task<PlatformProductDto?> UpdatePlatformProductAsync(
@@ -89,7 +94,16 @@ public sealed class PlatformCatalogService : IPlatformCatalogService
                 afterJson: afterJson);
 
             await _auditRepository.AddAsync(audit, ct);
-            await _unitOfWork.SaveChangesAsync(ct);
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
+            {
+                throw new PlatformCatalogConflictException(
+                    "A product with this barcode already exists.",
+                    ex);
+            }
             await _productRepository.InvalidateProductCacheAsync(ct);
 
             return new PlatformProductDto

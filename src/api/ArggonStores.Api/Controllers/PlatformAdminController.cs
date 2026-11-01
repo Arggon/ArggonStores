@@ -72,6 +72,7 @@ public sealed class PlatformAdminController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<PlatformProductDto>> UpdatePlatformProduct(
         Guid id,
@@ -89,6 +90,11 @@ public sealed class PlatformAdminController : ControllerBase
         catch (CatalogOwnershipException)
         {
             return Forbid();
+        }
+        catch (PlatformCatalogConflictException ex)
+        {
+            _logger.LogWarning(ex, "Platform catalog edit conflict for product {ProductId}", id);
+            return Conflict(new { sqlState = ex.SqlState, detail = ex.Message });
         }
         catch (DomainValidationException ex)
         {

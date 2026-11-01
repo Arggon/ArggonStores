@@ -22,9 +22,6 @@ internal static class RateLimitPolicies
     public const string DataExport = "DataExportPolicy";
     public const string BillingPreapproval = "BillingPreapprovalPolicy";
 
-    /// <summary>#1093 S4 / F15 — per-principal budget on PlatformAdmin state-changing routes.</summary>
-    public const string PlatformAdminWrite = "PlatformAdminWritePolicy";
-
     /// <summary>Fallback policy reported on rejections when the endpoint carries no explicit policy.</summary>
     public const string Default = Login;
 }
