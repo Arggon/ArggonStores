@@ -8,8 +8,10 @@ using System.Text.Json;
 using ArggonStores.Api.Auth.PlatformAdmin;
 using ArggonStores.Application.PlatformAdmin;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Tests.Common;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
@@ -275,6 +277,32 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
 
 
     [Fact]
+    public async Task F15_AuthLockout_FurtherBadAttemptFromLockedIp_Returns429()
+    {
+        await using var factory = CreateFactory(new Dictionary<string, string?>
+        {
+            ["PlatformAdmin:AuthFailureLimit"] = "3",
+            ["PlatformAdmin:AuthFailureWindowMinutes"] = "15",
+            ["PlatformAdmin:AuthLockoutMinutes"] = "15",
+        });
+        using var client = factory.CreateClient();
+
+        for (var i = 0; i < 3; i++)
+        {
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", "not-a-valid-jwt");
+            var failed = await client.GetAsync("/api/platform-admin/ping");
+            Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
+        }
+
+        // Security optional — once the IP is locked, another bad attempt is 429 (not another 401).
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
+        var locked = await client.GetAsync("/api/platform-admin/ping");
+        Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+    }
+
+    [Fact]
     public async Task A6_CatalogEdit_RollsBackProductAndAudit_OnUniqueBarcodeConflict()
     {
         var otherId = Guid.Parse("95555555-5555-5555-5555-555555555551");
@@ -307,10 +335,31 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Reason = "force unique barcode conflict for atomicity",
         };
 
+        // Exception path: typed conflict wraps the unique violation (23505); not exposed over HTTP.
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<IPlatformCatalogService>();
+            var actor = new PlatformAuditActor
+            {
+                ActorOid = ActorOid,
+                ActorTid = TenantId,
+                AuthTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                AmrSummary = "mfa",
+                AcrsSummary = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext,
+                CorrelationId = Guid.NewGuid(),
+            };
+            var conflict = await Assert.ThrowsAsync<PlatformCatalogConflictException>(
+                () => catalog.UpdatePlatformProductAsync(PlatformProductId, body, actor));
+            Assert.Equal(PlatformCatalogConflictException.UniqueViolationSqlState, conflict.SqlState);
+            var postgres = Assert.IsType<PostgresException>(conflict.GetBaseException());
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        }
+
         var response = await client.PutAsJsonAsync($"/api/platform-admin/products/{PlatformProductId}", body);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var payload = await response.Content.ReadAsStringAsync();
-        Assert.Contains("23505", payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("23505", payload, StringComparison.Ordinal);
+        Assert.Contains("Intentá", payload, StringComparison.Ordinal);
 
         await using (var nameCmd = new NpgsqlCommand(
             """SELECT "Name", "Barcode" FROM "Products" WHERE "Id" = @id""", conn))

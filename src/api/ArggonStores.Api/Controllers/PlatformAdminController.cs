@@ -94,7 +94,8 @@ public sealed class PlatformAdminController : ControllerBase
         catch (PlatformCatalogConflictException ex)
         {
             _logger.LogWarning(ex, "Platform catalog edit conflict for product {ProductId}", id);
-            return Conflict(new { sqlState = ex.SqlState, detail = ex.Message });
+            // Generic voseo copy only — never echo Postgres sqlState / constraint names (leak).
+            return Conflict(ex.Message);
         }
         catch (DomainValidationException ex)
         {

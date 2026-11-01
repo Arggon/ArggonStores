@@ -101,7 +101,7 @@ public sealed class PlatformCatalogService : IPlatformCatalogService
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
                 throw new PlatformCatalogConflictException(
-                    "A product with this barcode already exists.",
+                    "Ya existe un producto con ese código de barras. Intentá con otro.",
                     ex);
             }
             await _productRepository.InvalidateProductCacheAsync(ct);
