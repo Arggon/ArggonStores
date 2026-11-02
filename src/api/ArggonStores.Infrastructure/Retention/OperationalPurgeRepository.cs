@@ -105,16 +105,27 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
             .OrderBy(a => a.ExpiresAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public async Task AddAuthorizationAsync(
+        OperationalPurgeAuthorization authorization,
+        CancellationToken cancellationToken = default) =>
+        await _db.OperationalPurgeAuthorizations.AddAsync(authorization, cancellationToken);
+
     public async Task<bool> TryConsumeAuthorizationAsync(
         Guid authorizationId,
+        Guid storeId,
         Guid runId,
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
-        // Atomic consume: only an unexpired, unconsumed row matches (Security P2-1).
+        // Atomic consume: unexpired, unconsumed, StoreId-bound (Security P2-1 + P3).
+        // Ambient ITenantScoped filter also scopes StoreId under RunAs; explicit bind is defense in depth.
         var utc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
         var updated = await _db.OperationalPurgeAuthorizations
-            .Where(a => a.Id == authorizationId && a.ConsumedAt == null && a.ExpiresAt > utc)
+            .Where(a =>
+                a.Id == authorizationId
+                && a.StoreId == storeId
+                && a.ConsumedAt == null
+                && a.ExpiresAt > utc)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(a => a.ConsumedAt, utc).SetProperty(a => a.RunId, runId),
                 cancellationToken);

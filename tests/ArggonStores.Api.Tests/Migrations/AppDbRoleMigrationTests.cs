@@ -74,9 +74,11 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeAuthorizations\";") >= 0);
-        // Security P2 (#1087): no minting until 1003b-auth — INSERT revoked; consume uses SELECT + UPDATE(ConsumedAt, RunId).
-        await AssertDeniedAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" (\"Id\", \"StoreId\", \"ApprovedBy\", \"ApprovedAt\", \"ExpiresAt\", \"Reason\") VALUES ('00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000002'::uuid, '00000000-0000-0000-0000-000000000003'::uuid, now(), now() + interval '1 hour', 'x');");
+        // #1003b-auth / F20: INSERT granted for PlatformAdmin mint; DELETE still denied; consume UPDATE only.
+        await ExecAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" SELECT * FROM \"OperationalPurgeAuthorizations\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeAuthorizations\" WHERE false;");
+        // Non-consume column UPDATE blocked by trigger (Security P3).
+        await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeAuthorizations\" SET \"Reason\" = \"Reason\" WHERE false;");
 
         // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
         await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingCharges\";");
@@ -182,7 +184,6 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
     [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
-    [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
     [InlineData("dsq", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;", "default privileges for arggon_app on sequences in public")]

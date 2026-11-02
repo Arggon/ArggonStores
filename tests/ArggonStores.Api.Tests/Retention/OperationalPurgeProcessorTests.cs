@@ -631,8 +631,11 @@ public class OperationalPurgeProcessorTests
         public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
 
-        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
-            _inner.TryConsumeAuthorizationAsync(authorizationId, runId, nowUtc, cancellationToken);
+        public Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default) =>
+            _inner.AddAuthorizationAsync(authorization, cancellationToken);
+
+        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);
 
         public Task<IReadOnlyDictionary<string, int>> ArchiveFiscalAsync(Guid storeId, string? storeCuit, string? storeLegalName, string? storeBillingAddress, DateOnly fiscalYearEnd, DateOnly retainUntil, DateTime archivedAtUtc, CancellationToken cancellationToken = default) =>
             _inner.ArchiveFiscalAsync(storeId, storeCuit, storeLegalName, storeBillingAddress, fiscalYearEnd, retainUntil, archivedAtUtc, cancellationToken);
@@ -698,8 +701,11 @@ public class OperationalPurgeProcessorTests
         public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
 
-        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
-            _inner.TryConsumeAuthorizationAsync(authorizationId, runId, nowUtc, cancellationToken);
+        public Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default) =>
+            _inner.AddAuthorizationAsync(authorization, cancellationToken);
+
+        public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);
 
         public Task<IReadOnlyDictionary<string, int>> ArchiveFiscalAsync(Guid storeId, string? storeCuit, string? storeLegalName, string? storeBillingAddress, DateOnly fiscalYearEnd, DateOnly retainUntil, DateTime archivedAtUtc, CancellationToken cancellationToken = default) =>
             _inner.ArchiveFiscalAsync(storeId, storeCuit, storeLegalName, storeBillingAddress, fiscalYearEnd, retainUntil, archivedAtUtc, cancellationToken);

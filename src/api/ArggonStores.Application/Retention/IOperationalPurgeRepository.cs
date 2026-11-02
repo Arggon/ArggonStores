@@ -39,12 +39,17 @@ public interface IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Insert a newly minted authorization (1003b-auth). Call under RunAs(storeId).</summary>
+    Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default);
+
     /// <summary>
-    /// Atomically consume <paramref name="authorizationId"/> for <paramref name="runId"/>.
-    /// Returns false if already consumed/expired/missing.
+    /// Atomically consume <paramref name="authorizationId"/> for <paramref name="runId"/>
+    /// under the ambient tenant (StoreId filter) plus explicit StoreId bind (Security P3).
+    /// Returns false if already consumed/expired/missing/wrong store.
     /// </summary>
     Task<bool> TryConsumeAuthorizationAsync(
         Guid authorizationId,
+        Guid storeId,
         Guid runId,
         DateTime nowUtc,
         CancellationToken cancellationToken = default);

@@ -37,11 +37,13 @@ public sealed class PlatformAudit
     public static class Actions
     {
         public const string CatalogProductUpdate = "catalog.product.update";
+        public const string OperationalPurgeAuthorize = "retention.operational-purge.authorize";
     }
 
     public static class ResourceTypes
     {
         public const string Product = "Product";
+        public const string OperationalPurgeAuthorization = "OperationalPurgeAuthorization";
     }
 
     public static PlatformAudit Create(

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using ArggonStores.Api.Auth.PlatformAdmin;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Application.PlatformAdmin;
+using ArggonStores.Application.Retention;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,13 +25,16 @@ namespace ArggonStores.Api.Controllers;
 public sealed class PlatformAdminController : ControllerBase
 {
     private readonly IPlatformCatalogService _catalog;
+    private readonly IOperationalPurgeAuthorizationService _purgeAuthorizations;
     private readonly ILogger<PlatformAdminController> _logger;
 
     public PlatformAdminController(
         IPlatformCatalogService catalog,
+        IOperationalPurgeAuthorizationService purgeAuthorizations,
         ILogger<PlatformAdminController> logger)
     {
         _catalog = catalog;
+        _purgeAuthorizations = purgeAuthorizations;
         _logger = logger;
     }
 
@@ -100,6 +104,41 @@ public sealed class PlatformAdminController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Platform catalog edit rejected for product {ProductId}", id);
+            return BadRequest(ex.Message);
+        }
+    }
+
+
+    /// <summary>
+    /// #1003b-auth / F20 — mint a single-use operational-purge authorization for one store.
+    /// Requires PlatformAdmin + RequireRecentStepUp; rate-limited by PlatformAdminWriteRateLimitMiddleware.
+    /// Writes a PlatformAudits row in the same transaction. Mint runs under RunAs(storeId).
+    /// </summary>
+    [HttpPost("stores/{storeId:guid}/operational-purge-authorizations")]
+    [ProducesResponseType(typeof(OperationalPurgeAuthorizationDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<OperationalPurgeAuthorizationDto>> CreateOperationalPurgeAuthorization(
+        Guid storeId,
+        [FromBody] CreateOperationalPurgeAuthorizationRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var actor = BuildActor();
+            var created = await _purgeAuthorizations.CreateAsync(storeId, request, actor, cancellationToken);
+            if (created is null)
+                return NotFound();
+            return Created(
+                $"/api/platform-admin/stores/{storeId}/operational-purge-authorizations/{created.Id}",
+                created);
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogWarning(ex, "Operational purge authorization rejected for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
