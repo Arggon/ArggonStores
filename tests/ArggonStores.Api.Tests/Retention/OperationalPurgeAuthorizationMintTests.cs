@@ -279,6 +279,287 @@ public class OperationalPurgeAuthorizationMintTests
         }
     }
 
+    [Fact]
+    public async Task ReasonOver128_Returns400()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
+
+        var response = await client.PostAsJsonAsync(
+            MintPath(StoreId),
+            new CreateOperationalPurgeAuthorizationRequest { Reason = new string('r', 129) });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """SELECT count(*) FROM "OperationalPurgeAuthorizations";""", conn);
+        Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+    }
+
+    [Fact]
+    public async Task EmptyReason_Returns400()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
+
+        var response = await client.PostAsJsonAsync(
+            MintPath(StoreId),
+            new CreateOperationalPurgeAuthorizationRequest { Reason = "   " });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task WriteRateLimit_OnMintRoute_Returns429()
+    {
+        await using var factory = CreateFactory(new Dictionary<string, string?>
+        {
+            ["RateLimiting:PlatformAdminWrite:PermitLimit"] = "2",
+            ["RateLimiting:PlatformAdminWrite:WindowMinutes"] = "15",
+        });
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync(MintPath(StoreId), new { reason = "r1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync(MintPath(StoreId), new { reason = "r2" })).StatusCode);
+        var third = await client.PostAsJsonAsync(MintPath(StoreId), new { reason = "r3" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.True(third.Headers.Contains("Retry-After"));
+    }
+
+    [Fact]
+    public async Task F19_KillSwitchOff_MintReturns404()
+    {
+        await using var factory = CreateFactory(new Dictionary<string, string?>
+        {
+            ["PlatformAdmin:Enabled"] = "false",
+        });
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
+
+        var response = await client.PostAsJsonAsync(
+            MintPath(StoreId),
+            new CreateOperationalPurgeAuthorizationRequest { Reason = "ops-ack" });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A2_AdminTokenWithStoreId_RejectedOnMint()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid, storeId: StoreId));
+
+        var response = await client.PostAsJsonAsync(
+            MintPath(StoreId),
+            new CreateOperationalPurgeAuthorizationRequest { Reason = "ops-ack" });
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401/403 for admin+StoreId on mint, got {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task AppRole_RawInsert_Denied_AfterHarden()
+    {
+        // Open as a login that is only in arggon_app (same pattern as AppDbRoleMigrationTests).
+        var login = "app_mint_" + Guid.NewGuid().ToString("N")[..8];
+        const string password = "app-mint-harden";
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            await using var create = new NpgsqlCommand($"""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{login}') THEN
+                        CREATE ROLE {login} LOGIN PASSWORD '{password}' IN ROLE arggon_app;
+                    END IF;
+                END $$;
+                """, owner);
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(_fixture.ConnectionString)
+            {
+                Username = login,
+                Password = password,
+                Pooling = false,
+            };
+            await using var app = new NpgsqlConnection(builder.ConnectionString);
+            await app.OpenAsync();
+            await using var cmd = new NpgsqlCommand("""
+                INSERT INTO "OperationalPurgeAuthorizations"
+                    ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+                VALUES (gen_random_uuid(), @storeId, gen_random_uuid(), now(), now() + interval '24 hours', 'forged');
+                """, app);
+            cmd.Parameters.AddWithValue("storeId", StoreId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
+        }
+        finally
+        {
+            await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+            await owner.OpenAsync();
+            await using var drop = new NpgsqlCommand($"DROP OWNED BY {login}; DROP ROLE {login};", owner);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+
+    [Fact]
+    public async Task OwnerInsert_ViolatingExpiresAtCheck_IsRejected()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO "OperationalPurgeAuthorizations"
+                ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+            VALUES (
+                gen_random_uuid(), @storeId, @approvedBy,
+                now(), now() + interval '48 hours', 'too-long-ttl');
+            """, conn);
+        cmd.Parameters.AddWithValue("storeId", StoreId);
+        cmd.Parameters.AddWithValue("approvedBy", Guid.Parse(ActorOid));
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.CheckViolation, ex.SqlState);
+    }
+
+    [Fact]
+    public async Task OwnerInsert_ViolatingReasonMaxLenCheck_IsRejected()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO "OperationalPurgeAuthorizations"
+                ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+            VALUES (
+                gen_random_uuid(), @storeId, @approvedBy,
+                now(), now() + interval '24 hours', @reason);
+            """, conn);
+        cmd.Parameters.AddWithValue("storeId", StoreId);
+        cmd.Parameters.AddWithValue("approvedBy", Guid.Parse(ActorOid));
+        cmd.Parameters.AddWithValue("reason", new string('x', 129));
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        // varchar(128) rejects first (22001); CHECK is belt if the column is widened later.
+        Assert.True(
+            ex.SqlState is PostgresErrorCodes.CheckViolation or PostgresErrorCodes.StringDataRightTruncation,
+            $"Expected CHECK or truncation rejection, got {ex.SqlState}");
+    }
+
+    [Fact]
+    public async Task MintFunction_AsAppRole_Sets24hExpiry_WritesAudit_RejectsLongReason()
+    {
+        var login = "app_fn_" + Guid.NewGuid().ToString("N")[..8];
+        const string password = "app-mint-fn";
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            await using var create = new NpgsqlCommand($"""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{login}') THEN
+                        CREATE ROLE {login} LOGIN PASSWORD '{password}' IN ROLE arggon_app;
+                    END IF;
+                END $$;
+                """, owner);
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(_fixture.ConnectionString)
+            {
+                Username = login,
+                Password = password,
+                Pooling = false,
+            };
+            await using var app = new NpgsqlConnection(builder.ConnectionString);
+            await app.OpenAsync();
+
+            await using (var bad = new NpgsqlCommand(
+                """
+                SELECT * FROM public.purge_authorization_mint(
+                    @storeId, @reason, @oid, @tid, NULL, NULL, NULL, gen_random_uuid());
+                """, app))
+            {
+                bad.Parameters.AddWithValue("storeId", StoreId);
+                bad.Parameters.AddWithValue("reason", new string('y', 129));
+                bad.Parameters.AddWithValue("oid", ActorOid);
+                bad.Parameters.AddWithValue("tid", TenantId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => bad.ExecuteReaderAsync());
+                Assert.Equal("22023", ex.SqlState);
+            }
+
+            Guid authId;
+            Guid auditId;
+            DateTime approvedAt;
+            DateTime expiresAt;
+            await using (var ok = new NpgsqlCommand(
+                """
+                SELECT "AuthorizationId", "AuditId", "ApprovedAt", "ExpiresAt", "ApprovedBy"
+                FROM public.purge_authorization_mint(
+                    @storeId, @reason, @oid, @tid, 1730000000, 'mfa', 'acr', gen_random_uuid());
+                """, app))
+            {
+                ok.Parameters.AddWithValue("storeId", StoreId);
+                ok.Parameters.AddWithValue("reason", "fn-mint");
+                ok.Parameters.AddWithValue("oid", ActorOid);
+                ok.Parameters.AddWithValue("tid", TenantId);
+                await using var reader = await ok.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                authId = reader.GetGuid(0);
+                auditId = reader.GetGuid(1);
+                approvedAt = reader.GetDateTime(2);
+                expiresAt = reader.GetDateTime(3);
+                Assert.Equal(Guid.Parse(ActorOid), reader.GetGuid(4));
+                Assert.Equal(approvedAt.AddHours(24), expiresAt);
+            }
+
+            await using var verify = new NpgsqlConnection(_fixture.ConnectionString);
+            await verify.OpenAsync();
+            await using (var cmd = new NpgsqlCommand(
+                """SELECT "Reason", "ExpiresAt" - "ApprovedAt" FROM "OperationalPurgeAuthorizations" WHERE "Id" = @id;""",
+                verify))
+            {
+                cmd.Parameters.AddWithValue("id", authId);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("fn-mint", reader.GetString(0));
+                Assert.Equal(TimeSpan.FromHours(24), reader.GetTimeSpan(1));
+            }
+
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT "Action", "ResourceId", "ActorOid"
+                FROM "PlatformAudits" WHERE "Id" = @id;
+                """, verify))
+            {
+                cmd.Parameters.AddWithValue("id", auditId);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal(PlatformAudit.Actions.OperationalPurgeAuthorize, reader.GetString(0));
+                Assert.Equal(authId.ToString("D"), reader.GetString(1));
+                Assert.Equal(ActorOid, reader.GetString(2));
+            }
+        }
+        finally
+        {
+            await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+            await owner.OpenAsync();
+            await using var drop = new NpgsqlCommand($"DROP OWNED BY {login}; DROP ROLE {login};", owner);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private async Task<Guid> SeedAuthorizationAsync(Guid storeId, DateTime approvedAtUtc, string reason)
     {
         // Owner connection — bypasses app-role path for fixture setup of edge cases.
@@ -312,7 +593,8 @@ public class OperationalPurgeAuthorizationMintTests
         bool includeMfaAmr = true,
         bool includeAcr = true,
         bool includeAuthTime = true,
-        bool includeGroup = true)
+        bool includeGroup = true,
+        Guid? storeId = null)
     {
         var now = DateTime.UtcNow;
         var nbf = now.AddMinutes(-1);
@@ -324,6 +606,8 @@ public class OperationalPurgeAuthorizationMintTests
             new("oid", oid ?? ActorOid),
             new(JwtRegisteredClaimNames.Iat, Epoch(nbf), ClaimValueTypes.Integer64),
         };
+        if (storeId is Guid sid)
+            claims.Add(new Claim("StoreId", sid.ToString()));
         if (includeAuthTime)
             claims.Add(new Claim(PlatformAdminAuthDefaults.AuthTimeClaimType, Epoch(at), ClaimValueTypes.Integer64));
         if (includeMfaAmr)

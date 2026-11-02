@@ -39,8 +39,20 @@ public interface IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Insert a newly minted authorization (1003b-auth). Call under RunAs(storeId).</summary>
-    Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Mint via migrator-owned <c>purge_authorization_mint</c> (SECURITY DEFINER). Call under
+    /// <c>RunAs(storeId)</c>. Sets ApprovedAt/ExpiresAt and writes PlatformAudits in the same call.
+    /// </summary>
+    Task<OperationalPurgeAuthorizationMintResult> MintAuthorizationAsync(
+        Guid storeId,
+        string reason,
+        string actorOid,
+        string actorTid,
+        long? authTime,
+        string? amrSummary,
+        string? acrsSummary,
+        Guid correlationId,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically consume <paramref name="authorizationId"/> for <paramref name="runId"/>
@@ -96,6 +108,14 @@ public interface IOperationalPurgeRepository
 
     Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Result of <c>purge_authorization_mint</c>.</summary>
+public sealed record OperationalPurgeAuthorizationMintResult(
+    Guid AuthorizationId,
+    Guid AuditId,
+    DateTime ApprovedAt,
+    DateTime ExpiresAt,
+    Guid ApprovedBy);
 
 /// <summary>Result of a gated delete batch.</summary>
 public sealed record DestructiveBatchResult(bool GatePassed, string? GateErrorCode, int Deleted);

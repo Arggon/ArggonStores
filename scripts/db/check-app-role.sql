@@ -11,8 +11,10 @@
 --     REVOKE CREATE ON SCHEMA public FROM PUBLIC there)
 --   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
--- It also fails when any SECURITY DEFINER function exists in schema public (EXECUTE is
--- granted to PUBLIC by default, so the app could run code with the owner's rights).
+-- It also fails when any SECURITY DEFINER function exists in schema public except the
+-- allowlisted migrator-owned mint helper public.purge_authorization_mint (pinned
+-- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
+-- arggon_app). Raw INSERT on OperationalPurgeAuthorizations is denied for the app role.
 -- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
 -- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
@@ -94,6 +96,7 @@ BEGIN
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
+                         ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
                          ('__EFMigrationsHistory', 'INSERT'), ('__EFMigrationsHistory', 'UPDATE'),
@@ -129,11 +132,64 @@ BEGIN
           AND a.privilege_type NOT IN ('SELECT', 'INSERT')
     );
 
+    -- Allowlist: only purge_authorization_mint may be SECURITY DEFINER, with pinned search_path
+    -- and EXECUTE revoked from PUBLIC / granted to arggon_app.
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))
         FROM pg_proc p
-        WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname <> 'purge_authorization_mint'
     );
+
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER mint public.%I missing pinned search_path=pg_catalog, public', p.proname)
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname = 'purge_authorization_mint'
+          AND NOT (
+              p.proconfig IS NOT NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM unnest(p.proconfig) cfg
+                  WHERE cfg IN (
+                      'search_path=pg_catalog, public',
+                      'search_path=pg_catalog,public'
+                  )
+              )
+          )
+    );
+
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER mint public.%I is executable by PUBLIC', p.proname)
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname = 'purge_authorization_mint'
+          AND has_function_privilege('public', p.oid, 'EXECUTE')
+    );
+
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER mint public.%I is not executable by arggon_app', p.proname)
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname = 'purge_authorization_mint'
+          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
+          AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
+    );
+
+    -- Fail closed if the allowlisted mint is missing entirely once OperationalPurgeAuthorizations exists.
+    IF to_regclass('public."OperationalPurgeAuthorizations"') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p
+           WHERE p.pronamespace = 'public'::regnamespace
+             AND p.proname = 'purge_authorization_mint'
+             AND p.prosecdef
+       ) THEN
+        problems := problems || ARRAY['SECURITY DEFINER mint public.purge_authorization_mint is missing'];
+    END IF;
 
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');

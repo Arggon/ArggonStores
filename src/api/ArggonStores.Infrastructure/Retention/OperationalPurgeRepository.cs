@@ -1,4 +1,6 @@
 using ArggonStores.Domain.Retention;
+using ArggonStores.Domain.Exceptions;
+using Npgsql;
 using ArggonStores.Application.Retention;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -105,10 +107,72 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
             .OrderBy(a => a.ExpiresAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task AddAuthorizationAsync(
-        OperationalPurgeAuthorization authorization,
-        CancellationToken cancellationToken = default) =>
-        await _db.OperationalPurgeAuthorizations.AddAsync(authorization, cancellationToken);
+    public async Task<OperationalPurgeAuthorizationMintResult> MintAuthorizationAsync(
+        Guid storeId,
+        string reason,
+        string actorOid,
+        string actorTid,
+        long? authTime,
+        string? amrSummary,
+        string? acrsSummary,
+        Guid correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        // SECURITY DEFINER mint — arggon_app has EXECUTE only, no table INSERT (Security P2).
+        try
+        {
+            var rows = await _db.Database
+                .SqlQuery<OperationalPurgeAuthorizationMintRow>(
+                    $"""
+                    SELECT *
+                    FROM public.purge_authorization_mint(
+                        {storeId},
+                        {reason},
+                        {actorOid},
+                        {actorTid},
+                        {authTime},
+                        {amrSummary},
+                        {acrsSummary},
+                        {correlationId})
+                    """)
+                .ToListAsync(cancellationToken);
+
+            var row = rows.Single();
+            return new OperationalPurgeAuthorizationMintResult(
+                row.AuthorizationId,
+                row.AuditId,
+                DateTime.SpecifyKind(row.ApprovedAt, DateTimeKind.Utc),
+                DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc),
+                row.ApprovedBy);
+        }
+        catch (Exception ex) when (ex.GetBaseException() is PostgresException pg)
+        {
+            if (pg.SqlState == "P0002"
+                || (pg.MessageText?.Contains("Store not found", StringComparison.Ordinal) == true))
+            {
+                throw new DomainValidationException("Store not found.");
+            }
+
+            if (pg.SqlState == "22023")
+            {
+                throw new DomainValidationException(
+                    string.IsNullOrWhiteSpace(pg.MessageText)
+                        ? "Reason is required and must be ≤128 chars."
+                        : pg.MessageText);
+            }
+
+            throw;
+        }
+    }
+
+    private sealed class OperationalPurgeAuthorizationMintRow
+    {
+        public Guid AuthorizationId { get; set; }
+        public Guid AuditId { get; set; }
+        public DateTime ApprovedAt { get; set; }
+        public DateTime ExpiresAt { get; set; }
+        public Guid ApprovedBy { get; set; }
+    }
 
     public async Task<bool> TryConsumeAuthorizationAsync(
         Guid authorizationId,

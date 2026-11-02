@@ -74,11 +74,24 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeAuthorizations\";") >= 0);
-        // #1003b-auth / F20: INSERT granted for PlatformAdmin mint; DELETE still denied; consume UPDATE only.
-        await ExecAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" SELECT * FROM \"OperationalPurgeAuthorizations\" WHERE false;");
+        // #1003b-auth Security P2: INSERT revoked — mint only via purge_authorization_mint.
+        await AssertDeniedAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" SELECT * FROM \"OperationalPurgeAuthorizations\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeAuthorizations\" WHERE false;");
-        // Non-consume column UPDATE blocked by trigger (Security P3).
+        // Non-consume column UPDATE denied by missing column privilege (and trigger if a row existed).
         await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeAuthorizations\" SET \"Reason\" = \"Reason\" WHERE false;");
+        // Mint function: EXECUTE for app, not PUBLIC; SECURITY DEFINER with pinned search_path.
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            """
+            SELECT p.prosecdef AND EXISTS (
+                  SELECT 1 FROM unnest(p.proconfig) cfg
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public'))
+               FROM pg_proc p
+               WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_authorization_mint';
+            """));
 
         // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
         await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingCharges\";");
@@ -183,6 +196,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
     [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
+    [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
@@ -226,6 +240,140 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await using var context = new ArggonStores.Infrastructure.Data.PosDbContext(options);
         Assert.True(await context.Stores.CountAsync() >= 0);
         Assert.True(await context.WebhookEvents.CountAsync() >= 0);
+    }
+
+    [Fact]
+    public async Task Owner_DirectInsert_ViolatingExpiryCheck_IsRejected()
+    {
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        // Ensure a store exists for the FK.
+        var storeCount = await ScalarAsync<long>(owner, """SELECT count(*) FROM "Stores";""");
+        Guid storeId;
+        if (storeCount == 0)
+        {
+            storeId = Guid.Parse("a1111111-1111-1111-1111-111111111111");
+            await ExecAsync(owner, $"""
+                INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
+                VALUES ('{storeId}', 'check-store', 'x', 'check-store-{storeId:N}', true, now(), now());
+                """);
+        }
+        else
+        {
+            storeId = await ScalarAsync<Guid>(owner, """SELECT "Id" FROM "Stores" LIMIT 1;""");
+        }
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, $"""
+            INSERT INTO "OperationalPurgeAuthorizations"
+                ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+            VALUES (
+                gen_random_uuid(),
+                '{storeId}',
+                gen_random_uuid(),
+                now(),
+                now() + interval '10 years',
+                'forged-long-expiry');
+            """));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, ex.SqlState);
+    }
+
+    [Fact]
+    public async Task Owner_DirectInsert_ViolatingReasonLengthCheck_IsRejected()
+    {
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        var storeCount = await ScalarAsync<long>(owner, """SELECT count(*) FROM "Stores";""");
+        Guid storeId;
+        if (storeCount == 0)
+        {
+            storeId = Guid.Parse("a1111111-1111-1111-1111-111111111112");
+            await ExecAsync(owner, $"""
+                INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
+                VALUES ('{storeId}', 'check-store-2', 'x', 'check-store-{storeId:N}', true, now(), now());
+                """);
+        }
+        else
+        {
+            storeId = await ScalarAsync<Guid>(owner, """SELECT "Id" FROM "Stores" LIMIT 1;""");
+        }
+
+        var longReason = new string('x', 129);
+        // varchar(128) may reject before CHECK; either length/string_data or check_violation is fine.
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, $"""
+            INSERT INTO "OperationalPurgeAuthorizations"
+                ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+            VALUES (
+                gen_random_uuid(),
+                '{storeId}',
+                gen_random_uuid(),
+                now(),
+                now() + interval '24 hours',
+                '{longReason}');
+            """));
+        Assert.True(
+            ex.SqlState is PostgresErrorCodes.CheckViolation or PostgresErrorCodes.StringDataRightTruncation,
+            $"Expected check or truncation, got {ex.SqlState}");
+    }
+
+    [Fact]
+    public async Task AppLogin_MintFunction_Always24hAndAudit_RejectsLongReason()
+    {
+        // Need a store for FK / existence check.
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            var existing = await ScalarAsync<long>(owner, """SELECT count(*) FROM "Stores";""");
+            if (existing == 0)
+            {
+                await ExecAsync(owner, """
+                    INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
+                    VALUES ('a1111111-1111-1111-1111-111111111111', 'mint-fn-store', 'x', 'mint-fn-store', true, now(), now());
+                    """);
+            }
+        }
+
+        await using var app = await OpenAsAppLoginAsync();
+        var storeId = await ScalarAsync<Guid>(app, """SELECT "Id" FROM "Stores" LIMIT 1;""");
+        var actorOid = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+        var actorTid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT "AuthorizationId", "AuditId", "ApprovedAt", "ExpiresAt", "ApprovedBy"
+            FROM public.purge_authorization_mint(
+                @storeId, @reason, @oid, @tid, @authTime, @amr, @acrs, @corr)
+            """, app))
+        {
+            cmd.Parameters.AddWithValue("storeId", storeId);
+            cmd.Parameters.AddWithValue("reason", "ops-ack");
+            cmd.Parameters.AddWithValue("oid", actorOid);
+            cmd.Parameters.AddWithValue("tid", actorTid);
+            cmd.Parameters.AddWithValue("authTime", (long)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            cmd.Parameters.AddWithValue("amr", "mfa");
+            cmd.Parameters.AddWithValue("acrs", DBNull.Value);
+            cmd.Parameters.AddWithValue("corr", Guid.NewGuid());
+            await using var reader = await cmd.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            var authId = reader.GetGuid(0);
+            var auditId = reader.GetGuid(1);
+            var approvedAt = reader.GetDateTime(2);
+            var expiresAt = reader.GetDateTime(3);
+            Assert.Equal(approvedAt.AddHours(24), expiresAt);
+            Assert.Equal(Guid.Parse(actorOid), reader.GetGuid(4));
+            await reader.DisposeAsync();
+
+            Assert.Equal(1, await ScalarAsync<long>(app,
+                $"""SELECT count(*) FROM "OperationalPurgeAuthorizations" WHERE "Id" = '{authId}';"""));
+            Assert.Equal(1, await ScalarAsync<long>(app,
+                $"""SELECT count(*) FROM "PlatformAudits" WHERE "Id" = '{auditId}' AND "Action" = 'retention.operational-purge.authorize';"""));
+        }
+
+        var longReason = new string('y', 129);
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(app, $"""
+            SELECT * FROM public.purge_authorization_mint(
+                '{storeId}', '{longReason}', '{actorOid}', '{actorTid}',
+                NULL, NULL, NULL, gen_random_uuid());
+            """));
+        Assert.Equal("22023", ex.SqlState);
     }
 
     private const string AppPassword = "app-853-test";

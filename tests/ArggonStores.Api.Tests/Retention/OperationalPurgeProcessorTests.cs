@@ -631,8 +631,18 @@ public class OperationalPurgeProcessorTests
         public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
 
-        public Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default) =>
-            _inner.AddAuthorizationAsync(authorization, cancellationToken);
+        public Task<OperationalPurgeAuthorizationMintResult> MintAuthorizationAsync(
+            Guid storeId,
+            string reason,
+            string actorOid,
+            string actorTid,
+            long? authTime,
+            string? amrSummary,
+            string? acrsSummary,
+            Guid correlationId,
+            CancellationToken cancellationToken = default) =>
+            _inner.MintAuthorizationAsync(
+                storeId, reason, actorOid, actorTid, authTime, amrSummary, acrsSummary, correlationId, cancellationToken);
 
         public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);
@@ -701,8 +711,18 @@ public class OperationalPurgeProcessorTests
         public Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
 
-        public Task AddAuthorizationAsync(OperationalPurgeAuthorization authorization, CancellationToken cancellationToken = default) =>
-            _inner.AddAuthorizationAsync(authorization, cancellationToken);
+        public Task<OperationalPurgeAuthorizationMintResult> MintAuthorizationAsync(
+            Guid storeId,
+            string reason,
+            string actorOid,
+            string actorTid,
+            long? authTime,
+            string? amrSummary,
+            string? acrsSummary,
+            Guid correlationId,
+            CancellationToken cancellationToken = default) =>
+            _inner.MintAuthorizationAsync(
+                storeId, reason, actorOid, actorTid, authTime, amrSummary, acrsSummary, correlationId, cancellationToken);
 
         public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);

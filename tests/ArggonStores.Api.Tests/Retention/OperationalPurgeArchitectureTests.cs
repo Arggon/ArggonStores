@@ -123,4 +123,28 @@ public class OperationalPurgeArchitectureTests
         Assert.DoesNotContain("\"OrderAttentionHistory\"", body, StringComparison.Ordinal);
         Assert.Contains("OperationalPurgeOahPolicy", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void OperationalPurgeAuthorizationService_MintsUnder_RunAs_StoreId_NoBypass()
+    {
+        var file = Path.Combine(
+            RepoRoot,
+            "src/api/ArggonStores.Application/Retention/OperationalPurgeAuthorizationService.cs");
+        Assert.True(File.Exists(file), $"Missing {file}");
+        var src = File.ReadAllText(file);
+
+        Assert.Contains(
+            "RunAs(storeId, \"operational-purge-authorization-mint\")",
+            src,
+            StringComparison.Ordinal);
+
+        // Invocation sites only — ignore the "never …" doc comment.
+        var withoutComments = Regex.Replace(
+            src,
+            @"//.*?$|/\*.*?\*/",
+            "",
+            RegexOptions.Multiline | RegexOptions.Singleline);
+        Assert.DoesNotContain("RunAsPlatform(", withoutComments, StringComparison.Ordinal);
+        Assert.DoesNotContain("IgnoreQueryFilters", withoutComments, StringComparison.Ordinal);
+    }
 }
