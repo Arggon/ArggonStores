@@ -161,7 +161,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
                 return;
             }
 
-            var consumed = await _repo.TryConsumeAuthorizationAsync(auth.Id, correlationId, nowUtc, cancellationToken);
+            var consumed = await _repo.TryConsumeAuthorizationAsync(auth.Id, storeId, correlationId, nowUtc, cancellationToken);
             if (!consumed)
             {
                 await AuditAsync(

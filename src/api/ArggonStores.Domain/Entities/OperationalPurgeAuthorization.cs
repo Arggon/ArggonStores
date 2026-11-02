@@ -8,9 +8,8 @@ namespace ArggonStores.Domain.Entities;
 /// Config never arms deletes — only an unexpired, unconsumed row does.
 /// </summary>
 /// <remarks>
-/// Creation endpoint is a follow-up slice <c>1003b-auth</c> (Gonzalo decision A, 2026-10-30):
-/// PlatformAdmin-only + step-up MFA, single-use, <see cref="ExpiresAt"/> = ApprovedAt + 24h.
-/// Do not build that endpoint in PR #1087 — leave fail-closed (no row ⇒ no real purge).
+/// Minted by the PlatformAdmin + <c>RequireRecentStepUp</c> endpoint (#1003b-auth / F20):
+/// single-use, <see cref="ExpiresAt"/> = ApprovedAt + 24h, Reason ≤128 non-PII.
 /// </remarks>
 public sealed class OperationalPurgeAuthorization : ITenantScoped
 {
@@ -37,11 +36,9 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
         ConsumedAt is null && ExpiresAt > DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
 
     /// <summary>
-    /// Test / out-of-band seam only. No production create endpoint in 1003b (#1087).
-    /// TODO(1003b-auth): PlatformAdmin-only endpoint + step-up MFA that calls this factory
-    /// (or equivalent) with ExpiresAt = ApprovedAt + 24h — Gonzalo decision A.
+    /// #1003b-auth / F20 factory. ExpiresAt = ApprovedAt + 24h. Reason required, ≤128, non-PII.
     /// </summary>
-    public static OperationalPurgeAuthorization CreateForTestsOrOutOfBand(
+    public static OperationalPurgeAuthorization Create(
         Guid storeId,
         Guid approvedBy,
         DateTime approvedAtUtc,
@@ -64,6 +61,14 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
             Reason = reason.Trim(),
         };
     }
+
+    /// <summary>Alias for tests that predate the production <see cref="Create"/> name.</summary>
+    public static OperationalPurgeAuthorization CreateForTestsOrOutOfBand(
+        Guid storeId,
+        Guid approvedBy,
+        DateTime approvedAtUtc,
+        string reason) =>
+        Create(storeId, approvedBy, approvedAtUtc, reason);
 
     public void Consume(Guid runId, DateTime nowUtc)
     {

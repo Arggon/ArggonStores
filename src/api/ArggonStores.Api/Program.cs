@@ -522,6 +522,7 @@ builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IPlatformCatalogService, PlatformCatalogService>();
+builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeAuthorizationService, ArggonStores.Application.Retention.OperationalPurgeAuthorizationService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
