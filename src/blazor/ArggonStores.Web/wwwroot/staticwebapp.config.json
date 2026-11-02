@@ -4,6 +4,12 @@
   },
   "routes": [
     {
+      "route": "/acuerdo",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
       "route": "/fonts/*",
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"

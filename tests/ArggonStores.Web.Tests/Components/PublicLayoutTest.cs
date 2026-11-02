@@ -254,6 +254,8 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/contact\"]"));
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/privacy\"]"));
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/terms\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/acuerdo\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/dpa\"]"));
     }
 
     [Fact]
