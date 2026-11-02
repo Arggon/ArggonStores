@@ -395,12 +395,23 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
+    /// <summary>
+    /// Staff lookup by subdomain. Returns the full <see cref="StoreDto"/> (including fiscal
+    /// fields) only when the caller's store claim matches the resolved store (#926).
+    /// Cross-tenant staff must use anonymous <c>GET /api/public/stores/{subdomain}</c>
+    /// for public storefront fields.
+    /// </summary>
     [HttpGet("subdomain/{subdomain}")]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
         var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
         if (store is null)
             return NotFound();
+
+        // Class-level [RequireStore] only proves *some* store claim exists; without this
+        // match, any Manager/Cashier of store A could read store B's Cuit/LegalName/etc.
+        if (User.GetStoreId() is not { } callerStoreId || callerStoreId != store.Id)
+            return Forbid();
 
         return Ok(store);
     }

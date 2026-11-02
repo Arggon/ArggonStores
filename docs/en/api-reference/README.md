@@ -134,7 +134,7 @@ No `[RequireStore]`. TODO: confirm whether categories are global or per store (`
 | GET | /api/stores/{id}/settings/mercadopago/oauth/authorize | Manager, `id` = your store | AuthenticatedApi | :128-132 |
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anonymous (uses ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anonymous | PublicRead | :196-199 |
-| GET | /api/stores/subdomain/{subdomain} | staff | — | :264-265 |
+| GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (403 cross-tenant; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | — | :404 |
 | POST | /api/stores/register | anonymous (store sign-up) | Register | :274-277 |
 | PUT | /api/stores/{id} | Manager, `id` = your store | — | :294-297 |
 | DELETE | /api/stores/{id} | Manager, `id` = your store | — | :309-312 |
