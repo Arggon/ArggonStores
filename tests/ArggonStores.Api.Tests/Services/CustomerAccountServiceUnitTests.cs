@@ -126,15 +126,12 @@ public class CustomerAccountServiceUnitTests
     }
 
     [Fact]
-    public async Task register_with_matching_unclaimed_guest_order_does_not_claim_it()
+    public async Task register_does_not_touch_order_repository()
     {
-        // #1045/#1053: registration must succeed without linking guest orders by email alone.
+        // #1045/#1053/#1074: registration must not look up or claim guest orders by email.
+        // GetLatestUnclaimedByEmailAsync was removed as dead code after the claim path was deleted.
         var service = CreateService();
-        var order = new EcommerceOrder();
         Customer? added = null;
-        _orderRepository
-            .Setup(r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(order);
         _customerRepository
             .Setup(r => r.AddAsync(It.IsAny<Customer>(), It.IsAny<CancellationToken>()))
             .Callback<Customer, CancellationToken>((c, _) => added = c);
@@ -143,24 +140,7 @@ public class CustomerAccountServiceUnitTests
 
         Assert.False(result.IsError);
         Assert.NotNull(added);
-        Assert.Null(order.CustomerId);
-        _orderRepository.Verify(
-            r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
         _orderRepository.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task register_does_not_query_guest_orders()
-    {
-        var service = CreateService();
-
-        var result = await service.RegisterAsync(BuildRegisterRequest());
-
-        Assert.False(result.IsError);
-        _orderRepository.Verify(
-            r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Fact]
