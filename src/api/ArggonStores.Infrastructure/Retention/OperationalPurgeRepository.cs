@@ -6,6 +6,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Retention;
 
@@ -18,8 +19,13 @@ namespace ArggonStores.Infrastructure.Retention;
 public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 {
     private readonly PosDbContext _db;
+    private readonly ILogger<OperationalPurgeRepository> _logger;
 
-    public OperationalPurgeRepository(PosDbContext db) => _db = db;
+    public OperationalPurgeRepository(PosDbContext db, ILogger<OperationalPurgeRepository>? logger = null)
+    {
+        _db = db;
+        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationalPurgeRepository>.Instance;
+    }
 
     // Children first. Keys match DeleteBatchAsync switch.
     // OrderAttentionHistory intentionally absent — OperationalPurgeOahPolicy.KeepOrderAttentionHistory.
@@ -119,6 +125,12 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         CancellationToken cancellationToken = default)
     {
         // SECURITY DEFINER mint — arggon_app has EXECUTE only, no table INSERT (Security P2).
+        // H1: bind transaction-local app.store_id GUC (set under RunAs(storeId) mint path).
+        var storeIdText = storeId.ToString("D");
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT set_config('app.store_id', {storeIdText}, true);",
+            cancellationToken);
+
         try
         {
             var rows = await _db.Database
@@ -155,10 +167,12 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 
             if (pg.SqlState == "22023")
             {
-                throw new DomainValidationException(
-                    string.IsNullOrWhiteSpace(pg.MessageText)
-                        ? "Reason is required and must be ≤128 chars."
-                        : pg.MessageText);
+                // Reviewer B: never echo pg.MessageText to clients; log detail server-side (no PII expected).
+                _logger.LogWarning(
+                    "purge_authorization_mint rejected with SqlState {SqlState}: {PgMessage}",
+                    pg.SqlState,
+                    pg.MessageText);
+                throw new DomainValidationException("Invalid purge authorization request.");
             }
 
             throw;

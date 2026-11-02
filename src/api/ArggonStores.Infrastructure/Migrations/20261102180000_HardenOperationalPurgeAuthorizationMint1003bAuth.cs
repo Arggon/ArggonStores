@@ -7,9 +7,11 @@ namespace ArggonStores.Infrastructure.Migrations
     /// <summary>
     /// #1003b-auth Security P2 follow-up: revoke arggon_app INSERT on OperationalPurgeAuthorizations;
     /// mint only via migrator-owned SECURITY DEFINER purge_authorization_mint (pinned search_path,
-    /// EXECUTE to arggon_app only, writes PlatformAudits in the same call). Belt CHECK constraints
-    /// added NOT VALID (validated in the next migration). Expand-only; reversible Down restores
-    /// the prior INSERT grant and drops the function + checks.
+    /// EXECUTE to arggon_app only, writes PlatformAudits in the same call). Binds p_store_id to
+    /// transaction-local GUC app.store_id (set under RunAs / mint path). ExpiresAt exactly +24h.
+    /// INSERT must leave ConsumedAt/RunId NULL. Belt CHECK constraints added NOT VALID (validated
+    /// in the next migration). Expand-only; reversible Down restores the prior INSERT grant and
+    /// drops the function + checks / INSERT guard tightening.
     /// </summary>
     public partial class HardenOperationalPurgeAuthorizationMint1003bAuth : Migration
     {
@@ -27,11 +29,10 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEGIN
                     SELECT count(*) INTO bad_expiry
                     FROM public."OperationalPurgeAuthorizations"
-                    WHERE NOT ("ExpiresAt" > "ApprovedAt"
-                               AND "ExpiresAt" <= "ApprovedAt" + interval '24 hours');
+                    WHERE "ExpiresAt" IS DISTINCT FROM ("ApprovedAt" + interval '24 hours');
                     IF bad_expiry > 0 THEN
                         RAISE EXCEPTION
-                            'HardenOperationalPurgeAuthorizationMint1003bAuth: % row(s) violate ExpiresAt CHECK',
+                            'HardenOperationalPurgeAuthorizationMint1003bAuth: % row(s) violate ExpiresAt Exact24h CHECK',
                             bad_expiry;
                     END IF;
 
@@ -43,15 +44,15 @@ namespace ArggonStores.Infrastructure.Migrations
                             'HardenOperationalPurgeAuthorizationMint1003bAuth: % row(s) violate Reason length CHECK',
                             bad_reason;
                     END IF;
+
                 END $$;
                 """);
 
             migrationBuilder.Sql(
                 """
                 ALTER TABLE public."OperationalPurgeAuthorizations"
-                    ADD CONSTRAINT "CK_OperationalPurgeAuthorizations_ExpiresAt_Within24h"
-                    CHECK ("ExpiresAt" > "ApprovedAt"
-                           AND "ExpiresAt" <= "ApprovedAt" + interval '24 hours')
+                    ADD CONSTRAINT "CK_OperationalPurgeAuthorizations_ExpiresAt_Exact24h"
+                    CHECK ("ExpiresAt" = "ApprovedAt" + interval '24 hours')
                     NOT VALID;
 
                 ALTER TABLE public."OperationalPurgeAuthorizations"
@@ -94,15 +95,33 @@ namespace ArggonStores.Infrastructure.Migrations
                     v_amr text;
                     v_acrs text;
                     v_after jsonb;
+                    v_ctx_text text;
+                    v_ctx_store uuid;
                 BEGIN
-                    v_reason := btrim(COALESCE(p_reason, ''));
-                    IF v_reason = '' OR char_length(v_reason) > 128 THEN
-                        RAISE EXCEPTION 'Reason is required and must be ≤128 chars.'
+                    -- H1: bind to ambient RunAs store GUC (transaction-local app.store_id).
+                    v_ctx_text := nullif(btrim(COALESCE(current_setting('app.store_id', true), '')), '');
+                    IF v_ctx_text IS NULL THEN
+                        RAISE EXCEPTION 'Store context is required.'
+                            USING ERRCODE = '22023';
+                    END IF;
+                    BEGIN
+                        v_ctx_store := v_ctx_text::uuid;
+                    EXCEPTION WHEN invalid_text_representation OR data_exception THEN
+                        RAISE EXCEPTION 'Store context is required.'
+                            USING ERRCODE = '22023';
+                    END;
+                    IF v_ctx_store = '00000000-0000-0000-0000-000000000000'::uuid THEN
+                        RAISE EXCEPTION 'Store context is required.'
+                            USING ERRCODE = '22023';
+                    END IF;
+                    IF p_store_id IS NULL OR p_store_id IS DISTINCT FROM v_ctx_store THEN
+                        RAISE EXCEPTION 'Store context mismatch.'
                             USING ERRCODE = '22023';
                     END IF;
 
-                    IF p_store_id IS NULL THEN
-                        RAISE EXCEPTION 'StoreId is required.'
+                    v_reason := btrim(COALESCE(p_reason, ''));
+                    IF v_reason = '' OR char_length(v_reason) > 128 THEN
+                        RAISE EXCEPTION 'Reason is required and must be ≤128 chars.'
                             USING ERRCODE = '22023';
                     END IF;
 
@@ -139,10 +158,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     v_amr := NULLIF(btrim(COALESCE(p_amr_summary, '')), '');
                     v_acrs := NULLIF(btrim(COALESCE(p_acrs_summary, '')), '');
 
+                    -- Security P3: ConsumedAt / RunId explicitly NULL at insert (no params for them).
                     INSERT INTO public."OperationalPurgeAuthorizations"
-                        ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
+                        ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason", "ConsumedAt", "RunId")
                     VALUES
-                        (v_auth_id, p_store_id, v_approved_by, v_approved_at, v_expires_at, v_reason);
+                        (v_auth_id, p_store_id, v_approved_by, v_approved_at, v_expires_at, v_reason, NULL, NULL);
 
                     v_after := jsonb_build_object(
                         'id', v_auth_id,
@@ -186,9 +206,57 @@ namespace ArggonStores.Infrastructure.Migrations
                 REVOKE ALL ON FUNCTION public.purge_authorization_mint(
                     uuid, text, text, text, bigint, text, text, uuid
                 ) FROM PUBLIC;
-                GRANT EXECUTE ON FUNCTION public.purge_authorization_mint(
-                    uuid, text, text, text, bigint, text, text, uuid
-                ) TO arggon_app;
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+                        GRANT EXECUTE ON FUNCTION public.purge_authorization_mint(
+                            uuid, text, text, text, bigint, text, text, uuid
+                        ) TO arggon_app;
+                    END IF;
+                END $$;
+                """);
+
+            // Security P3: reject non-NULL ConsumedAt/RunId on INSERT (consume UPDATE still allowed).
+            migrationBuilder.Sql(
+                """
+                CREATE OR REPLACE FUNCTION public."OperationalPurgeAuthorizations_guard"()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = public, pg_temp
+                AS $$
+                BEGIN
+                    IF TG_OP = 'INSERT' THEN
+                        IF NEW."ConsumedAt" IS NOT NULL OR NEW."RunId" IS NOT NULL THEN
+                            RAISE EXCEPTION 'OperationalPurgeAuthorizations: ConsumedAt and RunId must be NULL on insert'
+                                USING ERRCODE = '22023';
+                        END IF;
+                        RETURN NEW;
+                    END IF;
+                    IF TG_OP = 'TRUNCATE' THEN
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: TRUNCATE is not allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    IF TG_OP = 'DELETE' THEN
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: DELETE is not allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    IF TG_OP = 'UPDATE' THEN
+                        IF OLD."ConsumedAt" IS NULL
+                           AND NEW."ConsumedAt" IS NOT NULL
+                           AND OLD."Id" = NEW."Id"
+                           AND OLD."StoreId" = NEW."StoreId"
+                           AND OLD."ApprovedBy" = NEW."ApprovedBy"
+                           AND OLD."ApprovedAt" = NEW."ApprovedAt"
+                           AND OLD."ExpiresAt" = NEW."ExpiresAt"
+                           AND OLD."Reason" = NEW."Reason" THEN
+                            RETURN NEW;
+                        END IF;
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: only consume UPDATE is allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    RAISE EXCEPTION 'OperationalPurgeAuthorizations: % is not allowed', TG_OP
+                        USING ERRCODE = '42501';
+                END $$;
                 """);
 
             migrationBuilder.Sql(
@@ -232,8 +300,49 @@ namespace ArggonStores.Infrastructure.Migrations
                 );
                 """);
 
+            // Restore pre-hardening INSERT guard (allow any INSERT).
             migrationBuilder.Sql(
                 """
+                CREATE OR REPLACE FUNCTION public."OperationalPurgeAuthorizations_guard"()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = public, pg_temp
+                AS $$
+                BEGIN
+                    IF TG_OP = 'INSERT' THEN
+                        RETURN NEW;
+                    END IF;
+                    IF TG_OP = 'TRUNCATE' THEN
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: TRUNCATE is not allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    IF TG_OP = 'DELETE' THEN
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: DELETE is not allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    IF TG_OP = 'UPDATE' THEN
+                        IF OLD."ConsumedAt" IS NULL
+                           AND NEW."ConsumedAt" IS NOT NULL
+                           AND OLD."Id" = NEW."Id"
+                           AND OLD."StoreId" = NEW."StoreId"
+                           AND OLD."ApprovedBy" = NEW."ApprovedBy"
+                           AND OLD."ApprovedAt" = NEW."ApprovedAt"
+                           AND OLD."ExpiresAt" = NEW."ExpiresAt"
+                           AND OLD."Reason" = NEW."Reason" THEN
+                            RETURN NEW;
+                        END IF;
+                        RAISE EXCEPTION 'OperationalPurgeAuthorizations: only consume UPDATE is allowed'
+                            USING ERRCODE = '42501';
+                    END IF;
+                    RAISE EXCEPTION 'OperationalPurgeAuthorizations: % is not allowed', TG_OP
+                        USING ERRCODE = '42501';
+                END $$;
+                """);
+
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."OperationalPurgeAuthorizations"
+                    DROP CONSTRAINT IF EXISTS "CK_OperationalPurgeAuthorizations_ExpiresAt_Exact24h";
                 ALTER TABLE public."OperationalPurgeAuthorizations"
                     DROP CONSTRAINT IF EXISTS "CK_OperationalPurgeAuthorizations_ExpiresAt_Within24h";
                 ALTER TABLE public."OperationalPurgeAuthorizations"

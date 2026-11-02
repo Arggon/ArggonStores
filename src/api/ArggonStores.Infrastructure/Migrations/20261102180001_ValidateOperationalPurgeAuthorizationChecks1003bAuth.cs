@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
         {
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
             migrationBuilder.Sql(
-                """ALTER TABLE public."OperationalPurgeAuthorizations" VALIDATE CONSTRAINT "CK_OperationalPurgeAuthorizations_ExpiresAt_Within24h";""",
+                """ALTER TABLE public."OperationalPurgeAuthorizations" VALIDATE CONSTRAINT "CK_OperationalPurgeAuthorizations_ExpiresAt_Exact24h";""",
                 suppressTransaction: true);
             migrationBuilder.Sql(
                 """ALTER TABLE public."OperationalPurgeAuthorizations" VALIDATE CONSTRAINT "CK_OperationalPurgeAuthorizations_Reason_MaxLen";""",

@@ -6,7 +6,10 @@
 -- exception at the end, so psql exits 3 (gate: fail on non-zero). Extension-owned objects are skipped.
 -- Optional: -v strict=1 after PR-B (#945) turns D11b, D13 and S01-S06 (API login least privilege, #949)
 -- from INFO into FAIL (strict accepts 0/1/true/false/on/off, else exit 3; the header prints "strict 0/1").
--- -v secdef_allow='public.f(integer, text),g()' allowlists SECURITY DEFINER functions for S04.
+-- -v secdef_allow='public.f(integer, text),g()' allowlists extra SECURITY DEFINER functions for S04.
+-- Built-in allowlist always includes #1003b-auth mint:
+--   purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)
+-- Pass -v secdef_allow=... to add more; the mint entry is merged in either way.
 \set ON_ERROR_STOP on
 \if :{?migrator}
 \else
@@ -38,7 +41,7 @@ DO $$BEGIN RAISE EXCEPTION 'invalid -v strict'; END$$;
 \echo 'd3-owner-checks: strict' :strict_n
 \if :{?secdef_allow}
 \else
-\set secdef_allow ''
+\set secdef_allow 'purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
@@ -200,8 +203,15 @@ BEGIN
         FROM pg_proc p
        WHERE p.pronamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
          AND p.prosecdef AND has_function_privilege(api, p.oid, 'EXECUTE')) f
-     WHERE NOT (f.sig = ANY (coalesce(array(SELECT regexp_replace(a, '^public[.]', '')
-              FROM unnest(regexp_split_to_array(nullif(regexp_replace(current_setting('d3.secdef_allow'), '[[:space:]]+', '', 'g'), ''), ',(?![^()]*[)])')) a), '{}')));
+     WHERE NOT (f.sig = ANY (coalesce(array(
+              SELECT regexp_replace(a, '^public[.]', '')
+                FROM unnest(
+                  regexp_split_to_array(
+                    nullif(regexp_replace(
+                      current_setting('d3.secdef_allow')
+                        || ',purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
+                      '[[:space:]]+', '', 'g'), ''),
+                    ',(?![^()]*[)])')) a), '{}')));
     res := res || ARRAY[['S04 api login can execute no SECURITY DEFINER function (outside -v secdef_allow)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE sev END, coalesce(left(v_txt,400),'none'), 'none']];
 
     SELECT count(*), string_agg(DISTINCT owner, ', ') INTO v_cnt, v_txt FROM (

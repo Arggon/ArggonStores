@@ -485,11 +485,61 @@ public class OperationalPurgeAuthorizationMintTests
             await using var app = new NpgsqlConnection(builder.ConnectionString);
             await app.OpenAsync();
 
-            await using (var bad = new NpgsqlCommand(
+            // H1: missing app.store_id GUC rejected.
+            await using (var missing = new NpgsqlCommand(
                 """
                 SELECT * FROM public.purge_authorization_mint(
                     @storeId, @reason, @oid, @tid, NULL, NULL, NULL, gen_random_uuid());
                 """, app))
+            {
+                missing.Parameters.AddWithValue("storeId", StoreId);
+                missing.Parameters.AddWithValue("reason", "fn-mint");
+                missing.Parameters.AddWithValue("oid", ActorOid);
+                missing.Parameters.AddWithValue("tid", TenantId);
+                var missingEx = await Assert.ThrowsAsync<PostgresException>(() => missing.ExecuteReaderAsync());
+                Assert.Equal("22023", missingEx.SqlState);
+                Assert.Contains("Store context", missingEx.MessageText, StringComparison.OrdinalIgnoreCase);
+            }
+
+            // H1: mismatched GUC rejected (own short transaction; expected error aborts it).
+            await using (var mismatchTx = await app.BeginTransactionAsync())
+            {
+                await using (var mismatchSet = new NpgsqlCommand(
+                    "SELECT set_config('app.store_id', @other, true);", app, (NpgsqlTransaction)mismatchTx))
+                {
+                    mismatchSet.Parameters.AddWithValue("other", OtherStoreId.ToString("D"));
+                    await mismatchSet.ExecuteNonQueryAsync();
+                }
+                await using (var mismatch = new NpgsqlCommand(
+                    """
+                    SELECT * FROM public.purge_authorization_mint(
+                        @storeId, @reason, @oid, @tid, NULL, NULL, NULL, gen_random_uuid());
+                    """, app, (NpgsqlTransaction)mismatchTx))
+                {
+                    mismatch.Parameters.AddWithValue("storeId", StoreId);
+                    mismatch.Parameters.AddWithValue("reason", "fn-mint");
+                    mismatch.Parameters.AddWithValue("oid", ActorOid);
+                    mismatch.Parameters.AddWithValue("tid", TenantId);
+                    var mismatchEx = await Assert.ThrowsAsync<PostgresException>(() => mismatch.ExecuteReaderAsync());
+                    Assert.Equal("22023", mismatchEx.SqlState);
+                    Assert.Contains("mismatch", mismatchEx.MessageText, StringComparison.OrdinalIgnoreCase);
+                }
+                await mismatchTx.RollbackAsync();
+            }
+
+            await using var tx = await app.BeginTransactionAsync();
+            await using (var reset = new NpgsqlCommand(
+                "SELECT set_config('app.store_id', @storeId, true);", app, (NpgsqlTransaction)tx))
+            {
+                reset.Parameters.AddWithValue("storeId", StoreId.ToString("D"));
+                await reset.ExecuteNonQueryAsync();
+            }
+
+            await using (var bad = new NpgsqlCommand(
+                """
+                SELECT * FROM public.purge_authorization_mint(
+                    @storeId, @reason, @oid, @tid, NULL, NULL, NULL, gen_random_uuid());
+                """, app, (NpgsqlTransaction)tx))
             {
                 bad.Parameters.AddWithValue("storeId", StoreId);
                 bad.Parameters.AddWithValue("reason", new string('y', 129));
@@ -497,6 +547,17 @@ public class OperationalPurgeAuthorizationMintTests
                 bad.Parameters.AddWithValue("tid", TenantId);
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => bad.ExecuteReaderAsync());
                 Assert.Equal("22023", ex.SqlState);
+            }
+
+            // Expected 22023 aborted the transaction — open a fresh one for the happy path.
+            await tx.RollbackAsync();
+
+            await using var okTx = await app.BeginTransactionAsync();
+            await using (var setOk = new NpgsqlCommand(
+                "SELECT set_config('app.store_id', @storeId, true);", app, (NpgsqlTransaction)okTx))
+            {
+                setOk.Parameters.AddWithValue("storeId", StoreId.ToString("D"));
+                await setOk.ExecuteNonQueryAsync();
             }
 
             Guid authId;
@@ -508,7 +569,7 @@ public class OperationalPurgeAuthorizationMintTests
                 SELECT "AuthorizationId", "AuditId", "ApprovedAt", "ExpiresAt", "ApprovedBy"
                 FROM public.purge_authorization_mint(
                     @storeId, @reason, @oid, @tid, 1730000000, 'mfa', 'acr', gen_random_uuid());
-                """, app))
+                """, app, (NpgsqlTransaction)okTx))
             {
                 ok.Parameters.AddWithValue("storeId", StoreId);
                 ok.Parameters.AddWithValue("reason", "fn-mint");
@@ -523,6 +584,8 @@ public class OperationalPurgeAuthorizationMintTests
                 Assert.Equal(Guid.Parse(ActorOid), reader.GetGuid(4));
                 Assert.Equal(approvedAt.AddHours(24), expiresAt);
             }
+
+            await okTx.CommitAsync();
 
             await using var verify = new NpgsqlConnection(_fixture.ConnectionString);
             await verify.OpenAsync();
