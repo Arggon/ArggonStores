@@ -1,9 +1,12 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
 using System.Net.Mail;
@@ -23,16 +26,24 @@ public class StoreService : IStoreService
 
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IStoreActivityChecker _storeActivityChecker;
+    private readonly ITrialSubscriptionOnRegister _trialOnRegister;
+    private readonly TimeProvider _timeProvider;
+    private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
+    private readonly ITenantContext _tenantContext;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
+        _merchantAgreementAcceptance = merchantAgreementAcceptance;
+        _tenantContext = tenantContext;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _trialOnRegister = trialOnRegister;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -102,8 +113,11 @@ public class StoreService : IStoreService
     // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
     // Request with a descriptive validation message", and the CI deploy job treats
     // a 400 whose body contains "already exists" as idempotent success.
-    public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
+        if (!request.AcceptTerms || !request.AcceptDpa)
+            return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return Error.Validation("Store.Name", "Store name is required.");
 
@@ -145,22 +159,41 @@ public class StoreService : IStoreService
             request.Latitude,
             request.Longitude,
             request.Subdomain,
-            DateTime.UtcNow);
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
-        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
-
-        var owner = CreateOwnerUser(request, store.Id);
-
-        await _userRepository.AddAsync(owner, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new RegisterStoreResponseDto
+        // Anonymous Register has no middleware tenant. StoreSettings, MerchantAgreementAcceptance,
+        // and StoreSubscription are ITenantScoped — RunAs once the store id is known.
+        using (_tenantContext.RunAs(store.Id, "store-register"))
         {
-            StoreId = store.Id,
-            UserId = owner.Id
-        };
+            await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
+
+            var owner = CreateOwnerUser(request, store.Id);
+
+            await _userRepository.AddAsync(owner, cancellationToken);
+
+            await _merchantAgreementAcceptance.RecordSignupAcceptancesAsync(
+                store.Id,
+                owner.Id,
+                UserRole.Manager,
+                request.Locale,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                clientIpAddress,
+                clientUserAgent,
+                cancellationToken);
+
+            // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
+            await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return new RegisterStoreResponseDto
+            {
+                StoreId = store.Id,
+                UserId = owner.Id
+            };
+        }
     }
 
     public async Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
@@ -304,7 +337,7 @@ public class StoreService : IStoreService
             Role = UserRole.Manager,
             StoreId = storeId,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
         };
     }
 }

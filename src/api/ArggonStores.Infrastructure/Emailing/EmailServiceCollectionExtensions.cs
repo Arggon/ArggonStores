@@ -1,0 +1,49 @@
+using ArggonStores.Application.Email;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace ArggonStores.Infrastructure.Emailing;
+
+public static class EmailServiceCollectionExtensions
+{
+    /// <summary>
+    /// Binds <see cref="EmailOptions"/> and registers <see cref="IEmailSender"/>.
+    /// Default provider is Off (no-op). Log / Smtp are selected when configured.
+    /// </summary>
+    public static IServiceCollection AddEmailSender(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailProviderEnvironmentValidator>();
+        services.AddOptions<EmailOptions>().ValidateOnStart();
+
+        services.AddSingleton<ISmtpClientFactory, SystemNetSmtpClientFactory>();
+        services.AddHostedService<EmailProviderOffWarningService>();
+
+        services.AddSingleton<IEmailSender>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
+            return options.Provider switch
+            {
+                EmailProvider.Smtp => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
+                EmailProvider.Log => ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp),
+                _ => ActivatorUtilities.CreateInstance<NoOpEmailSender>(sp),
+            };
+        });
+
+        return services;
+    }
+}
+
+/// <summary>Fails host startup when Email options are inconsistent with the selected provider.</summary>
+public sealed class EmailOptionsValidator : IValidateOptions<EmailOptions>
+{
+    public ValidateOptionsResult Validate(string? name, EmailOptions options)
+    {
+        var failures = options.Validate();
+        return failures.Count == 0
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail(failures);
+    }
+}

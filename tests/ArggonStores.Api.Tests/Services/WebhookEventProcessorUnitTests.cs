@@ -1,3 +1,4 @@
+using ArggonStores.Infrastructure.Tenancy;
 using Microsoft.Extensions.Logging;
 using ArggonStores.Tests.Common;
 using ArggonStores.Application.Orders;
@@ -41,6 +42,11 @@ public class WebhookEventProcessorUnitTests
         return resolver;
     }
 
+    private static IMercadoPagoPaymentVerifier CreateVerifier(IStoreMercadoPagoResolver? resolver = null) =>
+        new MercadoPagoPaymentVerifier(
+            resolver ?? CreateResolver().Object,
+            Options.Create(new PosSettings { CurrencyCode = Currency }));
+
     private static WebhookEventProcessor NewProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
@@ -50,8 +56,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader,
             orderService,
             webhookEventRepository,
-            resolver ?? CreateResolver().Object,
-            Options.Create(new PosSettings { CurrencyCode = Currency }),
+            CreateVerifier(resolver),
             NullLogger<WebhookEventProcessor>.Instance);
 
     private static WebhookEventProcessor CreateProcessor(
@@ -164,8 +169,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             logger);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -228,8 +232,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             NullLogger<WebhookEventProcessor>.Instance);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -643,7 +646,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             stockVersionService.Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
 
         var processor = NewProcessor(paymentReader.Object, realOrderService, webhookEventRepository.Object);
 
@@ -661,7 +665,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(order);
         // First delivery locks a PendingPayment row; the replay locks the now-Paid row.
         orderRepository
-            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment)
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
@@ -919,7 +923,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(paidByWinner);
         // The row lock taken inside the transaction sees the winner's committed Paid.
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -979,7 +983,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Cancelled);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -1011,7 +1015,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EcommerceOrderStatus?)null);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -1054,7 +1058,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
         // Reserved order: the paid transition consumes the reservation.
         orderRepository
@@ -1099,7 +1103,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         return (service, orderRepository, unitOfWork, saleService);
     }
 
@@ -1140,4 +1145,16 @@ public class WebhookEventProcessorUnitTests
         ];
         return order;
     }
+
+    [Fact]
+    public void MercadoPagoRateLimitedException_IsTransient_ForWebhookRetry()
+    {
+        var method = typeof(WebhookEventProcessor).GetMethod(
+            "IsTransient",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+        var result = (bool)method!.Invoke(null, [new MercadoPagoRateLimitedException("429", TimeSpan.FromSeconds(1), 429)])!;
+        Assert.True(result);
+    }
+
 }

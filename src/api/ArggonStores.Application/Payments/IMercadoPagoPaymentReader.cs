@@ -18,7 +18,28 @@ public sealed class MercadoPagoPaymentDetails
     public string? CollectorId { get; init; }
 }
 
+/// <summary>One page from <c>GET /v1/payments/search</c>.</summary>
+public sealed class MercadoPagoPaymentSearchPage
+{
+    public IReadOnlyList<MercadoPagoPaymentDetails> Results { get; init; } = Array.Empty<MercadoPagoPaymentDetails>();
+    public int Total { get; init; }
+    public int Offset { get; init; }
+    public int Limit { get; init; }
+}
+
 public interface IMercadoPagoPaymentReader
 {
     Task<MercadoPagoPaymentDetails?> GetPaymentAsync(Guid storeId, string paymentId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Search payments for <paramref name="orderId"/> as <c>external_reference</c> using that store's token.
+    /// One HTTP call (counts toward the reconcile per-store budget). Throws
+    /// <see cref="MercadoPagoRateLimitedException"/> on HTTP 429.
+    /// </summary>
+    Task<MercadoPagoPaymentSearchPage> SearchByExternalReferenceAsync(
+        Guid storeId,
+        Guid orderId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
 }

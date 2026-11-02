@@ -103,4 +103,19 @@ public class StaticWebAppConfigTests
             legacyRoute.TryGetProperty("statusCode", out var statusCode) && statusCode.GetInt32() == 301,
             "/account/login redirect must be permanent (301)");
     }
+
+    [Fact]
+    public void GlobalHeaders_DoNotDeclareHsts_EdgeEnforcesIt()
+    {
+        // #982: Azure Static Web Apps already sends
+        // Strict-Transport-Security: max-age=10886400; includeSubDomains; preload on every HTTPS
+        // response. Declaring it again in globalHeaders would risk a duplicate STS header.
+        // Documented in ArggonManager/docs/azure-deploy.md; CI asserts via post-deploy-smoke hsts
+        // with SMOKE_SWA_FQDN when operators opt in.
+        var config = LoadConfig();
+        Assert.True(config.TryGetProperty("globalHeaders", out var globalHeaders));
+        Assert.False(
+            globalHeaders.TryGetProperty("Strict-Transport-Security", out _),
+            "Do not set Strict-Transport-Security in staticwebapp.config.json; the SWA edge already sends it.");
+    }
 }

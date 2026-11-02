@@ -1,0 +1,90 @@
+# Inventory of databases / tables holding personal data (Ley 25.326) (draft)
+
+> **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
+>
+> Draft version: `2026-10-28-draft-741`. Last updated: 30/10/2026 (America/Buenos_Aires).
+>
+> Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
+
+**This is not legal advice.** Spanish text in `docs/es-AR/legal/inventario-bases-datos-personales.md` is authoritative on conflict. AAIP registration number and CUIT holder remain **TODO (#741 / #739)**.
+
+---
+
+## Storage location
+
+| Resource | Repo evidence | Region / note |
+|---|---|---|
+| PostgreSQL Flexible Server (sole app DB) | `PosDbContext`; `prod-deploy-strategy.md`; `azure-deploy.md` | **Brazil South** (`ArggonStoresProd`). Brazil is **not** on Argentina's adequate-protection list → art. 12 international transfer. |
+| Azure Container Apps | `*.brazilsouth.azurecontainerapps.io` | Brazil South |
+| Postgres geo-redundant backup | #940 / `prod-deploy-strategy.md` | **Off**. No geo-restore to South Central US. |
+| Mercado Pago | OAuth / Checkout / preapproval; no PAN/CVV on own infra | Mercado Pago infrastructure |
+
+**TODO (infra):** confirm whether App Insights / Log Analytics or other Azure sinks retain PII outside Brazil South.
+
+---
+
+## How to read the table
+
+- **ArggonStores role:** *Controller* (own databases) or *Processor* (Merchant data under [Annex A / DPA](data-processing-annex.md), #744 / PR #998).
+- **Legal basis (provisional):** lawyer TODO; operational hypothesis aligned with Terms/Privacy.
+- **Retention:** as in `/privacy` and `/terms`, or **TODO** if deletion is not implemented.
+
+---
+
+## Inventory (tables with personal data or linked identifiers)
+
+| EF table | Personal / sensitive fields (code) | Data subject | ArggonStores role | Purpose | Legal basis (provisional) | Retention | Notes |
+|---|---|---|---|---|---|---|---|
+| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); **TODO (eng):** no account-delete job (#742) | Not POS `StoreCustomer` |
+| `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
+| `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, shipping address (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); **TODO:** purge (#1003) | `StoreId`-scoped |
+| `EcommerceOrderItems` | `ProductName` (not personal data of a natural person) | — | — | Order line detail | — | With the order | No natural-person PII |
+| `PaymentTransactions` | Provider ids, amounts, statuses; **no PAN/CVV** | Related to order | **Processor** / payment metadata | MP collection | Instructions + payment trail | With order / platform fiscal archive when applicable | Defined in `EcommerceOrder.cs` |
+| `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Merchant's customer | **Processor** | POS / Clientes list | Merchant instructions | Merchant ops policy | |
+| `Sales` | `CustomerName?`, `CustomerDocument?`, `CustomerId?` (→ StoreCustomer), `CashierName?`, `CashierId?` | Merchant customer; cashier | **Processor** (customer); staff = store account | Sale ↔ customer link | Instructions / service | Ops + possible Merchant fiscal duties (**TODO lawyer**) | |
+| `Users` | `Username`, `FullName`, `PasswordHash`, `Role`, `StoreId?` | Store staff | **Controller** | Manager/POS auth | SaaS contract | While active; **TODO:** staff offboarding policy | `UserRole` = Cashier/Manager only |
+| `MerchantAgreementAcceptances` | `UserId`, `StoreId`, `IpAddress?`, `UserAgent?`, `DocumentType`, `DocumentVersion`, `DocumentSha256`, `Locale`, `AcceptedByRole`, `CheckboxLabelVersion`, `AcceptedAtUtc` | Store staff (acceptor) | **Controller** | Click-wrap evidence for Merchant Agreement (Terms) / DPA (#1004) | SaaS contract / consent evidence (hypothesis) | Excluded from 90-day operational purge (#1003); retain ~5 years after commercial relationship ends (**TODO lawyer**; CCyC art. 2560 provisional) | Append-only; companion `MerchantAgreementDocuments` is published-text catalogue (no natural-person PII) |
+| `RefreshTokens` | `TokenHash`, subject ids, `DeviceFingerprint?` | Staff or shopper | **Controller** | Session refresh | Service | Until expiry/revoke | |
+| `Stores` | Name, address, phone?, email?, `Cuit?`, `LegalName?`, geo, subdomain | Merchant | **Controller** (SaaS relationship) | Storefront + SaaS billing | SaaS contract | 90-day ops + 10-year platform Factura C archive | |
+| `StoreSettings` | `MercadoPagoSellerEmail?`, encrypted MP tokens, MP user/collector ids | Merchant / MP seller | **Controller** | MP integration | Contract | With store | |
+| `StoreSubscriptions` | `MpPayerId?`, `MpCardIdLast4?`, preapproval id, access states | Merchant (payer) | **Controller** | SaaS subscription | Contract | With subscription + fiscal archive | Last4 only |
+| `StoreSubscriptionEvents` | Events linked to `StoreId` / subscription | Merchant | **Controller** | Subscription audit trail | Contract / audit duty | **TODO:** event retention not fixed in code | |
+| `SubscriptionCharges` / `SubscriptionInvoiceHooks` | Amounts, provider payment ids, `StoreId` | Merchant | **Controller** | SaaS charges / Factura C hook | Contract / tax (hypothesis) | 10-year fiscal archive (policy) | |
+| `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes | Staff authorizing MP | **Controller** | OAuth flow | Service | Short TTL | |
+| `WebhookEvents` | `RawPayload` (**may contain PII**), `StoreId?` | Varies | Controller / Processor by event | MP webhook inbox | Service / security | **TODO (surprise):** no documented RawPayload purge | |
+| `CashShifts` / `CashTransactions` | Cashier / approver ids, notes | Staff | **Controller** | POS cash | Service | With store | |
+| `OrderAttentionHistory` | Resolver user id, reasons | Staff / ops | **Controller** | Paid-order attention | Service / security | **TODO** retention | |
+
+Catalog tables are omitted unless free-text fields hold PII (**TODO product**).
+
+---
+
+## Own databases vs Merchant databases (AAIP filing)
+
+| Suggested TAD grouping | Who registers (provisional) |
+|---|---|
+| Marketplace shopper accounts + addresses + sessions | ArggonStores as **controller** |
+| Store staff + store + SaaS subscription/billing | ArggonStores as **controller** |
+| POS customers, storefront orders, Merchant sales | **Merchant** as controller; ArggonStores **processor** (DPA) |
+| Must the processor also declare? | **TODO (lawyer)** |
+
+---
+
+## Security measures (AAIP Res. 47/2018 reference)
+
+Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A §A.5](data-processing-annex.md) and ADR-0008 (**Accepted**). **TODO (security):** evidence pack for the AAIP filing.
+
+---
+
+## Engineering surprises / gaps
+
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge (#1003), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+
+---
+
+## Open questions for counsel
+
+1. Exact TAD “database” grouping (one per functional domain vs a single “ArggonStores” base).
+2. Field-by-field legal basis (arts. 5–6) for optional phone, notes and device fingerprint.
+3. Whether the processor must also appear in the Registry besides the Merchant controller.

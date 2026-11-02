@@ -2,6 +2,9 @@ using ArggonStores.Application.Marketplace;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Store;
 using Moq;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
@@ -94,7 +97,8 @@ public class MarketplaceSearchServiceTests
 
     private static MarketplaceSearchService CreateService(IMarketplaceSearchRepository repo)
     {
-        return new MarketplaceSearchService(repo);
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        return new MarketplaceSearchService(repo, tenant);
     }
 
     [Fact]
@@ -114,5 +118,43 @@ public class MarketplaceSearchServiceTests
         Assert.Equal("Store A", result[0].StoreName);
         Assert.Equal(3.5m, result[0].Price);
         Assert.Equal(5m, result[0].Stock);
+    }
+
+    [Fact]
+    public async Task GetProductStoresAsync_ElevatesToPlatformForQueryAndRestoresStaffTenant()
+    {
+        var staffStore = Guid.NewGuid();
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        using (tenant.RunAs(staffStore, "staff-jwt"))
+        {
+            var sawPlatform = false;
+            var repo = new Mock<IMarketplaceSearchRepository>();
+            repo.Setup(r => r.GetProductStoresAsync(ProductId, It.IsAny<CancellationToken>()))
+                .Callback(() =>
+                {
+                    Assert.True(tenant.IsPlatform);
+                    Assert.False(tenant.HasStore);
+                    sawPlatform = true;
+                })
+                .ReturnsAsync([
+                    new MarketplaceStoreQueryItem
+                    {
+                        StoreId = Guid.NewGuid(),
+                        StoreName = "Other",
+                        Subdomain = "other",
+                        Stock = 1m,
+                        Price = 9m
+                    }
+                ]);
+
+            var service = new MarketplaceSearchService(repo.Object, tenant);
+            var result = await service.GetProductStoresAsync(ProductId);
+
+            Assert.True(sawPlatform);
+            Assert.Single(result);
+            Assert.True(tenant.HasStore);
+            Assert.Equal(staffStore, tenant.StoreId);
+            Assert.False(tenant.IsPlatform);
+        }
     }
 }

@@ -8,15 +8,15 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleClose">
         <ModalDialog Open="true"
                      Label="Eliminar producto"
-                     Class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-sm p-6"
                      OnClose="HandleClose">
             <p class="text-on-surface">Eliminarás este producto permanentemente de tu registro de inventario</p>
             <div class="flex gap-3 justify-end mt-6">
-                <button type="button" @onclick="HandleClose" data-testid="inventory-delete-modal-cancel" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button type="button" @onclick="HandleConfirm" data-testid="inventory-delete-modal-confirm" class="px-4 py-2 bg-error text-white rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar</button>
+                <button type="button" @onclick="HandleClose" data-testid="inventory-delete-modal-cancel" class="min-h-11 px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
+                <button type="button" @onclick="HandleConfirm" data-testid="inventory-delete-modal-confirm" class="min-h-11 px-4 py-2 bg-error text-on-error rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar</button>
             </div>
         </ModalDialog>
     </div>

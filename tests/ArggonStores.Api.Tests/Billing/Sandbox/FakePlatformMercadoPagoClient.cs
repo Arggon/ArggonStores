@@ -1,0 +1,194 @@
+using ArggonStores.Application.Billing;
+
+namespace ArggonStores.Tests.Billing.Sandbox;
+
+/// <summary>
+/// In-process fake for <see cref="IPlatformMercadoPagoClient"/> (#976b / #973 Slice 3a).
+/// Never calls the network — free-tier / every-PR safe. Script approved / declined
+/// payments and cancelled preapprovals; tracks fetch counts for reconcile assertions.
+/// </summary>
+public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, PlatformPreapprovalSnapshot> _preapprovals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PlatformPaymentSnapshot> _payments = new(StringComparer.Ordinal);
+    private int _nextPreapproval;
+    private int _nextPayment;
+    private readonly HashSet<string> _fetchedPayments = new(StringComparer.Ordinal);
+
+    public int CreatePreapprovalCalls { get; private set; }
+    public int GetPreapprovalCalls { get; private set; }
+    public int GetAuthorizedPaymentCalls { get; private set; }
+
+    /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
+    public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
+
+    public IReadOnlyCollection<string> FetchedPaymentIds
+    {
+        get { lock (_gate) return _fetchedPayments.ToArray(); }
+    }
+
+    public Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(
+        PlatformPreapprovalCreateRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Currency is not "ARS")
+            throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
+        // Mirrors live client: IdempotencyKey is sent as X-Idempotency-Key (Architect M1).
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            throw new ArgumentException("IdempotencyKey is required (maps to X-Idempotency-Key).", nameof(request));
+
+        lock (_gate)
+        {
+            CreatePreapprovalCalls++;
+            LastCreateRequest = request;
+            var id = $"preapproval-sandbox-{++_nextPreapproval}";
+            var snap = new PlatformPreapprovalSnapshot
+            {
+                Id = id,
+                Status = "pending",
+                ExternalReference = request.ExternalReference,
+                AutoRecurringAmount = request.AmountArs,
+                CurrencyId = "ARS",
+                InitPoint = $"https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id={id}",
+            };
+            _preapprovals[id] = snap;
+            return Task.FromResult(new PlatformPreapprovalCreateResult(
+                PreapprovalId: id,
+                InitPoint: snap.InitPoint!,
+                Status: snap.Status,
+                ExternalReference: snap.ExternalReference));
+        }
+    }
+
+    public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
+        string preapprovalId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            GetPreapprovalCalls++;
+            return Task.FromResult(
+                _preapprovals.TryGetValue(preapprovalId, out var snap) ? ClonePreapproval(snap) : null);
+        }
+    }
+
+    public Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(
+        string paymentId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            GetAuthorizedPaymentCalls++;
+            if (!_payments.TryGetValue(paymentId, out var snap))
+                return Task.FromResult<PlatformPaymentSnapshot?>(null);
+            _fetchedPayments.Add(paymentId);
+            return Task.FromResult<PlatformPaymentSnapshot?>(ClonePayment(snap));
+        }
+    }
+
+    public PlatformPreapprovalSnapshot AuthorizePreapproval(string preapprovalId)
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            snap.Status = "authorized";
+            return ClonePreapproval(snap);
+        }
+    }
+
+    public PlatformPreapprovalSnapshot CancelPreapproval(string preapprovalId)
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            snap.Status = "cancelled";
+            return ClonePreapproval(snap);
+        }
+    }
+
+    public PlatformPaymentSnapshot SeedApprovedPayment(
+        string preapprovalId,
+        decimal? amount = null,
+        string? paymentId = null)
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
+            var snap = new PlatformPaymentSnapshot
+            {
+                Id = id,
+                Status = "approved",
+                PreapprovalId = preapprovalId,
+                ExternalReference = pre.ExternalReference,
+                TransactionAmount = amount ?? pre.AutoRecurringAmount,
+                CurrencyId = "ARS",
+                StatusDetail = "accredited",
+            };
+            _payments[id] = snap;
+            return ClonePayment(snap);
+        }
+    }
+
+    public PlatformPaymentSnapshot SeedDeclinedPayment(
+        string preapprovalId,
+        string statusDetail = "cc_rejected_insufficient_amount",
+        string? paymentId = null)
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
+            var snap = new PlatformPaymentSnapshot
+            {
+                Id = id,
+                Status = "rejected",
+                PreapprovalId = preapprovalId,
+                ExternalReference = pre.ExternalReference,
+                TransactionAmount = pre.AutoRecurringAmount,
+                CurrencyId = "ARS",
+                StatusDetail = statusDetail,
+            };
+            _payments[id] = snap;
+            return ClonePayment(snap);
+        }
+    }
+
+    public IReadOnlyList<PlatformPaymentSnapshot> ListUnfetchedPayments(string preapprovalId)
+    {
+        lock (_gate)
+        {
+            return _payments.Values
+                .Where(p => p.PreapprovalId == preapprovalId && !_fetchedPayments.Contains(p.Id))
+                .Select(ClonePayment)
+                .ToArray();
+        }
+    }
+
+    private static PlatformPreapprovalSnapshot ClonePreapproval(PlatformPreapprovalSnapshot s) => new()
+    {
+        Id = s.Id,
+        Status = s.Status,
+        ExternalReference = s.ExternalReference,
+        AutoRecurringAmount = s.AutoRecurringAmount,
+        CurrencyId = s.CurrencyId,
+        InitPoint = s.InitPoint,
+    };
+
+    private static PlatformPaymentSnapshot ClonePayment(PlatformPaymentSnapshot s) => new()
+    {
+        Id = s.Id,
+        Status = s.Status,
+        PreapprovalId = s.PreapprovalId,
+        ExternalReference = s.ExternalReference,
+        TransactionAmount = s.TransactionAmount,
+        CurrencyId = s.CurrencyId,
+        StatusDetail = s.StatusDetail,
+    };
+}

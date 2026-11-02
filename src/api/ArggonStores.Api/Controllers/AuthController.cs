@@ -1,4 +1,5 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
 using ArggonStores.Shared.Auth;
 using System.Threading.RateLimiting;
 using ArggonStores.Domain.Abstractions;
@@ -39,12 +40,26 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
-        var result = await _authService.LoginAsync(request, HttpContext.RequestAborted);
+        try
+        {
+            var result = await _authService.LoginAsync(request, HttpContext.RequestAborted);
 
-        if (result == null)
-            return Unauthorized();
+            if (result == null)
+                return Unauthorized();
 
-        return Ok(result);
+            return Ok(result);
+        }
+        catch (StoreAccessDeniedException ex)
+        {
+            var problem = new ProblemDetails
+            {
+                Type = "about:blank",
+                Title = ex.Code,
+                Status = StatusCodes.Status403Forbidden,
+            };
+            problem.Extensions["code"] = ex.Code;
+            return new ObjectResult(problem) { StatusCode = StatusCodes.Status403Forbidden };
+        }
     }
 
     // Billed against SessionRefreshPolicy, not the Login credential budget: POS hard
@@ -74,6 +89,27 @@ public class AuthController : ControllerBase
         {
             await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
             return Unauthorized();
+        }
+
+        // #973 Slice 2: cashiers cannot renew when CanStaffCashierLogin is false.
+        if (user.Role == Domain.Enums.UserRole.Cashier && user.StoreId is { } cashierStoreId)
+        {
+            try
+            {
+                await _authService.EnsureCashierLoginAllowedAsync(cashierStoreId, HttpContext.RequestAborted);
+            }
+            catch (StoreAccessDeniedException ex)
+            {
+                await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
+                var problem = new ProblemDetails
+                {
+                    Type = "about:blank",
+                    Title = ex.Code,
+                    Status = StatusCodes.Status403Forbidden,
+                };
+                problem.Extensions["code"] = ex.Code;
+                return new ObjectResult(problem) { StatusCode = StatusCodes.Status403Forbidden };
+            }
         }
 
         var accessToken = _authService.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);

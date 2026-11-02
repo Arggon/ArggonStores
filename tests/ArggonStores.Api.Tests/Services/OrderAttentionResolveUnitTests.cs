@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
@@ -29,7 +31,7 @@ public class OrderAttentionResolveUnitTests
             Orders.Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
             Orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
+            Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
             Orders.Setup(r => r.LockStatusForUpdateInStoreAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(() => order.Status);
 
             Service = new OrderService(
@@ -42,7 +44,8 @@ public class OrderAttentionResolveUnitTests
                 new Mock<ISaleService>().Object,
                 new Mock<IStockVersionService>().Object,
                 Publisher.Object,
-                new Mock<IDbExceptionInspector>().Object);
+                new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         }
     }
 
@@ -81,7 +84,7 @@ public class OrderAttentionResolveUnitTests
         Assert.Equal("RefundRequired", dto.AttentionReason);
         Assert.NotNull(dto.AttentionResolvedAt);
         h.Orders.Verify(r => r.LockStatusForUpdateInStoreAsync(order.Id, StoreId, It.IsAny<CancellationToken>()), Times.Once);
-        h.Orders.Verify(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        h.Orders.Verify(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         h.UnitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         h.Publisher.Verify(p => p.PublishAsync(StoreId, order.Id, "Cancelled", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -111,7 +114,7 @@ public class OrderAttentionResolveUnitTests
         Assert.True(order.NeedsAttention);
         // P3-1: the store predicate is part of the lock; the unscoped lock is never taken.
         h.Orders.Verify(r => r.LockStatusForUpdateInStoreAsync(order.Id, otherStore, It.IsAny<CancellationToken>()), Times.Once);
-        h.Orders.Verify(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        h.Orders.Verify(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         h.Orders.Verify(r => r.GetWithItemsAndTransactionsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         h.UnitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -170,7 +173,7 @@ public class OrderAttentionResolveUnitTests
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var h = new Harness(order);
         // Loaded as Cancelled, but another writer moved it before the FOR UPDATE lock.
-        h.Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(EcommerceOrderStatus.PendingPayment);
+        h.Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         await Assert.ThrowsAsync<OrderConcurrencyException>(
             () => h.Service.UpdatePaymentStatusAsync(order.Id, "999", nameof(PaymentStatus.Paid), "approved"));
@@ -259,7 +262,10 @@ public class OrderAttentionResolveUnitTests
         AddPaidRow(order, "222");
         order.RaiseAttention(OrderAttentionReason.DoubleCharge, DateTime.UtcNow);
         var h = new Harness(order);
+        h.Orders.Setup(r => r.FindStoreIdByOrderTokenAsync("order-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(StoreId);
         h.Orders.Setup(r => r.GetByTokenAsync("order-token", It.IsAny<CancellationToken>())).ReturnsAsync(order);
+        h.Orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
 
         var dto = await h.Service.GetOrderByTokenAsync("order-token");
 

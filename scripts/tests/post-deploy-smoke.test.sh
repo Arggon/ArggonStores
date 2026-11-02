@@ -18,18 +18,42 @@ case "$*" in
   "containerapp job execution show"*)
     n=$(( $(cat "$T_STATE" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$T_STATE"
     set -- ${EXEC_STATUSES:-Succeeded}; i=$n; [ "$i" -le $# ] || i=$#; eval echo "\${$i}"; exit 0 ;;
+  *"PosSettings__MercadoPago__FallbackEnabled"*)
+    [ "${AZ_FAIL-}" = 1 ] && exit 1
+    case "$*" in
+      *secretRef*) printf '%s\n' "${FALLBACK_SECRET_REF-}"; exit 0 ;;
+      *) printf '%s\n' "${FALLBACK_VALUE-}"; exit 0 ;;
+    esac ;;
   "containerapp show"*) printf '%s\n%s\n' "${LATEST-api--0000020}" "${READY-api--0000020}"; exit 0 ;;
   "containerapp revision show"*) printf '%s\n%s\n%s\n%s\n' "${ACTIVE-true}" "${HEALTH-Healthy}" "${PROV-Provisioned}" "${RUNNING-Running}"; exit 0 ;;
 esac
 exit 1
 SH
-# Fake curl: logs argv and stdin (the header file), writes BODY to -o, prints CODE.
+# Fake curl: logs argv and stdin (the header file), writes BODY to -o, optional -D headers, prints CODE.
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
 echo "curl $*" >> "$LOG"
-out=""; prev=""; hdr=0; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; [ "$prev" = "-H" ] && [ "$a" = "@-" ] && hdr=1; prev="$a"; done
+out=""; dump=""; prev=""; hdr=0
+for a in "$@"; do
+  [ "$prev" = "-o" ] && out="$a"
+  [ "$prev" = "-D" ] && dump="$a"
+  [ "$prev" = "-H" ] && [ "$a" = "@-" ] && hdr=1
+  prev="$a"
+done
 [ "$hdr" = 1 ] && { echo "STDIN_HDR=$(cat)" >> "$T_HDR"; }
 [ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' "${BODY-}" > "$out"
+if [ -n "$dump" ]; then
+  if [ -n "${HEADERS+x}" ]; then printf '%s' "$HEADERS" > "$dump"
+  elif [ -n "${STS_HEADER+x}" ]; then printf 'HTTP/1.1 200 OK
+Strict-Transport-Security: %s
+
+' "${STS_HEADER}" > "$dump"
+  else printf 'HTTP/1.1 302 Found
+Location: %s
+
+' "${LOCATION-https://pos.example/inventory/store-settings?oauth=error}" > "$dump"
+  fi
+fi
 printf '%s' "${CODE:-200}"
 SH
 printf '#!/usr/bin/env bash\necho "sleep $*" >> "$LOG"\n' > "$T/bin/sleep"
@@ -93,10 +117,55 @@ ARGS="anon-api api.example.io" MUST='HTTP 502' check "anon-api: 5xx fails" 1 COD
 ARGS="anon-api api.example.io" MUST='HTTP 000' check "anon-api: no answer fails" 1 CODE=000
 ARGS='anon-api evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "anon-api: invalid FQDN exits 2" 2
 
+# payment readiness (/health/ready includes mercado_pago)
+ARGS="ready-mp api.example.io" MUST='mercado_pago=Healthy' check "ready-mp: 200 + mercado_pago Healthy passes" 0 'BODY={"status":"Healthy","entries":{"PostgreSQL":{"status":"Healthy"},"mercado_pago":{"status":"Healthy"}}}'
+grep -q 'https://api.example.io/health/ready' "$T/log" && ok "ready-mp: GET /health/ready" || ko "ready-mp: url"
+ARGS="ready-mp api.example.io" MUST='returned HTTP 503' check "ready-mp: non-200 fails" 1 'CODE=503 BODY={"status":"Unhealthy","entries":{}}'
+ARGS="ready-mp api.example.io" MUST='missing entries.mercado_pago' check "ready-mp: missing mercado_pago fails" 1 'BODY={"status":"Healthy","entries":{"PostgreSQL":{"status":"Healthy"}}}'
+ARGS="ready-mp api.example.io" MUST='type=warning' MUSTNOT='type=error' check "ready-mp: Degraded warns (exit 0)" 0 'BODY={"status":"Degraded","entries":{"mercado_pago":{"status":"Degraded"}}}'
+ARGS="ready-mp api.example.io" MUST="mercado_pago status is 'Unhealthy'" check "ready-mp: Unhealthy fails" 1 'BODY={"status":"Unhealthy","entries":{"mercado_pago":{"status":"Unhealthy"}}}'
+ARGS='ready-mp evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "ready-mp: invalid FQDN exits 2" 2
+
+# OAuth callback without code/state -> 302 error redirect
+ARGS="oauth-callback api.example.io" MUST='oauth/callback -> 302' check "oauth-callback: 302 to store-settings?oauth=error passes" 0 CODE=302
+grep -q 'https://api.example.io/api/stores/settings/mercadopago/oauth/callback' "$T/log" && ok "oauth-callback: callback URL" || ko "oauth-callback: url"
+grep -qE -- '-L |--location' "$T/log" && ko "oauth-callback: followed redirects" || ok "oauth-callback: no follow redirects"
+ARGS="oauth-callback api.example.io" MUST='want 302' check "oauth-callback: 200 fails" 1 CODE=200
+ARGS="oauth-callback api.example.io" MUST='does not point at /inventory/store-settings' check "oauth-callback: wrong Location fails" 1 CODE=302 LOCATION=https://evil.example/
+ARGS="oauth-callback api.example.io" MUST='missing oauth=error' check "oauth-callback: success Location without a code fails" 1 CODE=302 LOCATION='https://pos.example/inventory/store-settings?oauth=success'
+ARGS='oauth-callback evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "oauth-callback: invalid FQDN exits 2" 2
+
+# unsigned webhook reject
+ARGS="webhook-reject api.example.io" MUST='-> 403' check "webhook-reject: 403 passes" 0 CODE=403
+grep -q -- '-X POST' "$T/log" && grep -q 'https://api.example.io/api/webhooks/mercadopago' "$T/log" && ok "webhook-reject: POST webhook" || ko "webhook-reject: url"
+grep -qE -- 'x-signature|Authorization' "$T/log" && ko "webhook-reject: sent a signature" || ok "webhook-reject: no signature header"
+ARGS="webhook-reject api.example.io" MUST='-> 503' check "webhook-reject: 503 (unresolved store) passes" 0 CODE=503
+ARGS="webhook-reject api.example.io" MUST='must be rejected' check "webhook-reject: 200 fails" 1 CODE=200
+ARGS="webhook-reject api.example.io" MUST='want 403' check "webhook-reject: SMOKE_WEBHOOK_CLIENTE + 503 fails" 1 CODE=503 SMOKE_WEBHOOK_CLIENTE=00000000-0000-0000-0000-000000000001
+ARGS="webhook-reject api.example.io" MUST='must be a GUID' check "webhook-reject: bad cliente exits 2" 2 SMOKE_WEBHOOK_CLIENTE=not-a-guid
+ARGS='webhook-reject evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "webhook-reject: invalid FQDN exits 2" 2
+
+# fallback flag off (az read-only)
+ARGS="fallback-off" MUST='fallback is off' check "fallback-off: absent passes" 0
+ARGS="fallback-off" MUST='fallback is off' check "fallback-off: false passes" 0 FALLBACK_VALUE=false
+ARGS="fallback-off" MUST="want false/absent" check "fallback-off: true fails" 1 FALLBACK_VALUE=true
+ARGS="fallback-off" MUST='secretRef' check "fallback-off: secretRef fails closed" 1 FALLBACK_SECRET_REF=mp-fallback-secret
+ARGS="fallback-off" MUST='az containerapp show failed' check "fallback-off: az failure fails closed" 1 AZ_FAIL=1
+
+# HSTS (#982)
+ARGS="hsts api.example.io" MUST='HSTS ok' check "hsts: max-age 31536000 passes" 0 'STS_HEADER=max-age=31536000; includeSubDomains'
+grep -q 'https://api.example.io/health' "$T/log" && ok "hsts: default path /health" || ko "hsts: url"
+ARGS="hsts api.example.io /api/products" MUST='HSTS ok' check "hsts: custom path passes" 0 'STS_HEADER=max-age=31536000'
+grep -q 'https://api.example.io/api/products' "$T/log" && ok "hsts: custom path url" || ko "hsts: custom url"
+ARGS="hsts api.example.io" MUST='missing Strict-Transport-Security' check "hsts: missing header fails" 1 HEADERS=$'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n'
+ARGS="hsts api.example.io" MUST='below 31536000' check "hsts: short max-age fails" 1 'STS_HEADER=max-age=3600'
+ARGS="hsts api.example.io" MUST='HSTS SWA ok' check "hsts: optional SWA edge passes" 0 'STS_HEADER=max-age=31536000' SMOKE_SWA_FQDN=swa.example.io
+ARGS='hsts evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "hsts: invalid FQDN exits 2" 2
+
 ARGS="bogus" check "usage error exits 2" 2
 
 # deploy-prod.sh wires every check (static: the harness for the deploy script stops at aspire).
-for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
+for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh hsts' 'post-deploy-smoke.sh ready-mp' 'post-deploy-smoke.sh oauth-callback' 'post-deploy-smoke.sh webhook-reject' 'post-deploy-smoke.sh fallback-off' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
   grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
 done
 

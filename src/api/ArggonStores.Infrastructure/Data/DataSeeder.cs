@@ -22,7 +22,12 @@ public static class DataSeeder
         await context.SaveChangesAsync();
     }
 
-    // Overload that accepts IServiceProvider (used from Program.cs)
+    // Overload that accepts IServiceProvider (used from Program.cs).
+    // ADR-0008 / #1006 S2: startup has no middleware tenant. This seeder only
+    // queries non-tenant sets (Stores, Users, Categories, Products, Customers)
+    // and Adds ITenantScoped rows (StoreSettings / StoreProduct / inventory /
+    // prices). Adds do not evaluate HasQueryFilter; do not introduce a
+    // RunAsPlatform here without Security allowlist review (#1019).
     public static async Task SeedAsync(IServiceProvider serviceProvider)
     {
         var context = serviceProvider.GetRequiredService<PosDbContext>();

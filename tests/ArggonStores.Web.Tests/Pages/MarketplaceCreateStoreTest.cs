@@ -1,29 +1,56 @@
 using ArggonStores.Web.Pages.Marketplace;
+using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Shared.Billing;
+using ArggonStores.Shared.Store;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
-/// Page-wiring coverage for <see cref="CreateStore"/> (task-issue-17, the gap that
-/// hid the #299 attribute-splat regression). Pattern split: <c>ButtonTest</c> covers
-/// the <see cref="Button"/> OnClick guard MECHANISM (callback suppressed while
-/// <c>Disabled</c>/<c>Loading</c>); these tests cover that the PAGE wires it —
-/// the submit button must feed <c>isLoading</c> into the guard's <c>Loading</c>
-/// parameter, invoke <c>Submit</c> on click, and navigate to the store detail after
-/// a successful registration.
+/// Page-wiring coverage for <see cref="CreateStore"/> (#975 multi-step + task-issue-17 guard).
 /// </summary>
 public class MarketplaceCreateStoreTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
 
     private readonly Mock<IStoreCrudService> _storeService = new();
+    private readonly Mock<ISubscriptionBillingClient> _billing = new();
 
     public MarketplaceCreateStoreTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto
+            {
+                TermsVersion = "2026-10-28-draft-744",
+                DpaVersion = "2026-10-28-draft-744",
+                Locale = "es-AR",
+                TermsSha256 = "abc",
+                DpaSha256 = "def",
+                CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+            });
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton<IMarketplaceClientService>(Mock.Of<IMarketplaceClientService>());
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
+            {
+                SubscriptionsEnabled = true,
+                SelfServiceCancelEnabled = false,
+                Plans =
+                [
+                    new SubscriptionPlanDto
+                    {
+                        Code = "B0",
+                        DisplayName = "Emprendedor",
+                        AmountArs = 19999m,
+                        VolumeMinArs = 0,
+                        VolumeMaxArs = 1500001,
+                        IsSelfServe = true,
+                    },
+                ],
+            });
+        Services.AddSingleton(_billing.Object);
     }
 
     private void SetupSuccessfulRegistration() =>
@@ -31,32 +58,52 @@ public class MarketplaceCreateStoreTest : BunitContext
             .Setup(s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RegisterStoreResponseDto { StoreId = Guid.NewGuid(), UserId = Guid.NewGuid() });
 
-    private IRenderedComponent<CreateStore> RenderAndFillForm()
+    private IRenderedComponent<CreateStore> RenderAndFillStep1()
     {
         var cut = Render<CreateStore>();
-
-        // The page's Input components carry no test ids; DOM order is Name,
-        // Subdomain, Address, Phone (tel), Email (email), Username, Password.
         var inputs = cut.FindAll("input").ToList();
-        Assert.True(inputs.Count >= 7, $"Expected 7 form inputs, found {inputs.Count}");
+        Assert.True(inputs.Count >= 7, $"Expected 7 form inputs on step 1, found {inputs.Count}");
         inputs[0].Input("Mi Tienda");
         inputs[1].Input(Subdomain);
         inputs[2].Input("Calle Falsa 123");
         inputs[5].Input("owner");
         inputs[6].Input("Secreta123!");
-
         return cut;
     }
 
+    private void AdvanceToConfirm(IRenderedComponent<CreateStore> cut)
+    {
+        cut.Find("button").Click(); // Continuar → step 2
+        cut.WaitForAssertion(() => Assert.Contains("Tu banda", cut.Markup));
+        var buttons = cut.FindAll("button").ToList();
+        buttons.Last(b => b.TextContent.Contains("Continuar", StringComparison.Ordinal)).Click();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmación", cut.Markup));
+        cut.WaitForAssertion(() =>
+            Assert.True(
+                cut.Markup.Contains("Versión del 28/10/2026 (borrador)", StringComparison.Ordinal)
+                || cut.Markup.Contains("Vigente desde 15/11/2026", StringComparison.Ordinal),
+                "confirm step should show user-facing version labels"));
+        Assert.DoesNotContain("2026-10-28-draft-744", cut.Markup);
+        Assert.DoesNotContain("2026-11-15", cut.Markup);
+        Assert.Contains(@"href=""/terms""", cut.Markup);
+        Assert.Contains(@"href=""/dpa""", cut.Markup);
+        Assert.DoesNotContain("#1009", cut.Markup);
+        // Re-query after each change — Blazor re-renders invalidate FindAll handles.
+        var n = cut.FindAll("input[type=checkbox]").Count;
+        Assert.True(n >= 2, $"Expected AcceptTerms/AcceptDpa checkboxes, found {n}");
+        for (var i = 0; i < n; i++)
+            cut.FindAll("input[type=checkbox]")[i].Change(true);
+    }
+
     [Fact]
-    public void Render_ShowsFormHeadingsAndSubmitButton()
+    public void Render_ShowsFormHeadingsAndContinueButton()
     {
         var cut = Render<CreateStore>();
 
         Assert.Contains("Creá tu tienda", cut.Markup);
         Assert.Contains("Información de la tienda", cut.Markup);
         Assert.Contains("Cuenta de administrador", cut.Markup);
-        Assert.Contains("Crear tienda", cut.Find("button").TextContent);
+        Assert.Contains("Continuar", cut.Find("button").TextContent);
         Assert.False(cut.Find("button").HasAttribute("disabled"));
     }
 
@@ -68,38 +115,132 @@ public class MarketplaceCreateStoreTest : BunitContext
             .Setup(s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()))
             .Returns(gate.Task);
 
-        var cut = RenderAndFillForm();
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
 
-        // Click goes through the shared Button guard (task-issue-17): while the
-        // submit is in flight the page must be wiring isLoading into Loading,
-        // so the button renders disabled and a re-click cannot re-enter Submit.
-        await cut.InvokeAsync(() => cut.Find("button").Click());
+        var submit = cut.FindAll("button").First(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal));
+        await cut.InvokeAsync(() => submit.Click());
 
-        var button = cut.Find("button");
-        Assert.True(button.HasAttribute("disabled"), "submit button must be disabled while isLoading");
+        submit = cut.FindAll("button").First(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal) || b.HasAttribute("disabled"));
+        Assert.True(submit.HasAttribute("disabled"), "submit button must be disabled while isLoading");
         _storeService.Verify(
             s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()),
             Times.Once);
 
         gate.SetResult(new RegisterStoreResponseDto { StoreId = Guid.NewGuid(), UserId = Guid.NewGuid() });
-        cut.WaitForAssertion(() => Assert.False(button.HasAttribute("disabled")));
+        cut.WaitForAssertion(() =>
+        {
+            var btn = cut.FindAll("button").FirstOrDefault(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal));
+            Assert.NotNull(btn);
+            Assert.False(btn!.HasAttribute("disabled"));
+        });
     }
 
     [Fact]
     public void Submit_RegistersStore_AndNavigatesToStorefront()
     {
         SetupSuccessfulRegistration();
-        var cut = RenderAndFillForm();
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
         var navigation = Services.GetRequiredService<NavigationManager>();
 
-        cut.Find("button").Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal)).Click();
 
         cut.WaitForAssertion(() =>
             Assert.EndsWith(AppRoutes.MarketplaceStore(Subdomain), navigation.Uri));
         _storeService.Verify(
             s => s.RegisterStoreAsync(
-                It.Is<CreateStoreDto>(r => r.Name == "Mi Tienda" && r.Subdomain == Subdomain),
+                It.Is<CreateStoreDto>(d =>
+                    d.Subdomain == Subdomain
+                    && d.AcceptTerms
+                    && d.AcceptDpa
+                    && d.Locale == "es-AR"),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    [Fact]
+    public void ConfirmStep_ShowsUserFacingVersionLabels_NotRawIds_ForDraft()
+    {
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        Assert.Contains("Versión del 28/10/2026 (borrador)", cut.Markup);
+        Assert.Equal(2, cut.Markup.Split("Versión del 28/10/2026 (borrador)").Length - 1);
+        Assert.DoesNotContain("2026-10-28-draft-744", cut.Markup);
+        Assert.DoesNotContain("versión 2026", cut.Markup);
+    }
+
+    [Fact]
+    public void ConfirmStep_ShowsVigenteDesde_WhenVersionsAreFinal()
+    {
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto
+            {
+                TermsVersion = "2026-11-15",
+                DpaVersion = "2026-11-15",
+                Locale = "es-AR",
+                TermsSha256 = "abc",
+                DpaSha256 = "def",
+                CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+            });
+
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        Assert.Contains("Vigente desde 15/11/2026", cut.Markup);
+        Assert.Equal(2, cut.Markup.Split("Vigente desde 15/11/2026").Length - 1);
+        Assert.DoesNotContain("2026-11-15", cut.Markup);
+        Assert.DoesNotContain("(borrador)", cut.Markup);
+    }
+
+
+    private const string TrialBlurbCancelOn =
+        "Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.";
+
+    private const string TrialBlurbCancelOff =
+        "Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.";
+
+    [Fact]
+    public void ConfirmStep_TrialBlurbAndConsent_PointToTerms_WhenSelfServiceCancelOff()
+    {
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+        cut.WaitForAssertion(() => Assert.Contains(TrialBlurbCancelOff, cut.Markup));
+        Assert.DoesNotContain("Podés darte de baja cuando quieras.", cut.Markup);
+        Assert.Contains("según los Términos", cut.Markup);
+        Assert.DoesNotContain("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+    }
+
+    [Fact]
+    public void ConfirmStep_TrialBlurbAndConsent_MentionBaja_WhenSelfServiceCancelOn()
+    {
+        _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicBillingCatalogDto
+            {
+                SubscriptionsEnabled = true,
+                SelfServiceCancelEnabled = true,
+                Plans =
+                [
+                    new SubscriptionPlanDto
+                    {
+                        Code = "B0",
+                        DisplayName = "Emprendedor",
+                        AmountArs = 19999m,
+                        VolumeMinArs = 0,
+                        VolumeMaxArs = 1500001,
+                        IsSelfServe = true,
+                    },
+                ],
+            });
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+        cut.WaitForAssertion(() => Assert.Contains(TrialBlurbCancelOn, cut.Markup));
+        Assert.DoesNotContain("Cómo cancelar está en los Términos.", cut.Markup);
+        Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.Contains("cancelar con el BOTÓN DE BAJA DE SERVICIO", cut.Markup);
+        Assert.DoesNotContain("según los Términos", cut.Markup);
+    }
+
 }

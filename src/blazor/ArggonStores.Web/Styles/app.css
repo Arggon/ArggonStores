@@ -32,7 +32,7 @@
   font-style: normal;
   font-weight: 100 700;
   font-display: block;
-  src: url('../fonts/material-symbols-outlined.woff2?v=69063b5e') format('woff2');
+  src: url('../fonts/material-symbols-outlined.woff2?v=76a83db7') format('woff2');
 }
 
 @font-face {
@@ -157,6 +157,13 @@ input[type="number"] {
   /* Warning/alert surface (amber) — low-stock banners and similar callouts */
   --color-warning-container: #fef3c7;
   --color-on-warning-container: #92400e;
+  /* Positive amounts/surfaces (ShiftReportModal pay-ins, success callouts) —
+     on-success is the TEXT tone on light surfaces (6.53:1 on the white sheet,
+     5.62:1 on surface-container rows); success is the light positive surface
+     it sits on (4.94:1). The green-500 raw utility it replaced resolved to
+     nothing token-managed (bug-modal-style-incongruences). */
+  --color-success: #a8f0c0;
+  --color-on-success: #146c2e;
   --font-family-headline: 'Manrope', sans-serif;
   --font-family-body: 'Inter', sans-serif;
   --font-family-label: 'Inter', sans-serif;

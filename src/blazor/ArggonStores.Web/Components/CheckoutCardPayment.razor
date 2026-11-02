@@ -8,7 +8,7 @@
        scroll lock) compose the UI/ModalDialog primitive
        (task-adopt-modal-dialog-in-remaining-overlays); the Escape close also
        stays wired through KeyboardShortcutService. *@
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto glass-modal rounded-3xl shadow-modal animate-modal-in"
@@ -34,7 +34,7 @@
                 OnError="HandleBrickError" />
 
             <button type="button"
-                class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
+                class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
                 @onclick="OnBackInternal">
                 Volver
             </button>

@@ -1,4 +1,5 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Payment;
@@ -10,6 +11,7 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
@@ -40,6 +42,7 @@ public class StorefrontController : ControllerBase
     private readonly IStoreService _storeService;
     private readonly IStoreSettingsService _storeSettingsService;
     private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -50,6 +53,7 @@ public class StorefrontController : ControllerBase
         IStoreService storeService,
         IStoreSettingsService storeSettingsService,
         IStoreMercadoPagoResolver mercadoPagoResolver,
+        ITenantContext tenantContext,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -59,6 +63,7 @@ public class StorefrontController : ControllerBase
         _storeService = storeService;
         _storeSettingsService = storeSettingsService;
         _mercadoPagoResolver = mercadoPagoResolver;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -275,6 +280,32 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
+
+        // ADR-0008 / #1006 S1: middleware already resolved subdomain → ITenantContext.
+        // Prefer that; keep the explicit subdomain param for request validation / cache keys.
+        if (_tenantContext.HasStore)
+        {
+            var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
+            if (fromMiddleware is not null
+                && !string.Equals(fromMiddleware, normalizedSubdomain, StringComparison.Ordinal))
+            {
+                return (null, null, BadRequest("Subdomain does not match the resolved storefront tenant."));
+            }
+
+            return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
+        }
+
+        // Middleware already looked up this subdomain and left tenant unset → unknown/inactive.
+        // Do not hit the DB a second time (PublicReadCachingTests / store-query counters).
+        var lookedUp = HttpContext.Items[TenantContextMiddleware.StorefrontLookupSubdomainItemKey] as string;
+        if (lookedUp is not null
+            && string.Equals(lookedUp, normalizedSubdomain, StringComparison.Ordinal))
+        {
+            return (null, null, NotFound("Store not found."));
+        }
+
+        // Fallback when middleware left the context unset (unit tests that construct
+        // the controller without the HTTP pipeline).
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
@@ -386,10 +417,27 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
+        // Entity path so StoreId is available for the payment-row store scope (#1036);
+        // EcommerceOrderDto intentionally omits StoreId from the public surface.
+        var orderEntity = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
+        if (orderEntity is null)
+        {
+            return NotFound();
+        }
+
         var order = await _orderService.GetOrderByTokenAsync(token, HttpContext.RequestAborted);
         if (order is null)
         {
             return NotFound();
+        }
+
+        // #1041 scopes PaymentTransaction via EcommerceOrders join; under S2 that join
+        // needs a store tenant (token path disposed RunAs after GetOrderEntityByTokenAsync).
+        bool paymentInReview;
+        using (_tenantContext.RunAs(orderEntity.StoreId, "storefront-order-status-payment-review"))
+        {
+            paymentInReview = await _paymentService.HasPaymentInReviewAsync(
+                order.Id, orderEntity.StoreId, HttpContext.RequestAborted);
         }
 
         var publicOrder = new PublicOrderDto
@@ -400,7 +448,8 @@ public class StorefrontController : ControllerBase
             Total = order.Total,
             CreatedAt = order.CreatedAt,
             PaidAt = order.PaidAt,
-            Items = order.Items
+            Items = order.Items,
+            PaymentInReview = paymentInReview
         };
 
         return Ok(publicOrder);
@@ -412,53 +461,73 @@ public class StorefrontController : ControllerBase
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
-
-        var order = !string.IsNullOrWhiteSpace(token)
-            ? await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted)
-            : null;
-
-        if (order is null)
+        if (string.IsNullOrWhiteSpace(token))
         {
             return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        if (order.Id != orderId)
+        // Token-only path: no subdomain on the request. Resolve StoreId under platform,
+        // then do all EcommerceOrders / StoreSettings work under that store.
+        var storeId = await _orderService.ResolveStoreIdByOrderTokenAsync(token, HttpContext.RequestAborted);
+        if (storeId is null)
         {
-            return BadRequest("Order ID mismatch.");
+            return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        try
+        using (_tenantContext.RunAs(storeId.Value, "storefront-payment-preference"))
         {
-            var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
+            var order = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
 
-            var storefrontBaseUrl = storeDto is not null
-                ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
-                : null;
-
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl, HttpContext.RequestAborted);
-
-            _logger.LogInformation(
-                "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
-                orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
-
-            var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
-            var storePublicKey = credentials?.PublicKey ?? string.Empty;
-
-            return Ok(new PaymentPreferenceResponse
+            if (order is null)
             {
-                InitPoint = initPoint,
-                PreferenceId = preferenceId,
-                PublicKey = storePublicKey
-            });
-        }
-        // Exception details stay server-side (logged); anonymous clients only ever
-        // see the generic message (task-issue-40). Gateway/infrastructure messages
-        // from InvalidOperationException can carry internal MercadoPago details.
-        catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
-        {
-            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+                return BadRequest("Valid X-Order-Token header is required.");
+            }
 
-            return BadRequest(AnonymousPaymentPreferenceError);
+            if (order.Id != orderId)
+            {
+                return BadRequest("Order ID mismatch.");
+            }
+
+            try
+            {
+                var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
+                if (storeDto is null)
+                {
+                    // No subdomain → gateway omits storefront back_urls (same as unset base).
+                    // OrderId/StoreId only — no tokens, emails or preference payloads.
+                    _logger.LogWarning(
+                        "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
+                        orderId,
+                        order.StoreId);
+                }
+
+                // #884: pass only the order's own store subdomain; the gateway builds the
+                // back_urls from configuration, never from the request Host header.
+                var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
+
+                _logger.LogInformation(
+                    "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
+                    orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
+
+                var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
+                var storePublicKey = credentials?.PublicKey ?? string.Empty;
+
+                return Ok(new PaymentPreferenceResponse
+                {
+                    InitPoint = initPoint,
+                    PreferenceId = preferenceId,
+                    PublicKey = storePublicKey
+                });
+            }
+            // Exception details stay server-side (logged); anonymous clients only ever
+            // see the generic message (task-issue-40). Gateway/infrastructure messages
+            // from InvalidOperationException can carry internal MercadoPago details.
+            catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+
+                return BadRequest(AnonymousPaymentPreferenceError);
+            }
         }
     }
 
@@ -536,11 +605,22 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            return Ok(await _orderService.ResolveAttentionAsync(id, storeId.Value, userId.Value, expectedReason, request.ExpectedRaisedAt.Value, HttpContext.RequestAborted));
+            return Ok(await _orderService.ResolveAttentionAsync(
+                id,
+                storeId.Value,
+                userId.Value,
+                expectedReason,
+                request.ExpectedRaisedAt.Value,
+                request.StockRestores,
+                HttpContext.RequestAborted));
         }
         catch (OrderNotFoundException)
         {
             return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
         }
         catch (OrderConcurrencyException ex)
         {

@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -58,13 +59,17 @@ public class RefreshTokenCleanupService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("refresh-token-cleanup"))
+            {
+                var repository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
+                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-            var pruned = await repository.PruneExpiredAsync(stoppingToken);
-            await unitOfWork.SaveChangesAsync(stoppingToken);
+                var pruned = await repository.PruneExpiredAsync(stoppingToken);
+                await unitOfWork.SaveChangesAsync(stoppingToken);
 
-            _logger.LogInformation("Pruned {Count} expired/revoked refresh tokens", pruned);
+                _logger.LogInformation("Pruned {Count} expired/revoked refresh tokens", pruned);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {

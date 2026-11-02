@@ -1,6 +1,7 @@
 using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
@@ -84,11 +85,21 @@ public class WebhookEventProcessingService : BackgroundService
     {
         try
         {
-            using var scope = _scopeFactory.CreateScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
-            var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
+            // Architect M1 / ADR-0008: claim in one platform scope, then a fresh DI scope
+            // (new PosDbContext + ITenantContext) per event — never flip RunAs across stores
+            // on one context.
+            IReadOnlyList<WebhookEvent> claimedEvents;
+            using (var claimScope = _scopeFactory.CreateScope())
+            {
+                var tenant = claimScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                using (tenant.RunAsPlatform("webhook-claim-pending"))
+                {
+                    var repository = claimScope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+                    claimedEvents = await repository.ClaimPendingAsync(
+                        _batchSize, DateTime.UtcNow, _leaseDuration, stoppingToken);
+                }
+            }
 
-            var claimedEvents = await repository.ClaimPendingAsync(_batchSize, DateTime.UtcNow, _leaseDuration, stoppingToken);
             if (claimedEvents.Count == 0)
             {
                 return;
@@ -99,7 +110,16 @@ public class WebhookEventProcessingService : BackgroundService
             foreach (var webhookEvent in claimedEvents)
             {
                 stoppingToken.ThrowIfCancellationRequested();
-                await ProcessClaimedEventAsync(webhookEvent, processor, repository, stoppingToken);
+                using var eventScope = _scopeFactory.CreateScope();
+                var tenant = eventScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                var repository = eventScope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+                var processor = eventScope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
+                using (webhookEvent.StoreId is Guid eventStoreId
+                    ? tenant.RunAs(eventStoreId, "webhook-process-event")
+                    : tenant.RunAsPlatform("webhook-process-event-no-store"))
+                {
+                    await ProcessClaimedEventAsync(webhookEvent, processor, repository, stoppingToken);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
@@ -172,13 +192,17 @@ public class WebhookEventProcessingService : BackgroundService
             _lastRetentionSweepUtc = DateTime.UtcNow;
 
             using var scope = _scopeFactory.CreateScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
-            var cutoff = DateTime.UtcNow.AddDays(-_retentionDays);
-            var purged = await repository.DeleteProcessedOlderThanAsync(cutoff, stoppingToken);
-
-            if (purged > 0)
+            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("webhook-purge-aged-processed"))
             {
-                _logger.LogInformation("Purged {Count} processed webhook events", purged);
+                var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
+                var cutoff = DateTime.UtcNow.AddDays(-_retentionDays);
+                var purged = await repository.DeleteProcessedOlderThanAsync(cutoff, stoppingToken);
+
+                if (purged > 0)
+                {
+                    _logger.LogInformation("Purged {Count} processed webhook events", purged);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)

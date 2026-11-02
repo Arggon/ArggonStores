@@ -1,0 +1,24 @@
+{
+  "_comment": "#1093 S2 — Canonical PlatformAdmin group create for S2-apply (Security P2-2). Graph Bicep cannot deploy isAssignableToRole groups. DO NOT POST until Gonzalo OK. Never commit real owner object ids.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/groups",
+  "body": {
+    "displayName": "ArggonStores PlatformAdmin",
+    "description": "PlatformAdmin security group (ADR-0010 F3). PIM eligible membership only. Role-assignable; owners restricted.",
+    "mailEnabled": false,
+    "mailNickname": "arggonstores-platform-admin",
+    "securityEnabled": true,
+    "visibility": "Private",
+    "isAssignableToRole": true,
+    "owners@odata.bind": [
+      "https://graph.microsoft.com/v1.0/directoryObjects/{{GONZALO_OBJECT_ID}}",
+      "https://graph.microsoft.com/v1.0/directoryObjects/{{BREAK_GLASS_OBJECT_ID}}"
+    ]
+  },
+  "notes": [
+    "Owners MUST be a minimal set (Gonzalo + break-glass object ids) supplied at apply time — never committed.",
+    "If owners@odata.bind is omitted at create, POST /groups/{id}/owners/$ref immediately after with the same two ids.",
+    "Membership stays PIM eligible (pim-eligible-assignment.json) — never permanent active.",
+    "Record the created group id as config key PlatformAdmin:GroupId for S1."
+  ]
+}

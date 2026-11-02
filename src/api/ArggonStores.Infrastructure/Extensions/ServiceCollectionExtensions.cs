@@ -4,12 +4,15 @@ using ArggonStores.Application.Common;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.MercadoPago;
 using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Infrastructure.Emailing;
 using ArggonStores.Infrastructure.Security;
 using Azure.Identity;
 using MercadoPago.Client.OAuth;
@@ -65,9 +68,13 @@ public static class ServiceCollectionExtensions
             });
         }
 
+        // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
+        services.AddScoped<ITenantContext, TenantContext>();
+
         services.AddDistributedMemoryCache();
         services.AddRepositories();
         services.AddSecurityServices(configuration);
+        services.AddEmailSender(configuration);
 
         // Tax kill-switch (task-flag-disable-taxes): configuration-bound policy read
         // by SaleService/CartService/ReceiptService. Singleton: the underlying
@@ -135,6 +142,7 @@ public static class ServiceCollectionExtensions
     {
         // Repositories
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();
@@ -149,6 +157,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+        services.AddScoped<IMerchantAgreementAcceptanceRepository, MerchantAgreementAcceptanceRepository>();
+        services.AddScoped<IMerchantAgreementDocumentRepository, MerchantAgreementDocumentRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
@@ -158,6 +168,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();
         services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
+        services.AddScoped<ISubscriptionPlanRepository, SubscriptionPlanRepository>();
+        services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
+        services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();

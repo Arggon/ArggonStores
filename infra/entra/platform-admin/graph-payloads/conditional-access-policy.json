@@ -1,0 +1,50 @@
+{
+  "_comment": "#1093 S2 — Conditional Access: phishing-resistant MFA for PlatformAdmin ACR + admin cloud app. DO NOT POST until Gonzalo OK + Entra ID P2.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
+  "body": {
+    "displayName": "ArggonStores PlatformAdmin step-up (phishing-resistant MFA)",
+    "state": "enabledForReportingButNotEnforced",
+    "conditions": {
+      "applications": {
+        "includeApplications": [
+          "{{PLATFORM_ADMIN_APP_CLIENT_ID}}"
+        ],
+        "includeAuthenticationContextClassReferences": [
+          "c1"
+        ]
+      },
+      "users": {
+        "includeGroups": [
+          "{{PLATFORM_ADMIN_GROUP_ID}}"
+        ],
+        "excludeUsers": [
+          "{{BREAK_GLASS_OBJECT_ID}}"
+        ]
+      },
+      "clientAppTypes": ["browser", "mobileAppsAndDesktopClients"]
+    },
+    "grantControls": {
+      "operator": "AND",
+      "builtInControls": [],
+      "authenticationStrength": {
+        "id": "00000000-0000-0000-0000-000000000004"
+      }
+    },
+    "sessionControls": {
+      "signInFrequency": {
+        "value": 15,
+        "type": "minutes",
+        "frequencyInterval": "timeBased",
+        "isEnabled": true
+      }
+    }
+  },
+  "notes": [
+    "includeApplications includes the PlatformAdmin cloud app so every admin-app sign-in requires phishing-resistant MFA even when ACR is not requested (Security P3).",
+    "authenticationStrength id 00000000-0000-0000-0000-000000000004 is Microsoft's built-in Phishing-resistant MFA — confirm in-tenant before apply (Architect H5).",
+    "Start report-only; flip to enabled after Security sign-off at S2-apply.",
+    "Break-glass excluded here; still FIDO2 + sign-in alerting (F9).",
+    "Legacy clients are blocked by conditional-access-block-legacy.json (Security P2-1)."
+  ]
+}

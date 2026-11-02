@@ -1,0 +1,16 @@
+{
+  "_comment": "#1093 S2 — Assign PlatformAdmin group to the enterprise app so ApplicationGroup emits its OID (Architect M1 / Reviewer L1). appRoleAssignmentRequired stays false; zero-GUID appRoleId = default access for claim emission only — NOT S1 authz. DO NOT POST until Gonzalo OK.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/servicePrincipals/{{PLATFORM_ADMIN_SERVICE_PRINCIPAL_ID}}/appRoleAssignedTo",
+  "body": {
+    "principalId": "{{PLATFORM_ADMIN_GROUP_ID}}",
+    "resourceId": "{{PLATFORM_ADMIN_SERVICE_PRINCIPAL_ID}}",
+    "appRoleId": "00000000-0000-0000-0000-000000000000"
+  },
+  "notes": [
+    "Required for groupMembershipClaims: ApplicationGroup — without this assignment the groups claim will not include PlatformAdmin:GroupId.",
+    "Keep appRoleAssignmentRequired=false on the SP. Do not create/enable a PlatformAdmin app role for authz.",
+    "Authz remains S1 policy: groups claim contains PlatformAdmin:GroupId (object id) on the admin scheme only.",
+    "The OID appears in groups ONLY while the caller's PIM membership is active (eligible-but-not-activated ⇒ absent)."
+  ]
+}

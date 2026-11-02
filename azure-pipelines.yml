@@ -8,18 +8,18 @@
 # workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
 #
 # Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
-# master pushes (CI stage, then the deploy stage; task-deploy-azure-pipelines). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
+# master pushes (CI stage only; the deploy stage runs only from a manual run on master, #966). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
 # Pipelines exposes no documented draft variable for GitHub PRs, so the whole
 # pipeline waits until the PR is ready for review (incl. release PRs to master).
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
-# master push: CI stage, then the production deploy stage (needs Gonzalo's approval
-# on the `production` environment). PRs never deploy.
+# master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
+# (CI stage, then the deploy stage; checks 13, 14 and 15 still apply). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
-# releases whose migrations were applied by hand (skips the bundle step). Auto master deploys never need it: the bundle step sets the gate.
+# releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
@@ -50,8 +50,11 @@ pr:
 # 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
 # alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
 # Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
+# Every self-hosted CI job runs only on arggon-pc-2.
 pool:
   name: Default
+  demands:
+  - Agent.Name -equals arggon-pc-2
 
 variables:
   # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
@@ -144,6 +147,8 @@ stages:
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
+        - bash: ./scripts/tests/cleanup-testcontainers.test.sh
+          displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
 
@@ -448,6 +453,15 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 30
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
+        # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
+        # singleton never DisposeAsync'd before this fix — orphans accumulate. Remove ONLY
+        # containers labeled arggon.testcontainers=1 for this build (never ado-agent-*).
+        - bash: scripts/ci/cleanup-testcontainers.sh
+          displayName: Remove Api.Tests Testcontainers (labeled)
+          condition: always()
+          env:
+            BUILD_BUILDID: $(Build.BuildId)
         # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
@@ -696,7 +710,7 @@ stages:
             artifact: e2e-traces
 
   # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
-  # removed; this stage is the only deploy path). Only on a master push, only after CI passed, and only after
+  # removed; this stage is the only deploy path). Only on a manual run on master (#966), only after CI passed, and only after
   # Gonzalo approves the `production` environment. Auth: service connection
   # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
   # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
@@ -706,7 +720,10 @@ stages:
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), ne(variables['Build.Reason'], 'PullRequest'))
+    # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
+    # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
+    # stage on its own and had to be cancelled. Checks 13/14/15 are unchanged.
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
@@ -822,7 +839,7 @@ stages:
                     # ignores anything but true/false, so prod keeps its current value.
                     TAXES_ENABLED: $(TAXES_ENABLED)
                     # #734/#820: manual ack for the migrations gate, from the runtime parameter
-                    # `migrationsApplied` (no UI variable needed). Auto deploys leave it 'no' and
+                    # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
                     # pass the gate through the bundle step (Entra token of this service connection).
                     ${{ if eq(parameters.migrationsApplied, true) }}:
                       MIGRATIONS_APPLIED: 'yes'

@@ -38,10 +38,12 @@ public class StorefrontProductService : IStorefrontProductService
         var productIds = products.Select(p => p.Id).ToList();
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
-        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
+        // #1034: require store scope at the repository. HTTP storefront always passes storeId.
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, productIds, cancellationToken)
+            : [];
 
         var availableStockByProduct = inventories
-            .Where(si => !storeId.HasValue || si.StoreId == storeId.Value)
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
@@ -82,15 +84,14 @@ public class StorefrontProductService : IStorefrontProductService
         if (product is null || !product.IsActive)
             return null;
 
-        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync([id], cancellationToken);
-        var productInventories = inventories.Where(si => si.ProductId == id);
-
-        var availableStock = storeId.HasValue
-            ? productInventories
-                .Where(si => si.StoreId == storeId.Value)
-                .Select(si => (decimal?)si.Stock)
-                .FirstOrDefault() ?? 0m
-            : (decimal)productInventories.Sum(si => si.Stock);
+        // #1034: scoped stock load; no cross-store sum when storeId is absent.
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, [id], cancellationToken)
+            : [];
+        var availableStock = inventories
+            .Where(si => si.ProductId == id)
+            .Select(si => (decimal?)si.Stock)
+            .FirstOrDefault() ?? 0m;
 
         var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId, cancellationToken);
 

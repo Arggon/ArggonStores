@@ -63,14 +63,16 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<List<StoreInventory>> GetStockForProductIdsAsync(List<Guid> productIds, CancellationToken cancellationToken = default)
+    public async Task<List<StoreInventory>> GetStockForProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
     {
         if (productIds.Count == 0)
             return [];
 
+        // #1034 / ADR-0008: explicit StoreId is the second check beside HasQueryFilter.
+        // Under RunAsPlatform the ambient filter is off — this predicate must still scope.
         return await _context.StoreInventories
             .AsNoTracking()
-            .Where(si => productIds.Contains(si.ProductId))
+            .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId))
             .ToListAsync(cancellationToken);
     }
 

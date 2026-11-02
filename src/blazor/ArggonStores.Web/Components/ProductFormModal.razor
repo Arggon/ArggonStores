@@ -18,7 +18,7 @@
            keep the existing presentation instead of the ModalSheet tree. *@
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]"
+                     Class="relative glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-lg overflow-y-auto max-h-[90vh]"
                      OnClose="HandleClose">
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
                 <h2 id="@titleId" class="text-lg font-bold text-on-surface font-headline">
@@ -198,18 +198,18 @@
                 @if (Mode == FormMode.Edit)
                 {
                     <button type="button" @onclick="HandleDelete"
-                            class="w-full px-4 py-2 bg-error text-white rounded-lg font-medium text-sm hover:bg-error/90 transition-colors">
+                            class="w-full px-4 py-2 bg-error text-on-error rounded-lg font-medium text-sm hover:bg-error/90 transition-colors">
                         Eliminar producto
                     </button>
                 }
 
                 <div class="flex gap-3 justify-end pt-2">
                     <button type="button" @onclick="HandleClose"
-                            class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors font-medium text-sm">
+                            class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors font-medium text-sm">
                         Cancelar
                     </button>
                     <button type="submit" disabled="@IsSubmitting"
-                            class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            class="px-4 py-2 bg-primary text-on-primary rounded-xl font-medium text-sm hover:bg-primary-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
                         @(IsSubmitting ? "Guardando..." : (Mode == FormMode.Add ? "Agregar producto" : "Guardar cambios"))
                     </button>
                 </div>
