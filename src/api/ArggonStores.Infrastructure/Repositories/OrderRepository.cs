@@ -139,14 +139,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default)
-    {
-        return await _context.EcommerceOrders
-            .Where(o => o.CustomerEmail == email && o.CustomerId == null)
-            .OrderByDescending(o => o.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
     public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetOrdersPaginatedAsync(
         string? status, int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
     {

@@ -92,7 +92,6 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
         DateTime maxCreatedAtUtc,
         int take,
         CancellationToken cancellationToken = default);
-    Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
 }
