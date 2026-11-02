@@ -49,6 +49,36 @@ public class DbCheckScriptsTests
         }
     }
 
+    /// <summary>
+    /// C14 must scope advisory lock 7590001 to <c>current_database()</c>. pg_locks is cluster-wide,
+    /// so a parallel migrator holding the key in another Testcontainers database used to flake this
+    /// gate (and the C17 cross-DB test that expects ALL PASS). A same-DB holder must still FAIL.
+    /// </summary>
+    [Fact]
+    public async Task D1Prechecks_C14_IgnoresAdvisoryLockInOtherDatabase_FailsOnSameDatabase()
+    {
+        var db = await CreateDatabaseAsync("d1c14", LastBeforeD1);
+        var other = await CreateDatabaseAsync("d1c14o", target: null);
+
+        await using (var otherConn = await OpenAsync(other))
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(7590001);", otherConn))
+        {
+            await lockCmd.ExecuteNonQueryAsync();
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 0, output);
+            Assert.Contains("C14 advisory lock 7590001 free | PASS | 0", output);
+        }
+
+        await using (var sameConn = await OpenAsync(db))
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(7590001);", sameConn))
+        {
+            await lockCmd.ExecuteNonQueryAsync();
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 3, output);
+            Assert.Contains("C14 advisory lock 7590001 free | FAIL | 1", output);
+        }
+    }
+
     [Fact]
     public async Task D1Prechecks_C17_FailsOnIdleInAbortedTransactionInSameDatabase()
     {
@@ -147,6 +177,143 @@ public class DbCheckScriptsTests
         }
     }
 
+    [Fact]
+    public async Task D3OwnerChecks_Strict_PassesForALeastPrivilegeApiLogin()
+    {
+        var db = await CreateDatabaseAsync("d3strict", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)}");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1");
+            Assert.True(exit == 0, output);
+            Assert.Contains("d3-owner-checks: strict 1", output);
+            Assert.Contains("D3 owner checks: ALL PASS (migrator postgres, strict 1)", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP OWNED BY {api}; DROP ROLE {api};");
+        }
+    }
+
+    /// <summary>
+    /// #949: each least-privilege violation of the API login is INFO by default (exit 0, the API is
+    /// still an Entra admin before PR-B) and FAIL with <c>-v strict=1</c> (exit 3). {api} and {db}
+    /// are replaced with the test role and database.
+    /// </summary>
+    [Theory]
+    [InlineData(EnsureAzurePgAdmin + " GRANT azure_pg_admin TO {api};", "D13", "")]
+    [InlineData("GRANT pg_read_all_data TO {api};", "S01", "")]
+    [InlineData("CREATE ROLE {api}_l1 NOLOGIN; GRANT pg_read_all_data TO {api}_l1; GRANT {api}_l1 TO {api};", "S01", "DROP ROLE {api}_l1;")]
+    [InlineData("ALTER ROLE {api} CREATEDB;", "S02", "")]
+    [InlineData("ALTER ROLE {api} CREATEROLE;", "S02", "")]
+    [InlineData("ALTER ROLE {api} BYPASSRLS;", "S02", "")]
+    [InlineData("ALTER ROLE {api} REPLICATION;", "S02", "")]
+    [InlineData("CREATE ROLE {api}_l2 NOLOGIN CREATEDB; CREATE ROLE {api}_l1 NOLOGIN; GRANT {api}_l2 TO {api}_l1; GRANT {api}_l1 TO {api};", "S02", "DROP ROLE {api}_l1; DROP ROLE {api}_l2;")]
+    [InlineData("GRANT CREATE ON DATABASE {db} TO {api};", "S03", "")]
+    [InlineData("GRANT TEMPORARY ON DATABASE {db} TO {api};", "S03", "")]
+    [InlineData("GRANT CREATE ON SCHEMA public TO {api};", "S03", "")]
+    [InlineData("CREATE SCHEMA d3_other; GRANT CREATE ON SCHEMA d3_other TO {api};", "S03", "DROP SCHEMA d3_other;")]
+    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';", "S04", "DROP FUNCTION public.d3_secdef();")]
+    [InlineData("CREATE FUNCTION public.d3_secdef() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'; ALTER EXTENSION plpgsql ADD FUNCTION public.d3_secdef();", "S04", "ALTER EXTENSION plpgsql DROP FUNCTION public.d3_secdef(); DROP FUNCTION public.d3_secdef();")]
+    [InlineData("CREATE SCHEMA d3_api_owned AUTHORIZATION {api};", "S05", "")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT SELECT ON TABLES TO PUBLIC;", "S06", "ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE SELECT ON TABLES FROM PUBLIC;")]
+    public async Task D3OwnerChecks_ApiLoginViolation_InfoByDefault_FailsInStrictMode(string violation, string check, string cleanup)
+    {
+        var db = await CreateDatabaseAsync("d3viol", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)}");
+        try
+        {
+            await ExecAsync(db, violation.Replace("{api}", api).Replace("{db}", db));
+            var vars = $"-v migrator=postgres -v api_login={api}";
+
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars);
+            Assert.True(exit == 0, output);
+            Assert.Matches(check + @" [^|]*\| INFO \|", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars + " -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(check + @" [^|]*\| FAIL \|", output);
+        }
+        finally
+        {
+            await ExecAsync(db, cleanup.Replace("{api}", api) + $" DROP OWNED BY {api}; DROP ROLE {api};");
+        }
+    }
+
+    [Fact]
+    public async Task D3OwnerChecks_Strict_SecurityDefinerAllowlistPasses()
+    {
+        var db = await CreateDatabaseAsync("d3sdallow", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)} CREATE FUNCTION public.d3_secdef(a int, b varchar) RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';");
+        try
+        {
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1 -v secdef_allow=' public.d3_secdef(integer,  character varying), other_fn(text, int)'");
+            Assert.True(exit == 0, output);
+            Assert.Contains("S04 ", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"DROP FUNCTION public.d3_secdef(int, varchar); DROP ROLE {api};");
+        }
+    }
+
+    [Fact]
+    public async Task D3OwnerChecks_PublicCreateOnSchemaPublic_FailsInBothModes()
+    {
+        var db = await CreateDatabaseAsync("d3pubcr", target: null);
+        var api = "d3api_" + Guid.NewGuid().ToString("N")[..8];
+        await ExecAsync(db, $"CREATE ROLE {api} LOGIN; {RevokePublicTemp(db)} GRANT CREATE ON SCHEMA public TO PUBLIC;");
+        try
+        {
+            var vars = $"-v migrator=postgres -v api_login={api}";
+            var (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars);
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D07 [^|]*\| FAIL \|", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", vars + " -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"S03 [^|]*\| FAIL \|[^\n]*CREATE on schema public", output);
+        }
+        finally
+        {
+            await ExecAsync(db, $"REVOKE CREATE ON SCHEMA public FROM PUBLIC; DROP ROLE {api};");
+        }
+    }
+
+    [Theory]
+    [InlineData("1", "1")]
+    [InlineData("TRUE", "1")]
+    [InlineData("On", "1")]
+    [InlineData("0", "0")]
+    [InlineData("False", "0")]
+    [InlineData("OFF", "0")]
+    public async Task D3OwnerChecks_StrictValue_IsParsedAndPrinted(string value, string expected)
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "d3-owner-checks.sql", $"-v migrator=postgres -v api_login=postgres -v strict={value}");
+        Assert.Contains($"d3-owner-checks: strict {expected}", output);
+        Assert.DoesNotContain("invalid -v strict", output);
+        Assert.NotEqual(-1, exit);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("tru")]
+    [InlineData("2")]
+    [InlineData("''")]
+    public async Task D3OwnerChecks_InvalidStrictValue_FailsWithExit3(string value)
+    {
+        var (exit, output) = await RunPsqlAsync("postgres", "d3-owner-checks.sql", $"-v migrator=postgres -v api_login=postgres -v strict={value}");
+        Assert.True(exit == 3, output);
+        Assert.Contains("invalid -v strict", output);
+        Assert.DoesNotContain("d3-owner-checks: strict", output);
+    }
+
+    /// <summary>PUBLIC has TEMP on every new database; strict mode requires it revoked (S03).</summary>
+    private static string RevokePublicTemp(string db) => $"REVOKE TEMPORARY ON DATABASE {db} FROM PUBLIC;";
+
     /// <summary>Creates azure_pg_admin (Azure Flexible Server's admin role) once, race-safe across parallel tests.</summary>
     internal const string EnsureAzurePgAdmin =
         "DO $$BEGIN CREATE ROLE azure_pg_admin NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END$$;";
@@ -163,6 +330,10 @@ public class DbCheckScriptsTests
             Assert.True(exit == 0, output);
             Assert.Matches(@"D11b [^|]*\| INFO \|[^\n]*only via azure_pg_admin", output);
             Assert.Contains("D3 owner checks: ALL PASS", output);
+
+            (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api} -v strict=1");
+            Assert.True(exit == 3, output);
+            Assert.Matches(@"D11b [^|]*\| FAIL \|[^\n]*only via azure_pg_admin", output);
 
             await ExecAsync(db, $"CREATE TABLE planted_d3az (id int); ALTER TABLE planted_d3az OWNER TO azure_pg_admin;");
             (exit, output) = await RunPsqlAsync(db, "d3-owner-checks.sql", $"-v migrator=postgres -v api_login={api}");
