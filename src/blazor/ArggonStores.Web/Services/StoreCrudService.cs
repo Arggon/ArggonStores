@@ -1,5 +1,6 @@
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
+using ArggonStores.Web.Models;
 
 namespace ArggonStores.Web.Services;
 
@@ -40,6 +41,22 @@ public class StoreCrudService : IStoreCrudService
     {
         var q = string.IsNullOrWhiteSpace(locale) ? "" : $"?locale={Uri.EscapeDataString(locale)}";
         return _apiClient.PublicGetAsync<MerchantAgreementCurrentVersionsDto>($"/api/stores/agreement-versions{q}", ct);
+    }
+
+    public Task<MerchantAgreementAcceptanceStatusDto> GetAgreementAcceptanceAsync(Guid storeId, CancellationToken ct = default)
+        => _apiClient.GetAsync<MerchantAgreementAcceptanceStatusDto>($"/api/stores/{storeId}/agreement-acceptance", ct);
+
+    public async Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(Guid storeId, CancellationToken ct = default)
+    {
+        try
+        {
+            return await _apiClient.GetAsync<MerchantAgreementAcceptedDocumentDto>(
+                $"/api/stores/{storeId}/agreement-acceptance/terms", ct);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            return null;
+        }
     }
 
     public Task<StoreDto> UpdateStoreAsync(Guid id, UpdateStoreDto request, CancellationToken ct = default)

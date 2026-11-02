@@ -255,4 +255,77 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.Equal(MerchantAgreementOptions.DefaultCheckboxLabelVersion, dto.CheckboxLabelVersion);
         Assert.Equal("es-AR", dto.Locale);
     }
+
+    [Fact]
+    public async Task GetAcceptedTermsDocument_NoAcceptance_ReturnsNull()
+    {
+        var (sut, repo, docs, _, _) = Create();
+        var storeId = Guid.NewGuid();
+        repo.Setup(r => r.GetLatestByStoreAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>());
+
+        var result = await sut.GetAcceptedTermsDocumentAsync(storeId);
+
+        Assert.Null(result);
+        docs.Verify(
+            d => d.GetAsync(It.IsAny<MerchantAgreementDocumentType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAcceptedTermsDocument_MatchingSnapshot_ReturnsBodyAndMetadata()
+    {
+        var storeId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var at = DateTime.Parse("2026-11-01T15:30:00Z").ToUniversalTime();
+        var body = "acuerdo-aceptado-body\n";
+        var doc = MerchantAgreementDocument.Create(
+            MerchantAgreementDocumentType.Terms, "2026-11-02-draft-3", "es-AR", body, at);
+        var acceptance = MerchantAgreementAcceptance.Create(
+            storeId, userId, MerchantAgreementDocumentType.Terms, doc.Version, doc.Sha256, doc.Locale,
+            UserRole.Manager, MerchantAgreementOptions.DefaultCheckboxLabelVersion, at);
+
+        var (sut, repo, docs, _, _) = Create();
+        repo.Setup(r => r.GetLatestByStoreAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>
+            {
+                [MerchantAgreementDocumentType.Terms] = acceptance,
+            });
+        docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, doc.Version, doc.Locale, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(doc);
+
+        var result = await sut.GetAcceptedTermsDocumentAsync(storeId);
+
+        Assert.NotNull(result);
+        Assert.Equal(doc.Version, result!.Version);
+        Assert.Equal(doc.Locale, result.Locale);
+        Assert.Equal(doc.Sha256, result.Sha256);
+        Assert.Equal(body, result.BodyText);
+        Assert.Equal(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)), result.AcceptedAtUtc);
+    }
+
+    [Fact]
+    public async Task GetAcceptedTermsDocument_ShaMismatch_ReturnsNull()
+    {
+        var storeId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var at = DateTime.UtcNow;
+        var doc = MerchantAgreementDocument.Create(
+            MerchantAgreementDocumentType.Terms, "2026-11-02-draft-3", "es-AR", "body-a\n", at);
+        var acceptance = MerchantAgreementAcceptance.Create(
+            storeId, userId, MerchantAgreementDocumentType.Terms, doc.Version,
+            new string('c', 64), doc.Locale, UserRole.Manager,
+            MerchantAgreementOptions.DefaultCheckboxLabelVersion, at);
+
+        var (sut, repo, docs, _, _) = Create();
+        repo.Setup(r => r.GetLatestByStoreAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>
+            {
+                [MerchantAgreementDocumentType.Terms] = acceptance,
+            });
+        docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, doc.Version, doc.Locale, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(doc);
+
+        Assert.Null(await sut.GetAcceptedTermsDocumentAsync(storeId));
+    }
 }

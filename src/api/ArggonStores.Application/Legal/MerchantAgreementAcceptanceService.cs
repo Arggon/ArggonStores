@@ -63,6 +63,36 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         return MapStatus(latest);
     }
 
+    public async Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        var latest = await _repository.GetLatestByStoreAsync(storeId, cancellationToken);
+        if (!latest.TryGetValue(MerchantAgreementDocumentType.Terms, out var acceptance))
+            return null;
+
+        var doc = await _documents.GetAsync(
+            MerchantAgreementDocumentType.Terms,
+            acceptance.DocumentVersion,
+            acceptance.Locale,
+            cancellationToken);
+        if (doc is null)
+            return null;
+
+        // Fail closed: acceptance evidence must still match the published snapshot bytes.
+        if (!string.Equals(doc.Sha256, acceptance.DocumentSha256, StringComparison.Ordinal))
+            return null;
+
+        return new MerchantAgreementAcceptedDocumentDto
+        {
+            Version = acceptance.DocumentVersion,
+            Locale = acceptance.Locale,
+            Sha256 = acceptance.DocumentSha256,
+            AcceptedAtUtc = new DateTimeOffset(DateTime.SpecifyKind(acceptance.AcceptedAtUtc, DateTimeKind.Utc)),
+            BodyText = doc.BodyText,
+        };
+    }
+
     public async Task<bool> HasAcceptedCurrentAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var status = await GetStatusAsync(storeId, cancellationToken);

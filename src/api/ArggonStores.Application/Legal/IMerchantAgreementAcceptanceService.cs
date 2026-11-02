@@ -12,6 +12,14 @@ public interface IMerchantAgreementAcceptanceService
 
     Task<MerchantAgreementAcceptanceStatusDto> GetStatusAsync(Guid storeId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Latest accepted Merchant Agreement (Terms) snapshot for the store, or null when none /
+    /// the published body no longer matches the acceptance SHA (#1064b durable medium).
+    /// </summary>
+    Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>True when the store has accepted both currently published document versions.</summary>
     Task<bool> HasAcceptedCurrentAsync(Guid storeId, CancellationToken cancellationToken = default);
 

@@ -363,6 +363,23 @@ public class StoresController : ControllerBase
         => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
 
     /// <summary>
+    /// Exact Merchant Agreement (Terms) text this store accepted (#1064b durable medium).
+    /// Store-scoped via <see cref="RequireStoreAttribute"/> — cross-store callers get 403.
+    /// </summary>
+    [HttpGet("{id:guid}/agreement-acceptance/terms")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    [ProducesResponseType(typeof(MerchantAgreementAcceptedDocumentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MerchantAgreementAcceptedDocumentDto>> GetAcceptedTermsDocument(Guid id)
+    {
+        var doc = await _merchantAgreementAcceptance.GetAcceptedTermsDocumentAsync(id, HttpContext.RequestAborted);
+        if (doc is null)
+            return NotFound();
+        return Ok(doc);
+    }
+
+    /// <summary>
     /// Re-accept the currently published Terms and/or DPA (version bump or renewal) (#1004).
     /// Client sends accepted=true flags only; versions are assigned server-side.
     /// </summary>
