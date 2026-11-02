@@ -36,6 +36,7 @@ ArggonManager/docs/engineering.md text eol=lf
 ArggonManager/docs/runbooks/README.md text eol=lf
 ArggonManager/docs/tracking.md text eol=lf
 templates/** text eol=lf
+scripts/db/*.sql text eol=lf
 
 # Merchant Agreement / DPA click-wrap snapshots (#1009 M1):
 # Manifest and seed SHAs are UTF-8 LF digests. The repo default
