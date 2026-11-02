@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 30/10/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 02/11/2026 (America/Buenos_Aires).
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
@@ -38,7 +38,7 @@
 | `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); **TODO (eng):** no account-delete job (#742) | Not POS `StoreCustomer` |
 | `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
-| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, shipping address (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); **TODO:** purge (#1003) | `StoreId`-scoped |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, shipping address (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default) | `StoreId`-scoped |
 | `EcommerceOrderItems` | `ProductName` (not personal data of a natural person) | — | — | Order line detail | — | With the order | No natural-person PII |
 | `PaymentTransactions` | Provider ids, amounts, statuses; **no PAN/CVV** | Related to order | **Processor** / payment metadata | MP collection | Instructions + payment trail | With order / platform fiscal archive when applicable | Defined in `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Merchant's customer | **Processor** | POS / Clientes list | Merchant instructions | Merchant ops policy | |
@@ -54,7 +54,7 @@
 | `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes | Staff authorizing MP | **Controller** | OAuth flow | Service | Short TTL | |
 | `WebhookEvents` | `RawPayload` (**may contain PII**), `StoreId?` | Varies | Controller / Processor by event | MP webhook inbox | Service / security | **TODO (surprise):** no documented RawPayload purge | |
 | `CashShifts` / `CashTransactions` | Cashier / approver ids, notes | Staff | **Controller** | POS cash | Service | With store | |
-| `OrderAttentionHistory` | Resolver user id, reasons | Staff / ops | **Controller** | Paid-order attention | Service / security | **TODO** retention | |
+| `OrderAttentionHistory` | Resolver user id, reasons | Staff / ops | **Controller** | Paid-order attention | Service / security | **KEEP** for 90-day operational purge (#1003 / #1087); long retention deferred | |
 
 Catalog tables are omitted unless free-text fields hold PII (**TODO product**).
 
@@ -79,7 +79,7 @@ Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A �
 
 ## Engineering surprises / gaps
 
-Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
 
 ---
 
