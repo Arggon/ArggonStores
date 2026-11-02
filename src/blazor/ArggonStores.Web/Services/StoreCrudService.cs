@@ -30,15 +30,6 @@ public class StoreCrudService : IStoreCrudService
             ct);
     }
 
-    public Task<QueryResult<StoreDto>> GetStoreBySubdomainAsync(string subdomain, CancellationToken ct = default)
-    {
-        var key = QueryKeys.StoreBySubdomain(subdomain);
-        return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<StoreDto>($"/api/stores/subdomain/{subdomain}", ct),
-            StoreDetailOptions,
-            ct);
-    }
-
     public Task<RegisterStoreResponseDto> RegisterStoreAsync(CreateStoreDto request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("stores");

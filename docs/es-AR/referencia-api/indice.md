@@ -135,7 +135,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 | GET | /api/stores/{id}/settings/mercadopago/oauth/authorize | Manager, `id` = tu tienda | AuthenticatedApi | :128-132 |
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anónimo (usa ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anónimo | PublicRead | :196-199 |
-| GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (403 cross-tenant; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | — | :404 |
+| GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (404 when missing/inactive/not-yours — no existence oracle; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | AuthenticatedApi | :404 |
 | POST | /api/stores/register | anónimo (alta de tienda) | Register | :274-277 |
 | PUT | /api/stores/{id} | Manager, `id` = tu tienda | — | :294-297 |
 | DELETE | /api/stores/{id} | Manager, `id` = tu tienda | — | :309-312 |

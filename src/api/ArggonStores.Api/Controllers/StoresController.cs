@@ -398,20 +398,21 @@ public class StoresController : ControllerBase
     /// <summary>
     /// Staff lookup by subdomain. Returns the full <see cref="StoreDto"/> (including fiscal
     /// fields) only when the caller's store claim matches the resolved store (#926).
-    /// Cross-tenant staff must use anonymous <c>GET /api/public/stores/{subdomain}</c>
-    /// for public storefront fields.
+    /// Cross-tenant / unknown / inactive / not-yours all return 404 (no existence oracle).
+    /// Public storefront fields: anonymous <c>GET /api/public/stores/{subdomain}</c>.
     /// </summary>
     [HttpGet("subdomain/{subdomain}")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
         var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
-        if (store is null)
-            return NotFound();
 
-        // Class-level [RequireStore] only proves *some* store claim exists; without this
-        // match, any Manager/Cashier of store A could read store B's Cuit/LegalName/etc.
-        if (User.GetStoreId() is not { } callerStoreId || callerStoreId != store.Id)
-            return Forbid();
+        // This route has no {storeId}/{id} route value, so class [RequireStore] only proves
+        // a store claim exists — it does not bind subdomain to the claim. Match here, and
+        // collapse miss / inactive / not-yours into one 404 so staff cannot enumerate live
+        // subdomains (403 vs 404 would be an existence oracle).
+        if (store is null || User.GetStoreId() is not { } callerStoreId || callerStoreId != store.Id)
+            return NotFound();
 
         return Ok(store);
     }
