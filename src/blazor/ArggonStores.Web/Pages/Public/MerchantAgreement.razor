@@ -2,8 +2,17 @@
 @layout Layouts.PublicLayout
 @using System.Text
 @inject IStoreCrudService StoreService
+@inject ILogger<MerchantAgreement> Logger
 
 <PageTitle>Acuerdo con el Comercio - ArggonStores</PageTitle>
+
+@* Legal draft: keep crawlers off /acuerdo until the Agreement is published (QA #1120). *@
+@if (RobotsMetaContent is { } robotsContent)
+{
+    <HeadContent>
+        <meta name="robots" content="@robotsContent" />
+    </HeadContent>
+}
 
 @* Body is the embedded public agreement (docs/es-AR/legal/acuerdo-con-el-comercio.md),
    same path PublishedLegalSnapshotDriftTests pin against Legal/Published.
@@ -18,8 +27,8 @@
                 Acuerdo con el Comercio
             </h1>
             <p class="font-body text-lg text-on-dark-muted max-w-xl leading-relaxed [overflow-wrap:anywhere]">
-                Contrato marco entre ArggonStores y El Comercio por el uso de la plataforma SaaS / marketplace. El Anexo A (encargado de tratamiento) está en
-                <a class="underline font-semibold text-on-dark inline-flex items-center min-h-11" href="/dpa">/dpa</a>.
+                Contrato marco entre ArggonStores y El Comercio por el uso de la plataforma SaaS / marketplace. El Anexo A (encargado de tratamiento) está en el
+                <a class="underline font-semibold text-on-dark" href="/dpa">Anexo A (DPA)</a>.
             </p>
         </div>
     </div>
@@ -54,11 +63,11 @@
             }
             <p>
                 Revisá también el
-                <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/dpa">Anexo A (DPA)</a>,
+                <a class="underline font-semibold text-on-surface" href="/dpa">Anexo A (DPA)</a>,
                 los
-                <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/terms">Términos</a>
+                <a class="underline font-semibold text-on-surface" href="/terms">Términos</a>
                 del marketplace y la
-                <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/privacy">Política de privacidad</a>.
+                <a class="underline font-semibold text-on-surface" href="/privacy">Política de privacidad</a>.
             </p>
         </div>
     </div>
@@ -84,6 +93,18 @@
     private MerchantAgreementCurrentVersionsDto? _versions;
     private bool _versionsFailed;
 
+    /// <summary>
+    /// Noindex while draft, while versions are still loading, or when the version call failed
+    /// (fail closed so a draft is never indexed by accident).
+    /// </summary>
+    internal bool ShouldNoIndex =>
+        _versionsFailed
+        || _versions is null
+        || MerchantAgreementVersionDisplay.IsDraftVersion(_versions.TermsVersion);
+
+    /// <summary>Value for the robots meta while draft / fail-closed; null when indexing is allowed.</summary>
+    internal string? RobotsMetaContent => ShouldNoIndex ? "noindex, nofollow" : null;
+
     protected override async Task OnInitializedAsync()
     {
         _body = ReadEmbeddedAgreement();
@@ -91,8 +112,13 @@
         {
             _versions = await StoreService.GetAgreementVersionsAsync("es-AR");
         }
-        catch
+        catch (OperationCanceledException)
         {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load Merchant Agreement versions for /acuerdo.");
             _versionsFailed = true;
         }
     }
