@@ -95,7 +95,14 @@ public class StoreService : IStoreService
 
     public async Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
     {
-        var store = await _storeRepository.GetBySubdomainAsync(subdomain, cancellationToken);
+        // Subdomains are stored lowercase (StoreSubdomain.Normalize on register/update).
+        // Normalize the lookup key so staff + public GETs share uniform 404/200 for mixed
+        // case (#926 / #1121 QA) — OutputCache must not be the only path that "works".
+        if (string.IsNullOrWhiteSpace(subdomain))
+            return null;
+
+        var normalized = StoreSubdomain.Normalize(subdomain);
+        var store = await _storeRepository.GetBySubdomainAsync(normalized, cancellationToken);
 
         if (store is null || !store.IsActive)
             return null;
