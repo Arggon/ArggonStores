@@ -122,8 +122,13 @@ BEGIN
   res := res || ARRAY[['C13 D1 indexes valid', CASE WHEN v_cnt = CASE phase WHEN 'post' THEN 4 ELSE 0 END THEN 'PASS'
       WHEN phase='pre' THEN 'INFO' ELSE 'FAIL' END, v_cnt||' of 4', 'pre: 0 (INFO if a job pre-built some); post: 4']];
 
-  -- C14 advisory lock 7590001 (backfill-payment-ids job) not held; no CREATE INDEX running on D1 tables
-  SELECT count(*) INTO v_cnt FROM pg_locks WHERE locktype='advisory' AND objid=7590001 AND granted;
+  -- C14 advisory lock 7590001 (backfill-payment-ids job / D1 index migrations) not held in THIS
+  -- database. pg_locks is cluster-wide, but session advisory locks are database-scoped (a holder in
+  -- another database on the same server does not block this DB and must not fail the gate). Same
+  -- current_database() scoping as C16/C17.
+  SELECT count(*) INTO v_cnt FROM pg_locks
+   WHERE locktype='advisory' AND objid=7590001 AND granted
+     AND database = (SELECT oid FROM pg_database WHERE datname = current_database());
   res := res || ARRAY[['C14 advisory lock 7590001 free', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, v_cnt||' holders', '0']];
   SELECT count(*) INTO v_cnt FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid=p.relid WHERE c.relname IN ('Sales','EcommerceOrders','StockMovements','PaymentTransactions');
   res := res || ARRAY[['C15 no CREATE INDEX in progress', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, v_cnt::text, '0']];
