@@ -49,6 +49,36 @@ public class DbCheckScriptsTests
         }
     }
 
+    /// <summary>
+    /// C14 must scope advisory lock 7590001 to <c>current_database()</c>. pg_locks is cluster-wide,
+    /// so a parallel migrator holding the key in another Testcontainers database used to flake this
+    /// gate (and the C17 cross-DB test that expects ALL PASS). A same-DB holder must still FAIL.
+    /// </summary>
+    [Fact]
+    public async Task D1Prechecks_C14_IgnoresAdvisoryLockInOtherDatabase_FailsOnSameDatabase()
+    {
+        var db = await CreateDatabaseAsync("d1c14", LastBeforeD1);
+        var other = await CreateDatabaseAsync("d1c14o", target: null);
+
+        await using (var otherConn = await OpenAsync(other))
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(7590001);", otherConn))
+        {
+            await lockCmd.ExecuteNonQueryAsync();
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 0, output);
+            Assert.Contains("C14 advisory lock 7590001 free | PASS | 0", output);
+        }
+
+        await using (var sameConn = await OpenAsync(db))
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(7590001);", sameConn))
+        {
+            await lockCmd.ExecuteNonQueryAsync();
+            var (exit, output) = await RunPsqlAsync(db, "d1-prechecks.sql", "-v phase=pre");
+            Assert.True(exit == 3, output);
+            Assert.Contains("C14 advisory lock 7590001 free | FAIL | 1", output);
+        }
+    }
+
     [Fact]
     public async Task D1Prechecks_C17_FailsOnIdleInAbortedTransactionInSameDatabase()
     {
