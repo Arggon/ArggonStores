@@ -31,7 +31,7 @@
     @if (isPopoverOpen)
     {
         <div class="fixed inset-0 z-40" @onclick="ClosePopover"></div>
-        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-elevated z-50 py-1 animate-spring-enter" role="menu">
+        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-card z-50 py-1 animate-spring-enter" role="menu">
             @if (currentShift == null)
             {
                 <div class="px-4 py-3">

@@ -129,6 +129,10 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
 
+
+        public Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(Guid storeId, string preferenceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<MercadoPagoPreferenceResult?>(null);
+
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoCardPaymentResult { ErrorMessage = "Not implemented." });

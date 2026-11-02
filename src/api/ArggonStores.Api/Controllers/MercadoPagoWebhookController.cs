@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -32,6 +33,7 @@ public class MercadoPagoWebhookController : ControllerBase
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
+    private readonly ITenantContext _tenantContext;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
@@ -39,6 +41,7 @@ public class MercadoPagoWebhookController : ControllerBase
         IWebhookEventRepository webhookEventRepository,
         IStoreMercadoPagoResolver storeMercadoPagoResolver,
         IStoreSettingsRepository storeSettingsRepository,
+        ITenantContext tenantContext,
         TimeProvider timeProvider,
         ILogger<MercadoPagoWebhookController> logger)
     {
@@ -46,6 +49,7 @@ public class MercadoPagoWebhookController : ControllerBase
         _webhookEventRepository = webhookEventRepository;
         _storeMercadoPagoResolver = storeMercadoPagoResolver;
         _storeSettingsRepository = storeSettingsRepository;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -232,8 +236,13 @@ public class MercadoPagoWebhookController : ControllerBase
         var cliente = Request.Query["cliente"].ToString().Trim();
         if (Guid.TryParse(cliente, out var storeIdFromQuery))
         {
-            var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
-            return credentials is null ? null : (storeIdFromQuery, credentials);
+            // Store known from cliente — RunAs that store before StoreSettings (ITenantScoped).
+            // Do not use RunAsPlatform here; platform is only for the cross-store user_id lookup.
+            using (_tenantContext.RunAs(storeIdFromQuery, "webhook-resolve-store-by-cliente"))
+            {
+                var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
+                return credentials is null ? null : (storeIdFromQuery, credentials);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(notification?.UserId))
@@ -241,14 +250,24 @@ public class MercadoPagoWebhookController : ControllerBase
             return null;
         }
 
-        var storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        // ADR-0008 / #1006 S2: StoreSettings is filtered; anonymous webhook resolution
+        // must elevate to platform only to match collector/user id across stores.
+        Guid? storeIdFromUser;
+        using (_tenantContext.RunAsPlatform("webhook-resolve-store-by-mp-user"))
+        {
+            storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        }
         if (storeIdFromUser is null)
         {
             return null;
         }
 
-        var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
-        return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        // Once the store is known, resolve credentials under that store (not platform).
+        using (_tenantContext.RunAs(storeIdFromUser.Value, "webhook-resolve-credentials-after-user-id"))
+        {
+            var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
+            return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        }
     }
 
     private bool IsFresh(string signedTimestamp)

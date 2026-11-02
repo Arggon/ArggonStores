@@ -35,24 +35,24 @@
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
-                    <span class="material-symbols-outlined text-green-500 text-[20px]">add_circle</span>
+                    <span class="material-symbols-outlined text-on-success text-[20px]">add_circle</span>
                     <span class="text-sm text-on-surface">Ingresos (Pay In)</span>
                 </div>
-                <span class="text-sm font-bold text-green-500">@MoneyFormat.Format(report.Summary.TotalPayIns)</span>
+                <span class="text-sm font-bold text-on-success">@MoneyFormat.Format(report.Summary.TotalPayIns)</span>
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
-                    <span class="material-symbols-outlined text-red-500 text-[20px]">remove_circle</span>
+                    <span class="material-symbols-outlined text-error text-[20px]">remove_circle</span>
                     <span class="text-sm text-on-surface">Retiros (Pay Out)</span>
                 </div>
-                <span class="text-sm font-bold text-red-500">@MoneyFormat.Format(report.Summary.TotalPayOuts)</span>
+                <span class="text-sm font-bold text-error">@MoneyFormat.Format(report.Summary.TotalPayOuts)</span>
             </div>
             <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
                 <div class="flex items-center gap-3">
-                    <span class="material-symbols-outlined text-orange-500 text-[20px]">cancel</span>
+                    <span class="material-symbols-outlined text-on-warning-container text-[20px]">cancel</span>
                     <span class="text-sm text-on-surface">Anulaciones (Void)</span>
                 </div>
-                <span class="text-sm font-bold text-orange-500">@MoneyFormat.Format(report.Summary.TotalVoids)</span>
+                <span class="text-sm font-bold text-on-warning-container">@MoneyFormat.Format(report.Summary.TotalVoids)</span>
             </div>
         </div>
     </div>
@@ -78,7 +78,7 @@
     </div>
 
     <div class="flex justify-end mt-4">
-        <button @onclick="OnClose" class="px-4 py-2 bg-primary text-on-primary rounded-lg text-sm font-medium hover:bg-primary-container transition-colors">
+        <button @onclick="OnClose" class="px-4 py-2 bg-primary text-on-primary rounded-xl text-sm font-medium hover:bg-primary-container transition-colors">
             Cerrar
         </button>
     </div>

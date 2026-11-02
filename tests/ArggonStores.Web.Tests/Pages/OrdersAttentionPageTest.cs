@@ -139,7 +139,7 @@ public class OrdersAttentionPageTest : BunitContext
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
 
         var cut = Render<Orders>();
@@ -155,7 +155,7 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Equal("-1", cut.Find("h2").GetAttribute("tabindex"));
         JSInterop.VerifyFocusAsyncInvoke();
         // #790 P2-1: the button names the flag it displayed.
-        _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<CancellationToken>()), Times.Once);
+        _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class OrdersAttentionPageTest : BunitContext
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("409"));
 
         var cut = Render<Orders>();
@@ -183,7 +183,7 @@ public class OrdersAttentionPageTest : BunitContext
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ApiException(409, "La alerta del pedido cambió.", "Conflict"));
 
         var cut = Render<Orders>();
@@ -240,7 +240,7 @@ public class OrdersAttentionPageTest : BunitContext
         SetupList(flagged);
         var pending = new TaskCompletionSource<EcommerceOrderDto?>();
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);
 
         var cut = Render<Orders>();
@@ -678,7 +678,7 @@ public class OrdersAttentionPageTest : BunitContext
             .ThrowsAsync(new HttpRequestException("boom"))
             .ReturnsAsync([new OrderAttentionHistoryDto { Event = "Resolved", Reason = "RefundRequired", At = DateTimeOffset.UtcNow, ResolvedByName = "Ana Admin" }]);
         _orderService
-            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.ResolveAttentionAsync(flagged.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
 
         var cut = Render<Orders>();
@@ -691,4 +691,112 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='order-attention-history-entry']")));
         Assert.Empty(cut.FindAll("[data-testid='order-attention-history-error']"));
     }
+
+    [Fact]
+    public void Detail_PartialRefund_ShowsStockPicker_AndResolveSendsPicks()
+    {
+        var itemId = Guid.Parse("74930000-0000-0000-0000-000000000001");
+        var flagged = CancelledPaidOrder() with
+        {
+            Status = "Paid",
+            AttentionReason = "PartialRefund",
+            Items =
+            [
+                new EcommerceOrderItemDto
+                {
+                    Id = itemId,
+                    ProductId = Guid.NewGuid(),
+                    ProductName = "Leche",
+                    Quantity = 3m,
+                    QuantityRestored = 0m,
+                    UnitPrice = 1000m,
+                    LineTotal = 3000m,
+                },
+            ],
+        };
+        SetupList(flagged);
+        IReadOnlyList<PartialRefundStockRestoreLine>? captured = null;
+        _orderService
+            .Setup(s => s.ResolveAttentionAsync(
+                flagged.Id,
+                It.IsAny<string>(),
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Guid, string, DateTimeOffset, IReadOnlyList<PartialRefundStockRestoreLine>?, CancellationToken>(
+                (_, _, _, restores, _) => captured = restores)
+            .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        Assert.NotNull(cut.Find("[data-testid='order-partial-refund-stock-picker']"));
+        Assert.Contains("¿Qué mercadería te devolvieron?", cut.Find("[data-testid='order-partial-refund-stock-picker']").TextContent);
+        var qty = cut.Find($"[data-testid='order-partial-refund-qty-{itemId}']");
+        qty.Change("2");
+        cut.Find("[data-testid='order-attention-resolve']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(captured));
+        var pick = Assert.Single(captured!);
+        Assert.Equal(itemId, pick.OrderItemId);
+        Assert.Equal(2m, pick.Quantity);
+    }
+
+    [Fact]
+    public void Detail_PartialRefund_ResolveWithoutPicks_SendsNullStockRestores()
+    {
+        var flagged = CancelledPaidOrder() with
+        {
+            Status = "Paid",
+            AttentionReason = "PartialRefund",
+            Items =
+            [
+                new EcommerceOrderItemDto
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = Guid.NewGuid(),
+                    ProductName = "Pan",
+                    Quantity = 1m,
+                    UnitPrice = 500m,
+                    LineTotal = 500m,
+                },
+            ],
+        };
+        SetupList(flagged);
+        IReadOnlyList<PartialRefundStockRestoreLine>? captured = new List<PartialRefundStockRestoreLine>
+        {
+            new() { OrderItemId = Guid.NewGuid(), Quantity = 9m },
+        };
+        _orderService
+            .Setup(s => s.ResolveAttentionAsync(
+                flagged.Id,
+                It.IsAny<string>(),
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Guid, string, DateTimeOffset, IReadOnlyList<PartialRefundStockRestoreLine>?, CancellationToken>(
+                (_, _, _, restores, _) => captured = restores)
+            .ReturnsAsync(flagged with { NeedsAttention = false, AttentionResolvedAt = DateTimeOffset.UtcNow });
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.Find("[data-testid='order-attention-resolve']").Click();
+
+        cut.WaitForAssertion(() => Assert.Null(captured));
+    }
+
+    [Fact]
+    public void Detail_NonPartialRefund_HidesStockPicker()
+    {
+        SetupList(CancelledPaidOrder());
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
+    }
+
 }

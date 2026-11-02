@@ -17,7 +17,7 @@
          @onclick="HandleBackdropClick">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-lg"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
                      OnClose="HandleCancel">
             @* ModalDialog owns the panel element and takes no extra attributes, so
                the stable test hook rides on an inner wrapper; key events raised on
@@ -77,12 +77,12 @@
 
                 <div data-testid="storefront-weight-modal-actions" class="mt-4 flex flex-wrap-reverse gap-3">
                     <button type="button" @onclick="HandleCancel"
-                            class="min-h-11 min-w-0 grow basis-32 rounded-2xl border border-outline-variant px-4 py-3 text-sm font-medium text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-low">
+                            class="min-h-11 min-w-0 grow basis-32 rounded-lg px-4 py-3 text-sm font-medium text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-high">
                         Cancelar
                     </button>
                     <button type="button" data-testid="storefront-weight-modal-confirm" @onclick="Confirm" disabled="@(!CanConfirm)"
-                            class="flex min-h-11 min-w-0 grow basis-32 items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-sm font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
-                            style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                            class="flex min-h-11 min-w-0 grow basis-32 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:bg-primary-container hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                            style="transition-timing-function: var(--spring-bezier-enter)">
                         Confirmar
                     </button>
                 </div>

@@ -77,12 +77,22 @@ public class OrderService : IOrderService
         return await _apiClient.GetAsync<List<OrderAttentionHistoryDto>>($"/api/storefront/orders/{id}/attention-history", ct) ?? [];
     }
 
-    public async Task<EcommerceOrderDto?> ResolveAttentionAsync(Guid id, string expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken ct = default)
+    public async Task<EcommerceOrderDto?> ResolveAttentionAsync(
+        Guid id,
+        string expectedReason,
+        DateTimeOffset expectedRaisedAt,
+        IReadOnlyList<PartialRefundStockRestoreLine>? stockRestores = null,
+        CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("orders");
         _cache.Remove(QueryKeys.Order(id));
         return await _apiClient.PostAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}/attention/resolve",
-            new ResolveAttentionRequest { ExpectedReason = expectedReason, ExpectedRaisedAt = expectedRaisedAt }, ct);
+            new ResolveAttentionRequest
+            {
+                ExpectedReason = expectedReason,
+                ExpectedRaisedAt = expectedRaisedAt,
+                StockRestores = stockRestores?.ToList()
+            }, ct);
     }
 
     public Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default)

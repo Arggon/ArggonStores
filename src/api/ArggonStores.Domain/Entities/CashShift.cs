@@ -1,8 +1,9 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Entities;
 
-public class CashShift
+public class CashShift : ITenantScoped
 {
     public Guid Id { get; set; }
     public Guid StoreId { get; set; }

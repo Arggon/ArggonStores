@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "#1093 S2 Development params. allowTenantApply MUST remain false until Gonzalo OK. Localhost redirects are Development-only (P2-3)."
+  },
+  "parameters": {
+    "deploymentTier": {
+      "value": "Development"
+    },
+    "groupDisplayName": {
+      "value": "ArggonStores PlatformAdmin"
+    },
+    "groupUniqueName": {
+      "value": "arggonstores-platform-admin"
+    },
+    "groupMailNickname": {
+      "value": "arggonstores-platform-admin"
+    },
+    "appDisplayName": {
+      "value": "ArggonStores PlatformAdmin"
+    },
+    "appUniqueName": {
+      "value": "arggonstores-platform-admin-app"
+    },
+    "identifierUri": {
+      "value": "api://arggonstores-platform-admin"
+    },
+    "webRedirectUris": {
+      "value": [
+        "https://localhost:7201/signin-oidc"
+      ]
+    },
+    "platformAdminScopeId": {
+      "value": "a1000001-1093-4000-8000-000000000002"
+    },
+    "allowTenantApply": {
+      "value": false
+    }
+  }
+}

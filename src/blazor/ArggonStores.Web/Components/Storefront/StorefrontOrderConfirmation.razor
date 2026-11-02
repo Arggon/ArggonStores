@@ -1,21 +1,37 @@
 @using ArggonStores.Web.Helpers
 <div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
-    <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl">
+    <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl"
+         role="@OutcomeRole"
+         aria-live="@(IsFailedReturn ? "assertive" : "polite")">
         <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
             @(ReturningFromPayment ? "Estado del pedido" : "Pedido creado")
         </p>
-        <h1 class="mt-3 text-4xl font-headline font-extrabold">
-            @if (ReturningFromPayment && (PaymentReturnStatus == "paid" || PaymentReturnStatus == "success"))
+        <h1 @ref="_outcomeHeading"
+            tabindex="-1"
+            class="mt-3 text-4xl font-headline font-extrabold [overflow-wrap:anywhere]">
+            @if (IsPaidReturn)
             {
-                <span>Orden pagada. ¡Gracias!</span>
+                <span>Pago confirmado</span>
             }
-            else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
+            else if (IsFailedReturn)
             {
-                <span>Pago fallido.</span>
+                <span>No se pudo cobrar</span>
+            }
+            else if (IsCancelledReturn)
+            {
+                <span>Cancelaste el pago</span>
+            }
+            else if (PaymentInReview)
+            {
+                <span>Mercado Pago está revisando tu pago</span>
+            }
+            else if (IsConfirmingPayment)
+            {
+                <span>Estamos confirmando tu pago</span>
             }
             else if (AwaitsCashAtPickup)
             {
-                <span>¡Pedido confirmado!</span>
+                <span>Pedido confirmado</span>
             }
             else if (AwaitsCoordinatedPayment)
             {
@@ -26,14 +42,26 @@
                 <span>Tu pedido está en espera de pago.</span>
             }
         </h1>
-        <p class="mt-4 max-w-2xl text-on-surface-variant">
-            @if (ReturningFromPayment && (PaymentReturnStatus == "paid" || PaymentReturnStatus == "success"))
+        <p class="mt-4 max-w-2xl text-on-surface-variant [overflow-wrap:anywhere]">
+            @if (IsPaidReturn)
             {
-                <span>Tu pago ha sido procesado exitosamente y tu pedido está siendo preparado.</span>
+                <span>Ya recibimos tu pago y estamos preparando el pedido.</span>
             }
-            else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
+            else if (IsFailedReturn)
             {
-                <span>Hubo un problema procesando tu pago. Por favor intentá de nuevo.</span>
+                <span>El pago no se completó. Podés intentar de nuevo con Mercado Pago.</span>
+            }
+            else if (IsCancelledReturn)
+            {
+                <span>No se cobró nada. Si querés, podés intentar de nuevo.</span>
+            }
+            else if (PaymentInReview)
+            {
+                <span>Todavía no hace falta hacer nada. No intentes pagar de nuevo; te vamos a mostrar el resultado cuando se confirme.</span>
+            }
+            else if (IsConfirmingPayment)
+            {
+                <span>Mercado Pago ya lo tomó, pero todavía no figura como pagado acá. No hace falta pagar de nuevo: esperá un momento y tocá Actualizar.</span>
             }
             else if (AwaitsCashAtPickup)
             {
@@ -68,20 +96,39 @@
             </div>
         </div>
 
+        @if (PaymentInReview)
+        {
+            <p data-testid="order-confirmation-in-review" class="mt-4 rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">Mercado Pago está revisando tu pago. Esperá a que se confirme antes de volver a intentar.</p>
+        }
+
         @if (!string.IsNullOrEmpty(CheckoutError))
         {
-            <p class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@CheckoutError</p>
+            <p role="alert" class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@CheckoutError</p>
         }
 
         <div class="mt-8 flex flex-col gap-4 sm:flex-row">
-            @if (ShowsPayNow)
+            @if (ShowsRefresh)
             {
-                <button type="button" @onclick="OnPayNow" disabled="@IsRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
+                <button type="button"
+                        data-testid="order-confirmation-refresh"
+                        @onclick="OnRefreshStatus"
+                        class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    Actualizar
+                </button>
+            }
+            else if (ShowsPayNow)
+            {
+                <button type="button"
+                        @onclick="OnPayNow"
+                        disabled="@IsRedirecting"
+                        class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
                     @(IsRedirecting ? "Redirigiendo a Mercado Pago…" : "Pagar ahora")
                 </button>
             }
 
-            <button type="button" @onclick="OnCreateAnother" class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
+            <button type="button"
+                    @onclick="OnCreateAnother"
+                    class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 Crear otro pedido
             </button>
         </div>

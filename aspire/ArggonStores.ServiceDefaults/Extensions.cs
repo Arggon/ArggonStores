@@ -31,8 +31,12 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
+                // #748c: export MercadoPago order-reconcile counters/gauge (meter name must match
+                // MercadoPagoOrderReconcileService / MercadoPagoOrderReconciler).
                 metrics.AddAspNetCoreInstrumentation()
-                    .AddHttpClientInstrumentation();
+                    .AddHttpClientInstrumentation()
+                    .AddMeter("ArggonStores.MercadoPago.Reconcile")
+                    .AddOtlpExporter();
             })
             .WithTracing(tracing =>
             {

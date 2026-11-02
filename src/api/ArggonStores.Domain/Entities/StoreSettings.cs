@@ -1,6 +1,8 @@
+using ArggonStores.Domain.Tenancy;
+
 namespace ArggonStores.Domain.Entities;
 
-public class StoreSettings
+public class StoreSettings : ITenantScoped
 {
     public StoreSettings()
     {
@@ -39,6 +41,14 @@ public class StoreSettings
     public string? MercadoPagoSellerEmail { get; private set; }
     public DateTime? MercadoPagoUpdatedAt { get; private set; }
     public DateTime? MercadoPagoAuthorizedAt { get; private set; }
+
+    /// <summary>
+    /// #1054: partial unique index on linked MP user id. Postgres reports this name as
+    /// <c>ConstraintName</c> on 23505 so OAuth link persistence can map the race loser to
+    /// <c>Error.Conflict</c> (same copy as the #1049 app-level refusal).
+    /// </summary>
+    public const string MercadoPagoUserIdUniqueIndexName = "UX_StoreSettings_MercadoPagoUserId";
+
 
     public void UpdateRequireIndependentApprover(bool value)
     {

@@ -1,12 +1,17 @@
 using ArggonStores.Application.Cart;
+using ArggonStores.Application.Export;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Common;
 
@@ -22,10 +27,17 @@ namespace ArggonStores.Tests.Common;
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
+    private readonly IReadOnlyDictionary<string, string?>? _extraConfig;
+    private readonly Action<IServiceCollection>? _configureTestServices;
 
-    public IntegrationTestFactory(string connectionString)
+    public IntegrationTestFactory(
+        string connectionString,
+        IReadOnlyDictionary<string, string?>? extraConfig = null,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         _connectionString = connectionString;
+        _extraConfig = extraConfig;
+        _configureTestServices = configureTestServices;
     }
 
     /// <summary>
@@ -47,6 +59,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
                 ["Jwt:ExpiryHours"] = "8",
                 ["ConnectionStrings:DefaultConnection"] = _connectionString
             };
+            if (_extraConfig is not null)
+            {
+                foreach (var (k, v) in _extraConfig)
+                    testConfig[k] = v;
+            }
             config.AddInMemoryCollection(testConfig);
         });
 
@@ -73,9 +90,32 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ICashShiftRepository, CashShiftRepository>();
             services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
             services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+            services.AddOptions<MerchantDataExportOptions>()
+                .BindConfiguration(MerchantDataExportOptions.SectionName);
+            services.AddSingleton<IMerchantDataExportConcurrencyGate, MerchantDataExportConcurrencyGate>();
+            services.AddScoped<IMerchantDataExportRepository, MerchantDataExportRepository>();
+            services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
+
+            // ADR-0008 / #1006 S2: keep production TenantContext (fail-closed when unset)
+            // as the integration default so missing RunAs surfaces as test failures.
+            // Tests that truly need a platform-scoped DI default opt into
+            // TestingPlatformTenantTestFactory.
+            // Middleware still nests RunAs(storeId) on authenticated / storefront requests.
+            var tenantRegistration = services.SingleOrDefault(d => d.ServiceType == typeof(ITenantContext));
+            if (tenantRegistration is not null)
+            {
+                services.Remove(tenantRegistration);
+            }
+
+            services.AddScoped<ITenantContext, TenantContext>();
         });
+
+        if (_configureTestServices is not null)
+        {
+            builder.ConfigureTestServices(_configureTestServices);
+        }
     }
 }

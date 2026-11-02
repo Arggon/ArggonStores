@@ -1,5 +1,10 @@
 # Apply database migrations before a prod deploy (#734, #820)
 
+> **Policy:** when, how often and with which gates prod deploys happen is set by the
+> [production deploy policy](../../ArggonManager/docs/runbooks/prod-deploy-strategy.md)
+> (release manifest, backups/PITR, migration split D1/D2/D3, rollback). This page covers the
+> mechanics of applying migrations.
+
 Prod no longer runs EF migrations at API startup: `scripts/deploy/deploy-prod.sh` passes
 `Parameters__db_automigrate=false`. Several replicas could race on startup, and a long
 migration failed health checks. Dev, staging and E2E may still auto-migrate.
@@ -10,7 +15,7 @@ migration failed health checks. Dev, staging and E2E may still auto-migrate.
 `yes` counts (`YES`, `Yes`, `true` or `1` don't), including when running `deploy-prod.sh` by
 hand. There are two ways to satisfy it.
 
-### Automated (default for master deploys, #820)
+### Automated (default for manual master deploys, #820)
 
 The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
@@ -18,7 +23,7 @@ accepts Microsoft Entra sign-in; password auth is off. The deploy step runs unde
 Microsoft Entra admin on the server. Before `aspire deploy` it runs
 `scripts/deploy/apply-migrations.sh apply`:
 
-1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`), then
+1. `dotnet tool restore` (dotnet-ef pinned in `.config/dotnet-tools.json`) and `dotnet restore` of the API startup project (so a clean hosted agent has `project.assets.json` before `dotnet ef`; see build 636 / NETSDK1004), then
    `dotnet ef migrations bundle -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api
    --self-contained -r linux-x64` from the exact commit being deployed. The build uses a
    placeholder connection string: no token exists yet.
@@ -100,6 +105,14 @@ the statement and holding its locks. As the migrator (or an Entra admin):
 - A failed statement rolls back its transaction. For a non-transactional step (CONCURRENTLY),
   a command timeout can leave an INVALID index; the #800 migrations repair that on re-run.
   Re-run from a new process.
+- **Advisory lock on CONCURRENTLY failure (#1003a / #1080):** migrations that take
+  `pg_try_advisory_lock` around `CREATE INDEX CONCURRENTLY` (e.g. key `7591003` in
+  `AddRetentionSchema1003a`) release the lock only after a successful validity check. If the
+  CONCURRENTLY statement fails, the advisory lock stays held **until the session closes**. The
+  apply-migrations client drops the connection on failure, so the lock is released then — no
+  code change needed. If you see `Advisory lock … is held; retry once it finishes`, wait for
+  the failed session to disconnect (or `pg_terminate_backend` it), drop any INVALID leftover
+  index the migration renames on re-run, then re-run the deploy.
 - **lock_timeout failure:** find the blocker (`pg_stat_activity`, `pg_locks`), wait for it or
   end it, then re-run. Don't raise the lock timeout to get past a busy table.
 - **Lock modes to plan for.** `ALTER TABLE … ADD COLUMN` takes `ACCESS EXCLUSIVE` on the table

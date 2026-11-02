@@ -136,16 +136,18 @@ else
        click-to-close and the KeyboardShortcutService Escape binding in the code-behind
        stays — both paths land on CloseDetail, which is idempotent. *@
     @* bug-pos-pending-orders-detail-modal-light-background: the panel/backdrop follow
-       the app-wide modal convention (glass-modal over a blurred scrim); the POS
-       checkout modal (CheckoutPaymentModal.razor) is the same-layout precedent. *@
-    <div class="fixed inset-0 z-50 bg-on-surface/40 backdrop-blur-sm flex items-center justify-center p-4" @onclick="CloseDetail">
+       the standard centered-modal recipe (bug-modal-style-incongruences, DESIGN.md §9):
+       glass-modal over the blurred /20 scrim, rounded-3xl + shadow-modal +
+       animate-modal-in, and the standard button palette (Pagar/Entregar primary,
+       Imprimir recibo ghost, Cancelar soft-destructive). *@
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="CloseDetail">
         <ModalDialog Open="true"
                      LabelledBy="@detailTitleId"
-                     Class="glass-modal rounded-xl p-6 w-full max-w-md max-h-[80vh] overflow-y-auto"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
                      OnClose="CloseDetailFromEscape">
             <div class="flex justify-between items-center mb-4">
-                <h3 id="@detailTitleId" class="text-lg font-bold text-on-surface">Detalle del pedido</h3>
-                <button type="button" @onclick="CloseDetail" aria-label="Cerrar" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded hover:bg-surface-container transition-colors">
+                <h3 id="@detailTitleId" class="text-xl font-bold text-on-surface">Detalle del pedido</h3>
+                <button type="button" @onclick="CloseDetail" aria-label="Cerrar" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full hover:bg-surface-container transition-colors">
                     <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">close</span>
                 </button>
             </div>
@@ -197,7 +199,7 @@ else
                 <div class="mt-6 space-y-3">
                     <p class="text-sm text-on-surface font-medium">@ConfirmPrompt</p>
                     <div class="flex gap-2">
-                        <button class="flex-1 min-h-[44px] py-2 rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
+                        <button class="flex-1 min-h-[44px] py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
                                 @onclick="() => confirmingAction = null">Volver</button>
                         <button class="@ConfirmButtonClass"
                                 @onclick="ConfirmFromDetail"
@@ -210,17 +212,17 @@ else
                 <div class="mt-6 flex gap-2">
                     @if (order.PaymentStatus == "Pending")
                     {
-                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
+                        <button class="flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-sm font-medium transition-colors"
                                 @onclick='() => ConfirmPay(order.Id)'>Pagar</button>
                     }
                     @if (order.PaymentStatus == "Paid")
                     {
-                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                        <button class="flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-sm font-medium transition-colors"
                                 @onclick='() => ConfirmFulfill(order.Id)'>Entregar</button>
-                        <button class="flex-1 min-h-[44px] py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
+                        <button class="flex-1 min-h-[44px] py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high text-sm font-medium transition-colors"
                                 @onclick="async () => { var orderId = order.Id; CloseDetail(); await PrintReceipt(orderId); }">Imprimir recibo</button>
                     }
-                    <button class="px-3 min-h-[44px] py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
+                    <button class="px-3 min-h-[44px] py-2 rounded-lg bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"
                                 @onclick='() => ConfirmCancel(order.Id)'>Cancelar</button>
                 </div>
             }

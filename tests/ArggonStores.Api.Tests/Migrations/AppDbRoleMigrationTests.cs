@@ -41,6 +41,73 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OrderAttentionHistory\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OrderAttentionHistory\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OrderAttentionHistory\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreSubscriptionEvents\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"StoreSubscriptionEvents\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptionEvents\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementAcceptances\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementDocuments\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementDocuments\" SET \"Version\" = \"Version\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementDocuments\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"FiscalArchiveBillingCharges\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveBillingCharges\" SET \"Currency\" = \"Currency\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveBillingCharges\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveBillingEvents\" SET \"Reason\" = \"Reason\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveBillingEvents\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"FiscalArchiveMpPayments\" SET \"Status\" = \"Status\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"FiscalArchiveMpPayments\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreLegalHoldEvents\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"StoreLegalHoldEvents\" SET \"Actor\" = \"Actor\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreLegalHoldEvents\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeStepAudits\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeStepAudits\" SET \"Step\" = \"Step\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeAuthorizations\";") >= 0);
+        // Security P2 (#1087): no minting until 1003b-auth — INSERT revoked; consume uses SELECT + UPDATE(ConsumedAt, RunId).
+        await AssertDeniedAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" (\"Id\", \"StoreId\", \"ApprovedBy\", \"ApprovedAt\", \"ExpiresAt\", \"Reason\") VALUES ('00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000002'::uuid, '00000000-0000-0000-0000-000000000003'::uuid, now(), now() + interval '1 hour', 'x');");
+        await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeAuthorizations\" WHERE false;");
+
+        // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingCharges\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingEvents\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveMpPayments\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"StoreLegalHoldEvents\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeStepAudits\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeAuthorizations\";");
+
+        // #1093 S4 — PlatformAudits insert-only (Data low).
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformAudits\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"PlatformAudits\" SET \"Reason\" = \"Reason\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformAudits\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformAudits\";");
+    }
+
+    [Fact]
+    public async Task AppLogin_BillingTables_PlansSelectOnly_AndNoDeleteOnLedger()
+    {
+        // Data N4 / S1: plans SELECT-only; subscriptions/charges/hooks SIU (no DELETE).
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionPlans\";") >= 0);
+        await AssertDeniedAsync(app, "INSERT INTO \"SubscriptionPlans\" SELECT * FROM \"SubscriptionPlans\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionPlans\" SET \"DisplayName\" = \"DisplayName\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionPlans\" WHERE false;");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreSubscriptions\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptions\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionCharges\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionInvoiceHooks\" WHERE false;");
     }
 
     [Fact]
@@ -97,6 +164,25 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("all", "GRANT ALL ON \"Stores\" TO {0};", "", "has TRUNCATE on Stores")]
     [InlineData("oah", "GRANT UPDATE ON \"OrderAttentionHistory\" TO {0};", "", "has UPDATE on append-only OrderAttentionHistory")]
     [InlineData("oad", "GRANT DELETE ON \"OrderAttentionHistory\" TO {0};", "", "has DELETE on append-only OrderAttentionHistory")]
+    [InlineData("maa", "GRANT UPDATE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has UPDATE on append-only MerchantAgreementAcceptances")]
+    [InlineData("mad", "GRANT DELETE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has DELETE on append-only MerchantAgreementAcceptances")]
+    [InlineData("mdu", "GRANT UPDATE ON \"MerchantAgreementDocuments\" TO {0};", "", "has UPDATE on append-only MerchantAgreementDocuments")]
+    [InlineData("mdd", "GRANT DELETE ON \"MerchantAgreementDocuments\" TO {0};", "", "has DELETE on append-only MerchantAgreementDocuments")]
+    [InlineData("facu", "GRANT UPDATE ON \"FiscalArchiveBillingCharges\" TO {0};", "", "has UPDATE on append-only FiscalArchiveBillingCharges")]
+    [InlineData("facd", "GRANT DELETE ON \"FiscalArchiveBillingCharges\" TO {0};", "", "has DELETE on append-only FiscalArchiveBillingCharges")]
+    [InlineData("faeu", "GRANT UPDATE ON \"FiscalArchiveBillingEvents\" TO {0};", "", "has UPDATE on append-only FiscalArchiveBillingEvents")]
+    [InlineData("faed", "GRANT DELETE ON \"FiscalArchiveBillingEvents\" TO {0};", "", "has DELETE on append-only FiscalArchiveBillingEvents")]
+    [InlineData("fampu", "GRANT UPDATE ON \"FiscalArchiveMpPayments\" TO {0};", "", "has UPDATE on append-only FiscalArchiveMpPayments")]
+    [InlineData("fampd", "GRANT DELETE ON \"FiscalArchiveMpPayments\" TO {0};", "", "has DELETE on append-only FiscalArchiveMpPayments")]
+    [InlineData("lheu", "GRANT UPDATE ON \"StoreLegalHoldEvents\" TO {0};", "", "has UPDATE on append-only StoreLegalHoldEvents")]
+    [InlineData("lhed", "GRANT DELETE ON \"StoreLegalHoldEvents\" TO {0};", "", "has DELETE on append-only StoreLegalHoldEvents")]
+    [InlineData("purged", "GRANT DELETE ON \"StoreOperationalPurgeStates\" TO {0};", "", "has DELETE on append-only StoreOperationalPurgeStates")]
+    [InlineData("opau", "GRANT UPDATE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has UPDATE on append-only OperationalPurgeStepAudits")]
+    [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
+    [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
+    [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
+    [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
+    [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]
     [InlineData("dtb", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON TABLES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO arggon_app;", "default privileges for arggon_app on tables in public")]
     [InlineData("dsq", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE ALL ON SEQUENCES FROM arggon_app;", "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;", "default privileges for arggon_app on sequences in public")]

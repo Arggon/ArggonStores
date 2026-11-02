@@ -37,3 +37,11 @@ ArggonManager/docs/runbooks/README.md text eol=lf
 ArggonManager/docs/tracking.md text eol=lf
 templates/** text eol=lf
 scripts/db/*.sql text eol=lf
+
+# Merchant Agreement / DPA click-wrap snapshots (#1009 M1):
+# Manifest and seed SHAs are UTF-8 LF digests. The repo default
+# (`* text=auto eol=crlf`) would smudge these to CRLF on Windows
+# checkouts (pc-2), breaking MerchantAgreementDocumentSeed and the
+# composite FK. Pin LF so embed/seed/runtime/drift all hash the same bytes.
+src/api/ArggonStores.Infrastructure/Legal/Published/** text eol=lf
+docs/*/legal/** text eol=lf

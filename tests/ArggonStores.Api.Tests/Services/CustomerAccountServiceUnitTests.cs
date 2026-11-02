@@ -1,16 +1,19 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Auth;
 using ErrorOr;
 using Moq;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
 /// <summary>
 /// Unit tests for <see cref="CustomerAccountService"/> (tasks 2.1 and 2.3):
-/// registration with case-insensitive email uniqueness and guest-order claiming,
-/// login with lockout counters and generic errors, logout, and profile get/update.
+/// registration with case-insensitive email uniqueness (guest-order claim at register
+/// disabled per #1045), login with lockout counters and generic errors, logout, and
+/// profile get/update.
 /// (The self-service password reset flow is retired — see
 /// spec-customer-accounts-041, Password reset requirement, DEFERRED.)
 /// </summary>
@@ -62,7 +65,16 @@ public class CustomerAccountServiceUnitTests
             _tokenGenerator.Object,
             _refreshTokenService.Object,
             _unitOfWork.Object,
-            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
+            CreateNoOpTenantContext());
+    }
+
+    private static ITenantContext CreateNoOpTenantContext()
+    {
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        tenant.Setup(t => t.RunAsPlatform(It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        return tenant.Object;
     }
 
     private static CustomerRegisterRequest BuildRegisterRequest(
@@ -114,13 +126,14 @@ public class CustomerAccountServiceUnitTests
     }
 
     [Fact]
-    public async Task register_claims_most_recent_unclaimed_guest_order_matching_email()
+    public async Task register_with_matching_unclaimed_guest_order_does_not_claim_it()
     {
+        // #1045/#1053: registration must succeed without linking guest orders by email alone.
         var service = CreateService();
         var order = new EcommerceOrder();
         Customer? added = null;
         _orderRepository
-            .Setup(r => r.GetLatestUnclaimedByEmailAsync("shopper@example.com", It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
         _customerRepository
             .Setup(r => r.AddAsync(It.IsAny<Customer>(), It.IsAny<CancellationToken>()))
@@ -130,21 +143,24 @@ public class CustomerAccountServiceUnitTests
 
         Assert.False(result.IsError);
         Assert.NotNull(added);
-        Assert.Equal(added!.Id, order.CustomerId);
+        Assert.Null(order.CustomerId);
+        _orderRepository.Verify(
+            r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _orderRepository.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task register_without_matching_guest_order_does_not_touch_orders()
+    public async Task register_does_not_query_guest_orders()
     {
         var service = CreateService();
-        _orderRepository
-            .Setup(r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EcommerceOrder?)null);
 
         var result = await service.RegisterAsync(BuildRegisterRequest());
 
         Assert.False(result.IsError);
-        _orderRepository.Verify(r => r.GetLatestUnclaimedByEmailAsync("shopper@example.com", It.IsAny<CancellationToken>()), Times.Once);
+        _orderRepository.Verify(
+            r => r.GetLatestUnclaimedByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

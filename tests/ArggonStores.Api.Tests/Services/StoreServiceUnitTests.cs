@@ -1,8 +1,13 @@
 using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Store;
 using ErrorOr;
@@ -30,6 +35,19 @@ public class StoreServiceUnitTests
 
         passwordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed-password");
 
+        var docs = new Mock<IMerchantAgreementDocumentRepository>();
+        docs.Setup(d => d.GetAsync(It.IsAny<MerchantAgreementDocumentType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MerchantAgreementDocumentType type, string ver, string loc, CancellationToken _) =>
+                MerchantAgreementDocument.Create(type, ver, loc, type.ToString() + "-body\n", DateTime.UtcNow));
+        var acceptance = new MerchantAgreementAcceptanceService(
+            new Mock<IMerchantAgreementAcceptanceRepository>().Object,
+            docs.Object,
+            unitOfWork.Object,
+            Options.Create(new MerchantAgreementOptions()));
+
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(Mock.Of<IDisposable>());
         return new StoreService(
             storeRepository.Object,
             userRepository.Object,
@@ -37,7 +55,10 @@ public class StoreServiceUnitTests
             unitOfWork.Object,
             passwordHasher.Object,
             (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
-            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object);
+            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object,
+            acceptance,
+            tenant.Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -50,11 +71,32 @@ public class StoreServiceUnitTests
             Email = "owner@example.com",
             Subdomain = subdomain!,
             OwnerUsername = username,
-            OwnerPassword = password
+            OwnerPassword = password,
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
     }
 
     // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Register_MissingAgreementAcceptance_ReturnsValidationError(bool terms, bool dpa)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var request = BuildRequest();
+        request.AcceptTerms = terms;
+        request.AcceptDpa = dpa;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal("MerchantAgreement.AcceptanceRequired", result.FirstError.Code);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
 
     [Fact]
     public async Task Register_MissingName_ReturnsValidationError()

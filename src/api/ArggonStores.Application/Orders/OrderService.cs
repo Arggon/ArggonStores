@@ -3,6 +3,7 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -35,6 +36,7 @@ public class OrderService : IOrderService
     private readonly IOrderChangedPublisher _orderChangedPublisher;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
@@ -50,10 +52,13 @@ public class OrderService : IOrderService
         IStockVersionService stockVersionService,
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
+        ITenantContext tenantContext,
         ITaxPolicy? taxPolicy = null,
         ILogger<OrderService>? logger = null)
     {
+        ArgumentNullException.ThrowIfNull(tenantContext);
         _logger = logger ?? NullLogger<OrderService>.Instance;
+        _tenantContext = tenantContext;
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -318,10 +323,21 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        return orderWithItems is null ? null : MapOrder(orderWithItems);
+        // Token-only storefront clients send no subdomain — resolve StoreId under
+        // platform, then load the order under that store (ADR-0008 / #1006 S2).
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
+        {
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            return orderWithItems is null ? null : MapOrder(orderWithItems);
+        }
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token, CancellationToken cancellationToken = default)
@@ -331,19 +347,45 @@ public class OrderService : IOrderService
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
-        if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
-        if (orderWithItems is not null)
+        var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
+        if (storeId is null)
         {
-            order.Items = orderWithItems.Items;
+            return null;
         }
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
-        if (orderWithTransactions is not null)
+
+        using (_tenantContext.RunAs(storeId.Value, "storefront-order-by-token"))
         {
-            order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
+            if (order is null) return null;
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
+            if (orderWithItems is not null)
+            {
+                order.Items = orderWithItems.Items;
+            }
+            var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
+            if (orderWithTransactions is not null)
+            {
+                order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+            }
+            return order;
         }
-        return order;
+    }
+
+    /// <summary>
+    /// Narrow platform lookup: equality on <c>EcommerceOrder.OrderToken</c> (stored token,
+    /// not a hash) → StoreId only. All further scoped work must run under <c>RunAs(storeId)</c>.
+    /// </summary>
+    public async Task<Guid?> ResolveStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        using (_tenantContext.RunAsPlatform("storefront-order-token-resolve-store"))
+        {
+            return await _orderRepository.FindStoreIdByOrderTokenAsync(token, cancellationToken);
+        }
     }
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(
@@ -426,16 +468,25 @@ public class OrderService : IOrderService
     public Task<int> CountNeedsAttentionAsync(Guid? storeId, CancellationToken cancellationToken = default) =>
         _orderRepository.CountNeedsAttentionAsync(storeId, cancellationToken);
 
-    public async Task<EcommerceOrderDto> ResolveAttentionAsync(Guid orderId, Guid storeId, Guid resolvedBy, OrderAttentionReason expectedReason, DateTimeOffset expectedRaisedAt, CancellationToken cancellationToken = default)
+    public async Task<EcommerceOrderDto> ResolveAttentionAsync(
+        Guid orderId,
+        Guid storeId,
+        Guid resolvedBy,
+        OrderAttentionReason expectedReason,
+        DateTimeOffset expectedRaisedAt,
+        IReadOnlyList<PartialRefundStockRestoreLine>? stockRestores = null,
+        CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         EcommerceOrder? order = null;
         OrderAttentionReason resolvedReason = OrderAttentionReason.None;
         var alreadyResolved = false;
+        var stockMutated = false;
 
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             _unitOfWork.ClearChangeTracker();
+            stockMutated = false;
 
             // Same FOR UPDATE row lock as every attention writer (#759), so a resolve can
             // never interleave with a webhook raising a new reason.
@@ -485,6 +536,10 @@ public class OrderService : IOrderService
 
             _orderRepository.AddAttentionHistory(OrderAttentionHistory.Resolved(order, resolvedReason, resolvedBy, now));
 
+            // #749 option B: PartialRefund resolve may restore merchant-picked line quantities.
+            stockMutated = await ApplyPartialRefundStockRestoresAsync(
+                order, storeId, resolvedBy, resolvedReason, stockRestores, now, ct);
+
             await _unitOfWork.SaveChangesAsync(ct);
             return true;
         }, cancellationToken);
@@ -501,6 +556,11 @@ public class OrderService : IOrderService
             resolvedReason,
             resolvedBy,
             now);
+
+        if (stockMutated)
+        {
+            await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
+        }
 
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
@@ -576,7 +636,7 @@ public class OrderService : IOrderService
 
                             // Security P2-1/P2-b (#746): lock the order row first and require
                             // the committed status to still be the one we validated against.
-                            await EnsureStatusUnchangedUnderLockAsync(id, oldStatus, ct);
+                            await EnsureStatusUnchangedUnderLockAsync(id, deductionStoreId, oldStatus, ct);
 
                             order = await _orderRepository.GetWithItemsAsync(id, ct)
                                 ?? throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
@@ -635,7 +695,7 @@ public class OrderService : IOrderService
             {
                 _unitOfWork.ClearChangeTracker();
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(id, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(id, orderStoreId, ct);
                 ThrowIfStatusMoved(committed, oldStatus);
 
                 order = await _orderRepository.GetWithItemsAsync(id, ct)
@@ -768,7 +828,7 @@ public class OrderService : IOrderService
 
                             // Security P2-1/P2-b (#746): lock the order row first and require
                             // the committed status to still be the one we loaded.
-                            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                            var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, deductionStoreId, ct);
                             if (committed == EcommerceOrderStatus.Cancelled)
                             {
                                 // A cancel/expiry won the race: keep it Cancelled, no sale,
@@ -854,7 +914,7 @@ public class OrderService : IOrderService
                 {
                     _unitOfWork.ClearChangeTracker();
 
-                    var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                    var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, order.StoreId, ct);
                     ThrowIfStatusMoved(committed, expectedStatus);
 
                     order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
@@ -910,6 +970,11 @@ public class OrderService : IOrderService
         var refunded = false;
         var autoResolved = false;
 
+        // Resolve store before the raw-SQL lock so StoreId is part of FOR UPDATE (#1035).
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
+
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -921,7 +986,7 @@ public class OrderService : IOrderService
                 refunded = false;
                 autoResolved = false;
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct)
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct)
                     ?? throw new OrderNotFoundException("Order not found.");
 
                 order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
@@ -1099,9 +1164,9 @@ public class OrderService : IOrderService
         ex is ConcurrentPaidTransitionException or DbUpdateConcurrencyException
         || (ex is DbUpdateException dbEx && IsDuplicateOrderSale(dbEx));
 
-    private async Task EnsureStatusUnchangedUnderLockAsync(Guid orderId, EcommerceOrderStatus expected, CancellationToken ct)
+    private async Task EnsureStatusUnchangedUnderLockAsync(Guid orderId, Guid storeId, EcommerceOrderStatus expected, CancellationToken ct)
     {
-        var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+        var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
         ThrowIfStatusChanged(committed, expected);
     }
 
@@ -1172,6 +1237,10 @@ public class OrderService : IOrderService
         // Captured in the delegate (kept Task<bool> like every other order transaction).
         var outcome = PaidOutcome.AlreadyPaid;
 
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
+
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -1179,7 +1248,7 @@ public class OrderService : IOrderService
                 _unitOfWork.ClearChangeTracker();
                 audit.Clear();
 
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
                 if (committed == EcommerceOrderStatus.Cancelled)
                 {
                     order = await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
@@ -1215,7 +1284,8 @@ public class OrderService : IOrderService
             await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
         }
 
-        return MapOrder(order!);
+        // Staff mapping so callers (748b reconcile) can read AttentionReason after DoubleCharge (#1086 L3).
+        return MapStaffOrder(order!);
     }
 
     /// <summary>Under the order row lock: the order is Paid/Fulfilled (#759).</summary>
@@ -1280,13 +1350,16 @@ public class OrderService : IOrderService
     private async Task FlagPaidAfterCancellationAsync(Guid orderId, string? paymentId, string? providerStatus, DateTime now, CancellationToken cancellationToken)
     {
         var audit = new List<AttentionAuditEntry>();
+        var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
+            ?? throw new OrderNotFoundException("Order not found.");
+        var storeId = existing.StoreId;
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 _unitOfWork.ClearChangeTracker();
                 audit.Clear();
-                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, ct);
+                var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
 
                 // Reviewer low (#746): the order left Cancelled before we locked it; never
                 // flag a refund on a stale read, surface the conflict (409) instead.
@@ -1423,9 +1496,10 @@ public class OrderService : IOrderService
     }
 
     /// <summary>
-    /// Restores a paid order's stock exactly once (#759): claims StockRestoredAt with a
-    /// guarded UPDATE; only the winner writes the inbound movements (one per product, in
-    /// ProductId order like every other inventory writer) and the atomic stock increments.
+    /// Restores a paid order's remaining unrestored stock exactly once (#759/#749): claims
+    /// StockRestoredAt with a guarded UPDATE; only the winner writes the inbound movements
+    /// (one per product for the remaining qty, in ProductId order) and the atomic stock
+    /// increments, then marks every line fully restored in the per-line ledger.
     /// </summary>
     private async Task RestoreOrderStockOnceAsync(EcommerceOrder order, Guid storeId, Guid? userId, DateTime now, string notes, CancellationToken ct)
     {
@@ -1434,10 +1508,21 @@ public class OrderService : IOrderService
             return;
         }
 
+        // Materialize before MarkFullyRestored: RemainingRestorable is computed from the
+        // ledger, so deferring the GroupBy until after the mark would restore nothing.
         var lines = order.Items
             .GroupBy(i => i.ProductId)
-            .Select(g => (ProductId: g.Key, Quantity: g.Sum(i => i.Quantity)))
-            .OrderBy(l => l.ProductId);
+            .Select(g => (
+                ProductId: g.Key,
+                Quantity: g.Sum(i => i.RemainingRestorable)))
+            .Where(l => l.Quantity > 0m)
+            .OrderBy(l => l.ProductId)
+            .ToList();
+
+        foreach (var item in order.Items)
+        {
+            item.MarkFullyRestored();
+        }
 
         foreach (var (productId, quantity) in lines)
         {
@@ -1461,6 +1546,124 @@ public class OrderService : IOrderService
                 Reason = StockMovementReason.OrderStockRestore
             }, ct);
         }
+    }
+
+    /// <summary>
+    /// #749 option B: when resolving PartialRefund, restore only the merchant-picked line
+    /// quantities. Null/empty picks restore nothing. Returns true when inventory changed.
+    /// </summary>
+    private async Task<bool> ApplyPartialRefundStockRestoresAsync(
+        EcommerceOrder order,
+        Guid storeId,
+        Guid resolvedBy,
+        OrderAttentionReason resolvedReason,
+        IReadOnlyList<PartialRefundStockRestoreLine>? stockRestores,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var picks = (stockRestores ?? [])
+            .Where(p => p is not null)
+            .Select(p => (p.OrderItemId, Quantity: p.Quantity))
+            .ToList();
+
+        if (picks.Count == 0)
+        {
+            return false;
+        }
+
+        if (resolvedReason != OrderAttentionReason.PartialRefund)
+        {
+            throw new DomainValidationException(
+                "Solo podés reponer stock al resolver una alerta de reembolso parcial.");
+        }
+
+        if (order.StockRestoredAt is not null)
+        {
+            throw new DomainValidationException(
+                "El stock de este pedido ya se repuso por completo.");
+        }
+
+        if (picks.Select(p => p.OrderItemId).Distinct().Count() != picks.Count)
+        {
+            throw new DomainValidationException(
+                "Cada artículo del pedido puede aparecer una sola vez.");
+        }
+
+        var linesById = order.Items.ToDictionary(i => i.Id);
+        var restored = new List<(Guid OrderItemId, Guid ProductId, string ProductName, decimal Quantity)>();
+
+        foreach (var pick in picks.OrderBy(p => p.OrderItemId))
+        {
+            if (pick.Quantity <= 0m)
+            {
+                throw new DomainValidationException(
+                    "La cantidad a reponer tiene que ser mayor que cero.");
+            }
+
+            if (!linesById.TryGetValue(pick.OrderItemId, out var item))
+            {
+                throw new DomainValidationException(
+                    "Uno de los artículos no pertenece a este pedido.");
+            }
+
+            if (pick.Quantity > item.RemainingRestorable)
+            {
+                throw new DomainValidationException(
+                    $"No podés reponer más de lo vendido para «{item.ProductName}».");
+            }
+
+            restored.Add((item.Id, item.ProductId, item.ProductName, pick.Quantity));
+        }
+
+        var stockMutated = false;
+        var applied = new List<(Guid OrderItemId, Guid ProductId, string ProductName, decimal Quantity)>();
+        foreach (var entry in restored.OrderBy(r => r.ProductId).ThenBy(r => r.OrderItemId))
+        {
+            if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(
+                    storeId, entry.ProductId, entry.Quantity, ct))
+            {
+                // No inventory row: fail closed so the transaction rolls back and nothing is recorded.
+                _logger.LogWarning(
+                    "Partial stock restore rejected for order {OrderId} line {OrderItemId} product {ProductId}: no inventory row in store {StoreId}",
+                    order.Id, entry.OrderItemId, entry.ProductId, storeId);
+                throw new DomainValidationException(
+                    $"No hay inventario de «{entry.ProductName}» en esta tienda, así que no se puede reponer.");
+            }
+
+            if (!linesById[entry.OrderItemId].TryRecordRestoredQuantity(entry.Quantity))
+            {
+                throw new DomainValidationException(
+                    $"No podés reponer más de lo vendido para «{entry.ProductName}».");
+            }
+
+            stockMutated = true;
+            applied.Add(entry);
+
+            await _stockMovementRepository.AddAsync(new StockMovement
+            {
+                Id = Guid.NewGuid(),
+                ProductId = entry.ProductId,
+                StoreId = storeId,
+                Quantity = entry.Quantity,
+                Type = MovementType.Inbound,
+                CreatedAt = now,
+                UserId = resolvedBy,
+                Notes = $"Order {order.Id} partial refund restore (line {entry.OrderItemId})",
+                EcommerceOrderId = order.Id,
+                Reason = StockMovementReason.OrderPartialStockRestore
+            }, ct);
+        }
+
+        _logger.LogWarning(
+            "AUDIT order-partial-stock-restore: order {OrderId} store {StoreId} restored {LineCount} line(s) totaling {TotalQty} by user {ResolvedBy}: {Lines}",
+            order.Id,
+            storeId,
+            applied.Count,
+            applied.Sum(r => r.Quantity),
+            resolvedBy,
+            string.Join(", ", applied.Select(r => $"{r.OrderItemId}={r.Quantity}")));
+
+        return stockMutated;
     }
 
     // Logged by the caller (WebhookEventProcessor); the order carries the RefundRequired flag.
@@ -1493,15 +1696,22 @@ public class OrderService : IOrderService
     public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
+        // Caller (OrderReservationExpiryService) must be in RunAsPlatform for this list query.
         var expired = await _orderRepository.GetExpiredStockReservationsAsync(now - cardTtl, now - cashTtl, batchSize, cancellationToken);
         var cancelled = 0;
 
-        foreach (var orderId in expired)
+        foreach (var (orderId, storeId) in expired)
         {
             try
             {
                 _unitOfWork.ClearChangeTracker();
-                await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, null, cancellationToken);
+                // ADR-0008 / #1006 S2: per-order RunAs so inventory/order writes are store-scoped.
+                // Nested RunAs under an outer RunAsPlatform restores platform on dispose.
+                using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
+                {
+                    await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
+                }
+
                 cancelled++;
             }
             catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or OrderConcurrencyException or DbUpdateException)
@@ -1627,11 +1837,13 @@ public class OrderService : IOrderService
                 .OrderBy(i => i.ProductName)
                 .Select(i => new EcommerceOrderItemDto
                 {
+                    Id = i.Id,
                     ProductId = i.ProductId,
                     ProductName = i.ProductName,
                     Barcode = i.Barcode,
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
+                    QuantityRestored = i.QuantityRestored,
                     TaxRate = i.TaxRate,
                     LineSubTotal = i.LineSubTotal,
                     LineTaxTotal = i.LineTaxTotal,

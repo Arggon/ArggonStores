@@ -340,7 +340,7 @@ public class ProductService : IProductService
     /// Deny by default (issue #729): the caller's store must own the product
     /// (<see cref="OwnerType.Store"/>) and still be actively linked to it (inactive links do not count, matching the backfill). Platform-owned rows,
     /// other stores' rows and unknown owner types throw <see cref="CatalogOwnershipException"/> (403).
-    /// TODO(#729): allow a future platform-admin role to manage Platform-owned products.
+    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
     /// </summary>
     private async Task EnsureCanManageAsync(Product product, Guid storeId, CancellationToken cancellationToken)
     {

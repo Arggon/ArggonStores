@@ -12,6 +12,12 @@ namespace ArggonStores.Infrastructure.MercadoPago;
 /// PostgreSQL-backed <see cref="IMercadoPagoOAuthStateStore"/>: works across API
 /// replicas, and single use of both the ticket and the state is enforced with one
 /// conditional UPDATE each (no read-then-write race).
+/// <para>
+/// ADR-0008 / #1006 §1.3: this table is an explicit tenant-filter exempt. Callers that
+/// purge or consume across stores must <c>RunAsPlatform</c> on the ambient
+/// <c>ITenantContext</c> before querying (background refresh service already does).
+/// Store-scoped issue/start paths rely on the JWT-set store tenant.
+/// </para>
 /// </summary>
 public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
 {

@@ -33,7 +33,9 @@ cloud_off
 code
 coffee
 credit_card
+csv
 dashboard
+data_object
 delete
 description
 download
@@ -61,6 +63,7 @@ login
 logout
 mail
 menu
+message
 navigation
 note
 notes
