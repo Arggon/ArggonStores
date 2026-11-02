@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 30/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 02/11/2026 (America/Buenos_Aires).
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
@@ -38,7 +38,7 @@
 | `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); **TODO (eng):** no hay job de borrado de cuenta (#742) | Marketplace `Customer`, no cliente POS |
 | `CustomerAddresses` | `Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?` | Comprador marketplace | **Responsable** | Direcciones de entrega de la cuenta | Idem | Idem cuenta | Ligado a `CustomerId` |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Comprador / invitado | **Responsable** (carrito marketplace) | Carrito previo al checkout | Idem | **TODO:** retención de carritos abandonados no documentada en código | Puede existir sin cuenta |
-| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio disponible (#1002 / #1023); **TODO:** purge job (#1003) | `StoreId` aísla por tienda |
+| `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio disponible (#1002 / #1023); job de purge operativo a 90 días (#1003) **presente** (`OperationalPurgeEnabled=false`, dry-run true por defecto) | `StoreId` aísla por tienda |
 | `EcommerceOrderItems` | `ProductName` (no PII de persona) | — | — | Detalle de pedido | — | Con el pedido | Sin datos de persona humana |
 | `PaymentTransactions` | `Provider`, `ProviderReference?`, `ProviderPaymentId?`, `Amount`, estados; **sin PAN/CVV** | Relacionados al pedido | **Encargado** / metadatos de pago | Cobro vía Mercado Pago | Instrucciones + obligación de traza de pago | Con el pedido / archivo fiscal plataforma cuando aplique | Entidad en `EcommerceOrder.cs` |
 | `StoreCustomers` | `FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?` | Cliente del Comercio (POS / lista) | **Encargado** | CRM / ventas POS del Comercio | Instrucciones del Comercio (art. 25) | Idem operativa Comercio | Alta por el Comercio |
@@ -55,7 +55,7 @@
 | `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes de ticket/state | Staff que autoriza MP | **Responsable** | Flujo OAuth MP | Prestación | TTL corto (`ExpiresAt`) | |
 | `WebhookEvents` | `RawPayload` (JSON del proveedor; **puede incluir PII** de pagador/pedido), `StoreId?` | Variable | **Responsable** / **Encargado** según evento | Inbox de webhooks MP | Prestación / seguridad | **TODO (sorpresa):** retención de `RawPayload` no documentada; puede conservar PII más allá de la política de pedidos | Revisar purga |
 | `CashShifts` / `CashTransactions` | `CashierId`, aprobadores, notas | Staff | **Responsable** | Caja POS | Prestación | Con la tienda | Sin DNI del cajero aparte de `Users` |
-| `OrderAttentionHistory` | `resolvedBy` (user id), motivos | Staff / ops | **Responsable** | Atención de pedidos pagos | Prestación / seguridad | **TODO:** retención | |
+| `OrderAttentionHistory` | `resolvedBy` (user id), motivos | Staff / ops | **Responsable** | Atención de pedidos pagos | Prestación / seguridad | **KEEP** frente al purge operativo a 90 días (#1003 / #1087); retención larga diferida | |
 
 Tablas de catálogo (`Products`, `Categories`, `StoreProducts`, inventarios, precios) **no** se listan como bases de datos personales salvo que un campo libre contenga PII (**TODO producto:** revisar notas libres).
 
