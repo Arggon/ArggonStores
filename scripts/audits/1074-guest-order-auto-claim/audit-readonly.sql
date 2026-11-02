@@ -2,22 +2,30 @@
 -- READ-ONLY. SELECT only. Never run against prod without Gonzalo / DevOps approval.
 -- Security agents must not connect to real/prod DBs; this file is for approved operators.
 --
+-- Run as a READ-ONLY DB role (not arggon_app / table owner). Every listed row must be
+-- reviewed by hand before any remediation.
+--
 -- Columns match EF model (PosDbContextModelSnapshot):
 --   "EcommerceOrders"("Id","StoreId","CustomerId","CustomerEmail","CreatedAt","UpdatedAt",...)
 --   "Customers"("Id","Email","CreatedAt",...)  -- no EmailVerified column
---   "Stores"("Id",...)
+--   "Stores"("Id","Name",...)
 --
--- Required psql variables:
---   window_start : timestamptz, inclusive lower bound on Customers.CreatedAt
---   window_end   : timestamptz, inclusive upper bound on Customers.CreatedAt
--- Defaults below match the conservative vulnerable window in README.md.
+-- Psql variables:
+--   window_start     : timestamptz, inclusive lower bound on Customers.CreatedAt
+--   window_end       : timestamptz, inclusive upper bound on Customers.CreatedAt
+--   show_full_email  : set to 1 to print full emails in the listing (PII). Default off
+--                      (masked: first local char + *** + @domain). Matching always uses
+--                      full normalized emails internally; only the SELECT output is masked.
 --
--- Example:
+-- Example (masked, default):
 --   psql -v ON_ERROR_STOP=1 \
 --     -v window_start='2026-09-04T00:00:00Z' \
 --     -v window_end='2026-10-29T21:06:11Z' \
 --     "$READONLY_DATABASE_URL" \
 --     -f scripts/audits/1074-guest-order-auto-claim/audit-readonly.sql
+--
+-- Opt-in full emails (PII — do not export or share):
+--   ... -v show_full_email=1 ...
 
 \set ON_ERROR_STOP on
 
@@ -29,20 +37,49 @@
 \else
   \set window_end '2026-10-29T21:06:11Z'
 \endif
+\if :{?show_full_email}
+\else
+  \set show_full_email 0
+\endif
 
 SET statement_timeout = '30s';
 SET lock_timeout = '5s';
 
 BEGIN TRANSACTION READ ONLY;
 
--- 1) Suspect rows (register-time auto-claim heuristic)
+-- 1) Suspect rows (register-time auto-claim heuristic).
+-- Email columns are masked unless show_full_email=1. WHERE still uses full values.
 SELECT
     o."Id" AS order_id,
     o."StoreId" AS store_id,
     s."Name" AS store_name,
     o."CustomerId" AS claimed_customer_id,
-    o."CustomerEmail" AS order_customer_email,
-    c."Email" AS customer_account_email,
+    CASE
+        WHEN :'show_full_email' = '1' THEN o."CustomerEmail"
+        ELSE
+            CASE
+                WHEN position('@' IN o."CustomerEmail") > 1 THEN
+                    left(split_part(o."CustomerEmail", '@', 1), 1)
+                    || '***@'
+                    || split_part(o."CustomerEmail", '@', 2)
+                WHEN length(o."CustomerEmail") > 0 THEN
+                    left(o."CustomerEmail", 1) || '***'
+                ELSE o."CustomerEmail"
+            END
+    END AS order_customer_email,
+    CASE
+        WHEN :'show_full_email' = '1' THEN c."Email"
+        ELSE
+            CASE
+                WHEN position('@' IN c."Email") > 1 THEN
+                    left(split_part(c."Email", '@', 1), 1)
+                    || '***@'
+                    || split_part(c."Email", '@', 2)
+                WHEN length(c."Email") > 0 THEN
+                    left(c."Email", 1) || '***'
+                ELSE c."Email"
+            END
+    END AS customer_account_email,
     lower(trim(both FROM o."CustomerEmail")) = lower(trim(both FROM c."Email"))
         AS email_normalized_match,
     o."CustomerEmail" = lower(trim(both FROM c."Email"))
@@ -57,7 +94,8 @@ SELECT
     c."CreatedAt" AS claimed_at_proxy,
     o."UpdatedAt" AS order_updated_at,
     o."Status" AS order_status,
-    o."PaymentStatus" AS order_payment_status
+    o."PaymentStatus" AS order_payment_status,
+    (:'show_full_email' = '1') AS full_email_opt_in
 FROM "EcommerceOrders" AS o
 JOIN "Customers" AS c ON c."Id" = o."CustomerId"
 LEFT JOIN "Stores" AS s ON s."Id" = o."StoreId"
@@ -68,7 +106,7 @@ WHERE o."CustomerId" IS NOT NULL
   AND lower(trim(both FROM o."CustomerEmail")) = lower(trim(both FROM c."Email"))
 ORDER BY c."CreatedAt", o."CreatedAt", o."Id";
 
--- 2) Counts per store
+-- 2) Counts per store (no email columns)
 SELECT
     o."StoreId" AS store_id,
     s."Name" AS store_name,
@@ -85,7 +123,7 @@ WHERE o."CustomerId" IS NOT NULL
 GROUP BY o."StoreId", s."Name"
 ORDER BY suspect_order_count DESC, o."StoreId";
 
--- 3) Totals (same heuristic)
+-- 3) Totals (same heuristic; no email columns)
 SELECT
     count(*)::bigint AS suspect_order_count,
     count(DISTINCT o."CustomerId")::bigint AS distinct_claimed_customers,
