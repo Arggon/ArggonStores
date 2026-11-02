@@ -81,7 +81,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 ## Sorpresas / gaps de ingeniería (no bloquean este borrador)
 
 1. Exportación del Comercio disponible (#1002 / [#1023](https://github.com/Arggon/ArggonStores/pull/1023)); seguimientos streaming [#1025](https://github.com/Arggon/ArggonStores/issues/1025) e índices [#1029](https://github.com/Arggon/ArggonStores/issues/1029).
-2. No hay job de purge a 90 días (#1003).
+2. Job de purge operativo a 90 días (#1003) **presente** (`OperationalPurgeService`); deshabilitado por defecto (`OperationalPurgeEnabled=false`, dry-run true). Acceptances excluidas del purge.
 3. Persistencia de aceptación Terms/DPA **implementada** (#1004 / `MerchantAgreementAcceptances`; migración `AddMerchantAgreementAcceptance`).
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
