@@ -113,7 +113,7 @@ public class MerchantAgreementAcceptanceServiceTests
     public async Task GetStatus_OnlyDraft744TermsAcceptance_TermsCurrentFalse()
     {
         // Security P3: a store that accepted only the superseded Terms draft-744
-        // must not report TermsCurrent while Options point at draft-1017.
+        // must not report TermsCurrent while Options point at the current Options Terms version.
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;
