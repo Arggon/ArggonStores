@@ -1,6 +1,10 @@
 -- Restore-test verification (ArggonStores Data). READ-ONLY. Run the SAME file on the source (prod) and on
--- the restored scratch server with the same cutoff, then diff the two outputs (they must be identical
--- except the server/now header line). TimeZone/DateStyle are pinned (UTC, ISO YMD) and printed in that header.   psql "$CONN" -X -v ON_ERROR_STOP=1 -v cutoff='2026-10-27 10:00:00+00' -f restore-verify.sql
+-- the restored scratch server with the same cutoff, then diff the two outputs. They must be identical
+-- except: (1) the server/now header line (server_version, server, run_at, timezone, datestyle) and
+-- (2) the V4 block (n_live_tup estimates from pg_stat_user_tables — those are planner stats and
+-- legitimately differ after a restore; V3 already has exact counts). TimeZone/DateStyle are pinned
+-- (UTC, ISO YMD) and printed in that header.
+-- Run: psql "$CONN" -X -v ON_ERROR_STOP=1 -v cutoff='2026-10-27 10:00:00+00' -f restore-verify.sql
 -- cutoff = the PITR restore time (UTC). Only columns that never change after insert are hashed, and only
 -- rows created at or before the cutoff, so later writes on the source don't cause false mismatches.
 \set ON_ERROR_STOP on
@@ -32,7 +36,7 @@ UNION ALL SELECT 'Products', count(*), md5(coalesce(string_agg("Id"::text||'|'||
 UNION ALL SELECT 'Users', count(*), md5(coalesce(string_agg("Id"::text||'|'||"CreatedAt"::text, ',' ORDER BY "Id"),'')) FROM "Users" WHERE "CreatedAt" <= :'cutoff'::timestamptz
 UNION ALL SELECT 'Stores', count(*), md5(coalesce(string_agg("Id"::text||'|'||"CreatedAt"::text, ',' ORDER BY "Id"),'')) FROM "Stores" WHERE "CreatedAt" <= :'cutoff'::timestamptz
 ORDER BY 1;
--- V4 estimated rows for every table (sanity only, not compared exactly)
+-- V4 estimated rows for every table (sanity only; ignore in the source-vs-restore diff — see header)
 SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY relname;
 -- V5 owners (same as source)
 SELECT tableowner, count(*) FROM pg_tables WHERE schemaname='public' GROUP BY 1 ORDER BY 1;

@@ -1,5 +1,7 @@
 -- D1 pre-checks (ArggonStores Data). READ-ONLY. Source: origin/dev fd459434 migrations + PosDbContextModelSnapshot.
 -- D1 = 20261022142715_AddMercadoPagoOAuthStates .. 20261023113542_AddAttentionAndRestoreIndexes.
+-- REFERENCE-ONLY: D1 shipped via release/d1-966 / #968 (2026-10). Keep for audit and as a template for
+-- future pre/post gates; do not treat this file as a pending live D1 gate.
 -- Run: psql "$CONN" -X -v ON_ERROR_STOP=1 [-v phase=post] -f d1-prechecks.sql
 --   phase=pre  (default): expect last migration 20261016184042_AddSaleCustomer
 --   phase=post          : expect last migration 20261023113542_AddAttentionAndRestoreIndexes
