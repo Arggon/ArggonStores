@@ -31,16 +31,21 @@
     <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
         <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words">
+            @* Marketplace SaaS Terms draft id stays internal; chrome uses MerchantAgreementVersionDisplay. *@
             <p>
                 <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
                 Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
-                No publica ni vincula hasta que Legal lo revise y Gonzalo lo apruebe expresamente.
+                No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-10-28-draft-legal2</span>.
-                Última actualización del borrador: <span class="font-medium text-on-surface">28/10/2026</span>
+                <span class="font-medium text-on-surface">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(MarketplaceTermsDraftVersion)</span>
                 (America/Buenos_Aires).
-                @* TODO(legal): fijar fecha de vigencia y número de versión al publicar. *@
+            </p>
+            <p>
+                Si sos un Comercio, el contrato de alta es el
+                <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/acuerdo">Acuerdo con el Comercio</a>
+                y su
+                <a class="underline font-semibold text-on-surface inline-flex items-center min-h-11" href="/dpa">Anexo A (DPA)</a>.
             </p>
         </div>
     </div>
@@ -562,9 +567,20 @@
     </div>
 
     <p class="mt-10 text-sm text-on-surface-variant">
-        Consultá también nuestra
+        Consultá también el
+        <a href="/acuerdo" class="text-primary font-medium hover:underline">Acuerdo con el Comercio</a>,
+        el <a href="/dpa" class="text-primary font-medium hover:underline">Anexo A (DPA)</a>,
+        nuestra
         <a href="/privacy" class="text-primary font-medium hover:underline">Política de privacidad</a>,
         el <a href="/help" class="text-primary font-medium hover:underline">Centro de ayuda</a>
         o volvé al <a href="/marketplace" class="text-primary font-medium hover:underline">marketplace</a>.
     </p>
 </section>
+
+@code {
+    /// <summary>
+    /// Internal draft id for the marketplace SaaS Terms body on this page (not MerchantAgreementDocuments).
+    /// User-facing chrome must go through <see cref="MerchantAgreementVersionDisplay"/>.
+    /// </summary>
+    private const string MarketplaceTermsDraftVersion = "2026-10-28-draft-legal2";
+}

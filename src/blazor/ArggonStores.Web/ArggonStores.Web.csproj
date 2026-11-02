@@ -33,6 +33,8 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\docs\es-AR\legal\anexo-encargado-tratamiento.md"
                       LogicalName="ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md" />
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\acuerdo-con-el-comercio.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.acuerdo-con-el-comercio.md" />
   </ItemGroup>
 
 </Project>

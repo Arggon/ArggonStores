@@ -85,8 +85,9 @@ public class MarketplaceCreateStoreTest : BunitContext
                 "confirm step should show user-facing version labels"));
         Assert.DoesNotContain("2026-10-28-draft-744", cut.Markup);
         Assert.DoesNotContain("2026-11-15", cut.Markup);
-        Assert.Contains(@"href=""/terms""", cut.Markup);
+        Assert.Contains(@"href=""/acuerdo""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
+        Assert.DoesNotContain(@"href=""/terms""", cut.Markup);
         Assert.DoesNotContain("#1009", cut.Markup);
         // Re-query after each change — Blazor re-renders invalidate FindAll handles.
         var n = cut.FindAll("input[type=checkbox]").Count;

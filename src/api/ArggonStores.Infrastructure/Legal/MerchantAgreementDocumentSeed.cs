@@ -129,4 +129,43 @@ internal static class MerchantAgreementDocumentSeed
                 values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft2]);
         }
     }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft3Terms =
+    [
+        (new Guid("29802e00-85ff-598f-9dfd-d898b1b9ffce"), 1, "es-AR", "2026-11-02-draft-3", "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903", "es-AR_terms_2026-11-02-draft-3.md"),
+        (new Guid("57a621c0-b1ed-5059-9200-ca4dfb2dd881"), 1, "en", "2026-11-02-draft-3", "e5200f1138d29d4616cda921b2d4196b0b8063f579fa73fc503603a417fb4091", "en_terms_2026-11-02-draft-3.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDraft3 = new(2026, 11, 2, 15, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only Terms bump for draft-3 (issue #1064a) (plain-language Acuerdo; no issue/TODO/code names). Does not touch prior Terms rows.
+    /// </summary>
+    public static void InsertDraft3Terms(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Draft3Terms)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft3]);
+        }
+    }
 }
