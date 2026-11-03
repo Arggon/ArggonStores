@@ -127,8 +127,10 @@ public class RetentionSchema1003aMigrationTests
             Assert.Equal(OperationalPurgeStatus.Pending, loaded.Status);
             Assert.Null(loaded.ExportCompletedAt);
 
-            loaded.MarkExportCompleted(now, now);
-            await storeCtx.SaveChangesAsync();
+            // #1143: ExportCompletedAt is DEFINER-only for app; owner SQL seed for schema smoke.
+            await storeCtx.Database.ExecuteSqlInterpolatedAsync(
+                $"""UPDATE "StoreOperationalPurgeStates" SET "ExportCompletedAt" = {now}, "UpdatedAt" = {now} WHERE "StoreId" = {storeId};""");
+            storeCtx.ChangeTracker.Clear();
             Assert.NotNull((await storeCtx.StoreOperationalPurgeStates.SingleAsync()).ExportCompletedAt);
         }
     }

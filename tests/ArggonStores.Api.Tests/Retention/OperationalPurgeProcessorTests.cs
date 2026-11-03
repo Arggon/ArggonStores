@@ -685,6 +685,17 @@ public class OperationalPurgeProcessorTests
             _inner.MintAuthorizationAsync(
                 storeId, reason, actorOid, actorTid, authTime, amrSummary, acrsSummary, correlationId, cancellationToken);
 
+        public Task<OperationalPurgeExportCompletedResult> MarkExportCompletedAsync(
+            Guid storeId,
+            DateTime suspendedAtUtc,
+            DateTime purgeEligibleAtUtc,
+            string actorOid,
+            string actorTid,
+            Guid correlationId,
+            CancellationToken cancellationToken = default) =>
+            _inner.MarkExportCompletedAsync(
+                storeId, suspendedAtUtc, purgeEligibleAtUtc, actorOid, actorTid, correlationId, cancellationToken);
+
         public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);
 
@@ -764,6 +775,17 @@ public class OperationalPurgeProcessorTests
             CancellationToken cancellationToken = default) =>
             _inner.MintAuthorizationAsync(
                 storeId, reason, actorOid, actorTid, authTime, amrSummary, acrsSummary, correlationId, cancellationToken);
+
+        public Task<OperationalPurgeExportCompletedResult> MarkExportCompletedAsync(
+            Guid storeId,
+            DateTime suspendedAtUtc,
+            DateTime purgeEligibleAtUtc,
+            string actorOid,
+            string actorTid,
+            Guid correlationId,
+            CancellationToken cancellationToken = default) =>
+            _inner.MarkExportCompletedAsync(
+                storeId, suspendedAtUtc, purgeEligibleAtUtc, actorOid, actorTid, correlationId, cancellationToken);
 
         public Task<bool> TryConsumeAuthorizationAsync(Guid authorizationId, Guid storeId, Guid runId, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             _inner.TryConsumeAuthorizationAsync(authorizationId, storeId, runId, nowUtc, cancellationToken);

@@ -55,6 +55,21 @@ public interface IOperationalPurgeRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Mark ExportCompletedAt via migrator-owned <c>purge_state_mark_export_completed</c>
+    /// (SECURITY DEFINER). Call under <c>RunAs(storeId)</c>. Creates/re-arms the purge-state
+    /// row for the current suspension episode, sets ExportCompletedAt once (first write wins),
+    /// and appends a PlatformAudits row in the same transaction when the write lands.
+    /// </summary>
+    Task<OperationalPurgeExportCompletedResult> MarkExportCompletedAsync(
+        Guid storeId,
+        DateTime suspendedAtUtc,
+        DateTime purgeEligibleAtUtc,
+        string actorOid,
+        string actorTid,
+        Guid correlationId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atomically consume <paramref name="authorizationId"/> for <paramref name="runId"/>
     /// under the ambient tenant (StoreId filter) plus explicit StoreId bind (Security P3).
     /// Returns false if already consumed/expired/missing/wrong store.
@@ -116,6 +131,13 @@ public sealed record OperationalPurgeAuthorizationMintResult(
     DateTime ApprovedAt,
     DateTime ExpiresAt,
     Guid ApprovedBy);
+
+/// <summary>Result of <c>purge_state_mark_export_completed</c>.</summary>
+public sealed record OperationalPurgeExportCompletedResult(
+    bool WasSet,
+    Guid? AuditId,
+    DateTime? ExportCompletedAt,
+    bool Rearmed);
 
 /// <summary>Result of a gated delete batch.</summary>
 public sealed record DestructiveBatchResult(bool GatePassed, string? GateErrorCode, int Deleted);

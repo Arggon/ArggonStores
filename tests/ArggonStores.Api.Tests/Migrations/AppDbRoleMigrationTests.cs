@@ -68,6 +68,22 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
+        // #1143: ExportCompletedAt is DEFINER-only — no column UPDATE for arggon_app.
+        await AssertDeniedAsync(app, "UPDATE \"StoreOperationalPurgeStates\" SET \"ExportCompletedAt\" = now() WHERE false;");
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'ExportCompletedAt', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.purge_state_mark_export_completed(uuid,timestamptz,timestamptz,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.purge_state_mark_export_completed(uuid,timestamptz,timestamptz,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            """
+            SELECT p.prosecdef AND EXISTS (
+                  SELECT 1 FROM unnest(p.proconfig) cfg
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public'))
+               FROM pg_proc p
+               WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_state_mark_export_completed';
+            """));
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeStepAudits\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeStepAudits\" SET \"Step\" = \"Step\" WHERE false;");

@@ -15,6 +15,11 @@ public sealed class StoreOperationalPurgeStateConfiguration : IEntityTypeConfigu
         entity.Property(s => s.CountsJson).HasColumnType("jsonb");
         entity.Property(s => s.Status).HasConversion<int>();
 
+        // #1143: app role has no UPDATE on ExportCompletedAt; DEFINER setter writes it.
+        // Keep INSERT (NULL) via EF; never emit ExportCompletedAt on UPDATE SaveChanges.
+        entity.Property(s => s.ExportCompletedAt)
+            .Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+
         entity.HasOne<Store>()
             .WithMany()
             .HasForeignKey(s => s.StoreId)
