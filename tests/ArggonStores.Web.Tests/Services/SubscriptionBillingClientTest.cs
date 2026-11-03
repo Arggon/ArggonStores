@@ -6,16 +6,17 @@ using ArggonStores.Web.Services.Abstractions;
 namespace ArggonStores.Web.Tests.Services;
 
 /// <summary>
-/// #745 A / Legal MUST + QA: empty-body 404/501 fallback and JSON problem bodies
-/// must surface only the user-facing message (never Contacto/24 h, never raw JSON).
+/// #745 / Legal: 404/501 → unavailable; 400/429/5xx → generic; 409 codes mapped;
+/// note clamp 500; never Contacto / 24 h / raw JSON.
 /// </summary>
 public class SubscriptionBillingClientTest
 {
-    private const string ExactUnavailable = "Esta acción todavía no está disponible.";
+    private const string ExactUnavailable = SubscriptionBillingClient.UnavailableMessage;
+    private const string ExactGeneric = SubscriptionBillingClient.GenericFailureMessage;
 
     private static SubscriptionBillingClient Create(Mock<IApiClient> api) => new(api.Object);
 
-    private static SubscriptionCancelRequest Req() => new() { Reason = "test" };
+    private static SubscriptionCancelRequest Req(string? note = "test") => new() { Reason = "Baja", Note = note };
 
     [Theory]
     [InlineData(404)]
@@ -27,8 +28,7 @@ public class SubscriptionBillingClientTest
                 It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ApiException(status, responseBody: null, message: "fallback"));
 
-        var client = Create(api);
-        var result = await client.RequestBajaAsync(Req());
+        var result = await Create(api).RequestBajaAsync(Req());
 
         Assert.False(result.Ok);
         Assert.Equal(ExactUnavailable, result.Message);
@@ -46,8 +46,7 @@ public class SubscriptionBillingClientTest
                 It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ApiException(status, responseBody: "   ", message: "fallback"));
 
-        var client = Create(api);
-        var result = await client.RequestArrepentimientoAsync(Req());
+        var result = await Create(api).RequestArrepentimientoAsync(Req());
 
         Assert.False(result.Ok);
         Assert.Equal(ExactUnavailable, result.Message);
@@ -56,7 +55,7 @@ public class SubscriptionBillingClientTest
     }
 
     [Fact]
-    public async Task PostAction_CamelCaseActionDtoBody_ExtractsMessageOnly()
+    public async Task PostAction_CamelCaseActionDtoBody_404Or501_ReturnsExactUnavailable()
     {
         var api = new Mock<IApiClient>();
         const string body = """{"ok":false,"message":"Esta acción todavía no está disponible.","tramiteId":null}""";
@@ -69,33 +68,13 @@ public class SubscriptionBillingClientTest
         Assert.False(result.Ok);
         Assert.Equal(ExactUnavailable, result.Message);
         Assert.DoesNotContain("{", result.Message);
-        Assert.DoesNotContain("ok", result.Message);
         Assert.DoesNotContain("Contacto", result.Message);
     }
 
     [Fact]
-    public async Task PostAction_ProblemDetailsBody_ExtractsDetailOnly()
+    public async Task PostAction_ProblemDetailsTitleOnly_404Or501_StillReturnsExactUnavailable()
     {
-        var api = new Mock<IApiClient>();
-        const string body =
-            """{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Not Implemented","status":501,"detail":"Esta acción todavía no está disponible."}""";
-        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
-                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new ApiException(501, body, "fallback"));
-
-        var result = await Create(api).RequestBajaAsync(Req());
-
-        Assert.False(result.Ok);
-        Assert.Equal(ExactUnavailable, result.Message);
-        Assert.DoesNotContain("{", result.Message);
-        Assert.DoesNotContain("title", result.Message);
-        Assert.DoesNotContain("Contacto", result.Message);
-        Assert.DoesNotContain("24 h", result.Message);
-    }
-
-    [Fact]
-    public async Task PostAction_ProblemDetailsTitleOnly_ExtractsTitle()
-    {
+        // Legal: 404/501 always surface the approved unavailable string (never English title).
         var api = new Mock<IApiClient>();
         const string body = """{"title":"Not Implemented","status":501}""";
         api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
@@ -105,7 +84,109 @@ public class SubscriptionBillingClientTest
         var result = await Create(api).RequestArrepentimientoAsync(Req());
 
         Assert.False(result.Ok);
-        Assert.Equal("Not Implemented", result.Message);
+        Assert.Equal(ExactUnavailable, result.Message);
+        Assert.DoesNotContain("Not Implemented", result.Message);
         Assert.DoesNotContain("{", result.Message);
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(502)]
+    public async Task PostAction_400_429_5xx_ReturnsExactGenericFailure(int status)
+    {
+        var api = new Mock<IApiClient>();
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(status, """{"detail":"internal boom"}""", "fallback"));
+
+        var result = await Create(api).RequestBajaAsync(Req());
+
+        Assert.False(result.Ok);
+        Assert.Equal(ExactGeneric, result.Message);
+        Assert.DoesNotContain("boom", result.Message);
+        Assert.DoesNotContain("Contacto", result.Message);
+    }
+
+    [Fact]
+    public async Task PostAction_409_NotEligible_MapsCodeAndDetail()
+    {
+        var api = new Mock<IApiClient>();
+        const string body = """{"title":"Conflict","status":409,"detail":"No podés darte de baja en este estado.","code":"not_eligible"}""";
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(409, body, "fallback"));
+
+        var result = await Create(api).RequestBajaAsync(Req());
+
+        Assert.False(result.Ok);
+        Assert.Equal("not_eligible", result.Code);
+        Assert.Equal("No podés darte de baja en este estado.", result.Message);
+        Assert.DoesNotContain("Contacto", result.Message);
+    }
+
+    [Fact]
+    public async Task PostAction_409_WindowClosed_MapsCodeAndDetail()
+    {
+        var api = new Mock<IApiClient>();
+        const string body = """{"title":"Conflict","status":409,"detail":"Pasaron los 10 días corridos.","code":"window_closed"}""";
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(409, body, "fallback"));
+
+        var result = await Create(api).RequestArrepentimientoAsync(Req());
+
+        Assert.False(result.Ok);
+        Assert.Equal("window_closed", result.Code);
+        Assert.Equal("Pasaron los 10 días corridos.", result.Message);
+    }
+
+    [Fact]
+    public async Task PostAction_Idempotent200_ReturnsSameTramiteId()
+    {
+        var api = new Mock<IApiClient>();
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = true,
+                Message = "Baja ya registrada.",
+                TramiteId = "TR-IDEMP-001",
+            });
+
+        var result = await Create(api).RequestBajaAsync(Req(note: null));
+
+        Assert.True(result.Ok);
+        Assert.Equal("TR-IDEMP-001", result.TramiteId);
+        Assert.False(string.IsNullOrWhiteSpace(result.TramiteId));
+    }
+
+    [Fact]
+    public async Task PostAction_ClampsNoteTo500BeforePost()
+    {
+        SubscriptionCancelRequest? captured = null;
+        var api = new Mock<IApiClient>();
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Callback<string, object, CancellationToken>((_, body, _) => captured = Assert.IsType<SubscriptionCancelRequest>(body))
+            .ReturnsAsync(new SubscriptionActionResultDto { Ok = true, TramiteId = "TR-1", Message = "ok" });
+
+        var longNote = new string('x', 612);
+        await Create(api).RequestBajaAsync(Req(note: longNote));
+
+        Assert.NotNull(captured);
+        Assert.Equal(SubscriptionBillingClient.NoteMaxLength, captured!.Note!.Length);
+        Assert.Equal(new string('x', 500), captured.Note);
+    }
+
+    [Fact]
+    public void ClampNote_NullOrShort_Unchanged()
+    {
+        var nullNote = new SubscriptionCancelRequest { Reason = "Baja", Note = null };
+        Assert.Same(nullNote, SubscriptionBillingClient.ClampNote(nullNote));
+
+        var shortNote = new SubscriptionCancelRequest { Reason = "Baja", Note = "hola" };
+        Assert.Equal("hola", SubscriptionBillingClient.ClampNote(shortNote).Note);
     }
 }

@@ -4,6 +4,7 @@
 @inject IStoreAccessState StoreAccess
 @inject NavigationManager Navigation
 @using ArggonStores.Shared.Formatting
+@using ArggonStores.Web.Helpers
 @using System.Globalization
 
 <PageTitle>Mi suscripción - ArggonStores Manager</PageTitle>
@@ -125,6 +126,8 @@
     private string _note = "";
     private bool _busy;
     private bool _actionSucceeded;
+    private ElementReference _successHeading;
+    private readonly PendingFocus _successFocus = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -162,6 +165,11 @@
     }
 
     protected override void OnParametersSet() => ParseView();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await _successFocus.RunAsync(_successHeading);
+    }
 
     private void ParseView()
     {
@@ -265,119 +273,127 @@
     {
         if (_view == "baja-ok" && _actionSucceeded && !string.IsNullOrEmpty(_tramiteId))
         {
-            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0">
-                <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">Baja registrada</h2>
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="baja-success">
+                <h2 @ref="_successHeading" tabindex="-1" class="font-headline text-xl font-bold [overflow-wrap:anywhere] outline-none">Baja registrada</h2>
                 <p class="text-sm [overflow-wrap:anywhere]">Tu trámite quedó iniciado. Código: <strong>@_tramiteId</strong>.</p>
-                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Volver a Mi suscripción</a>
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Volver a Mi suscripción</a>
             </section>
             return;
         }
 
-        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
-            <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE BAJA DE SERVICIO</h2>
-            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Te das de baja sin costo de preaviso ni mes adelantado. Confirmá para iniciar el trámite.
-            </p>
-            <label class="block text-sm font-semibold" for="baja-note">Nota opcional</label>
-            <textarea id="baja-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
-            @if (!string.IsNullOrEmpty(_actionError))
-            {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
-            }
-            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
-                <a href="/inventory/subscription" class="inline-flex items-center justify-center w-full sm:w-auto min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Cancelar</a>
-                <Button Variant="danger" Size="lg" Loading="_busy" OnClick="SubmitBaja" class="rounded-xl w-full sm:w-auto whitespace-normal text-center [overflow-wrap:anywhere]">Confirmar baja</Button>
-            </div>
-        </section>
+        <SubscriptionCancelConfirmStep Heading="BOTÓN DE BAJA DE SERVICIO"
+                                       Body="Te das de baja sin costo de preaviso ni mes adelantado. Confirmá para iniciar el trámite."
+                                       ConfirmLabel="Confirmar baja"
+                                       NoteInputId="baja-note"
+                                       Note="@_note"
+                                       NoteChanged="OnNoteChanged"
+                                       Error="@_actionError"
+                                       Busy="@_busy"
+                                       OnConfirm="SubmitBaja" />
     };
 
     private RenderFragment RenderArrepentimiento() => __builder =>
     {
         if (_view == "arrep-ok" && _actionSucceeded && !string.IsNullOrEmpty(_tramiteId))
         {
-            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0">
-                <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">Arrepentimiento registrado</h2>
-                <p class="text-sm [overflow-wrap:anywhere]">Trámite iniciado. Código: <strong>@_tramiteId</strong>.</p>
-                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium">Volver a Mi suscripción</a>
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="arrep-success">
+                <h2 @ref="_successHeading" tabindex="-1" class="font-headline text-xl font-bold [overflow-wrap:anywhere] outline-none">Arrepentimiento registrado</h2>
+                <p class="text-sm [overflow-wrap:anywhere]">Tu trámite quedó iniciado. Código: <strong>@_tramiteId</strong>.</p>
+                <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Volver a Mi suscripción</a>
             </section>
             return;
         }
 
-        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
-            <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE ARREPENTIMIENTO</h2>
-            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Dentro de los 10 días corridos desde el primer contrato pago, el arrepentimiento es sin costo para vos: se reintegra el total cobrado. Si ya se emitió Factura C de ese cobro, se documenta con Nota de crédito C (documento que anula o reduce esa Factura C).
-                Durante la prueba gratis (sin cobro) usá el BOTÓN DE BAJA DE SERVICIO.
-            </p>
-            <label class="block text-sm font-semibold" for="arrep-note">Nota opcional</label>
-            <textarea id="arrep-note" class="w-full min-h-24 rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-3" @bind="_note"></textarea>
-            @if (!string.IsNullOrEmpty(_actionError))
-            {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_actionError</p>
-            }
-            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
-                <a href="/inventory/subscription" class="inline-flex items-center justify-center w-full sm:w-auto min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Cancelar</a>
-                <Button Variant="danger" Size="lg" Loading="_busy" OnClick="SubmitArrep" class="rounded-xl w-full sm:w-auto whitespace-normal text-center [overflow-wrap:anywhere]">Confirmar arrepentimiento</Button>
-            </div>
-        </section>
+        if (_view == "arrep-closed")
+        {
+            <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="arrep-closed">
+                <h2 class="font-headline text-xl font-bold [overflow-wrap:anywhere]">BOTÓN DE ARREPENTIMIENTO</h2>
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    @(string.IsNullOrEmpty(_actionError)
+                        ? "La ventana de 10 días corridos para arrepentimiento ya cerró. Si querés terminar el servicio, usá el BOTÓN DE BAJA DE SERVICIO."
+                        : _actionError)
+                </p>
+                <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
+                    <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Volver a Mi suscripción</a>
+                    @if (_selfServiceCancelEnabled)
+                    {
+                        <a href="/inventory/subscription?view=baja" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">BOTÓN DE BAJA DE SERVICIO</a>
+                    }
+                </div>
+            </section>
+            return;
+        }
+
+        <SubscriptionCancelConfirmStep Heading="BOTÓN DE ARREPENTIMIENTO"
+                                       Body="Dentro de los 10 días corridos desde el primer contrato pago, el arrepentimiento es sin costo para vos: se reintegra el total cobrado. Si ya se emitió Factura C de ese cobro, se documenta con Nota de crédito C (documento que anula o reduce esa Factura C). Durante la prueba gratis (sin cobro) usá el BOTÓN DE BAJA DE SERVICIO."
+                                       ConfirmLabel="Confirmar arrepentimiento"
+                                       NoteInputId="arrep-note"
+                                       Note="@_note"
+                                       NoteChanged="OnNoteChanged"
+                                       Error="@_actionError"
+                                       Busy="@_busy"
+                                       OnConfirm="SubmitArrep" />
     };
 
-    private async Task SubmitBaja()
+    private Task OnNoteChanged(string value)
     {
-        _busy = true;
-        _actionError = null;
-        try
-        {
-            var result = await Billing.RequestBajaAsync(new SubscriptionCancelRequest { Reason = "Baja", Note = _note });
-            if (result.Ok && !string.IsNullOrWhiteSpace(result.TramiteId))
-            {
-                _tramiteId = result.TramiteId;
-                _actionSucceeded = true;
-                _view = "baja-ok";
-                // Stay in-session; URL is informational only and cannot alone show success.
-                Navigation.NavigateTo("/inventory/subscription?view=baja-ok", replace: true);
-            }
-            else if (result.Ok)
-            {
-                // Server claimed Ok without código — do not show a false "registrada" panel (#973 / Disp. 954 art. 5).
-                _actionError = string.IsNullOrWhiteSpace(result.Message)
-                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
-                    : result.Message;
-            }
-            else
-            {
-                _actionError = result.Message;
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
+        _note = value;
+        return Task.CompletedTask;
     }
 
-    private async Task SubmitArrep()
+    private async Task SubmitBaja() => await SubmitCancelAsync(
+        request: () => Billing.RequestBajaAsync(new SubscriptionCancelRequest { Reason = "Baja", Note = string.IsNullOrWhiteSpace(_note) ? null : _note }),
+        successView: "baja-ok",
+        successPath: "/inventory/subscription?view=baja-ok");
+
+    private async Task SubmitArrep() => await SubmitCancelAsync(
+        request: () => Billing.RequestArrepentimientoAsync(new SubscriptionCancelRequest { Reason = "Arrepentimiento", Note = string.IsNullOrWhiteSpace(_note) ? null : _note }),
+        successView: "arrep-ok",
+        successPath: "/inventory/subscription?view=arrep-ok",
+        treatWindowClosed: true);
+
+    private async Task SubmitCancelAsync(
+        Func<Task<SubscriptionActionResultDto>> request,
+        string successView,
+        string successPath,
+        bool treatWindowClosed = false)
     {
+        if (_busy)
+            return;
+
         _busy = true;
         _actionError = null;
         try
         {
-            var result = await Billing.RequestArrepentimientoAsync(new SubscriptionCancelRequest { Reason = "Arrepentimiento", Note = _note });
+            var result = await request();
             if (result.Ok && !string.IsNullOrWhiteSpace(result.TramiteId))
             {
+                // Disp. 954 art. 5: show código on screen immediately (Legal Q5).
                 _tramiteId = result.TramiteId;
                 _actionSucceeded = true;
-                _view = "arrep-ok";
-                Navigation.NavigateTo("/inventory/subscription?view=arrep-ok", replace: true);
+                _view = successView;
+                _successFocus.Request();
+                Navigation.NavigateTo(successPath, replace: true);
             }
             else if (result.Ok)
             {
+                // Server claimed Ok without código — do not show a false "registrada" panel.
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
                     ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
                     : result.Message;
             }
-            else
+            else if (treatWindowClosed && string.Equals(result.Code, "window_closed", StringComparison.Ordinal))
             {
                 _actionError = result.Message;
+                _view = "arrep-closed";
+                Navigation.NavigateTo("/inventory/subscription?view=arrep-closed", replace: true);
+            }
+            else
+            {
+                // not_eligible and other failures stay on confirm with role=alert.
+                _actionError = string.IsNullOrWhiteSpace(result.Message)
+                    ? SubscriptionBillingClient.GenericFailureMessage
+                    : result.Message;
             }
         }
         finally

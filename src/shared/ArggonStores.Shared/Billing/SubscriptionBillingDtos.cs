@@ -55,6 +55,8 @@ public sealed record SubscriptionActionResultDto
     public bool Ok { get; init; }
     public string Message { get; init; } = "";
     public string? TramiteId { get; init; }
+    /// <summary>ProblemDetails extension code on failures (e.g. not_eligible, window_closed).</summary>
+    public string? Code { get; init; }
 }
 
 /// <summary>Public plans page payload. Trial CTAs follow SubscriptionsEnabled (#975).</summary>
