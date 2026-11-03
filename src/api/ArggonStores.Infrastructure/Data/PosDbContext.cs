@@ -96,6 +96,7 @@ public class PosDbContext : DbContext
     public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
     public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
     public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
+    public DbSet<SubscriptionCancellationRequest> SubscriptionCancellationRequests => Set<SubscriptionCancellationRequest>();
     public DbSet<PlatformFiscalIssuer> PlatformFiscalIssuers => Set<PlatformFiscalIssuer>();
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
     public DbSet<PlatformSubscriptionCreditNote> PlatformSubscriptionCreditNotes => Set<PlatformSubscriptionCreditNote>();
@@ -1504,6 +1505,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionCancellationRequestConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformFiscalIssuerConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteConfiguration());

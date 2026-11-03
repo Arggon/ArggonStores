@@ -95,6 +95,8 @@ BEGIN
             SELECT format('%I has %s on append-only %s', r.rolname, x.priv, x.rel)
             FROM (VALUES ('OrderAttentionHistory', 'UPDATE'), ('OrderAttentionHistory', 'DELETE'),
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
+                         ('SubscriptionCancellationRequests', 'UPDATE'), ('SubscriptionCancellationRequests', 'DELETE'),
+                         ('SubscriptionCancellationRequests', 'TRUNCATE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
                          ('FiscalArchiveBillingCharges', 'UPDATE'), ('FiscalArchiveBillingCharges', 'DELETE'),

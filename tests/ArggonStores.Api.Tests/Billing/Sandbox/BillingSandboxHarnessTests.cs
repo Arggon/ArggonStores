@@ -272,4 +272,100 @@ public class BillingSandboxHarnessTests
             completed + voided); // net of one completed + one voided twin
     }
 
+    [Fact]
+    public async Task R3_Arrepentimiento_After10Days_WindowClosed()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+
+        h.AdvanceDays(11);
+        var result = await cancel.ArrepentimientoAsync(sub.StoreId);
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal("window_closed", conflict.Code);
+
+        Assert.Equal(SubscriptionStatus.Active, sub.Status);
+        Assert.Equal(0, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Empty(cancel.RequestLog);
+    }
+
+    [Fact]
+    public async Task R3_Arrepentimiento_Idempotent_SameTramiteId()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+        cancel.SeedApprovedCharge(sub, "pay-r3-arr-idem");
+
+        var first = Assert.IsType<RequestSelfServiceCancelResult.Ok>(
+            await cancel.ArrepentimientoAsync(sub.StoreId));
+        var second = Assert.IsType<RequestSelfServiceCancelResult.Ok>(
+            await cancel.ArrepentimientoAsync(sub.StoreId));
+
+        Assert.Equal(first.Response.TramiteId, second.Response.TramiteId);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Single(cancel.RequestLog);
+    }
+
+    [Fact]
+    public async Task R3_Arrepentimiento_WithinWindow_SetsRefundPending_CancelsPreapproval()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, pre, cancel) = await h.StartR3CancelSessionAsync();
+        cancel.SeedApprovedCharge(sub, providerPaymentId: "pay-r3-arr-1");
+
+        h.AdvanceDays(3);
+        var result = await cancel.ArrepentimientoAsync(sub.StoreId);
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, sub.CancelReason);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Equal("cancelled", (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.Status);
+        Assert.Single(cancel.RequestLog);
+        Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, cancel.RequestLog[0].Kind);
+        Assert.All(cancel.Charges, c => Assert.True(c.RefundPending));
+        Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantArrepentimiento);
+    }
+
+    [Fact]
+    public async Task R3_Baja_CancelsPreapproval_WritesRequestLogAndTramiteId()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, pre, cancel) = await h.StartR3CancelSessionAsync();
+
+        var result = await cancel.BajaAsync(sub.StoreId, note: "  opcional  ");
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.True(ok.Response.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.Baja, sub.CancelReason);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        var snap = await h.PlatformMp.GetPreapprovalAsync(pre.Id);
+        Assert.Equal("cancelled", snap!.Status);
+
+        Assert.Single(cancel.RequestLog);
+        Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
+        Assert.Equal(SubscriptionCancelReasons.Baja, cancel.RequestLog[0].Kind);
+        Assert.Equal("opcional", cancel.RequestLog[0].Note);
+        Assert.Equal(pre.Id, cancel.RequestLog[0].MpPreapprovalId);
+        Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantBaja);
+        Assert.Contains(cancel.InvalidatedStoreIds, id => id == sub.StoreId);
+    }
+
+    [Fact]
+    public async Task R3_Baja_Idempotent_SameTramiteId_NoSecondMpCancel()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+
+        var first = Assert.IsType<RequestSelfServiceCancelResult.Ok>(await cancel.BajaAsync(sub.StoreId));
+        var second = Assert.IsType<RequestSelfServiceCancelResult.Ok>(await cancel.BajaAsync(sub.StoreId));
+
+        Assert.Equal(first.Response.TramiteId, second.Response.TramiteId);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Single(cancel.RequestLog);
+    }
+
 }

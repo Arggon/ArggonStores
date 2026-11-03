@@ -241,6 +241,78 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
+    public async Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
+        string preapprovalId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
+
+        var id = preapprovalId.Trim();
+        var token = RequireAccessToken();
+        var update = new PreapprovalUpdateRequest { Status = "cancelled" };
+        var opts = new RequestOptions { AccessToken = token };
+
+        try
+        {
+            var updated = await _preapprovalClient.UpdateAsync(id, update, opts, cancellationToken);
+            return new PlatformPreapprovalSnapshot
+            {
+                Id = updated.Id ?? id,
+                Status = updated.Status ?? "cancelled",
+                ExternalReference = updated.ExternalReference ?? "",
+                AutoRecurringAmount = updated.AutoRecurring?.TransactionAmount ?? 0m,
+                CurrencyId = updated.AutoRecurring?.CurrencyId ?? "ARS",
+                InitPoint = ResolveInitPoint(updated),
+            };
+        }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval cancel rate-limited (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw ToRateLimited(ex);
+        }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval cancel upstream fault (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw ToServerError(ex);
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            // Idempotent: already cancelled (or gone) — re-read and accept cancelled/404.
+            if (StatusOf(ex) is 400 or 404)
+            {
+                var existing = await GetPreapprovalAsync(id, cancellationToken);
+                if (existing is null)
+                {
+                    return new PlatformPreapprovalSnapshot
+                    {
+                        Id = id,
+                        Status = "cancelled",
+                        ExternalReference = "",
+                        AutoRecurringAmount = 0m,
+                        CurrencyId = "ARS",
+                    };
+                }
+                if (string.Equals(existing.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                    return existing;
+            }
+
+            _logger.LogWarning(
+                "Platform MP preapproval cancel rejected (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw new PlatformMercadoPagoRequestException(
+                "Mercado Pago rejected the preapproval cancel.",
+                StatusOf(ex));
+        }
+    }
+
     public async Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(
         string paymentId,
         CancellationToken cancellationToken = default)

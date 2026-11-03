@@ -192,6 +192,50 @@ public class StoreSubscriptionDomainTests
         Assert.Null(typeof(StoreSubscription).GetProperty("IsActive"));
     }
 
+
+    [Fact]
+    public void CancelByBaja_FromActive_SetsCancelledAndMerchantBajaEvent()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(Now.AddDays(1), Now.AddDays(1), Now.AddDays(1).AddMonths(1));
+        var at = Now.AddDays(2);
+        var evt = sub.CancelByBaja(at);
+        Assert.NotNull(evt);
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.Baja, sub.CancelReason);
+        Assert.Equal(at, sub.CancelledAt);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.MerchantBaja, evt!.Reason);
+    }
+
+    [Fact]
+    public void CancelByBaja_WhenAlreadyBaja_IsIdempotentNullEvent()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(Now.AddDays(1), Now.AddDays(1), Now.AddDays(1).AddMonths(1));
+        sub.CancelByBaja(Now.AddDays(2));
+        Assert.Null(sub.CancelByBaja(Now.AddDays(3)));
+        Assert.Equal(SubscriptionCancelReasons.Baja, sub.CancelReason);
+    }
+
+    [Fact]
+    public void CancelByBaja_WhenCancelledOtherReason_Throws()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.CancelFromMercadoPago(Now.AddDays(1));
+        Assert.Throws<DomainValidationException>(() => sub.CancelByBaja(Now.AddDays(2)));
+    }
+
+    [Fact]
+    public void CancelByArrepentimiento_FromActive_SetsReason()
+    {
+        var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(Now.AddDays(1), Now.AddDays(1), Now.AddDays(1).AddMonths(1));
+        var evt = sub.CancelByArrepentimiento(Now.AddDays(2));
+        Assert.NotNull(evt);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, sub.CancelReason);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.MerchantArrepentimiento, evt!.Reason);
+    }
+
     private static void SetStatus(StoreSubscription sub, SubscriptionStatus status) =>
         SetProp(sub, nameof(StoreSubscription.Status), status);
 

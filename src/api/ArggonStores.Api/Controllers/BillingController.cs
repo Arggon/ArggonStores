@@ -13,8 +13,8 @@ namespace ArggonStores.Api.Controllers;
 
 /// <summary>
 /// Subscription access + Manager subscription UI (#973 Slice 2 / #975).
-/// Cancel/withdraw POSTs stay unimplemented until later #973 slices own the lifecycle
-/// commands — and stay unexposed while <c>Billing:SelfServiceCancelEnabled</c> is false (#745 A).
+/// Baja / arrepentimiento POSTs (#745) stay 404 while <c>Billing:SelfServiceCancelEnabled</c>
+/// is false (Option A — no support-channel fallback).
 /// </summary>
 [ApiController]
 [Route("api/billing")]
@@ -26,6 +26,7 @@ public sealed class BillingController : ControllerBase
     private readonly IStoreAccessEvaluator _evaluator;
     private readonly ISubscriptionBillingQueries _queries;
     private readonly IStartPreapprovalHandler _startPreapproval;
+    private readonly IRequestSelfServiceCancelHandler _selfServiceCancel;
     private readonly BillingOptions _options;
     private readonly TimeProvider _time;
 
@@ -34,6 +35,7 @@ public sealed class BillingController : ControllerBase
         IStoreAccessEvaluator evaluator,
         ISubscriptionBillingQueries queries,
         IStartPreapprovalHandler startPreapproval,
+        IRequestSelfServiceCancelHandler selfServiceCancel,
         IOptions<BillingOptions> options,
         TimeProvider time)
     {
@@ -41,6 +43,7 @@ public sealed class BillingController : ControllerBase
         _evaluator = evaluator;
         _queries = queries;
         _startPreapproval = startPreapproval;
+        _selfServiceCancel = selfServiceCancel;
         _options = options.Value;
         _time = time;
     }
@@ -115,44 +118,77 @@ public sealed class BillingController : ControllerBase
         return Ok(new { accepted = true, stub = true });
     }
 
-    /// <summary>BOTÓN DE BAJA DE SERVICIO — lifecycle write lands in #973.</summary>
+    /// <summary>BOTÓN DE BAJA DE SERVICIO (#745 / Disp. 954/2025).</summary>
     [HttpPost("subscription/baja")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [ProducesResponseType(typeof(SubscriptionActionResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public ActionResult<SubscriptionActionResultDto> RequestBaja([FromBody] SubscriptionCancelRequest _)
-    {
-        if (!_options.SubscriptionsEnabled)
-            return NotFound();
-        // #745 A: stay 404 until #973 wires cancel end to end (prod flag stays off).
-        if (!_options.SelfServiceCancelEnabled)
-            return NotFound();
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public Task<ActionResult<SubscriptionActionResultDto>> RequestBaja(
+        [FromBody] SubscriptionCancelRequest? body,
+        CancellationToken cancellationToken) =>
+        HandleSelfServiceCancelAsync(
+            Domain.Enums.SubscriptionCancelReasons.Baja,
+            body,
+            cancellationToken);
 
-        return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
-        {
-            Ok = false,
-            Message = "Esta acción todavía no está disponible.",
-        });
-    }
-
-    /// <summary>BOTÓN DE ARREPENTIMIENTO — lifecycle write lands in #973.</summary>
+    /// <summary>BOTÓN DE ARREPENTIMIENTO (#745 / Terms §4.3).</summary>
     [HttpPost("subscription/arrepentimiento")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [ProducesResponseType(typeof(SubscriptionActionResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public ActionResult<SubscriptionActionResultDto> RequestArrepentimiento([FromBody] SubscriptionCancelRequest _)
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public Task<ActionResult<SubscriptionActionResultDto>> RequestArrepentimiento(
+        [FromBody] SubscriptionCancelRequest? body,
+        CancellationToken cancellationToken) =>
+        HandleSelfServiceCancelAsync(
+            Domain.Enums.SubscriptionCancelReasons.Arrepentimiento,
+            body,
+            cancellationToken);
+
+    private async Task<ActionResult<SubscriptionActionResultDto>> HandleSelfServiceCancelAsync(
+        string kind,
+        SubscriptionCancelRequest? body,
+        CancellationToken cancellationToken)
     {
         if (!_options.SubscriptionsEnabled)
             return NotFound();
-        // #745 A: stay 404 until #973 wires withdrawal end to end (prod flag stays off).
+        // Option A: no support-channel fallback while flag off.
         if (!_options.SelfServiceCancelEnabled)
             return NotFound();
 
-        return StatusCode(StatusCodes.Status501NotImplemented, new SubscriptionActionResultDto
+        if (User.GetStoreId() is not { } storeId)
+            return Forbid();
+
+        var result = await _selfServiceCancel.HandleAsync(
+            new RequestSelfServiceCancelCommand
+            {
+                StoreId = storeId,
+                RequestedByUserId = User.GetUserId(),
+                Kind = kind,
+                Note = body?.Note,
+            },
+            cancellationToken);
+
+        return result switch
         {
-            Ok = false,
-            Message = "Esta acción todavía no está disponible.",
-        });
+            RequestSelfServiceCancelResult.Ok ok => Ok(ok.Response),
+            RequestSelfServiceCancelResult.NotFound => NotFound(),
+            RequestSelfServiceCancelResult.BadRequest br => BadRequest(Problem(br.Code, br.Detail, StatusCodes.Status400BadRequest)),
+            RequestSelfServiceCancelResult.Conflict cf => Conflict(Problem(cf.Code, cf.Detail, StatusCodes.Status409Conflict)),
+            RequestSelfServiceCancelResult.UpstreamUnavailable u => StatusCode(
+                StatusCodes.Status502BadGateway,
+                Problem(u.Code, u.Detail, StatusCodes.Status502BadGateway)),
+            _ => StatusCode(StatusCodes.Status500InternalServerError),
+        };
     }
     /// <summary>
     /// Start a platform Mercado Pago hosted preapproval (#973 Slice 3a).

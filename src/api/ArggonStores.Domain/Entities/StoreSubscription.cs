@@ -561,6 +561,56 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: digest);
     }
 
+    /// <summary>
+    /// Merchant botón de baja (#745 / Disp. 954/2025). Immediate
+    /// <see cref="SubscriptionStatus.Cancelled"/> with <see cref="SubscriptionCancelReasons.Baja"/>
+    /// (design-972 §4). Returns null when already Cancelled with Baja (idempotent).
+    /// Throws when Cancelled with a different reason (handler maps to 409 not_eligible).
+    /// </summary>
+    public StoreSubscriptionEvent? CancelByBaja(DateTime nowUtc) =>
+        CancelByMerchantCore(SubscriptionCancelReasons.Baja, StoreSubscriptionEvent.Reasons.MerchantBaja, nowUtc);
+
+    /// <summary>
+    /// Merchant botón de arrepentimiento (#745). Same shape as <see cref="CancelByBaja"/>.
+    /// </summary>
+    public StoreSubscriptionEvent? CancelByArrepentimiento(DateTime nowUtc) =>
+        CancelByMerchantCore(
+            SubscriptionCancelReasons.Arrepentimiento,
+            StoreSubscriptionEvent.Reasons.MerchantArrepentimiento,
+            nowUtc);
+
+    private StoreSubscriptionEvent? CancelByMerchantCore(string cancelReason, string eventReason, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+
+        if (Status == SubscriptionStatus.Cancelled)
+        {
+            if (string.Equals(CancelReason, cancelReason, StringComparison.Ordinal))
+                return null;
+            throw new DomainValidationException(
+                "Subscription is already Cancelled with a different reason.");
+        }
+
+        var from = Status;
+        Status = SubscriptionStatus.Cancelled;
+        AccessMode = null;
+        GraceStartedAt = null;
+        GraceKind = null;
+        ReadOnlySince = null;
+        SuspendedSince = null;
+        CancelledAt ??= nowUtc;
+        CancelReason = cancelReason;
+        Touch(nowUtc);
+
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            eventReason,
+            nowUtc);
+    }
+
     private void ApplyPeriod(DateTime? periodStart, DateTime? periodEnd)
     {
         if (periodStart is { } ps)

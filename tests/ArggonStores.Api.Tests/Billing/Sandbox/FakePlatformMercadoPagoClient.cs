@@ -26,6 +26,11 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
     /// <summary>Recorded PUT amounts for R4 / Slice 5 assertions (preapprovalId, amountArs).</summary>
     public List<(string PreapprovalId, decimal AmountArs)> AmountUpdates { get; } = new();
+    public int CancelPreapprovalCalls { get; private set; }
+
+    /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
+    public Exception? CancelPreapprovalFault { get; set; }
+
 
     /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
@@ -130,6 +135,64 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 return Task.FromResult<PlatformPaymentSnapshot?>(null);
             _fetchedPayments.Add(paymentId);
             return Task.FromResult<PlatformPaymentSnapshot?>(ClonePayment(snap));
+        }
+    }
+
+
+    public Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
+        string preapprovalId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
+
+        lock (_gate)
+        {
+            CancelPreapprovalCalls++;
+            if (CancelPreapprovalFault is { } fault)
+            {
+                CancelPreapprovalFault = null;
+                throw fault;
+            }
+            if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
+            {
+                // Idempotent missing → treat as cancelled (mirrors live 404 path).
+                return Task.FromResult(new PlatformPreapprovalSnapshot
+                {
+                    Id = preapprovalId,
+                    Status = "cancelled",
+                    ExternalReference = "",
+                    AutoRecurringAmount = 0m,
+                    CurrencyId = "ARS",
+                });
+            }
+            snap.Status = "cancelled";
+            return Task.FromResult(ClonePreapproval(snap));
+        }
+    }
+
+    /// <summary>Seed a remote preapproval snapshot for GET/cancel bind tests (#745 Security P3).</summary>
+    public PlatformPreapprovalSnapshot SeedPreapproval(
+        string preapprovalId,
+        string externalReference,
+        string status = "authorized",
+        decimal amountArs = 19999m)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(externalReference);
+        lock (_gate)
+        {
+            var snap = new PlatformPreapprovalSnapshot
+            {
+                Id = preapprovalId,
+                Status = status,
+                ExternalReference = externalReference,
+                AutoRecurringAmount = amountArs,
+                CurrencyId = "ARS",
+                InitPoint = $"https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id={preapprovalId}",
+            };
+            _preapprovals[preapprovalId] = snap;
+            return ClonePreapproval(snap);
         }
     }
 

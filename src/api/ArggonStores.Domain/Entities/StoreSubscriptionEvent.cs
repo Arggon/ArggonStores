@@ -47,6 +47,8 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string MpAmountUpdated = "mp-amount-update";
         public const string MpAmountReconciled = "mp-amount-reconciled";
         public const string ResubscribeStarted = "resubscribe-started";
+        public const string MerchantBaja = "merchant-baja";
+        public const string MerchantArrepentimiento = "merchant-arrepentimiento";
     }
 
     public static StoreSubscriptionEvent Create(

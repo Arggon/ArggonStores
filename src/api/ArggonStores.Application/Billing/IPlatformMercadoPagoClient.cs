@@ -1,7 +1,7 @@
 namespace ArggonStores.Application.Billing;
 
 /// <summary>
-/// Platform Mercado Pago port for seller subscription preapprovals (#973 Slice 3a / Slice 5).
+/// Platform Mercado Pago port for seller subscription preapprovals (#973 Slice 3a / Slice 5 / #745).
 /// Authenticated with the platform credential only — never per-store OAuth credentials.
 /// Application.Billing must not reference shopper payment ports (architecture test).
 /// </summary>
@@ -27,5 +27,12 @@ public interface IPlatformMercadoPagoClient
     Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
         string preapprovalId,
         decimal amountArs,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cancel a platform preapproval (PUT status=cancelled). Idempotent when already cancelled (#745).
+    /// </summary>
+    Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
+        string preapprovalId,
         CancellationToken cancellationToken = default);
 }

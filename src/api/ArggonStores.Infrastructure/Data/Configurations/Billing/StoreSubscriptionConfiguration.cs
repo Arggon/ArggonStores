@@ -21,6 +21,9 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
         });
 
         entity.HasKey(s => s.Id);
+        // Parent key for composite FKs that pin child StoreId to the subscription row (#745 / #1036 class).
+        entity.HasAlternateKey(s => new { s.Id, s.StoreId })
+            .HasName("AK_StoreSubscriptions_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
 
         entity.Property(s => s.Status).HasConversion<int>();

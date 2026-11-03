@@ -254,6 +254,7 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapPr
 builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProcessor, ArggonStores.Application.Billing.BandEvaluationProcessor>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
