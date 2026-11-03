@@ -152,6 +152,47 @@ public class OperationalPurgeProcessorTests
         }
     }
 
+
+    [Fact]
+    public async Task StaleEpisodeExport_Blocks_Purge()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var episode1 = now.AddDays(-120);
+        var episode2 = now.AddDays(-91);
+        var storeId = await SeedSuspendedStoreAsync(episode2, now, exportCompleted: false, legalHold: false);
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using (var ctx = _fixture.CreateContext(tenant))
+        using (tenant.RunAs(storeId, "seed-stale-export"))
+        {
+            // Export recorded against a prior episode; current SuspendedSince is episode2.
+            var state = StoreOperationalPurgeState.CreatePending(
+                storeId, episode1, episode1.AddDays(90), now);
+            state.MarkExportCompleted(now.AddDays(-100), now.AddDays(-100));
+            ctx.StoreOperationalPurgeStates.Add(state);
+            await ctx.SaveChangesAsync();
+        }
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = true,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+        });
+        await RunProcessorAsync(storeId, now, opts);
+
+        await using var assertCtx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            var gate = await assertCtx.OperationalPurgeStepAudits.SingleAsync(a =>
+                a.StoreId == storeId && a.Step == OperationalPurgeStepAudit.Steps.GateCheck);
+            Assert.False(gate.Success);
+            Assert.Equal(OperationalPurgeStepAudit.ErrorCodes.ExportMissing, gate.ErrorCode);
+        }
+    }
+
     [Fact]
     public async Task RealPurge_WithoutAuthorization_IsFailClosed()
     {

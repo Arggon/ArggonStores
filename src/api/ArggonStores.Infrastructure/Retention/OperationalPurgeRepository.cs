@@ -69,6 +69,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
                   && s.SuspendedSince <= cutoff
                   && !store.LegalHold
                   && purge.ExportCompletedAt != null
+                  && purge.SuspendedAt == s.SuspendedSince
                   && purge.Status != OperationalPurgeStatus.Purged
             select s.StoreId;
 
@@ -380,6 +381,10 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
             || (sub.Status != SubscriptionStatus.Suspended && sub.Status != SubscriptionStatus.Cancelled)
             || sub.SuspendedSince is null)
             return OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
+
+        // Fail closed: export must belong to the current suspension episode.
+        if (state.SuspendedAt != sub.SuspendedSince.Value)
+            return OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
 
         var eligibleAt = sub.SuspendedSince.Value.AddDays(Math.Max(1, retentionDays));
         if (nowUtc < eligibleAt)

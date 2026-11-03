@@ -62,6 +62,38 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     }
 
     /// <summary>
+    /// True when <paramref name="suspendedSinceUtc"/> matches this row's episode
+    /// (<see cref="SuspendedAt"/>). Used to fail closed across reactivation.
+    /// </summary>
+    public bool IsSameEpisode(DateTime suspendedSinceUtc)
+    {
+        var episode = DateTime.SpecifyKind(suspendedSinceUtc, DateTimeKind.Utc);
+        return SuspendedAt == episode;
+    }
+
+    /// <summary>
+    /// Re-arms the row for a new suspension episode (reactivate → resuspend).
+    /// Clears <see cref="ExportCompletedAt"/> so a prior-episode export cannot unlock purge.
+    /// Does not apply to an already-<see cref="OperationalPurgeStatus.Purged"/> row.
+    /// </summary>
+    public void RearmForNewEpisode(DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, DateTime utcNow)
+    {
+        if (Status == OperationalPurgeStatus.Purged)
+            throw new DomainValidationException("Cannot re-arm a purged episode.");
+        if (purgeEligibleAtUtc < suspendedAtUtc)
+            throw new DomainValidationException("PurgeEligibleAt must be on or after SuspendedAt.");
+
+        SuspendedAt = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc);
+        PurgeEligibleAt = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc);
+        ExportCompletedAt = null;
+        ConsumedAuthorizationId = null;
+        Status = OperationalPurgeStatus.Pending;
+        LastCompletedStep = null;
+        CountsJson = null;
+        Touch(utcNow);
+    }
+
+    /// <summary>
     /// Records the first successful merchant export for this episode (Legal Q7 / #1023).
     /// Idempotent: later calls keep the original <see cref="ExportCompletedAt"/>.
     /// </summary>
