@@ -24,8 +24,9 @@ public static class PlatformFacturaCMoney
 
     public static void EnsureArsAmount(decimal amountArs, string paramName = "amountArs")
     {
-        if (amountArs < 0m)
-            throw new ArgumentOutOfRangeException(paramName, amountArs, "ARS amount cannot be negative.");
+        // Factura C / NC C ImpTotal comes from a paid subscription fee — design-974 does not allow $0.
+        if (amountArs <= 0m)
+            throw new ArgumentOutOfRangeException(paramName, amountArs, "ARS amount must be greater than zero.");
         // decimal(18,2) — reject more than 2 fractional digits.
         if (decimal.Round(amountArs, 2, MidpointRounding.AwayFromZero) != amountArs)
             throw new ArgumentOutOfRangeException(paramName, amountArs, "ARS amount must have at most 2 decimal places.");

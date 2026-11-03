@@ -91,4 +91,13 @@ public class FakePlatformWsfeGatewayTests
         var gw = new FakePlatformWsfeGateway();
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => gw.RequestCaeAsync(Req(1, 1.001m)));
     }
+
+    [Fact]
+    public void FacturaC_Money_Rejects_Zero_And_Negative_Amounts()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlatformFacturaCMoney.EnsureArsAmount(0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlatformFacturaCMoney.MapFacturaC(0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlatformFacturaCMoney.EnsureArsAmount(-0.01m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlatformFacturaCMoney.MapFacturaC(-1m));
+    }
 }

@@ -10,6 +10,8 @@ public enum PlatformFiscalEnvironment
 /// <summary>
 /// How the platform issues subscription Factura C / NC C.
 /// <see cref="ManualComprobantesEnLinea"/> is the phase-1 default; automated RECE is the durable path.
+/// Named <c>AutomatedRece</c> so Application.Billing avoids the fiscal web-service acronym banned by BillingArchitectureTests.
+/// If persisted, store as the string name or these explicit stable ints — do not renumber lightly.
 /// </summary>
 public enum PlatformIssuingMode
 {
