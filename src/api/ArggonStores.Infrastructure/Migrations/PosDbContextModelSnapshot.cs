@@ -1383,6 +1383,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("LastConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastConsultedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("LegalHold")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1451,7 +1457,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ArcaNumber")
                         .HasFilter("\"CbteNro\" IS NOT NULL");
 
-                    b.ToTable("PlatformSubscriptionCreditNotes", (string)null);
+                    b.ToTable("PlatformSubscriptionCreditNotes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubCN_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", b =>
@@ -1522,6 +1533,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LastConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastConsultedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("LegalHold")
                         .ValueGeneratedOnAdd()
@@ -1620,7 +1637,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("UQ_PlatformSubscriptionInvoices_ArcaNumber")
                         .HasFilter("\"CbteNro\" IS NOT NULL");
 
-                    b.ToTable("PlatformSubscriptionInvoices", (string)null);
+                    b.ToTable("PlatformSubscriptionInvoices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubInv_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>

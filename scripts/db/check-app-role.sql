@@ -21,7 +21,9 @@
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
 -- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
--- trigger covers AmountArs/Cae/CbteNro/auth fields. Grants (Reviewer M1): it also fails when
+-- trigger covers AmountArs/Cae/CbteNro/auth fields. Unknown (=5) is not frozen; consult columns
+-- LastConsultedAt/LastConsultResponseXml are app-updatable (included in column GRANT list).
+-- Grants (Reviewer M1): it also fails when
 -- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
 -- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes (DELETE/TRUNCATE) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the

@@ -8,7 +8,15 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
 {
     public void Configure(EntityTypeBuilder<PlatformSubscriptionCreditNote> entity)
     {
-        entity.ToTable("PlatformSubscriptionCreditNotes");
+        entity.ToTable("PlatformSubscriptionCreditNotes", tbl =>
+        {
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_UnknownRequiresCbteNro",
+                "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_NumberedRequireCbteNro",
+                "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+        });
         entity.HasKey(n => n.Id);
         entity.Property<uint>("xmin").IsRowVersion();
 
@@ -25,6 +33,8 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
         entity.Property(n => n.Observations).HasMaxLength(2048);
         entity.Property(n => n.ArcaRequestXml).HasColumnType("text");
         entity.Property(n => n.ArcaResponseXml).HasColumnType("text");
+        entity.Property(n => n.LastConsultedAt);
+        entity.Property(n => n.LastConsultResponseXml).HasColumnType("text");
         entity.Property(n => n.Status).HasConversion<int>();
         entity.Property(n => n.IssuingMode).IsRequired().HasMaxLength(64);
         entity.Property(n => n.LegalHold).IsRequired().HasDefaultValue(false);

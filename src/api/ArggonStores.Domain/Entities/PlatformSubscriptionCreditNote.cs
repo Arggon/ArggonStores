@@ -5,8 +5,8 @@ using ArggonStores.Domain.Tenancy;
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Platform Nota de crédito C linked to an original Factura C (design-974 §9.2).
-/// Rejected NCs null <see cref="CbteNro"/> the same way invoices do.
+/// Platform Nota de crédito C linked to an original Factura C (design-974 §9.2; #974 Unknown).
+/// Same Unknown / consult / keep-number-on-never-received rules as invoices.
 /// </summary>
 public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 {
@@ -36,6 +36,8 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
     public string? Observations { get; private set; }
     public string? ArcaRequestXml { get; private set; }
     public string? ArcaResponseXml { get; private set; }
+    public DateTime? LastConsultedAt { get; private set; }
+    public string? LastConsultResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
     public string IssuingMode { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
@@ -71,6 +73,10 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
             throw new DomainValidationException("IssuingMode is required.");
         if (amountArs <= 0)
             throw new DomainValidationException("AmountArs must be positive.");
+        if (status is PlatformSubscriptionInvoiceStatus.Requesting
+            or PlatformSubscriptionInvoiceStatus.Authorized
+            or PlatformSubscriptionInvoiceStatus.Unknown)
+            throw new DomainValidationException("CreatePending cannot start in a numbered ARCA status.");
         FiscalArchiveGuards.ValidateRetainUntilFormula(fiscalYearEnd, retainUntil, fiscalArchiveYears: 10);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         return new PlatformSubscriptionCreditNote
@@ -96,6 +102,8 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 
     public void AssignNumber(int cbteTipo, int ptoVta, long cbteNro, DateTime utcNow)
     {
+        if (Status is PlatformSubscriptionInvoiceStatus.Authorized or PlatformSubscriptionInvoiceStatus.Unknown)
+            throw new DomainValidationException("Cannot reassign CbteNro after Authorized or Unknown.");
         if (cbteTipo <= 0)
             throw new DomainValidationException("CbteTipo must be positive.");
         if (ptoVta <= 0)
@@ -109,12 +117,46 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    public void MarkRejected(string? arcaResultCode, string? observations, DateTime utcNow)
+    public void MarkUnknown(string? observations, DateTime utcNow)
+    {
+        if (Status != PlatformSubscriptionInvoiceStatus.Requesting)
+            throw new DomainValidationException("Unknown is only allowed from Requesting.");
+        if (CbteNro is null)
+            throw new DomainValidationException("Unknown requires CbteNro to stay reserved.");
+        Status = PlatformSubscriptionInvoiceStatus.Unknown;
+        Observations = observations;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    public void RecordFeCompConsultar(string? consultResponseXml, DateTime utcNow)
+    {
+        if (Status is not (PlatformSubscriptionInvoiceStatus.Unknown or PlatformSubscriptionInvoiceStatus.Requesting))
+            throw new DomainValidationException("FECompConsultar recording is only for Unknown or Requesting.");
+        if (CbteNro is null)
+            throw new DomainValidationException("FECompConsultar requires CbteNro.");
+        LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        LastConsultResponseXml = consultResponseXml;
+        UpdatedAt = LastConsultedAt.Value;
+    }
+
+    public void MarkRejected(
+        string? arcaResultCode,
+        string? observations,
+        DateTime utcNow,
+        bool releaseCbteNro = true)
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Authorized credit notes are immutable; cannot reject.");
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown)
+        {
+            if (LastConsultedAt is null)
+                throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
+            releaseCbteNro = false;
+        }
+
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
-        CbteNro = null;
+        if (releaseCbteNro)
+            CbteNro = null;
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
@@ -136,6 +178,10 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Credit note is already Authorized; CAE/QR are immutable.");
+        if (Status is PlatformSubscriptionInvoiceStatus.Rejected or PlatformSubscriptionInvoiceStatus.Failed)
+            throw new DomainValidationException($"Cannot authorize from status {Status}.");
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown && LastConsultedAt is null)
+            throw new DomainValidationException("Unknown → Authorized requires FECompConsultar to be recorded first.");
         if (string.IsNullOrWhiteSpace(cae))
             throw new DomainValidationException("Cae is required.");
         if (CbteNro is null)
