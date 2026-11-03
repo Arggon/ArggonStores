@@ -124,6 +124,7 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             {
                 Id = id,
                 Status = "approved",
+                InvoiceStatus = "processed",
                 PreapprovalId = preapprovalId,
                 ExternalReference = pre.ExternalReference,
                 TransactionAmount = amount ?? pre.AutoRecurringAmount,
@@ -149,11 +150,64 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             {
                 Id = id,
                 Status = "rejected",
+                InvoiceStatus = "processed",
                 PreapprovalId = preapprovalId,
                 ExternalReference = pre.ExternalReference,
                 TransactionAmount = pre.AutoRecurringAmount,
                 CurrencyId = "ARS",
                 StatusDetail = statusDetail,
+            };
+            _payments[id] = snap;
+            return ClonePayment(snap);
+        }
+    }
+
+
+    public PlatformPaymentSnapshot SeedRecyclingPayment(
+        string preapprovalId,
+        string? paymentId = null,
+        string nestedPaymentStatus = "pending")
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
+            var snap = new PlatformPaymentSnapshot
+            {
+                Id = id,
+                Status = nestedPaymentStatus,
+                InvoiceStatus = "recycling",
+                PreapprovalId = preapprovalId,
+                ExternalReference = pre.ExternalReference,
+                TransactionAmount = pre.AutoRecurringAmount,
+                CurrencyId = "ARS",
+                StatusDetail = "pending_contingency",
+            };
+            _payments[id] = snap;
+            return ClonePayment(snap);
+        }
+    }
+
+    public PlatformPaymentSnapshot SeedScheduledPayment(
+        string preapprovalId,
+        string? paymentId = null)
+    {
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId, out var pre))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            var id = paymentId ?? $"pay-sandbox-{++_nextPayment}";
+            var snap = new PlatformPaymentSnapshot
+            {
+                Id = id,
+                Status = "pending",
+                InvoiceStatus = "scheduled",
+                PreapprovalId = preapprovalId,
+                ExternalReference = pre.ExternalReference,
+                TransactionAmount = pre.AutoRecurringAmount,
+                CurrencyId = "ARS",
+                StatusDetail = "pending",
             };
             _payments[id] = snap;
             return ClonePayment(snap);
@@ -185,6 +239,7 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     {
         Id = s.Id,
         Status = s.Status,
+        InvoiceStatus = s.InvoiceStatus,
         PreapprovalId = s.PreapprovalId,
         ExternalReference = s.ExternalReference,
         TransactionAmount = s.TransactionAmount,

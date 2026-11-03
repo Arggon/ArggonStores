@@ -1470,6 +1470,13 @@ public class PosDbContext : DbContext
             entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
                 .IsUnique();
 
+            // #973 PD2 / Data: platform subscription inbox rows use StoreId NULL; partial
+            // unique dedupes them. Built CONCURRENTLY in AddWebhookEventsPlatformProviderReferenceUnique.
+            entity.HasIndex(we => new { we.Provider, we.ProviderReference })
+                .IsUnique()
+                .HasFilter("\"StoreId\" IS NULL")
+                .HasDatabaseName("UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore");
+
             // partial index for the claim query — only Pending rows carry a retry deadline,
             // scoped per store to match the store-centric dedup semantics
             entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })

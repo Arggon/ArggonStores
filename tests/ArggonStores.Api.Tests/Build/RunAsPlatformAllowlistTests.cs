@@ -12,6 +12,9 @@ public class RunAsPlatformAllowlistTests
     private static readonly string[] AllowedRelativePaths =
     [
         "src/api/ArggonStores.Api/Controllers/MercadoPagoWebhookController.cs",
+        // #973 PD2 / Security #1019: resolve-only FindStoreIdByMpPreapprovalId under platform;
+        // inbox/charge/status writes stay under RunAs(storeId). Accepted on PR #1141.
+        "src/api/ArggonStores.Api/Controllers/PlatformMercadoPagoSubscriptionWebhookController.cs",
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
         "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",

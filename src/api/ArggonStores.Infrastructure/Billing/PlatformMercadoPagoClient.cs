@@ -198,10 +198,13 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             if (snap is null || snap.Id is null)
                 return null;
 
+            // Invoice-level status lives on the authorized_payment resource; nested
+            // payment.status is separate (Architect PD2 matrix — no "declined").
             return new PlatformPaymentSnapshot
             {
                 Id = snap.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Status = snap.Status ?? "",
+                InvoiceStatus = snap.Status ?? "",
+                Status = snap.Payment?.Status ?? "",
                 PreapprovalId = snap.PreapprovalId ?? "",
                 ExternalReference = snap.ExternalReference ?? "",
                 TransactionAmount = snap.TransactionAmount,

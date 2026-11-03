@@ -4,7 +4,7 @@ using ArggonStores.Domain.Exceptions;
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Ledger skeleton for Slice 4 money writes. No money persisted in Slice 1.
+/// Subscription money ledger. Slice 3b writes approved / refund-pending charges.
 /// </summary>
 public sealed class SubscriptionCharge : ITenantScoped
 {
@@ -20,6 +20,8 @@ public sealed class SubscriptionCharge : ITenantScoped
     public string Currency { get; private set; } = "ARS";
     public string? ProviderPaymentId { get; private set; }
     public string Status { get; private set; } = "Pending";
+    /// <summary>Late success on Cancelled: fee recorded for refund workflow (Data: NOT NULL DEFAULT false).</summary>
+    public bool RefundPending { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -42,6 +44,38 @@ public sealed class SubscriptionCharge : ITenantScoped
             AmountArs = amountArs,
             Currency = "ARS",
             Status = "Pending",
+            RefundPending = false,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    /// <summary>Verified MP authorized payment ledger row (Slice 3b).</summary>
+    public static SubscriptionCharge CreateApproved(
+        Guid storeId,
+        Guid storeSubscriptionId,
+        Guid planId,
+        decimal amountArs,
+        string providerPaymentId,
+        DateTime utcNow,
+        bool refundPending = false)
+    {
+        if (amountArs < 0)
+            throw new DomainValidationException("AmountArs cannot be negative.");
+        if (string.IsNullOrWhiteSpace(providerPaymentId))
+            throw new DomainValidationException("ProviderPaymentId is required.");
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return new SubscriptionCharge
+        {
+            Id = Guid.NewGuid(),
+            StoreId = storeId,
+            StoreSubscriptionId = storeSubscriptionId,
+            PlanId = planId,
+            AmountArs = amountArs,
+            Currency = "ARS",
+            ProviderPaymentId = providerPaymentId.Trim(),
+            Status = "Approved",
+            RefundPending = refundPending,
             CreatedAt = now,
             UpdatedAt = now,
         };

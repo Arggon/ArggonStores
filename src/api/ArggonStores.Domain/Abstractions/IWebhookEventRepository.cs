@@ -56,4 +56,16 @@ public interface IWebhookEventRepository
     Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default);
 
     Task<int> DeleteProcessedOlderThanAsync(DateTime cutoff, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Insert a platform subscription inbox row with <c>StoreId</c> NULL under the partial unique
+    /// (<c>Provider</c>, <c>ProviderReference</c>) WHERE StoreId IS NULL. Uses
+    /// INSERT … ON CONFLICT DO NOTHING so a 23505 never aborts the ambient transaction.
+    /// Returns true when a row was inserted; false on duplicate (skip side effects, return 2xx).
+    /// </summary>
+    Task<bool> TryInsertPlatformSubscriptionInboxAsync(
+        string providerReference,
+        string rawPayload,
+        DateTime createdAtUtc,
+        CancellationToken cancellationToken = default);
 }

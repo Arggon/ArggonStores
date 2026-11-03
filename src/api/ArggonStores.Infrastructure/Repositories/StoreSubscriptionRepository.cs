@@ -73,4 +73,17 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
             .AnyAsync(
                 e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason,
                 cancellationToken);
+
+    public async Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(
+        string mpPreapprovalId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(mpPreapprovalId))
+            return null;
+        var id = mpPreapprovalId.Trim();
+        return await _db.StoreSubscriptions.AsNoTracking()
+            .Where(s => s.MpPreapprovalId == id)
+            .Select(s => (Guid?)s.StoreId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 }

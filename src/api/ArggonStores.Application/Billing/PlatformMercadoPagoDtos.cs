@@ -27,13 +27,54 @@ public sealed class PlatformPreapprovalSnapshot
     public string? InitPoint { get; init; }
 }
 
+/// <summary>
+/// Authorized-payment (invoice) snapshot for platform subscriptions.
+/// <see cref="InvoiceStatus"/> is the MP authorized_payment / invoice status
+/// (scheduled | processed | recycling | canceled — no "declined").
+/// <see cref="Status"/> is the nested payment.status (approved | rejected | …).
+/// </summary>
 public sealed class PlatformPaymentSnapshot
 {
     public required string Id { get; init; }
+    /// <summary>Nested payment.status (approved / rejected / …).</summary>
     public required string Status { get; init; }
+    /// <summary>Invoice-level status: scheduled | processed | recycling | canceled.</summary>
+    public required string InvoiceStatus { get; init; }
     public required string PreapprovalId { get; init; }
     public required string ExternalReference { get; init; }
     public decimal TransactionAmount { get; init; }
     public string CurrencyId { get; init; } = "ARS";
     public string? StatusDetail { get; init; }
+}
+
+/// <summary>Pinned MP topic + invoice/payment status matrix for Slice 3b / PD2 (Architect-confirmed).</summary>
+public static class PlatformSubscriptionWebhookMatrix
+{
+    public const string Provider = "MercadoPago.Subscription";
+
+    public static readonly HashSet<string> AllowlistedTopics = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "subscription_preapproval",
+        "subscription_authorized_payment",
+    };
+
+    /// <summary>MP authorized_payment / invoice statuses (no "declined").</summary>
+    public static readonly HashSet<string> InvoiceStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "scheduled",
+        "processed",
+        "recycling",
+        "canceled",
+    };
+
+    public static bool IsPastDueSignal(string invoiceStatus, string nestedPaymentStatus) =>
+        string.Equals(invoiceStatus, "recycling", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(nestedPaymentStatus, "rejected", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsApprovedPayment(string nestedPaymentStatus) =>
+        string.Equals(nestedPaymentStatus, "approved", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsPreapprovalCanceled(string preapprovalStatus) =>
+        string.Equals(preapprovalStatus, "cancelled", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(preapprovalStatus, "canceled", StringComparison.OrdinalIgnoreCase);
 }
