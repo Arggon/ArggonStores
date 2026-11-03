@@ -17,6 +17,20 @@ public class OperationalPurgeStateAndRetainUntilTests
     }
 
     [Fact]
+    public void MarkExportCompleted_IsIdempotent_KeepsFirstTimestamp()
+    {
+        var storeId = Guid.NewGuid();
+        var first = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+        var second = first.AddHours(3);
+        var state = StoreOperationalPurgeState.CreatePending(
+            storeId, first.AddDays(-91), first.AddDays(-1), first);
+        state.MarkExportCompleted(first, first);
+        state.MarkExportCompleted(second, second);
+        Assert.Equal(first, state.ExportCompletedAt);
+        Assert.Equal(first, state.UpdatedAt);
+    }
+
+    [Fact]
     public void StatusMachine_ArchiveThenPurge_HappyPath()
     {
         var now = DateTime.UtcNow;

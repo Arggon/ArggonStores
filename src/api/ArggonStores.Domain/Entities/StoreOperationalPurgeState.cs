@@ -61,8 +61,15 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         Touch(utcNow);
     }
 
+    /// <summary>
+    /// Records the first successful merchant export for this episode (Legal Q7 / #1023).
+    /// Idempotent: later calls keep the original <see cref="ExportCompletedAt"/>.
+    /// </summary>
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
     {
+        if (ExportCompletedAt is not null)
+            return;
+
         ExportCompletedAt = DateTime.SpecifyKind(completedAtUtc, DateTimeKind.Utc);
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }

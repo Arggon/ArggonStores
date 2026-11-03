@@ -143,6 +143,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     /// </summary>
     private async Task MarkExportCompletedForPurgeAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken)
     {
+        // Episode-scoped: only Suspended/Cancelled with SuspendedSince (design-1003 Q7).
+        // Active/Trial exports must not create a purge-state row or unlock the purge gate.
         var sub = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken).ConfigureAwait(false);
         if (sub?.SuspendedSince is not { } suspendedSince)
             return;
@@ -151,6 +153,9 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
         var days = Math.Max(1, _retention.Value.OperationalPurgeDaysAfterSuspend);
         var state = await _purge.GetPurgeStateAsync(storeId, cancellationToken).ConfigureAwait(false);
+        if (state?.ExportCompletedAt is not null)
+            return; // idempotent re-export
+
         if (state is null)
         {
             state = StoreOperationalPurgeState.CreatePending(
@@ -160,6 +165,9 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
         state.MarkExportCompleted(nowUtc, nowUtc);
         await _purge.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation(
+            "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId}",
+            storeId);
     }
 
     internal static string ToCsv(MerchantDataExportDocument doc)
