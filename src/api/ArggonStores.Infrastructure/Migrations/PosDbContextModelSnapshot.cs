@@ -2178,6 +2178,11 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<bool>("RefundPending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -2424,6 +2429,11 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ProviderReference")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore")
+                        .HasFilter("\"StoreId\" IS NULL");
 
                     b.HasIndex("StoreId", "NextRetryAt")
                         .HasFilter("\"Status\" = 0");

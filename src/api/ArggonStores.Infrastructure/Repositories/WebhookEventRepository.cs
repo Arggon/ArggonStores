@@ -307,6 +307,35 @@ public class WebhookEventRepository : IWebhookEventRepository
         return agedEvents.Count;
     }
 
+
+    public async Task<bool> TryInsertPlatformSubscriptionInboxAsync(
+        string providerReference,
+        string rawPayload,
+        DateTime createdAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(providerReference))
+            throw new ArgumentException("Provider reference is required.", nameof(providerReference));
+        if (string.IsNullOrWhiteSpace(rawPayload))
+            throw new ArgumentException("Raw payload is required.", nameof(rawPayload));
+
+        // Provider string must match PlatformSubscriptionWebhookMatrix.Provider.
+        const string provider = "MercadoPago.Subscription";
+        var id = Guid.NewGuid();
+        var reference = providerReference.Trim();
+        // Pending = 0. StoreId NULL so the partial unique (Provider, ProviderReference)
+        // WHERE StoreId IS NULL applies. ON CONFLICT DO NOTHING avoids 23505 aborting
+        // the ambient transaction (Data decision on #973 PD2).
+        var rows = await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "WebhookEvents" ("Id", "Provider", "ProviderReference", "StoreId", "RawPayload", "Status", "RetryCount", "RequeueCount", "CreatedAt")
+            VALUES ({id}, {provider}, {reference}, NULL, {rawPayload}, 0, 0, 0, {createdAtUtc})
+            ON CONFLICT ("Provider", "ProviderReference") WHERE "StoreId" IS NULL DO NOTHING
+            """,
+            cancellationToken);
+        return rows > 0;
+    }
+
     private static bool IsUniqueViolation(DbUpdateException ex)
     {
         return ex.GetBaseException() is PostgresException postgresException

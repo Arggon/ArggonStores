@@ -35,6 +35,11 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string TrialReminder14d = "trial-reminder-14d";
         public const string TrialReminder7d = "trial-reminder-7d";
         public const string TrialReminder1d = "trial-reminder-1d";
+        public const string PaymentApplied = "payment-applied";
+        public const string PaymentAmountMismatch = "payment-amount-mismatch";
+        public const string LatePaymentOnCancelled = "late-payment-on-cancelled";
+        public const string RecoveredToActive = "recovered-to-active";
+        public const string MpCancelled = "mp-cancelled";
     }
 
     public static StoreSubscriptionEvent Create(

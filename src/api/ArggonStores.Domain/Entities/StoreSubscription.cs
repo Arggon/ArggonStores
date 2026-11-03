@@ -241,6 +241,133 @@ public sealed class StoreSubscription : ITenantScoped
     }
 
     /// <summary>
+    /// Paid-cycle recovery (#973 PD2 / Slice 3b): PastDue / ReadOnly / Suspended → Active.
+    /// Clears AccessMode, grace clocks, and suspended/readonly markers so gap reminders stop.
+    /// <see cref="TransitionToActiveClearingAccessMode"/> remains the Awaiting-only path.
+    /// </summary>
+    public StoreSubscriptionEvent RecoverToActiveClearingGrace(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
+    {
+        EnsureUtc(nowUtc);
+        if (Status is not (SubscriptionStatus.PastDue or SubscriptionStatus.ReadOnly or SubscriptionStatus.Suspended))
+            throw new DomainValidationException(
+                "Only PastDue, ReadOnly, or Suspended can recover to Active via the paid-cycle path.");
+
+        var from = Status;
+        Status = SubscriptionStatus.Active;
+        AccessMode = null;
+        GraceStartedAt = null;
+        GraceKind = null;
+        ReadOnlySince = null;
+        SuspendedSince = null;
+        ApplyPeriod(periodStart, periodEnd);
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.RecoveredToActive,
+            nowUtc);
+    }
+
+    /// <summary>
+    /// Verified first charge from AwaitingPaymentMethod → Active with period bounds (Slice 3b).
+    /// </summary>
+    /// <summary>Verified charge during Trial → Active (design §8).</summary>
+    public StoreSubscriptionEvent ActivateFromTrialWithPeriod(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SubscriptionStatus.Trial)
+            throw new DomainValidationException("Only Trial can activate via the trial paid-cycle path.");
+
+        var from = Status;
+        Status = SubscriptionStatus.Active;
+        AccessMode = null;
+        GraceKind = null;
+        GraceStartedAt = null;
+        ApplyPeriod(periodStart, periodEnd);
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.PaymentApplied,
+            nowUtc);
+    }
+
+    /// <summary>Refresh period bounds while remaining Active (repeat charge).</summary>
+    public void RefreshCurrentPeriod(DateTime nowUtc, DateTime periodStart, DateTime periodEnd)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SubscriptionStatus.Active)
+            throw new DomainValidationException("Only Active can refresh the current period in place.");
+        ApplyPeriod(periodStart, periodEnd);
+        Touch(nowUtc);
+    }
+
+    public StoreSubscriptionEvent ActivateFromAwaitingWithPeriod(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SubscriptionStatus.AwaitingPaymentMethod)
+            throw new DomainValidationException("Only AwaitingPaymentMethod can transition to Active in this path.");
+
+        var from = Status;
+        Status = SubscriptionStatus.Active;
+        ClearAccessModeOnLeaveAwaiting();
+        GraceKind = null;
+        GraceStartedAt = null;
+        ApplyPeriod(periodStart, periodEnd);
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.PaymentApplied,
+            nowUtc);
+    }
+
+    /// <summary>
+    /// MP preapproval canceled / auto-cancel policy. Local Cancelled beats delayed success.
+    /// Idempotent when already Cancelled.
+    /// </summary>
+    public StoreSubscriptionEvent? CancelFromMercadoPago(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status == SubscriptionStatus.Cancelled)
+            return null;
+
+        var from = Status;
+        Status = SubscriptionStatus.Cancelled;
+        AccessMode = null;
+        CancelledAt ??= nowUtc;
+        CancelReason = SubscriptionCancelReasons.MpAutoCancel;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            from,
+            Status,
+            StoreSubscriptionEvent.Reasons.MpCancelled,
+            nowUtc);
+    }
+
+    private void ApplyPeriod(DateTime? periodStart, DateTime? periodEnd)
+    {
+        if (periodStart is { } ps)
+        {
+            EnsureUtc(ps);
+            CurrentPeriodStart = ps;
+        }
+        if (periodEnd is { } pe)
+        {
+            EnsureUtc(pe);
+            CurrentPeriodEnd = pe;
+        }
+    }
+
+    /// <summary>
     /// Clears AccessMode after Status has left AwaitingPaymentMethod (in-memory CHECK invariant).
     /// Private so callers cannot null AccessMode while still Awaiting (Security / DB CHECK).
     /// </summary>

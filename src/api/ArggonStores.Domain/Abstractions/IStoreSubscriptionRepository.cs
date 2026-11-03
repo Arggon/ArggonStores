@@ -35,4 +35,10 @@ public interface IStoreSubscriptionRepository
         Guid storeSubscriptionId,
         string reason,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Platform lookup by linked MpPreapprovalId. Call under <c>RunAsPlatform</c> only
+    /// to resolve the store; all subsequent writes use <c>RunAs(storeId)</c> (ADR-0008).
+    /// </summary>
+    Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(string mpPreapprovalId, CancellationToken cancellationToken = default);
 }

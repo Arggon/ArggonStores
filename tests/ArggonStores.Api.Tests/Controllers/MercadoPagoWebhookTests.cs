@@ -1172,5 +1172,14 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         {
             throw new NotSupportedException();
         }
+
+        public Task<bool> TryInsertPlatformSubscriptionInboxAsync(
+            string providerReference,
+            string rawPayload,
+            DateTime createdAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
     }
 }
