@@ -1,0 +1,41 @@
+using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Tests.Billing.Sandbox;
+
+namespace ArggonStores.Tests.Billing.Invoicing;
+
+public class FakePlatformSubscriptionInvoiceOutboxTests
+{
+    [Fact]
+    public async Task Claim_MarkIssued_AndUniqueAuthorizedPaymentId()
+    {
+        var outbox = new FakePlatformSubscriptionInvoiceOutbox();
+        var hookId = Guid.NewGuid();
+        var claim = new PlatformSubscriptionInvoiceHookClaim(
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-1", 1999.00m, DateTime.UtcNow);
+        outbox.Enqueue(claim);
+        Assert.Throws<InvalidOperationException>(() => outbox.Enqueue(claim with { HookId = Guid.NewGuid() }));
+
+        var batch = await outbox.ClaimPendingAsync(10);
+        Assert.Single(batch);
+        Assert.Empty(await outbox.ClaimPendingAsync(10)); // locked
+
+        var fiscalId = Guid.NewGuid();
+        await outbox.MarkIssuedAsync(hookId, fiscalId);
+        var snap = outbox.Snapshot().Single();
+        Assert.Equal("Issued", snap.Status);
+        Assert.Equal(fiscalId, snap.FiscalDocumentId);
+    }
+
+    [Fact]
+    public async Task MarkFailed_SetsErrorCode()
+    {
+        var outbox = new FakePlatformSubscriptionInvoiceOutbox();
+        var hookId = Guid.NewGuid();
+        outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-2", 10.00m, DateTime.UtcNow));
+        await outbox.ClaimPendingAsync(1);
+        await outbox.MarkFailedAsync(hookId, "RECEIVER_CUIT_MISSING");
+        Assert.Equal("Failed", outbox.Snapshot().Single().Status);
+        Assert.Equal("RECEIVER_CUIT_MISSING", outbox.Snapshot().Single().LastErrorCode);
+    }
+}
