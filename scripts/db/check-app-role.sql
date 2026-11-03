@@ -13,15 +13,18 @@
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
 -- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
--- purge_state_mark_export_completed, purge_state_ensure_pending, and
--- purge_state_transition (pinned
+-- purge_state_mark_export_completed, purge_state_ensure_pending,
+-- purge_state_transition, platform_subscription_invoice_mark_authorized, and
+-- platform_subscription_credit_note_mark_authorized (pinned
 -- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
 -- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
--- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
+-- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
+-- trigger covers AmountArs/Cae/CbteNro/auth fields. Grants (Reviewer M1): it also fails when
+-- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
--- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes (DELETE/TRUNCATE) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
 -- migrator's default privileges for arggon_app on tables and sequences in public are
 -- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
@@ -100,6 +103,12 @@ BEGIN
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
+                         ('PlatformFiscalIssuers', 'INSERT'), ('PlatformFiscalIssuers', 'UPDATE'), ('PlatformFiscalIssuers', 'DELETE'),
+                         ('PlatformFiscalIssuers', 'TRUNCATE'),
+                         ('PlatformSubscriptionInvoices', 'DELETE'),
+                         ('PlatformSubscriptionInvoices', 'TRUNCATE'),
+                         ('PlatformSubscriptionCreditNotes', 'DELETE'),
+                         ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
@@ -147,7 +156,9 @@ BEGIN
               'purge_authorization_mint',
               'purge_state_mark_export_completed',
               'purge_state_ensure_pending',
-              'purge_state_transition'
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized'
           )
     );
 
@@ -160,7 +171,9 @@ BEGIN
               'purge_authorization_mint',
               'purge_state_mark_export_completed',
               'purge_state_ensure_pending',
-              'purge_state_transition'
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -184,7 +197,9 @@ BEGIN
               'purge_authorization_mint',
               'purge_state_mark_export_completed',
               'purge_state_ensure_pending',
-              'purge_state_transition'
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -198,7 +213,9 @@ BEGIN
               'purge_authorization_mint',
               'purge_state_mark_export_completed',
               'purge_state_ensure_pending',
-              'purge_state_transition'
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized'
           )
           AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
           AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
@@ -216,7 +233,9 @@ BEGIN
               'purge_authorization_mint',
               'purge_state_mark_export_completed',
               'purge_state_ensure_pending',
-              'purge_state_transition'
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -294,6 +313,49 @@ BEGIN
         ) THEN
             problems := problems || ARRAY['SECURITY DEFINER helper public.purge_state_transition is missing'];
         END IF;
+    END IF;
+
+    -- #974 / #1162: mark_authorized DEFINER helpers required once invoice table exists.
+    IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_invoice_mark_authorized'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_invoice_mark_authorized is missing'];
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_credit_note_mark_authorized'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_mark_authorized is missing'];
+        END IF;
+    END IF;
+
+    -- #974 Reviewer M1 / Security P2: CAE/QR column UPDATE denied for arggon_app on invoice + NC.
+    IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        problems := problems || ARRAY(
+            SELECT format('arggon_app must not UPDATE PlatformSubscriptionInvoices.%s', c.col)
+            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            WHERE has_column_privilege(
+                'arggon_app',
+                'public."PlatformSubscriptionInvoices"',
+                c.col,
+                'UPDATE')
+        );
+        problems := problems || ARRAY(
+            SELECT format('arggon_app must not UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
+            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            WHERE has_column_privilege(
+                'arggon_app',
+                'public."PlatformSubscriptionCreditNotes"',
+                c.col,
+                'UPDATE')
+        );
     END IF;
 
     IF cardinality(problems) > 0 THEN
