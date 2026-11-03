@@ -9,7 +9,7 @@
 
 Hola,
 
-Te escribo para pedirte confirmación formal (por escrito) sobre el esquema con el que ArggonStores va a facturar las **cuotas de suscripción** que cobran los dueños de tienda a la plataforma. Emisor previsto: **mi CUIT monotributo** (persona humana); tipo de comprobante por ahora: **Factura C**. Más adelante puede pasar a SAS y Factura A/B; el diseño ya lo deja configurable.
+Te escribo para pedirte confirmación formal (por escrito) sobre el esquema con el que ArggonStores va a facturar las **cuotas de suscripción que la plataforma cobra a los dueños de tienda**. Emisor previsto: **mi CUIT monotributo** (persona humana); tipo de comprobante por ahora: **Factura C**. Más adelante puede pasar a SAS y Factura A/B; el diseño ya lo deja configurable.
 
 Necesitamos tu OK **antes de emitir en producción**. Mientras tanto seguimos construyendo contra fakes / homologación.
 
@@ -29,10 +29,12 @@ Por favor confirmá o corregí cada punto:
    ¿Qué valores de `CondicionIVAReceptorId` / campos de receptor debemos mandar cuando el comprador es monotributista, RI, o consumidor final (DNI)?
 
 3. **Mapeo de importes (Imp*) y Concepto**  
-   Confirmá el mapeo previsto:  
+   Mapeo previsto `[ASSUMPTION]` (a confirmar por vos; no queremos armar un split de IVA 21% sobre Factura C):  
    - `Concepto = 2` (servicios) con `FchServDesde` / `FchServHasta` = período del ciclo facturado.  
-   - `ImpNeto` / `ImpIVA` / `ImpOpEx` / `ImpTrib` / `ImpTotal` para Factura C (sin discriminación de IVA).  
-   - **Sin percepciones** en la Factura C que emitimos (`ImpTrib = 0`), salvo que indiques un régimen concreto.  
+   - `ImpTotal` = `ImpNeto` = fee de la banda / `AmountArs` del ciclo (monto final de la cuota SaaS).  
+   - `ImpIVA` = **0**; **sin** array `AlicIva`.  
+   - `ImpTotConc` = **0**; `ImpOpEx` = **0** salvo que indiques otra cosa; `ImpTrib` = **0** en la Factura C que emitimos (sin percepciones), salvo régimen concreto que indiques.  
+   - `MonId` = **PES**; `MonCotiz` = **1**.  
    - `FchVtoPago`: ¿qué criterio usamos?
 
 4. **Ventana de `CbteFch`**  
@@ -48,7 +50,8 @@ Por favor confirmá o corregí cada punto:
    IIBB / SIRTAC / otras sobre lo que **recibimos** de MP: ¿confirmás que van solo al **ledger/recon** de `SubscriptionCharge` y **no** como `ImpTrib` en la Factura C al comercio?
 
 7. **Tope monotributo H/K (P3)**  
-   ¿Querés que dejemos un tripwire de categoría H vs K ahora, o lo postergamos?
+   Proponemos un tripwire / alerta al **70–80%** del tope de facturación de la categoría monotributo aplicable; vos elegís si miramos H vs K y el umbral exacto.  
+   ¿Querés que dejemos ese flag ahora, o lo postergamos?
 
 8. **Puntos de venta separados**  
    Confirmá que debemos registrar **dos** puntos de venta distintos: uno para **Comprobantes en línea** (manual) y otro para **WSFE/RECE**, y que al pasar de Manual → Wsfe **no** seguimos la numeración del ptoVta manual.
@@ -61,6 +64,13 @@ Por favor confirmá o corregí cada punto:
 ## B. Notas de crédito — timing RG 4540/2019
 
 Normativa que estamos siguiendo (provisional): RG 4540/2019 arts. 2–3 — solo el emisor original; mismo receptor; asociar factura(s) con `CbtesAsoc`; emitir dentro de **15 días corridos** del hecho/situación que motiva la NC.
+
+**Reglas de plata que pedimos confirmar** (diseño `design-974-subscription-arca-invoicing` §7; no son afirmaciones fiscales nuevas):
+
+- La NC revierte **solo el fee SaaS** facturado (`ImpTotal` / `AmountArs` = fee de banda revertido; mismo mapeo Imp* que la Factura C: `ImpNeto` = `ImpTotal`, `ImpIVA` = 0).  
+- **Nunca** suma la comisión de Mercado Pago Suscripciones al importe de la NC.  
+- NC parciales OK mientras el acumulado ≤ saldo restante de la factura original; una reversión de ciclo completo = saldo completo restante.  
+- En reembolsos por **arrepentimiento**, la **plataforma absorbe** la comisión MP; el clawback con MP es solo de ledger, **no** un importe ARCA.
 
 Necesitamos tu confirmación explícita sobre:
 
@@ -87,6 +97,11 @@ Necesitamos tu confirmación explícita sobre:
 
 ## C. Contexto operativo (para que no te sorprendan los tiempos)
 
+- **Una Factura C por cada cobro autorizado** (`Authorized` / `AuthorizedPaymentId`); ninguna por intentos fallidos (diseño `design-974-subscription-arca-invoicing` §5 / §9.4).  
+- Claves de reconciliación previstas (mismo diseño §9.4): `SubscriptionCharge.Id` ↔ `PlatformSubscriptionInvoice.SubscriptionChargeId`; `AuthorizedPaymentId`; `(PtoVta, CbteTipo, CbteNro)`; `CAE` + `CAEFchVto`; NC ↔ `OriginalInvoiceId` + `ExternalRefundId`.  
+- Bandas comerciales B0–B4 (cuota mensual final, Factura C): B0 **19.999** ARS → B4 piso **349.999** ARS (`design-972-subscription-billing` / ADR-0011; no son afirmaciones fiscales).  
+- Liquidación Mercado Pago Suscripciones: **`PARAM_MP_SETTLEMENT_DAYS` = 10** (decisión Gonzalo 2026-10-28; `design-972` / ADR-0011).  
+- Comisión MP Suscripciones: **4,49% + IVA** (página Suscripciones de Mercado Pago, citada en `design-972` / ADR-0011); la plataforma la absorbe (no se suma al precio de banda ni a la NC).  
 - Fase 1: modo **Comprobantes en línea** (manual) hasta tener cert WSAA + ptoVta WSFE en **homologación**.  
 - Después: flip a emisión automatizada (RECE/WSFE) con evidencia de smoke en homologación.  
 - Homologación (cert + CUIT de prueba): la está armando DevOps ahora.  
