@@ -54,7 +54,14 @@ public sealed class MerchantDataExportController : ControllerBase
 
         try
         {
-            var result = await _export.ExportAsync(storeId, parsed.Value, cancellationToken).ConfigureAwait(false);
+            if (userId is null)
+                return Forbid();
+
+            var result = await _export.ExportAsync(
+                storeId,
+                parsed.Value,
+                userId.Value.ToString("D"),
+                cancellationToken).ConfigureAwait(false);
             return File(result.Content, result.ContentType, result.FileName);
         }
         catch (MerchantDataExportBusyException ex)

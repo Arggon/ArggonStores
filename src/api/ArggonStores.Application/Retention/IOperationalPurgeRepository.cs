@@ -25,7 +25,27 @@ public interface IOperationalPurgeRepository
 
     Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-    Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Create a Pending purge-state row via <c>purge_state_ensure_pending</c> (SECURITY DEFINER)
+    /// when missing. Does not rebind an existing episode. Call under <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task EnsurePendingAsync(
+        Guid storeId,
+        DateTime suspendedAtUtc,
+        DateTime purgeEligibleAtUtc,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Apply a processor status/checkpoint/auth transition via <c>purge_state_transition</c>
+    /// (SECURITY DEFINER). Call under <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task ApplyTransitionAsync(
+        Guid storeId,
+        string action,
+        string? lastStep,
+        string? countsJson,
+        Guid? authorizationId,
+        CancellationToken cancellationToken = default);
 
     Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default);
 
@@ -51,6 +71,21 @@ public interface IOperationalPurgeRepository
         long? authTime,
         string? amrSummary,
         string? acrsSummary,
+        Guid correlationId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Mark ExportCompletedAt via migrator-owned <c>purge_state_mark_export_completed</c>
+    /// (SECURITY DEFINER). Call under <c>RunAs(storeId)</c>. Creates/re-arms the purge-state
+    /// row for the current suspension episode, sets ExportCompletedAt once (first write wins),
+    /// and appends a PlatformAudits row in the same transaction when the write lands.
+    /// </summary>
+    Task<OperationalPurgeExportCompletedResult> MarkExportCompletedAsync(
+        Guid storeId,
+        DateTime suspendedAtUtc,
+        DateTime purgeEligibleAtUtc,
+        string actorOid,
+        string actorTid,
         Guid correlationId,
         CancellationToken cancellationToken = default);
 
@@ -116,6 +151,13 @@ public sealed record OperationalPurgeAuthorizationMintResult(
     DateTime ApprovedAt,
     DateTime ExpiresAt,
     Guid ApprovedBy);
+
+/// <summary>Result of <c>purge_state_mark_export_completed</c>.</summary>
+public sealed record OperationalPurgeExportCompletedResult(
+    bool WasSet,
+    Guid? AuditId,
+    DateTime? ExportCompletedAt,
+    bool Rearmed);
 
 /// <summary>Result of a gated delete batch.</summary>
 public sealed record DestructiveBatchResult(bool GatePassed, string? GateErrorCode, int Deleted);

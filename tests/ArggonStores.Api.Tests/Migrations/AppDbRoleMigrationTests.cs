@@ -68,6 +68,70 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
+        // #1143 Security P2 / Reviewer M1: SELECT-only — no INSERT/UPDATE on purge-state security columns.
+        await AssertDeniedAsync(app, """
+            INSERT INTO "StoreOperationalPurgeStates"
+                ("StoreId", "SuspendedAt", "PurgeEligibleAt", "ExportCompletedAt",
+                 "Status", "CreatedAt", "UpdatedAt")
+            VALUES (gen_random_uuid(), now(), now() + interval '90 days', NULL, 0, now(), now());
+            """);
+        await AssertDeniedAsync(app, "UPDATE \"StoreOperationalPurgeStates\" SET \"ExportCompletedAt\" = now() WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"StoreOperationalPurgeStates\" SET \"SuspendedAt\" = now() WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"StoreOperationalPurgeStates\" SET \"PurgeEligibleAt\" = now() WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"StoreOperationalPurgeStates\" SET \"Status\" = 0 WHERE false;");
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'INSERT');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'StoreId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'SuspendedAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'PurgeEligibleAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'ExportCompletedAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'Status', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'LastCompletedStep', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'CountsJson', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'CreatedAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'UpdatedAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."StoreOperationalPurgeStates"', 'ConsumedAuthorizationId', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.purge_state_mark_export_completed(uuid,timestamptz,timestamptz,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.purge_state_ensure_pending(uuid,timestamptz,timestamptz)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.purge_state_transition(uuid,text,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.purge_state_mark_export_completed(uuid,timestamptz,timestamptz,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.purge_state_ensure_pending(uuid,timestamptz,timestamptz)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.purge_state_transition(uuid,text,text,text,uuid)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            """
+            SELECT p.prosecdef AND EXISTS (
+                  SELECT 1 FROM unnest(p.proconfig) cfg
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public'))
+               FROM pg_proc p
+               WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_state_mark_export_completed';
+            """));
+        Assert.True(await ScalarAsync<bool>(app,
+            """
+            SELECT bool_and(p.prosecdef AND EXISTS (
+                  SELECT 1 FROM unnest(p.proconfig) cfg
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public')))
+               FROM pg_proc p
+               WHERE p.pronamespace = 'public'::regnamespace
+                 AND p.proname IN ('purge_state_ensure_pending', 'purge_state_transition');
+            """));
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeStepAudits\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeStepAudits\" SET \"Step\" = \"Step\" WHERE false;");

@@ -45,5 +45,6 @@ public interface IMerchantDataExportService
     Task<MerchantDataExportResult> ExportAsync(
         Guid storeId,
         MerchantDataExportFormat format,
+        string actorOid,
         CancellationToken cancellationToken = default);
 }

@@ -12,10 +12,13 @@
 --   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
--- allowlisted migrator-owned mint helper public.purge_authorization_mint (pinned
+-- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
+-- purge_state_mark_export_completed, purge_state_ensure_pending, and
+-- purge_state_transition (pinned
 -- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
 -- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
--- OperationalPurgeAuthorizations is denied for the app role.
+-- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
+-- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
 -- Grants (Reviewer M1): it also fails when arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
 -- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
@@ -133,22 +136,32 @@ BEGIN
           AND a.privilege_type NOT IN ('SELECT', 'INSERT')
     );
 
-    -- Allowlist: only purge_authorization_mint may be SECURITY DEFINER, with pinned search_path
-    -- and EXECUTE revoked from PUBLIC / granted to arggon_app.
+    -- Allowlist: only purge_authorization_mint and purge_state_mark_export_completed may be
+    -- SECURITY DEFINER, with pinned search_path and EXECUTE revoked from PUBLIC / granted to arggon_app.
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname <> 'purge_authorization_mint'
+          AND p.proname NOT IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition'
+          )
     );
 
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER mint public.%I missing pinned search_path=pg_catalog, public', p.proname)
+        SELECT format('SECURITY DEFINER helper public.%I missing pinned search_path=pg_catalog, public', p.proname)
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname = 'purge_authorization_mint'
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition'
+          )
           AND NOT (
               p.proconfig IS NOT NULL
               AND EXISTS (
@@ -163,33 +176,48 @@ BEGIN
     );
 
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER mint public.%I is executable by PUBLIC', p.proname)
+        SELECT format('SECURITY DEFINER helper public.%I is executable by PUBLIC', p.proname)
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname = 'purge_authorization_mint'
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition'
+          )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
 
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER mint public.%I is not executable by arggon_app', p.proname)
+        SELECT format('SECURITY DEFINER helper public.%I is not executable by arggon_app', p.proname)
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname = 'purge_authorization_mint'
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition'
+          )
           AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
           AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
 
-    -- M3: mint owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
+    -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
     -- (local Testcontainers) are exempt so check-app-role still passes in CI.
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER mint public.%I owner %I can LOGIN (must be NOLOGIN)', p.proname, mint_owner.rolname)
+        SELECT format('SECURITY DEFINER helper public.%I owner %I can LOGIN (must be NOLOGIN)', p.proname, mint_owner.rolname)
         FROM pg_proc p
         JOIN pg_roles mint_owner ON mint_owner.oid = p.proowner
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname = 'purge_authorization_mint'
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition'
+          )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
     );
@@ -203,6 +231,69 @@ BEGIN
              AND p.prosecdef
        ) THEN
         problems := problems || ARRAY['SECURITY DEFINER mint public.purge_authorization_mint is missing'];
+    END IF;
+
+    -- Fail closed if the ExportCompletedAt DEFINER is missing once StoreOperationalPurgeStates exists (#1143).
+    IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p
+           WHERE p.pronamespace = 'public'::regnamespace
+             AND p.proname = 'purge_state_mark_export_completed'
+             AND p.prosecdef
+       ) THEN
+        problems := problems || ARRAY['SECURITY DEFINER helper public.purge_state_mark_export_completed is missing'];
+    END IF;
+
+    -- #1143 Security P2 / Reviewer M1: StoreOperationalPurgeStates is SELECT-only for the app.
+    -- Episode/status/export/auth/checkpoint writes go through DEFINER helpers only.
+    IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        IF has_table_privilege('arggon_app', 'public."StoreOperationalPurgeStates"', 'INSERT') THEN
+            problems := problems || ARRAY['arggon_app must not INSERT StoreOperationalPurgeStates'];
+        END IF;
+        IF has_table_privilege('arggon_app', 'public."StoreOperationalPurgeStates"', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must not UPDATE StoreOperationalPurgeStates'];
+        END IF;
+        problems := problems || ARRAY(
+            SELECT format('arggon_app must not UPDATE StoreOperationalPurgeStates.%s', c.col)
+            FROM unnest(ARRAY[
+                'StoreId',
+                'SuspendedAt',
+                'PurgeEligibleAt',
+                'ExportCompletedAt',
+                'Status',
+                'LastCompletedStep',
+                'CountsJson',
+                'CreatedAt',
+                'UpdatedAt',
+                'ConsumedAuthorizationId'
+            ]) AS c(col)
+            WHERE has_column_privilege(
+                'arggon_app',
+                'public."StoreOperationalPurgeStates"',
+                c.col,
+                'UPDATE')
+        );
+    END IF;
+
+    -- Fail closed if ensure_pending / transition DEFINER helpers are missing once the table exists.
+    IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'purge_state_ensure_pending'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.purge_state_ensure_pending is missing'];
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'purge_state_transition'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.purge_state_transition is missing'];
+        END IF;
     END IF;
 
     IF cardinality(problems) > 0 THEN
