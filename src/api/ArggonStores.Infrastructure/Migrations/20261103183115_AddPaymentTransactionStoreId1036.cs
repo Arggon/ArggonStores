@@ -1,4 +1,3 @@
-using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -6,17 +5,22 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ArggonStores.Infrastructure.Migrations
 {
     /// <summary>
-    /// #1036 / ADR-0008 S4: denormalize required <c>StoreId</c> onto
-    /// <c>PaymentTransactions</c>. Expand-only: nullable column → batched backfill
-    /// from <c>EcommerceOrders</c> → fail closed on NULL/orphan/mismatch → NOT NULL
-    /// → FK Restrict → <c>CREATE INDEX CONCURRENTLY</c>. lock_timeout 5s on
-    /// DDL/DML steps; reset to 0 before CONCURRENTLY. Reversible Down.
+    /// #1036 / ADR-0008 S4 (expand): nullable <c>StoreId</c> on
+    /// <c>PaymentTransactions</c>, commit-per-batch backfill from
+    /// <c>EcommerceOrders</c> (PROCEDURE + <c>suppressTransaction</c>), fail-closed
+    /// orphan/NULL/mismatch checks, Stores FK + order-store composite FK + NOT NULL
+    /// CHECK all <c>NOT VALID</c>, and <c>CREATE INDEX CONCURRENTLY</c>. Validation /
+    /// <c>SET NOT NULL</c> land in <c>ValidatePaymentTransactionStoreId1036</c>.
+    /// lock_timeout 5s on DDL; 0 before CONCURRENTLY. Reversible Down.
     /// </summary>
     public partial class AddPaymentTransactionStoreId1036 : Migration
     {
         private const string StoreIdIndex = "IX_PaymentTransactions_StoreId";
         private const string StoreOrderIndex = "IX_PaymentTransactions_StoreId_EcommerceOrderId";
-        private const string FkName = "FK_PaymentTransactions_Stores_StoreId";
+        private const string StoresFk = "FK_PaymentTransactions_Stores_StoreId";
+        private const string OrderStoreFk = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
+        private const string OrdersIdStoreUnique = "UQ_EcommerceOrders_Id_StoreId";
+        private const string StoreIdNotNullCheck = "CK_PaymentTransactions_StoreId_NotNull";
         private const int BackfillBatchSize = 5000;
 
         /// <inheritdoc />
@@ -25,16 +29,15 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             // Expand: nullable first — never stamp Guid.Empty.
-            migrationBuilder.AddColumn<Guid>(
-                name: "StoreId",
-                table: "PaymentTransactions",
-                type: "uuid",
-                nullable: true);
+            migrationBuilder.Sql(
+                """ALTER TABLE "PaymentTransactions" ADD COLUMN IF NOT EXISTS "StoreId" uuid NULL;""");
 
-            // Batched backfill from parent order (idempotent; only NULL StoreId rows).
+            // M1: commit-per-batch backfill outside the migration transaction (PG PROCEDURE).
             migrationBuilder.Sql(
                 $$"""
-                DO $$
+                CREATE OR REPLACE PROCEDURE public.backfill_payment_transaction_storeid_1036()
+                LANGUAGE plpgsql
+                AS $proc$
                 DECLARE
                     updated integer;
                 BEGIN
@@ -53,12 +56,23 @@ namespace ArggonStores.Infrastructure.Migrations
                               )
                           );
                         GET DIAGNOSTICS updated = ROW_COUNT;
+                        COMMIT;
                         EXIT WHEN updated = 0;
                     END LOOP;
-                END $$;
-                """);
+                END;
+                $proc$;
+                """,
+                suppressTransaction: true);
 
-            // Fail closed: orphans, still-NULL, or mismatch vs parent order.
+            migrationBuilder.Sql(
+                "CALL public.backfill_payment_transaction_storeid_1036();",
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                "DROP PROCEDURE IF EXISTS public.backfill_payment_transaction_storeid_1036();",
+                suppressTransaction: true);
+
+            // Fail closed before constraining DDL (own transaction).
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -124,26 +138,64 @@ namespace ArggonStores.Infrastructure.Migrations
                             mismatch_n, sample;
                     END IF;
                 END $$;
-                """);
+                """,
+                suppressTransaction: true);
 
-            migrationBuilder.AlterColumn<Guid>(
-                name: "StoreId",
-                table: "PaymentTransactions",
-                type: "uuid",
-                nullable: false,
-                oldClrType: typeof(Guid),
-                oldType: "uuid",
-                oldNullable: true);
+            // L1 parent unique for composite FK (Id is already PK; (Id, StoreId) is free).
+            migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
+            migrationBuilder.Sql(
+                $"""
+                CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{OrdersIdStoreUnique}"
+                  ON "EcommerceOrders" ("Id", "StoreId");
+                """,
+                suppressTransaction: true);
+            migrationBuilder.Sql(
+                $"""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_index i
+                        JOIN pg_class c ON c.oid = i.indexrelid
+                        WHERE c.relname = '{OrdersIdStoreUnique}' AND i.indisvalid AND i.indisunique
+                    ) THEN
+                        RAISE EXCEPTION '#1036 index {OrdersIdStoreUnique} missing or INVALID after CREATE UNIQUE INDEX CONCURRENTLY';
+                    END IF;
+                END $$;
+                """,
+                suppressTransaction: true);
 
-            migrationBuilder.AddForeignKey(
-                name: FkName,
-                table: "PaymentTransactions",
-                column: "StoreId",
-                principalTable: "Stores",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Restrict);
+            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
-            // Indexes outside the migration transaction (CONCURRENTLY).
+            // M2 / #827: FKs + NOT NULL CHECK as NOT VALID (brief lock); VALIDATE in next migration.
+            migrationBuilder.Sql(
+                $"""
+                ALTER TABLE "PaymentTransactions"
+                  ADD CONSTRAINT "{StoresFk}"
+                  FOREIGN KEY ("StoreId") REFERENCES "Stores" ("Id")
+                  ON DELETE RESTRICT
+                  NOT VALID;
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                $"""
+                ALTER TABLE "PaymentTransactions"
+                  ADD CONSTRAINT "{OrderStoreFk}"
+                  FOREIGN KEY ("EcommerceOrderId", "StoreId")
+                  REFERENCES "EcommerceOrders" ("Id", "StoreId")
+                  ON DELETE CASCADE
+                  NOT VALID;
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                $"""
+                ALTER TABLE "PaymentTransactions"
+                  ADD CONSTRAINT "{StoreIdNotNullCheck}"
+                  CHECK ("StoreId" IS NOT NULL) NOT VALID;
+                """,
+                suppressTransaction: true);
+
             migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
             migrationBuilder.Sql(
                 $"""CREATE INDEX CONCURRENTLY IF NOT EXISTS "{StoreIdIndex}" ON "PaymentTransactions" ("StoreId");""",
@@ -178,22 +230,31 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Constraints first — the composite FK depends on UQ_EcommerceOrders_Id_StoreId.
+            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
+            migrationBuilder.Sql(
+                $"""ALTER TABLE "PaymentTransactions" DROP CONSTRAINT IF EXISTS "{StoreIdNotNullCheck}";""",
+                suppressTransaction: true);
+            migrationBuilder.Sql(
+                $"""ALTER TABLE "PaymentTransactions" DROP CONSTRAINT IF EXISTS "{OrderStoreFk}";""",
+                suppressTransaction: true);
+            migrationBuilder.Sql(
+                $"""ALTER TABLE "PaymentTransactions" DROP CONSTRAINT IF EXISTS "{StoresFk}";""",
+                suppressTransaction: true);
+            migrationBuilder.Sql(
+                """ALTER TABLE "PaymentTransactions" DROP COLUMN IF EXISTS "StoreId";""",
+                suppressTransaction: true);
+            migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
+
             migrationBuilder.Sql(
                 $"""DROP INDEX CONCURRENTLY IF EXISTS "{StoreIdIndex}";""",
                 suppressTransaction: true);
             migrationBuilder.Sql(
                 $"""DROP INDEX CONCURRENTLY IF EXISTS "{StoreOrderIndex}";""",
                 suppressTransaction: true);
-
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-            migrationBuilder.DropForeignKey(
-                name: FkName,
-                table: "PaymentTransactions");
-
-            migrationBuilder.DropColumn(
-                name: "StoreId",
-                table: "PaymentTransactions");
+            migrationBuilder.Sql(
+                $"""DROP INDEX CONCURRENTLY IF EXISTS "{OrdersIdStoreUnique}";""",
+                suppressTransaction: true);
         }
     }
 }

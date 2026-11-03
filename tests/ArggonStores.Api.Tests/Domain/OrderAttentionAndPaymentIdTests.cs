@@ -59,6 +59,15 @@ public class OrderAttentionAndPaymentIdTests
     }
 
     [Fact]
+    public void Ctor_RejectsEmptyStoreId()
+    {
+        Assert.Throws<DomainValidationException>(() =>
+            new PaymentTransaction(Guid.NewGuid(), Guid.Empty, Guid.NewGuid(), "MercadoPago", 10m, PaymentStatus.Pending, DateTime.UtcNow));
+        Assert.Throws<DomainValidationException>(() =>
+            new PaymentTransaction(Guid.NewGuid(), Guid.Empty, "MercadoPago", 10m, PaymentStatus.Pending, DateTime.UtcNow));
+    }
+
+    [Fact]
     public void RecordProviderPayment_BindsIdWithoutTouchingPreferenceReference()
     {
         var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-123");

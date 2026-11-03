@@ -428,6 +428,8 @@ public class PaymentTransaction : ITenantScoped
         string? providerInitPoint = null,
         DateTime? completedAt = null)
     {
+        if (storeId == Guid.Empty)
+            throw new DomainValidationException("Store id is required.");
         Id = id;
         StoreId = storeId;
         EcommerceOrderId = ecommerceOrderId;
@@ -483,6 +485,12 @@ public class PaymentTransaction : ITenantScoped
     /// after the duplicate check; intentionally not modelled in EF.
     /// </summary>
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
+
+    /// <summary>#1036 L1: composite FK matching denorm StoreId to parent order (SQL migration; not modelled in EF).</summary>
+    public const string OrderStoreMatchForeignKeyName = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
+
+    /// <summary>#1036 L1: unique (Id, StoreId) on EcommerceOrders supporting the composite FK.</summary>
+    public const string EcommerceOrdersIdStoreIdUniqueIndexName = "UQ_EcommerceOrders_Id_StoreId";
     public string? ProviderInitPoint { get; private set; }
     public decimal Amount { get; private set; }
     public PaymentStatus Status { get; private set; }

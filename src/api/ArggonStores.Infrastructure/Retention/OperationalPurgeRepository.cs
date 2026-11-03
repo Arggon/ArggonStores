@@ -12,7 +12,8 @@ namespace ArggonStores.Infrastructure.Retention;
 
 /// <summary>
 /// #1003b data access. Destructive deletes always include an explicit StoreId predicate
-/// (ADR-0008 second check). PaymentTransaction / child rows go through parent StoreId.
+/// (ADR-0008 second check). PaymentTransaction deletes also filter <c>p.StoreId</c>
+/// (denorm column, #1036 S4); other child rows still go through parent StoreId.
 /// Never DELETE Stores, Users, fiscal archive, MerchantAgreement*, or OrderAttentionHistory
 /// (Legal KEEP — see <see cref="OperationalPurgeOahPolicy"/>).
 /// </summary>
@@ -656,11 +657,11 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
                 {
                     var purgeable = EcommerceOrderIdsPurgeable(storeId);
                     var ids = await _db.PaymentTransactions
-                        .Where(p => purgeable.Contains(p.EcommerceOrderId))
+                        .Where(p => p.StoreId == storeId && purgeable.Contains(p.EcommerceOrderId))
                         .Select(p => p.Id).Take(batchSize).ToListAsync(cancellationToken);
                     if (ids.Count == 0) return 0;
                     return await _db.PaymentTransactions
-                        .Where(p => ids.Contains(p.Id) && purgeable.Contains(p.EcommerceOrderId))
+                        .Where(p => ids.Contains(p.Id) && p.StoreId == storeId && purgeable.Contains(p.EcommerceOrderId))
                         .ExecuteDeleteAsync(cancellationToken);
                 }
             case "EcommerceOrderItems":
