@@ -129,4 +129,41 @@ public sealed class BillingSandboxHarness
     /// <summary>R4 downgrade: count one billing cycle at a lower band (advances period marker).</summary>
     public bool ObserveDowngradeCycle(StoreSubscription sub, Guid lowerPlanId)
         => sub.ObserveDowngradeCycle(lowerPlanId, Options.BandDowngradeCycles, UtcNow);
+
+    /// <summary>
+    /// PD5 amount reconcile: GET fake MP; PUT plan amount when drifted. Mirrors BandEvaluationProcessor
+    /// reconcile path (MP outside lock). Returns whether a PUT ran.
+    /// </summary>
+    public async Task<bool> ReconcilePreapprovalAmountIfNeededAsync(
+        StoreSubscription sub,
+        decimal committedPlanAmountArs,
+        int maxAttempts = 2,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(sub.MpPreapprovalId))
+            return false;
+        var snap = await PlatformMp.GetPreapprovalAsync(sub.MpPreapprovalId, ct);
+        if (snap is null)
+            return false;
+        if (BandGmvMath.AmountsMatch(snap.AutoRecurringAmount, committedPlanAmountArs))
+            return false;
+
+        Exception? last = null;
+        for (var attempt = 1; attempt <= Math.Clamp(maxAttempts, 1, 5); attempt++)
+        {
+            try
+            {
+                await PlatformMp.UpdatePreapprovalAmountAsync(
+                    sub.MpPreapprovalId, committedPlanAmountArs, ct);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+            }
+        }
+        if (last is not null)
+            throw last;
+        return false;
+    }
 }

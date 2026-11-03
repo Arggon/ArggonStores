@@ -214,4 +214,62 @@ public class BillingSandboxHarnessTests
         Assert.Equal(created.PreapprovalId, active.MpPreapprovalId);
         Assert.NotEqual(pre.Id, active.MpPreapprovalId);
     }
+
+    /// <summary>
+    /// Amount reconcile: simulated MP PUT failure after plan flip; next sweep retries and converges.
+    /// No schema — committed amount is SubscriptionPlan.AmountArs.
+    /// </summary>
+    [Fact]
+    public async Task R4_AmountReconcile_AfterFailedPut_NextSweepConverges()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero));
+        const decimal b0Amount = 19999m;
+        const decimal b1Amount = 44999m;
+        var (sub, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync(amountArs: b0Amount);
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+
+        h.NoticeBandUpgrade(sub, SubscriptionPlan.SeedIds.B1);
+        h.AdvanceDays(15);
+
+        h.PlatformMp.FailNextAmountUpdates = 1;
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await h.ApplyDueBandUpgradeAsync(sub, SubscriptionPlan.SeedIds.B1, b1Amount));
+        Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PlanId);
+        // MP still on B0 after failed PUT.
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(1, h.PlatformMp.UpdatePreapprovalAmountCalls);
+
+        // Next sweep reconcile → PUT B1.
+        var put = await h.ReconcilePreapprovalAmountIfNeededAsync(sub, b1Amount);
+        Assert.True(put);
+        Assert.Equal(b1Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(2, h.PlatformMp.UpdatePreapprovalAmountCalls);
+    }
+
+    [Fact]
+    public async Task R4_AmountReconcile_NoPut_WhenAmountsAlreadyMatch()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero));
+        const decimal b0Amount = 19999m;
+        var (sub, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync(amountArs: b0Amount);
+        var before = h.PlatformMp.UpdatePreapprovalAmountCalls;
+        var put = await h.ReconcilePreapprovalAmountIfNeededAsync(sub, b0Amount);
+        Assert.False(put);
+        Assert.Equal(before, h.PlatformMp.UpdatePreapprovalAmountCalls);
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+    }
+
+    [Fact]
+    public void Gmv_NetPos_VoidsNeverAdd()
+    {
+        // Finance §2.1: voids excluded so a store is never overcharged.
+        var completed = BandGmvMath.NetPosSaleContribution(SaleStatus.Completed, 50_000m);
+        var voided = BandGmvMath.NetPosSaleContribution(SaleStatus.Voided, 50_000m);
+        Assert.Equal(50_000m, completed);
+        Assert.Equal(0m, voided);
+        Assert.Equal(
+            50_000m,
+            completed + voided); // net of one completed + one voided twin
+    }
+
 }

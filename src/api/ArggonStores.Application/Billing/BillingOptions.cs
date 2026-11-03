@@ -90,4 +90,10 @@ public sealed class BillingOptions
     /// Platform sweep page size for the daily band job (Billing:BandJobBatchSize). Default 500.
     /// </summary>
     public int BandJobBatchSize { get; set; } = 500;
+
+    /// <summary>
+    /// Max UpdatePreapprovalAmountAsync attempts per store per band sweep when reconciling a
+    /// committed plan amount that drifted from MP (Billing:BandAmountReconcileMaxAttempts). Default 2.
+    /// </summary>
+    public int BandAmountReconcileMaxAttempts { get; set; } = 2;
 }

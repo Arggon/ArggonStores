@@ -21,6 +21,9 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int GetAuthorizedPaymentCalls { get; private set; }
     public int UpdatePreapprovalAmountCalls { get; private set; }
 
+    /// <summary>When &gt; 0, next UpdatePreapprovalAmountAsync calls throw then decrement.</summary>
+    public int FailNextAmountUpdates { get; set; }
+
     /// <summary>Recorded PUT amounts for R4 / Slice 5 assertions (preapprovalId, amountArs).</summary>
     public List<(string PreapprovalId, decimal AmountArs)> AmountUpdates { get; } = new();
 
@@ -92,6 +95,12 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
         lock (_gate)
         {
+            if (FailNextAmountUpdates > 0)
+            {
+                FailNextAmountUpdates--;
+                UpdatePreapprovalAmountCalls++;
+                throw new InvalidOperationException("Simulated MP amount update failure.");
+            }
             UpdatePreapprovalAmountCalls++;
             AmountUpdates.Add((preapprovalId.Trim(), amountArs));
             if (!_preapprovals.TryGetValue(preapprovalId.Trim(), out var snap))

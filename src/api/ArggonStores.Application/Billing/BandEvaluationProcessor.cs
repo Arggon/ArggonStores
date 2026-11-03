@@ -10,6 +10,8 @@ namespace ArggonStores.Application.Billing;
 /// <summary>
 /// Daily band job body (#973 Slice 5). Updates snapshot/Suggested/Pending under a short txn,
 /// then PUTs MP amount outside any row lock (Data D6). Skips <see cref="SubscriptionStatus.Cancelled"/>.
+/// After apply (or when apply is a no-op), reconciles committed <see cref="SubscriptionPlan.AmountArs"/>
+/// vs MP preapproval amount when they drifted (failed PUT / crash) — idempotent, audited, bounded retries.
 /// </summary>
 public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
 {
@@ -98,7 +100,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 }
 
                 var matched = _catalog.MatchVolume(published, snap.Gmv30DayEquivalentArs);
-                // B4 IsSelfServe=false: until quote accepted, charge B3 after notice if GMV crosses 40M.
+                // B4 IsSelfServe=false: IPC/quote path deferred — charge highest self-serve until quote.
                 if (matched is { IsSelfServe: false })
                 {
                     matched = published
@@ -124,7 +126,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     return null;
                 }
 
-                // Upgrade notice (Active with live preapproval only — charge-affecting).
                 if (sub.Status == SubscriptionStatus.Active
                     && matched.VolumeMinArs > currentPlan.VolumeMinArs
                     && sub.PendingPlanId is null)
@@ -166,7 +167,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     sub.ResetDowngradeStreak(nowUtc);
                 }
 
-                // Apply due pending (upgrade or downgrade) — short txn only.
                 if (sub.PendingPlanId is { } pending
                     && sub.BandChangeEffectiveAt is { } effective
                     && nowUtc >= effective
@@ -205,50 +205,166 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         {
             try
             {
-                var updated = await _platformMp.UpdatePreapprovalAmountAsync(
-                    work.MpPreapprovalId, work.AmountArs, cancellationToken);
-
-                await _unitOfWork.ExecuteInTransactionAsync(async ct =>
-                {
-                    var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId, ct);
-                    if (sub is null)
-                        return 0;
-                    await _subscriptions.AddEventAsync(
-                        StoreSubscriptionEvent.Create(
-                            sub.StoreId,
-                            sub.Id,
-                            sub.Status,
-                            sub.Status,
-                            StoreSubscriptionEvent.Reasons.MpAmountUpdated,
-                            nowUtc,
-                            providerReference: work.MpPreapprovalId,
-                            payloadDigest:
-                            $"fromPlan={work.FromPlanId};toPlan={work.ToPlanId};amount={work.AmountArs:F2};mpAmount={updated.AutoRecurringAmount:F2}"),
-                        ct);
-                    await _unitOfWork.SaveChangesAsync(ct);
-                    return 1;
-                }, cancellationToken);
-
-                _accessCache.Invalidate(storeId);
-                _logger.LogInformation(
-                    "Band apply + MP amount update for store {StoreId}: plan {PlanId} amount {Amount}",
+                await PutAndAuditAsync(
                     storeId,
+                    work.MpPreapprovalId,
+                    work.AmountArs,
+                    work.FromPlanId,
                     work.ToPlanId,
-                    work.AmountArs);
+                    nowUtc,
+                    isReconcile: false,
+                    cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Plan flip already committed; alert and retry amount on next sweep (idempotent PUT).
+                // Plan flip already committed; next sweep reconciles (idempotent PUT).
                 _logger.LogError(
                     ex,
-                    "MP amount update failed after band apply for store {StoreId}; will retry",
+                    "MP amount update failed after band apply for store {StoreId}; will reconcile next sweep",
                     storeId);
             }
         }
         else
         {
-            _accessCache.Invalidate(storeId);
+            await ReconcileCommittedAmountAsync(storeId, nowUtc, cancellationToken);
         }
+
+        _accessCache.Invalidate(storeId);
+    }
+
+    /// <summary>
+    /// When no band apply ran this sweep: if Active + linked preapproval and MP amount ≠ plan
+    /// AmountArs, retry PUT up to <see cref="BillingOptions.BandAmountReconcileMaxAttempts"/>.
+    /// </summary>
+    private async Task ReconcileCommittedAmountAsync(
+        Guid storeId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        string? preapprovalId = null;
+        Guid planId = default;
+        decimal planAmount = 0m;
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId, ct);
+            if (sub is null
+                || sub.Status != SubscriptionStatus.Active
+                || string.IsNullOrEmpty(sub.MpPreapprovalId))
+                return 0;
+
+            var plan = await _plans.GetByIdAsync(sub.PlanId, ct);
+            if (plan is null)
+                return 0;
+
+            preapprovalId = sub.MpPreapprovalId;
+            planId = plan.Id;
+            planAmount = plan.AmountArs;
+            return 1;
+        }, cancellationToken);
+
+        if (preapprovalId is null)
+            return;
+
+        PlatformPreapprovalSnapshot? snap;
+        try
+        {
+            snap = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "MP GET preapproval failed during amount reconcile for store {StoreId}", storeId);
+            return;
+        }
+
+        if (snap is null)
+            return;
+
+        if (BandGmvMath.AmountsMatch(snap.AutoRecurringAmount, planAmount))
+            return;
+
+        var maxAttempts = Math.Clamp(
+            _options.BandAmountReconcileMaxAttempts <= 0 ? 2 : _options.BandAmountReconcileMaxAttempts,
+            1,
+            5);
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                await PutAndAuditAsync(
+                    storeId,
+                    preapprovalId,
+                    planAmount,
+                    fromPlanId: planId,
+                    toPlanId: planId,
+                    nowUtc,
+                    isReconcile: true,
+                    cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "MP amount reconcile attempt {Attempt}/{Max} failed for store {StoreId}",
+                    attempt,
+                    maxAttempts,
+                    storeId);
+                if (attempt == maxAttempts)
+                {
+                    _logger.LogError(
+                        ex,
+                        "MP amount reconcile exhausted for store {StoreId}; leaving for next sweep",
+                        storeId);
+                }
+            }
+        }
+    }
+
+    private async Task PutAndAuditAsync(
+        Guid storeId,
+        string preapprovalId,
+        decimal amountArs,
+        Guid fromPlanId,
+        Guid toPlanId,
+        DateTime nowUtc,
+        bool isReconcile,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _platformMp.UpdatePreapprovalAmountAsync(
+            preapprovalId, amountArs, cancellationToken);
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId, ct);
+            if (sub is null)
+                return 0;
+            var reason = isReconcile
+                ? StoreSubscriptionEvent.Reasons.MpAmountReconciled
+                : StoreSubscriptionEvent.Reasons.MpAmountUpdated;
+            await _subscriptions.AddEventAsync(
+                StoreSubscriptionEvent.Create(
+                    sub.StoreId,
+                    sub.Id,
+                    sub.Status,
+                    sub.Status,
+                    reason,
+                    nowUtc,
+                    providerReference: preapprovalId,
+                    payloadDigest:
+                    $"fromPlan={fromPlanId};toPlan={toPlanId};amount={amountArs:F2};mpAmount={updated.AutoRecurringAmount:F2};reconcile={isReconcile}"),
+                ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return 1;
+        }, cancellationToken);
+
+        _logger.LogInformation(
+            "MP amount {Kind} for store {StoreId}: plan {PlanId} amount {Amount}",
+            isReconcile ? "reconcile" : "update",
+            storeId,
+            toPlanId,
+            amountArs);
     }
 
     private sealed record ApplyWork(
