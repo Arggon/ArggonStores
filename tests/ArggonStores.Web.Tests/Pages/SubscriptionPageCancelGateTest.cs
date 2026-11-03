@@ -228,8 +228,29 @@ public class SubscriptionPageCancelGateTest : BunitContext
         cut.Find("button").Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Contains("El servidor aceptó el pedido pero todavía no devolvió el código de trámite.", cut.Markup));
+            Assert.Contains(SubscriptionBillingClient.MissingCodigoBajaMessage, cut.Markup));
         Assert.DoesNotContain("Baja registrada", cut.Markup);
+        Assert.DoesNotContain("El servidor aceptó el pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void Arrepentimiento_OkWithoutTramiteId_DoesNotShowSuccess()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        _billing.Setup(b => b.RequestArrepentimientoAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto { Ok = true, Message = "", TramiteId = null });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=arrepentimiento");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar arrepentimiento", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains(SubscriptionBillingClient.MissingCodigoArrepentimientoMessage, cut.Markup));
+        Assert.DoesNotContain("Arrepentimiento registrado", cut.Markup);
+        Assert.DoesNotContain("No des por hecha la baja", cut.Markup);
+        Assert.DoesNotContain("El servidor aceptó el pedido", cut.Markup);
     }
 
     [Fact]
