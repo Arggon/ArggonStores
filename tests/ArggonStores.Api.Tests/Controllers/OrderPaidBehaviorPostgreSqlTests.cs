@@ -458,7 +458,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             ],
             PaymentTransactions =
             [
-                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
+                new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
             ]
         };
 

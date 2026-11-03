@@ -324,7 +324,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
                 new EcommerceOrderItem(itemA, ProductA, "Prod A", "", 20m, 3m, 0.10m, 60m, 6m, 66m),
                 new EcommerceOrderItem(itemB, ProductB, "Prod B", "", 20m, 2m, 0.10m, 40m, 4m, 44m),
             ],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-" + paymentId, null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-" + paymentId, null, null)],
         };
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();

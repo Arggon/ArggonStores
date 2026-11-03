@@ -1025,6 +1025,18 @@ public class PosDbContext : DbContext
 
             entity.HasKey(t => t.Id);
 
+            // #1036 S4: denormalized StoreId (ITenantScoped + HasQueryFilter). FK Restrict
+            // so a store delete fails loudly while orders/payments still reference it.
+            entity.HasIndex(t => t.StoreId)
+                .HasDatabaseName("IX_PaymentTransactions_StoreId");
+            entity.HasIndex(t => new { t.StoreId, t.EcommerceOrderId })
+                .HasDatabaseName("IX_PaymentTransactions_StoreId_EcommerceOrderId");
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(t => t.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.Property(t => t.Provider)
                 .IsRequired()
                 .HasMaxLength(50);

@@ -224,7 +224,7 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             var paymentRaw = await (
                 from t in _db.PaymentTransactions.AsNoTracking()
                 join o in _db.EcommerceOrders.AsNoTracking() on t.EcommerceOrderId equals o.Id
-                where cappedOrderIds.Contains(t.EcommerceOrderId)
+                where t.StoreId == storeId && cappedOrderIds.Contains(t.EcommerceOrderId)
                 orderby o.CreatedAt descending, t.CreatedAt descending, t.Id
                 select new MerchantPaymentTransactionExportRow
                 {

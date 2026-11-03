@@ -162,6 +162,7 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
         Assert.Contains("SubscriptionInvoiceHook", filtered);
         Assert.Contains("MerchantAgreementAcceptance", filtered);
         Assert.Contains("StoreOperationalPurgeState", filtered);
+        Assert.Contains("PaymentTransaction", filtered);
 
         foreach (var name in filtered)
         {

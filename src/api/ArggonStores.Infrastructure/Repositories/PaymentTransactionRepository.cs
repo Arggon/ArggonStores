@@ -28,10 +28,11 @@ public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPay
     }
 
     /// <summary>
-    /// #1036: PaymentTransaction has no StoreId column; scope through the parent order
-    /// so a direct DbSet query cannot return another store's provider references.
+    /// #1036 S4: explicit StoreId predicate beside ambient HasQueryFilter (ADR-0008
+    /// second check). Parent-order join remains available for pre-S4 rows only via
+    /// migration backfill; new rows stamp StoreId at insert.
     /// </summary>
     private IQueryable<PaymentTransaction> ScopedByStore(Guid orderId, Guid storeId) =>
         _context.PaymentTransactions
-            .Where(pt => pt.EcommerceOrderId == orderId && pt.Order.StoreId == storeId);
+            .Where(pt => pt.EcommerceOrderId == orderId && pt.StoreId == storeId);
 }

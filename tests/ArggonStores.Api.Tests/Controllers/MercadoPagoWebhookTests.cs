@@ -998,7 +998,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
                 new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Webhook Test Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)
             ],
             PaymentTransactions = [
-                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)
+                new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)
             ]
         };
         await context.EcommerceOrders.AddAsync(order);

@@ -513,8 +513,44 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
         var rowId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
         var paid = status == PaymentStatus.Paid;
-        var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,
+
+        // Pre-#1036 intermediate schemas (e.g. before AddProviderPaymentIdUniqueIndex) lack
+        // PaymentTransactions.StoreId; EF's current model always maps it, so seed the payment
+        // row via SQL when the column is absent.
+        await using (var probe = await OpenAsync())
+        {
+            if (!await ColumnExistsAsync(probe, "PaymentTransactions", "StoreId"))
+            {
+                var order = new EcommerceOrder(orderId, StoreId, Guid.NewGuid(), null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,
+                    null, null, null, null, null, null, 30m, 0m, 30m, now,
+                    paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment, status, paid ? now : null, now)
+                {
+                    Items = withItems
+                        ?
+                        [
+                            new EcommerceOrderItem(Guid.NewGuid(), ProductA, "A", "", 10m, 1m, 0m, 10m, 0m, 10m),
+                            new EcommerceOrderItem(Guid.NewGuid(), ProductB, "B", "", 10m, 2m, 0m, 20m, 0m, 20m),
+                        ]
+                        : [],
+                };
+                context.EcommerceOrders.Add(order);
+                await context.SaveChangesAsync();
+
+                var prefSql = providerReference is null ? "NULL" : $"'{providerReference.Replace("'", "''")}'";
+                var completedSql = paid ? $"'{now:O}'" : "NULL";
+                await ExecAsync(probe, $"""
+                    INSERT INTO "PaymentTransactions"
+                        ("Id", "EcommerceOrderId", "Provider", "ProviderReference", "Amount", "Status", "CreatedAt", "CompletedAt")
+                    VALUES
+                        ('{rowId}', '{orderId}', 'MercadoPago', {prefSql}, 30, {(int)status}, '{now:O}', {completedSql});
+                    """);
+                return rowId;
+            }
+        }
+
+        var full = new EcommerceOrder(orderId, StoreId, Guid.NewGuid(), null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,
             null, null, null, null, null, null, 30m, 0m, 30m, now,
             paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment, status, paid ? now : null, now)
         {
@@ -527,10 +563,10 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
                 : [],
             PaymentTransactions =
             [
-                new PaymentTransaction(rowId, "MercadoPago", 30m, status, now, providerReference, null, paid ? now : null),
+                new PaymentTransaction(rowId, StoreId, "MercadoPago", 30m, status, now, providerReference, null, paid ? now : null),
             ],
         };
-        context.EcommerceOrders.Add(order);
+        context.EcommerceOrders.Add(full);
         await context.SaveChangesAsync();
         return rowId;
     }

@@ -171,7 +171,7 @@ public class StorefrontAnonymousErrorSanitizationTests : IClassFixture<PostgreSq
         {
             PaymentTransactions =
         [
-            new PaymentTransaction(Guid.NewGuid(), id, "MercadoPago", 110m, paymentStatus, now)
+            new PaymentTransaction(Guid.NewGuid(), StoreId, id, "MercadoPago", 110m, paymentStatus, now)
         ]
         };
 

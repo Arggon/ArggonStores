@@ -235,16 +235,8 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         ctx.Sales.Add(saleA);
         ctx.Sales.Add(saleB);
 
-        ctx.PaymentTransactions.Add(new PaymentTransaction(
-            PayA, OrderA, "MercadoPago", 121m, PaymentStatus.Paid, now.AddMinutes(-25),
-            providerReference: "pref-A",
-            providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_A",
-            completedAt: now.AddMinutes(-25)));
-        ctx.PaymentTransactions.Add(new PaymentTransaction(
-            PayB, OrderB, "MercadoPago", 242m, PaymentStatus.Paid, now.AddMinutes(-15),
-            providerReference: "pref-B",
-            providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_B",
-            completedAt: now.AddMinutes(-15)));
+        ctx.PaymentTransactions.Add(new PaymentTransaction(PayA, StoreA, OrderA, "MercadoPago", 121m, PaymentStatus.Paid, now.AddMinutes(-25), providerReference: "pref-A", providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_A", completedAt: now.AddMinutes(-25)));
+        ctx.PaymentTransactions.Add(new PaymentTransaction(PayB, StoreB, OrderB, "MercadoPago", 242m, PaymentStatus.Paid, now.AddMinutes(-15), providerReference: "pref-B", providerInitPoint: "https://mp.example/checkout?token=SECRET_INIT_POINT_B", completedAt: now.AddMinutes(-15)));
 
         ctx.StockMovements.Add(new StockMovement
         {

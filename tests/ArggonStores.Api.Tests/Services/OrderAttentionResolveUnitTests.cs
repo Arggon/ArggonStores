@@ -61,7 +61,7 @@ public class OrderAttentionResolveUnitTests
 
     private static void AddPaidRow(EcommerceOrder order, string paymentId, decimal amount = 110m)
     {
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", amount, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-" + paymentId);
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", amount, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-" + paymentId);
         row.RecordProviderPayment(paymentId, PaymentStatus.Paid, "approved", DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(row);
     }
@@ -153,7 +153,7 @@ public class OrderAttentionResolveUnitTests
     public async Task PaidAfterCancellation_RaisesRefundRequired_PublishesHubEvent_ReloadsWithOneQuery()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var h = new Harness(order);
         h.Orders.Invocations.Clear();
 
@@ -170,7 +170,7 @@ public class OrderAttentionResolveUnitTests
     public async Task FlagPaidAfterCancellation_OrderLeftCancelledUnderLock_Returns409_NoWrite()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var h = new Harness(order);
         // Loaded as Cancelled, but another writer moved it before the FOR UPDATE lock.
         h.Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(EcommerceOrderStatus.PendingPayment);

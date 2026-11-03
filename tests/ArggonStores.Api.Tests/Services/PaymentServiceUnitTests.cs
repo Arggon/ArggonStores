@@ -106,7 +106,7 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out _);
 
-        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
+        var existing = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(existing));
@@ -125,7 +125,7 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out _);
 
-        var paid = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
+        var paid = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(paid));
@@ -381,7 +381,7 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out var transactionRepository, out _, out _, out _);
 
-        var transaction = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
+        var transaction = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
         transactionRepository
             .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
@@ -427,7 +427,7 @@ public class PaymentServiceUnitTests
     public async Task CreatePaymentPreference_FailedOrderInsideRetryWindow_ReusesTransactionWithNewPreference()
     {
         var service = CreateRetryService(out var transactionRepository, out var unitOfWork, out var gateway);
-        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-20), providerReference: "pref-old");
+        var existing = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-20), providerReference: "pref-old");
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(existing));
@@ -448,7 +448,7 @@ public class PaymentServiceUnitTests
     public async Task CreatePaymentPreference_PendingRetryWithOpenPreference_ReusesInitPoint_NoSecondCreate()
     {
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
-        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-old");
+        var existing = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-old");
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(existing));
@@ -475,7 +475,7 @@ public class PaymentServiceUnitTests
     public async Task CreatePaymentPreference_OpenPreferenceMissingOnMp_CreatesFresh()
     {
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
-        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-gone");
+        var existing = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Pending, RetryNow.AddMinutes(-5), providerReference: "pref-gone");
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows(existing));
@@ -514,7 +514,7 @@ public class PaymentServiceUnitTests
         var service = CreateRetryService(out var transactionRepository, out _, out var gateway);
         transactionRepository
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => Rows(new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-10))));
+            .ReturnsAsync(() => Rows(new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Failed, RetryNow.AddMinutes(-10))));
         var order = BuildOrder(status, paymentStatus, RetryNow.AddMinutes(-10));
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreatePaymentPreferenceAsync(OrderId, order, "mi-tienda"));

@@ -74,7 +74,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task LoadedCancelled_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
 
         await AssertPaidAfterCancellationSurvives(order, EcommerceOrderStatus.Cancelled);
     }
@@ -83,7 +83,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task CancelWinsRaceOnFirstPayment_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
 
         await AssertPaidAfterCancellationSurvives(order, EcommerceOrderStatus.Cancelled);
     }
@@ -92,7 +92,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task CancelWinsRaceOnPaidOrder_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-111");
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-111");
         row.RecordProviderPayment("111", PaymentStatus.Paid, "approved", DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(row);
 
@@ -103,7 +103,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task PublisherCancelled_PropagatesOperationCanceledException()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var (service, _) = Create(order, EcommerceOrderStatus.Cancelled, new OperationCanceledException());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(

@@ -406,7 +406,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             null, null, null, null, null, null, 100m, 10m, 110m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Refund Product", "", 50m, Quantity, 0.10m, 100m, 10m, 110m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-749", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-749", null, null)],
         };
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();

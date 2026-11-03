@@ -61,7 +61,7 @@ public class OrderAttentionAndPaymentIdTests
     [Fact]
     public void RecordProviderPayment_BindsIdWithoutTouchingPreferenceReference()
     {
-        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-123");
+        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-123");
         var now = DateTime.UtcNow;
 
         row.RecordProviderPayment(" 54321 ", PaymentStatus.Paid, "approved", now);
@@ -76,7 +76,7 @@ public class OrderAttentionAndPaymentIdTests
     [Fact]
     public void RecordProviderPayment_SameIdIsIdempotent_DifferentIdThrows()
     {
-        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-123");
+        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-123");
         row.RecordProviderPayment("1", PaymentStatus.Paid, "approved", DateTime.UtcNow);
         row.RecordProviderPayment("1", PaymentStatus.Paid, "approved", DateTime.UtcNow);
         Assert.Throws<DomainValidationException>(() => row.RecordProviderPayment("2", PaymentStatus.Paid, "approved", DateTime.UtcNow));
@@ -109,7 +109,7 @@ public class OrderAttentionAndPaymentIdTests
     [Fact]
     public void RecordRefundedAmount_IsClampedToAmount()
     {
-        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
+        var row = new PaymentTransaction(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
         row.RecordRefundedAmount(500m);
         Assert.Equal(110m, row.RefundedAmount);
         row.RecordRefundedAmount(-1m);

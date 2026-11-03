@@ -221,6 +221,7 @@ public class OrderService : IOrderService
             [
                 new PaymentTransaction(
                     Guid.NewGuid(),
+                    order.StoreId,
                     order.Id,
                     "MercadoPago",
                     orderTotal,
@@ -1440,7 +1441,7 @@ public class OrderService : IOrderService
         // Amount: the webhook processor rejects any MP payment whose transaction_amount
         // differs from order.Total (2-decimal compare) before reaching here, so order.Total
         // is the amount MP charged.
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, provider, order.Total, status, now);
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, provider, order.Total, status, now);
         row.RecordProviderPayment(paymentId, status, providerStatus, now);
         _orderRepository.AddPaymentTransaction(row);
         order.PaymentTransactions.Add(row);

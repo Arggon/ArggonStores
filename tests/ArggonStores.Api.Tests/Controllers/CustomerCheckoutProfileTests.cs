@@ -720,9 +720,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
 
         await using (var context = _fixture.CreateContext())
         {
-            await context.PaymentTransactions.AddAsync(new PaymentTransaction(
-                Guid.NewGuid(), orderId, "MercadoPago", 25.5m, PaymentStatus.Paid, DateTime.UtcNow,
-                providerReference: "settled-pref"));
+            var storeId = await context.EcommerceOrders.AsNoTracking()
+                .Where(o => o.Id == orderId)
+                .Select(o => o.StoreId)
+                .SingleAsync();
+            await context.PaymentTransactions.AddAsync(new PaymentTransaction(Guid.NewGuid(), storeId, orderId, "MercadoPago", 25.5m, PaymentStatus.Paid, DateTime.UtcNow, providerReference: "settled-pref"));
             await context.SaveChangesAsync();
         }
 

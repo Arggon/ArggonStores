@@ -1141,7 +1141,7 @@ public class WebhookEventProcessorUnitTests
         ];
         order.PaymentTransactions =
         [
-            new PaymentTransaction(Guid.NewGuid(), orderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+            new PaymentTransaction(Guid.NewGuid(), storeId ?? StoreId, orderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
         ];
         return order;
     }

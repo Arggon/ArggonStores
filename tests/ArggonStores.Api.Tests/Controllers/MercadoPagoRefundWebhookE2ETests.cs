@@ -670,7 +670,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         context.EcommerceOrders.Add(new EcommerceOrder(OrderId, StoreId, Guid.Empty, null!, "Refund E2E Customer", "refund-e2e@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Refund E2E Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)],
         });
 
         await context.SaveChangesAsync();

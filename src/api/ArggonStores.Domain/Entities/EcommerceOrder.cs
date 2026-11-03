@@ -410,7 +410,7 @@ public class EcommerceOrderItem
     }
 }
 
-public class PaymentTransaction
+public class PaymentTransaction : ITenantScoped
 {
     public PaymentTransaction()
     {
@@ -418,6 +418,7 @@ public class PaymentTransaction
 
     public PaymentTransaction(
         Guid id,
+        Guid storeId,
         Guid ecommerceOrderId,
         string provider,
         decimal amount,
@@ -428,6 +429,7 @@ public class PaymentTransaction
         DateTime? completedAt = null)
     {
         Id = id;
+        StoreId = storeId;
         EcommerceOrderId = ecommerceOrderId;
         Provider = provider;
         Amount = amount;
@@ -438,8 +440,13 @@ public class PaymentTransaction
         CompletedAt = completedAt;
     }
 
+    /// <summary>
+    /// Convenience when <see cref="EcommerceOrderId"/> is filled by the order navigation
+    /// on SaveChanges. Still requires an explicit <paramref name="storeId"/> (#1036 S4).
+    /// </summary>
     public PaymentTransaction(
         Guid id,
+        Guid storeId,
         string provider,
         decimal amount,
         PaymentStatus status,
@@ -447,11 +454,15 @@ public class PaymentTransaction
         string? providerReference = null,
         string? providerInitPoint = null,
         DateTime? completedAt = null)
-        : this(id, default, provider, amount, status, createdAt, providerReference, providerInitPoint, completedAt)
+        : this(id, storeId, default, provider, amount, status, createdAt, providerReference, providerInitPoint, completedAt)
     {
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Denormalized from <see cref="EcommerceOrder.StoreId"/> (ADR-0008 S4 / #1036).</summary>
+    public Guid StoreId { get; private set; }
+
     public Guid EcommerceOrderId { get; private set; }
     public string Provider { get; private set; } = string.Empty;
     /// <summary>

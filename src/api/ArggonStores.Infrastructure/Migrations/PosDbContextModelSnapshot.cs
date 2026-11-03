@@ -1129,9 +1129,18 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EcommerceOrderId");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PaymentTransactions_StoreId");
+
+                    b.HasIndex("StoreId", "EcommerceOrderId")
+                        .HasDatabaseName("IX_PaymentTransactions_StoreId_EcommerceOrderId");
 
                     b.ToTable("PaymentTransactions", null, t =>
                         {
@@ -2639,6 +2648,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .WithMany("PaymentTransactions")
                         .HasForeignKey("EcommerceOrderId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");

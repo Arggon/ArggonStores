@@ -464,8 +464,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 
         var payments = await (
             from p in _db.PaymentTransactions
-            join o in _db.EcommerceOrders on p.EcommerceOrderId equals o.Id
-            where o.StoreId == storeId
+            where p.StoreId == storeId
             select p).ToListAsync(cancellationToken);
         var newPays = 0;
         foreach (var p in payments)

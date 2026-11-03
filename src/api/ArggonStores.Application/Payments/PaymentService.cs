@@ -154,6 +154,7 @@ public class PaymentService : IPaymentService
         {
             await _paymentTransactionRepository.AddAsync(new PaymentTransaction(
                 Guid.NewGuid(),
+                storeId,
                 orderId,
                 "MercadoPago",
                 order.Total,

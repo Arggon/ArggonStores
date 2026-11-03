@@ -68,7 +68,7 @@ public class OrderServicePaymentIdUnitTests
 
     private static PaymentTransaction PaidRow(EcommerceOrder order, string paymentId)
     {
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
         row.RecordProviderPayment(paymentId, PaymentStatus.Paid, "approved", DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(row);
         return row;
@@ -103,7 +103,7 @@ public class OrderServicePaymentIdUnitTests
     {
         // Security P3-4: Mark-as-Paid leaves the preference row Paid without a payment id.
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
-        var preference = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "pref-1", null, DateTime.UtcNow.AddMinutes(-5));
+        var preference = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "pref-1", null, DateTime.UtcNow.AddMinutes(-5));
         order.PaymentTransactions.Add(preference);
         var h = new Harness(order);
 
@@ -120,7 +120,7 @@ public class OrderServicePaymentIdUnitTests
     {
         // A pre-#759 row whose ProviderReference holds the MP payment id counts as a provider payment.
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "1000", null, DateTime.UtcNow.AddMinutes(-5)));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "1000", null, DateTime.UtcNow.AddMinutes(-5)));
         var h = new Harness(order);
 
         await h.Service.UpdatePaymentStatusAsync(order.Id, "2000", nameof(PaymentStatus.Paid), "approved");
@@ -161,7 +161,7 @@ public class OrderServicePaymentIdUnitTests
     public async Task TwoPaymentsAfterCancel_KeepsBothRowsAndFlagsRefundRequired()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Cancelled);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);
 
         await Assert.ThrowsAsync<PaymentAfterCancellationException>(
@@ -214,7 +214,7 @@ public class OrderServicePaymentIdUnitTests
     public async Task PendingRetry_ThenApproval_LeavesExactlyOneRowWithReference()
     {
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        var preference = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
+        var preference = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
         order.PaymentTransactions.Add(preference);
         var payments = RetryPaymentService(order, out var rows);
         var h = new Harness(order);
@@ -236,7 +236,7 @@ public class OrderServicePaymentIdUnitTests
     public async Task RejectedThenRetry_Approval_BindsRetryRow_NoRowWithoutReference()
     {
         var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed);
-        var rejected = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-10), "pref-1");
+        var rejected = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-10), "pref-1");
         rejected.RecordProviderPayment("100", PaymentStatus.Failed, "rejected", DateTime.UtcNow.AddMinutes(-9));
         order.PaymentTransactions.Add(rejected);
         var payments = RetryPaymentService(order, out _);
@@ -261,7 +261,7 @@ public class OrderServicePaymentIdUnitTests
     {
         const string providerStatus = "in_process";
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
         row.RecordProviderPayment("111", PaymentStatus.Pending, providerStatus, DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(row);
         var payments = RetryPaymentService(order, out _);
@@ -278,7 +278,7 @@ public class OrderServicePaymentIdUnitTests
     public async Task Retry_WithPendingOfflineTicket_IsAllowed()
     {
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        var ticket = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
+        var ticket = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1");
         ticket.RecordProviderPayment("111", PaymentStatus.Pending, "pending", DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(ticket);
         var payments = RetryPaymentService(order, out _);
@@ -296,8 +296,8 @@ public class OrderServicePaymentIdUnitTests
     public async Task HasPaymentInReview_FalseForUnboundOrSettledRows()
     {
         var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
-        var rejected = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-4), "pref-0");
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        var rejected = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-4), "pref-0");
         rejected.RecordProviderPayment("100", PaymentStatus.Failed, "rejected", DateTime.UtcNow.AddMinutes(-3));
         order.PaymentTransactions.Add(rejected);
         var payments = RetryPaymentService(order, out _);
@@ -311,8 +311,7 @@ public class OrderServicePaymentIdUnitTests
         // #748b Reviewer M1 / design §10.3: webhook + reconcile on the same payment id
         // serialize on LockStatusForUpdateAsync; exactly one Sale.
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(
-            Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);
 
         // Serialize transaction delegates like a row lock so the second caller observes Paid.
@@ -343,8 +342,7 @@ public class OrderServicePaymentIdUnitTests
     {
         // Security P2 / Reviewer M2: pay-A pays; pay-B reaches #759 DoubleCharge; one Sale.
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(
-            Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);
 
         await h.Service.UpdatePaymentStatusAsync(order.Id, "111", nameof(PaymentStatus.Paid), "approved");

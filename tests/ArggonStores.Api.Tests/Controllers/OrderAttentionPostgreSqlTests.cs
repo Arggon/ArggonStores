@@ -296,7 +296,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             null, null, null, null, null, null, 50m, 5m, 55m, now, status, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Attention Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
         };
         if (customerId is { } customer)
         {

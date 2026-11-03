@@ -165,7 +165,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
                 new EcommerceOrderItem(Guid.NewGuid(), ProductA, "Product MOV757A", "", 50m, 1m, 0.10m, 50m, 5m, 55m),
                 new EcommerceOrderItem(Guid.NewGuid(), ProductB, "Product MOV757B", "", 50m, 2m, 0.10m, 100m, 10m, 110m),
             ],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 165m, PaymentStatus.Pending, now, "pref-757", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 165m, PaymentStatus.Pending, now, "pref-757", null, null)],
         };
         order.MarkStockReserved();
         context.EcommerceOrders.Add(order);
