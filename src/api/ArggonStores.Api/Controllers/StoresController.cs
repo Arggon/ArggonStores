@@ -357,18 +357,22 @@ public class StoresController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
-    [RequireStore(ParameterName = "id")]
+    [RequireStore(ParameterName = "id", UniformNotFound = true)]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> GetAgreementAcceptance(Guid id)
         => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
 
     /// <summary>
     /// Exact Merchant Agreement (Terms) text this store accepted (#1064b durable medium).
-    /// Store-scoped via <see cref="RequireStoreAttribute"/> — cross-store callers get 403.
+    /// Store-scoped via <see cref="RequireStoreAttribute"/> — cross-store callers get
+    /// uniform 404 (#926 / Security P3), not 403.
     /// </summary>
     [HttpGet("{id:guid}/agreement-acceptance/terms")]
     [Authorize(Roles = "Manager")]
-    [RequireStore(ParameterName = "id")]
+    [RequireStore(ParameterName = "id", UniformNotFound = true)]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(typeof(MerchantAgreementAcceptedDocumentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MerchantAgreementAcceptedDocumentDto>> GetAcceptedTermsDocument(Guid id)
@@ -385,10 +389,12 @@ public class StoresController : ControllerBase
     /// </summary>
     [HttpPost("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
-    [RequireStore(ParameterName = "id")]
+    [RequireStore(ParameterName = "id", UniformNotFound = true)]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [StoreAccessAllow(StoreAccessAllowKind.CatalogMutate)]
     [ProducesResponseType(typeof(MerchantAgreementAcceptanceStatusDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> AcceptAgreement(
         Guid id,
         [FromBody] AcceptMerchantAgreementDto request)

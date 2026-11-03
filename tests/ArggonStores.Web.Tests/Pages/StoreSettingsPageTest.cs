@@ -542,4 +542,27 @@ public class StoreSettingsPageTest : BunitContext
         Assert.Contains("/inventory/acuerdo-aceptado", cut.Markup);
         Assert.Contains("Ver el texto que aceptaste", cut.Markup);
     }
+
+    [Fact]
+    public void MerchantAgreementSection_UnparseableVersion_ShowsHonestFallback_NotNoneCopy()
+    {
+        _stores.Setup(s => s.GetAgreementAcceptanceAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementAcceptanceStatusDto
+            {
+                CurrentTermsVersion = "draft-only",
+                AcceptedTermsVersion = "draft-only",
+                TermsAcceptedAtUtc = DateTimeOffset.Parse("2026-11-01T15:00:00Z"),
+                TermsCurrent = true,
+                DpaCurrent = true,
+                AllCurrent = true,
+            });
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Contains("merchant-agreement-version-unparseable", cut.Markup));
+        Assert.Contains("Tenemos un Acuerdo aceptado registrado", cut.Markup);
+        Assert.DoesNotContain("Todavía no hay un Acuerdo aceptado", cut.Markup);
+        Assert.Contains("/inventory/acuerdo-aceptado", cut.Markup);
+    }
+
 }

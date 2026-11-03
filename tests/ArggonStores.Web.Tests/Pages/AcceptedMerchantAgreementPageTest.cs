@@ -29,7 +29,7 @@ public class AcceptedMerchantAgreementPageTest : BunitContext
                 Locale = "es-AR",
                 Sha256 = new string('a', 64),
                 AcceptedAtUtc = DateTimeOffset.Parse("2026-11-01T15:00:00Z"),
-                BodyText = "Texto del acuerdo aceptado.\nSin marcadores de tarea ni referencias a issues.",
+                BodyText = "Texto del acuerdo aceptado.\n<script>alert(1)</script>\nSin marcadores de tarea.",
             });
 
         var auth = new Mock<IAuthState>();
@@ -52,6 +52,9 @@ public class AcceptedMerchantAgreementPageTest : BunitContext
         Assert.Contains("Texto del acuerdo aceptado.", cut.Markup);
         Assert.DoesNotContain("2026-11-02-draft-3", cut.Find("[data-testid=accepted-agreement-version-label]").TextContent);
         Assert.DoesNotContain("TODO", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        // Blazor text binding must HTML-escape the body (no MarkupString).
+        Assert.DoesNotContain("<script>alert(1)</script>", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#1064", cut.Find("[data-testid=accepted-agreement-chrome]").TextContent);
         Assert.Contains("01/11/2026", cut.Markup);
     }
