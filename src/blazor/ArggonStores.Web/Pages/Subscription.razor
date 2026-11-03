@@ -382,7 +382,7 @@
                     ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
                     : result.Message;
             }
-            else if (treatWindowClosed && string.Equals(result.Code, "window_closed", StringComparison.Ordinal))
+            else if (treatWindowClosed && string.Equals(result.Code, SelfServiceCancelErrorCodes.WindowClosed, StringComparison.Ordinal))
             {
                 _actionError = result.Message;
                 _view = "arrep-closed";

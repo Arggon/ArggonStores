@@ -121,7 +121,7 @@ public class SubscriptionBillingClientTest
         var result = await Create(api).RequestBajaAsync(Req());
 
         Assert.False(result.Ok);
-        Assert.Equal("not_eligible", result.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.NotEligible, result.Code);
         Assert.Equal("No podés darte de baja en este estado.", result.Message);
         Assert.DoesNotContain("Contacto", result.Message);
     }
@@ -138,7 +138,7 @@ public class SubscriptionBillingClientTest
         var result = await Create(api).RequestArrepentimientoAsync(Req());
 
         Assert.False(result.Ok);
-        Assert.Equal("window_closed", result.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.WindowClosed, result.Code);
         Assert.Equal("Pasaron los 10 días corridos.", result.Message);
     }
 

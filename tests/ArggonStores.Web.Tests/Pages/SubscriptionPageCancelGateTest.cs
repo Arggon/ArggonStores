@@ -174,7 +174,7 @@ public class SubscriptionPageCancelGateTest : BunitContext
             .ReturnsAsync(new SubscriptionActionResultDto
             {
                 Ok = false,
-                Code = "not_eligible",
+                Code = SelfServiceCancelErrorCodes.NotEligible,
                 Message = "No podés darte de baja en este estado.",
             });
 
@@ -198,7 +198,7 @@ public class SubscriptionPageCancelGateTest : BunitContext
             .ReturnsAsync(new SubscriptionActionResultDto
             {
                 Ok = false,
-                Code = "window_closed",
+                Code = SelfServiceCancelErrorCodes.WindowClosed,
                 Message = "Pasaron los 10 días corridos.",
             });
 
