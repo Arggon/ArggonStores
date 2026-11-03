@@ -95,6 +95,8 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
         if (take <= 0)
             return Array.Empty<Guid>();
 
+        // Call under RunAsPlatform: IsPlatform bypasses the ADR-0008 tenant filter
+        // (same pattern as ListStoreIdsForLifecycleSweepAsync / #1038).
         var query = _db.StoreSubscriptions
             .AsNoTracking()
             .Where(s =>
