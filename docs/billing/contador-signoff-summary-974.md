@@ -1,61 +1,87 @@
-# DRAFT — Resumen de sign-off para el contador (#974)
+# DRAFT — Resumen de sign-off Factura C / NC (#974)
 
-**Estado:** DRAFT — **no enviar**. Esperar OK de Gonzalo.  
-**Para:** Contador matriculado (Argentina)  
-**De:** Gonzalo (ArggonStores)  
-**Fecha borrador:** 3 de noviembre de 2026  
-**Asunto:** Resumen corto del esquema Factura C / NC de suscripciones (sign-off)
+**Estado: DRAFT — no enviar.** Esperá OK de Gonzalo antes de mandar nada.  
+**CUIT / esquema:** monotributo → Factura C por cuotas SaaS que cobra la plataforma a los dueños de tienda.  
+**Fecha borrador:** 3 de noviembre de 2026 (America/Buenos_Aires).
 
-**Origen del pedido de tareas relacionadas:** source: external AI review, pending contador sign-off.  
-Este borrador **no** modifica las afirmaciones fiscales del brief largo (`docs/billing/contador-brief-974.md`).
+Pedimos tu OK (o corrección) por sección. Firmá o marcá OK debajo de cada bloque. No inventamos derecho tributario: lo marcado `[ASSUMPTION]` / provisional es diseño nuestro a confirmar.
 
 ---
 
-## 1. Mapeo Imp* previsto (Factura C) — `[ASSUMPTION]` a confirmar
+## 1. Mapeo Imp* (Factura C) — `[ASSUMPTION]`
 
-- Emisor: CUIT monotributo (persona humana); comprobante **Factura C** (`CbteTipo` 11; NC 13 — a confirmar).
 - `Concepto = 2` (servicios) con `FchServDesde` / `FchServHasta` = período del ciclo.
-- `ImpTotal` = `ImpNeto` = fee de la banda / `AmountArs` del ciclo (cuota SaaS).
-- `ImpIVA` = **0**; **sin** `AlicIva`.
-- `ImpTotConc` = 0; `ImpOpEx` = 0 salvo indicación; `ImpTrib` = 0 en la C que emitimos.
+- `ImpTotal` = `ImpNeto` = fee de la banda / `AmountArs` del ciclo.
+- `ImpIVA` = **0**; **sin** array `AlicIva`.
+- `ImpTotConc` = 0; `ImpOpEx` = 0 salvo que indiques otra cosa; `ImpTrib` = 0 en la C que emitimos.
 - `MonId` = **PES**; `MonCotiz` = 1.
 - Una Factura C por cobro autorizado; ninguna por intentos fallidos.
+
+**OK contador (§1):** ______________________  Fecha: __________
+
+---
 
 ## 2. Regla de `CbteFch`
 
 - `CbteFch` (y fecha del QR) = **fecha de aprobación del cobro / ciclo pago verificado**.
-- **No** usar la fecha de liquidación de Mercado Pago (`PARAM_MP_SETTLEMENT_DAYS` = 10 es solo cash-arrival).
-- Ventana ARCA permitida: a menudo se cita ≈ ±10 días — **`[NO VERIFICADO]`** para este CUIT/WSFE; el contador confirma.
+- **No** usamos la fecha de liquidación de Mercado Pago (la liquidación a 10 días es solo llegada de plata).
+- Ventana ARCA permitida: a menudo se cita ≈ ±10 días — **`[NO VERIFICADO]`** para este CUIT/WSFE. Confirmá la ventana real.
 
-## 3. Política si emitimos tarde (fuera de ventana)
-
-- Alertar a ops.
-- **No** atrasar / backdatear `CbteFch`.
-- **No** sustituir por fecha de liquidación.
-- Bloquear emisión automática y seguir el runbook (modo manual / decisión ops) hasta estar otra vez en ventana o tener instrucción del contador.
-
-## 4. Runbook de notas de crédito (NC)
-
-Normativa provisional citada: RG 4540/2019 (15 días corridos; `CbtesAsoc`; mismo receptor). Pedimos confirmación escrita en el brief largo.
-
-Reglas de plata a confirmar (diseño interno; no son derecho tributario inventado):
-
-- La NC revierte **solo el fee SaaS** (mismo mapeo Imp*); **nunca** suma la comisión MP Suscripciones.
-- Parciales OK mientras el acumulado ≤ saldo de la factura; ciclo completo = saldo restante.
-- En **arrepentimiento**, la plataforma absorbe la comisión MP (ledger); no es importe ARCA.
-- Chargeback ganado por el comercio: **sin NC**. Cancelación antes de emitir: **sin factura y sin NC**.
-
-Timeout / respuesta ilegible de WSFE: no soltar `CbteNro`; reconciliar con `FECompConsultar` antes de reintentar (sin reintento a ciegas).
+**OK contador (§2):** ______________________  Fecha: __________
 
 ---
 
+## 3. Emisión tarde (SLA T+24h y fuera de ventana)
 
-## 4b. Pregunta abierta — precio unitario máximo (NO VERIFICADO)
+Propuesta operativa nuestra:
 
-Finance lee que el tope **$716.840,77** (ARCA, desde 1/08/2026) aplica solo a **venta de cosas muebles**, no a servicios SaaS. B4 (349.999) quedaría ~49% de ese tope solo en un contrafactual. **Confirmá con Legal** si el límite aplica o no a locaciones/prestaciones de servicios bajo nuestro CUIT. No tratamos eso como hecho de producto hasta tu OK.
+- Objetivo: emitir dentro de **T+24h** de la aprobación del cobro.
+- Si falla o se atrasa: alertar a ops (DLQ / alerta); **nunca** backdatear `CbteFch`.
+- Si ya estamos **fuera** de la ventana de `CbteFch` que vos confirmes: **bloquear** la emisión automática y mandar el caso a un **runbook** (ops / modo manual). No sustituimos por fecha de liquidación.
 
-## 5. Pedido
+**OK contador (§3):** ______________________  Fecha: __________
 
-Confirmá por escrito (mail o PDF) OK / correcciones sobre §§1–4. El brief completo con preguntas A/B sigue en `docs/billing/contador-brief-974.md`.
+---
 
+## 4. Estado UNKNOWN (timeout / respuesta ilegible de WSFE)
+
+Si después de persistir el `CbteNro` llega timeout o respuesta que no se puede parsear:
+
+- **No** soltamos el número (`CbteNro` se queda).
+- Pasamos a estado **Unknown** (o equivalente) hasta reconciliar.
+- Antes de cualquier reintento: `FECompUltimoAutorizado` + `FECompConsultar(PtoVta, CbteTipo, CbteNro)`. **Sin reintento a ciegas** con otro número.
+- Si ARCA autorizó → adoptamos CAE. Si rechazó / nunca llegó → según diseño: Rejected (y si nunca llegó, podemos conservar el número para auditoría y reemitir ese cobro con el **próximo** número).
+
+**OK contador (§4):** ______________________  Fecha: __________
+
+---
+
+## 5. Runbook de notas de crédito (NC)
+
+Normativa que estamos siguiendo (provisional): RG 4540/2019 — emisor original; mismo receptor; `CbtesAsoc`; **15 días corridos** del hecho que motiva la NC (cómputo exacto: ver brief B1).
+
+Reglas de plata a confirmar (diseño interno; no son afirmaciones fiscales nuevas):
+
+- La NC revierte **solo el fee SaaS** (mismo mapeo Imp*); **nunca** suma la comisión MP Suscripciones.
+- Parciales OK mientras el acumulado ≤ saldo de la factura; ciclo completo = saldo restante.
+- Arrepentimiento: la plataforma absorbe la comisión MP en ledger; no es importe ARCA.
+- Chargeback ganado por el comercio: sin NC. Cancelación antes de emitir: sin factura y sin NC.
+
+### Fuera de los 15 días (brief B4) — propuesta nuestra, pendiente de tu respuesta
+
+No improvisamos un comprobante inventado. **Propuesta operativa pendiente de tu OK (pregunta B4 del brief):**
+
+1. **No** emitir NC automática por el camino feliz si ya pasamos los 15 días corridos.
+2. Alertar a ops / Finance / Legal; abrir el caso en el runbook.
+3. Seguir **solo** la vía que vos indiques por escrito (por ejemplo: NC igual con observación, otro comprobante, o solo ajuste interno). Hasta tener esa respuesta, el sistema **bloquea** el auto-NC fuera de plazo.
+
+No afirmamos cuál de esas opciones es la correcta ante ARCA: eso lo definís vos.
+
+**OK contador (§5, incluido fuera de plazo):** ______________________  Fecha: __________
+
+---
+
+## Cierre
+
+Brief completo con preguntas A/B: `docs/billing/contador-brief-974.md`.  
 **DRAFT — hold Gonzalo — nothing sent.**
