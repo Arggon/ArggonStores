@@ -1,0 +1,70 @@
+namespace ArggonStores.Tests.Billing.Invoicing;
+
+/// <summary>#974: platform invoicing ports must not touch merchant fiscal surface.</summary>
+public class PlatformInvoicingArchitectureTests
+{
+    private static readonly string RepoRoot = Path.GetFullPath(
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+    [Fact]
+    public void ApplicationBillingInvoicing_DefinesRequiredPorts_AndForbidsMerchantFiscal()
+    {
+        var invoicingDir = Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "Invoicing");
+        Assert.True(Directory.Exists(invoicingDir), $"Missing {invoicingDir}");
+
+        var required = new[]
+        {
+            "IPlatformSubscriptionInvoiceOutbox.cs",
+            "IPlatformSubscriptionInvoicingGateway.cs",
+            "IPlatformFiscalIssuerResolver.cs",
+            "IPlatformInvoicePdfRenderer.cs",
+            "PlatformArcaQrPayloadBuilder.cs",
+        };
+        foreach (var name in required)
+            Assert.True(File.Exists(Path.Combine(invoicingDir, name)), $"Missing {name}");
+
+        var gateway = File.ReadAllText(Path.Combine(invoicingDir, "IPlatformSubscriptionInvoicingGateway.cs"));
+        Assert.Contains("RequestCaeAsync", gateway, StringComparison.Ordinal);
+        Assert.Contains("ConsultComprobanteAsync", gateway, StringComparison.Ordinal);
+        Assert.Contains("GetLastAuthorizedNumberAsync", gateway, StringComparison.Ordinal);
+
+        var forbidden = new[]
+        {
+            "IFiscalInvoicingGateway",
+            "IFiscalCredentialResolver",
+            "MerchantFiscalAuthorization",
+            "IMercadoPagoGateway",
+            "IStoreMercadoPagoResolver",
+            "WSAA",
+            "WSFE",
+            "Soap",
+            "HttpClient",
+        };
+
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(invoicingDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            foreach (var token in forbidden)
+            {
+                if (text.Contains(token, StringComparison.Ordinal))
+                    violations.Add($"{Path.GetFileName(file)}: {token}");
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "Application.Billing.Invoicing references forbidden tokens:\n  - " +
+            string.Join("\n  - ", violations));
+    }
+
+    [Fact]
+    public void SandboxFakes_Exist_ForHomologacionMatrix()
+    {
+        var sandbox = Path.Combine(RepoRoot, "tests", "ArggonStores.Api.Tests", "Billing", "Sandbox");
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformWsfeGateway.cs")));
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformFiscalIssuerResolver.cs")));
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformSubscriptionInvoiceOutbox.cs")));
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformInvoicePdfRenderer.cs")));
+    }
+}
