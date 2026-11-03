@@ -8,7 +8,12 @@ public sealed class PlatformFiscalIssuerConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<PlatformFiscalIssuer> entity)
     {
-        entity.ToTable("PlatformFiscalIssuers");
+        entity.ToTable("PlatformFiscalIssuers", tbl =>
+        {
+            tbl.HasCheckConstraint(
+                "CK_PlatformFiscalIssuers_DistinctPointOfSale",
+                "\"ManualPointOfSale\" <> \"AutomatedRecePointOfSale\"");
+        });
         entity.HasKey(i => i.Id);
         entity.Property<uint>("xmin").IsRowVersion();
 

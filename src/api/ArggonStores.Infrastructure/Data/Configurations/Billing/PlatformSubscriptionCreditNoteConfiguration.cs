@@ -23,6 +23,8 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
         entity.Property(n => n.PdfBlobUri).HasMaxLength(1024);
         entity.Property(n => n.ArcaResultCode).HasMaxLength(64);
         entity.Property(n => n.Observations).HasMaxLength(2048);
+        entity.Property(n => n.ArcaRequestXml).HasColumnType("text");
+        entity.Property(n => n.ArcaResponseXml).HasColumnType("text");
         entity.Property(n => n.Status).HasConversion<int>();
         entity.Property(n => n.IssuingMode).IsRequired().HasMaxLength(64);
         entity.Property(n => n.LegalHold).IsRequired().HasDefaultValue(false);

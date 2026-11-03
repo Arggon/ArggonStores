@@ -197,6 +197,29 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoices\" WHERE false;");
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformSubscriptionCreditNotes\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionCreditNotes\" WHERE false;");
+
+        // Security P3: explicit TRUNCATE AssertDenied for the three #974 tables.
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformFiscalIssuers\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoices\";");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionCreditNotes\";");
+
+        // Reviewer M1 / Security P2: CAE/QR column UPDATE denied; authorize DEFINER EXECUTE for app, not PUBLIC.
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Cae', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'QrJson', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'Cae', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'QrUrl', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege('public', 'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
     }
 
     [Fact]
@@ -275,6 +298,9 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("pfid", "GRANT DELETE ON \"PlatformFiscalIssuers\" TO {0};", "", "has DELETE on append-only PlatformFiscalIssuers")]
     [InlineData("psid", "GRANT DELETE ON \"PlatformSubscriptionInvoices\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionInvoices")]
     [InlineData("psnd", "GRANT DELETE ON \"PlatformSubscriptionCreditNotes\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionCreditNotes")]
+    [InlineData("pfit", "GRANT TRUNCATE ON \"PlatformFiscalIssuers\" TO {0};", "", "has TRUNCATE on PlatformFiscalIssuers")]
+    [InlineData("psit", "GRANT TRUNCATE ON \"PlatformSubscriptionInvoices\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionInvoices")]
+    [InlineData("psnt", "GRANT TRUNCATE ON \"PlatformSubscriptionCreditNotes\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionCreditNotes")]
     [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]

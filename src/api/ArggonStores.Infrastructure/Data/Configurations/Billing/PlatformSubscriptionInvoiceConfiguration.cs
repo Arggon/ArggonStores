@@ -26,6 +26,9 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
         entity.Property(i => i.PdfBlobUri).HasMaxLength(1024);
         entity.Property(i => i.ArcaResultCode).HasMaxLength(64);
         entity.Property(i => i.Observations).HasMaxLength(2048);
+        entity.Property(i => i.ArcaRequestXml).HasColumnType("text");
+        entity.Property(i => i.ArcaResponseXml).HasColumnType("text");
+        entity.Property(i => i.CreditedAmountArs).HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
         entity.Property(i => i.Status).HasConversion<int>();
         entity.Property(i => i.IssuingMode).IsRequired().HasMaxLength(64);
         entity.Property(i => i.LegalHold).IsRequired().HasDefaultValue(false);

@@ -34,6 +34,8 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
     public string? PdfBlobUri { get; private set; }
     public string? ArcaResultCode { get; private set; }
     public string? Observations { get; private set; }
+    public string? ArcaRequestXml { get; private set; }
+    public string? ArcaResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
     public string IssuingMode { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
@@ -109,8 +111,44 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 
     public void MarkRejected(string? arcaResultCode, string? observations, DateTime utcNow)
     {
+        if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Authorized credit notes are immutable; cannot reject.");
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
         CbteNro = null;
+        ArcaResultCode = arcaResultCode;
+        Observations = observations;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>In-memory authorize. Persist via DEFINER helper (fiscal columns UPDATE-revoked for app).</summary>
+    public void MarkAuthorized(
+        string cae,
+        DateOnly caeFchVto,
+        DateOnly cbteFch,
+        string? qrJson,
+        string? qrUrl,
+        DateTime utcNow,
+        string? pdfBlobUri = null,
+        string? arcaRequestXml = null,
+        string? arcaResponseXml = null,
+        string? arcaResultCode = null,
+        string? observations = null)
+    {
+        if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Credit note is already Authorized; CAE/QR are immutable.");
+        if (string.IsNullOrWhiteSpace(cae))
+            throw new DomainValidationException("Cae is required.");
+        if (CbteNro is null)
+            throw new DomainValidationException("CbteNro is required before Authorized.");
+        Status = PlatformSubscriptionInvoiceStatus.Authorized;
+        Cae = cae.Trim();
+        CaeFchVto = caeFchVto;
+        CbteFch = cbteFch;
+        QrJson = qrJson;
+        QrUrl = qrUrl;
+        PdfBlobUri = pdfBlobUri;
+        ArcaRequestXml = arcaRequestXml;
+        ArcaResponseXml = arcaResponseXml;
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);

@@ -40,6 +40,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public string? PdfBlobUri { get; private set; }
     public string? ArcaResultCode { get; private set; }
     public string? Observations { get; private set; }
+    /// <summary>ARCA request XML/body retained for fiscal keep-set (design-1003 / Legal MUST).</summary>
+    public string? ArcaRequestXml { get; private set; }
+    /// <summary>ARCA response XML/body retained for fiscal keep-set (design-1003 / Legal MUST).</summary>
+    public string? ArcaResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
     /// <summary>Snapshot of issuer IssuingMode at create.</summary>
     public string IssuingMode { get; private set; } = string.Empty;
@@ -48,6 +52,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public bool LegalHold { get; private set; }
     public DateOnly FiscalYearEnd { get; private set; }
     public DateOnly RetainUntil { get; private set; }
+    /// <summary>Sum of non-rejected/failed credit notes (durable remaining-balance hook).</summary>
+    public decimal CreditedAmountArs { get; private set; }
+
+    public decimal RemainingBalanceArs => AmountArs - CreditedAmountArs;
 
     public static PlatformSubscriptionInvoice CreatePending(
         Guid storeId,
@@ -112,6 +120,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
             LegalHold = false,
             FiscalYearEnd = fiscalYearEnd,
             RetainUntil = retainUntil,
+            CreditedAmountArs = 0m,
         };
     }
 
@@ -134,6 +143,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     /// <summary>WSFE result R: release number so the next allocate can reuse last+1.</summary>
     public void MarkRejected(string? arcaResultCode, string? observations, DateTime utcNow)
     {
+        if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Authorized invoices are immutable; cannot reject.");
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
         CbteNro = null;
         ArcaResultCode = arcaResultCode;
@@ -141,14 +152,41 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
+    public void AssertCanIssueCredit(decimal amountArs)
+    {
+        if (amountArs <= 0)
+            throw new DomainValidationException("Credit amount must be positive.");
+        if (Status != PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Credit notes require an Authorized invoice.");
+        if (amountArs > RemainingBalanceArs)
+            throw new DomainValidationException(
+                $"Credit amount {amountArs} exceeds remaining balance {RemainingBalanceArs}.");
+    }
+
+    /// <summary>Durable remaining-balance hook when a non-rejected credit note is issued.</summary>
+    public void RecordCredit(decimal amountArs, DateTime utcNow)
+    {
+        AssertCanIssueCredit(amountArs);
+        CreditedAmountArs += amountArs;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>In-memory authorize transition. Persist via DEFINER helper (column UPDATE revoked for app).</summary>
     public void MarkAuthorized(
         string cae,
         DateOnly caeFchVto,
         DateOnly cbteFch,
         string? qrJson,
         string? qrUrl,
-        DateTime utcNow)
+        DateTime utcNow,
+        string? pdfBlobUri = null,
+        string? arcaRequestXml = null,
+        string? arcaResponseXml = null,
+        string? arcaResultCode = null,
+        string? observations = null)
     {
+        if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Invoice is already Authorized; CAE/QR are immutable.");
         if (string.IsNullOrWhiteSpace(cae))
             throw new DomainValidationException("Cae is required.");
         if (CbteNro is null)
@@ -159,6 +197,20 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         CbteFch = cbteFch;
         QrJson = qrJson;
         QrUrl = qrUrl;
+        PdfBlobUri = pdfBlobUri;
+        ArcaRequestXml = arcaRequestXml;
+        ArcaResponseXml = arcaResponseXml;
+        ArcaResultCode = arcaResultCode;
+        Observations = observations;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    public void AttachArcaRequestXml(string? arcaRequestXml, DateTime utcNow)
+    {
+        if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
+            throw new DomainValidationException("Cannot change ARCA payloads after Authorized.");
+        ArcaRequestXml = arcaRequestXml;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 }
+
