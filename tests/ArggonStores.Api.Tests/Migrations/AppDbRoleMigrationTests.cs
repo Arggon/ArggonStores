@@ -187,6 +187,16 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"StoreSubscriptions\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionCharges\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionInvoiceHooks\" WHERE false;");
+
+        // #974 design §9.6: issuer SELECT-only; invoice/NC no DELETE.
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformFiscalIssuers\";") >= 0);
+        await AssertDeniedAsync(app, "INSERT INTO \"PlatformFiscalIssuers\" SELECT * FROM \"PlatformFiscalIssuers\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"PlatformFiscalIssuers\" SET \"Code\" = \"Code\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformFiscalIssuers\" WHERE false;");
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformSubscriptionInvoices\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoices\" WHERE false;");
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformSubscriptionCreditNotes\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionCreditNotes\" WHERE false;");
     }
 
     [Fact]
@@ -260,6 +270,11 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
     [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
+    [InlineData("pfii", "GRANT INSERT ON \"PlatformFiscalIssuers\" TO {0};", "", "has INSERT on append-only PlatformFiscalIssuers")]
+    [InlineData("pfiu", "GRANT UPDATE ON \"PlatformFiscalIssuers\" TO {0};", "", "has UPDATE on append-only PlatformFiscalIssuers")]
+    [InlineData("pfid", "GRANT DELETE ON \"PlatformFiscalIssuers\" TO {0};", "", "has DELETE on append-only PlatformFiscalIssuers")]
+    [InlineData("psid", "GRANT DELETE ON \"PlatformSubscriptionInvoices\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionInvoices")]
+    [InlineData("psnd", "GRANT DELETE ON \"PlatformSubscriptionCreditNotes\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionCreditNotes")]
     [InlineData("opazi", "GRANT INSERT ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has INSERT on append-only OperationalPurgeAuthorizations")]
     [InlineData("opazd", "GRANT DELETE ON \"OperationalPurgeAuthorizations\" TO {0};", "", "has DELETE on append-only OperationalPurgeAuthorizations")]
     [InlineData("efh", "GRANT INSERT ON \"__EFMigrationsHistory\" TO {0};", "", "has INSERT on append-only __EFMigrationsHistory")]

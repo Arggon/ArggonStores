@@ -1,0 +1,67 @@
+using ArggonStores.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArggonStores.Infrastructure.Data.Configurations.Billing;
+
+public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeConfiguration<PlatformSubscriptionCreditNote>
+{
+    public void Configure(EntityTypeBuilder<PlatformSubscriptionCreditNote> entity)
+    {
+        entity.ToTable("PlatformSubscriptionCreditNotes");
+        entity.HasKey(n => n.Id);
+        entity.Property<uint>("xmin").IsRowVersion();
+
+        entity.Property(n => n.Environment).IsRequired().HasMaxLength(32);
+        entity.Property(n => n.Reason).HasConversion<int>();
+        entity.Property(n => n.ExternalRefundId).HasMaxLength(128);
+        entity.Property(n => n.AmountArs).HasColumnType("numeric(18,2)");
+        entity.Property(n => n.Currency).IsRequired().HasMaxLength(3);
+        entity.Property(n => n.Cae).HasMaxLength(32);
+        entity.Property(n => n.QrJson).HasColumnType("text");
+        entity.Property(n => n.QrUrl).HasMaxLength(512);
+        entity.Property(n => n.PdfBlobUri).HasMaxLength(1024);
+        entity.Property(n => n.ArcaResultCode).HasMaxLength(64);
+        entity.Property(n => n.Observations).HasMaxLength(2048);
+        entity.Property(n => n.Status).HasConversion<int>();
+        entity.Property(n => n.IssuingMode).IsRequired().HasMaxLength(64);
+        entity.Property(n => n.LegalHold).IsRequired().HasDefaultValue(false);
+
+        entity.HasIndex(n => n.ExternalRefundId)
+            .IsUnique()
+            .HasFilter("\"ExternalRefundId\" IS NOT NULL")
+            .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ExternalRefundId");
+
+        entity.HasIndex(n => new { n.IssuerId, n.Environment, n.PtoVta, n.CbteTipo, n.CbteNro })
+            .IsUnique()
+            .HasFilter("\"CbteNro\" IS NOT NULL")
+            .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ArcaNumber");
+
+        entity.HasIndex(n => n.LegalHold)
+            .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_LegalHold");
+
+        entity.HasIndex(n => n.StoreId)
+            .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_StoreId");
+
+        entity.HasIndex(n => n.OriginalInvoiceId)
+            .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_OriginalInvoiceId");
+
+        entity.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(n => n.StoreId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<PlatformSubscriptionInvoice>()
+            .WithMany()
+            .HasForeignKey(n => n.OriginalInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<PlatformFiscalIssuer>()
+            .WithMany()
+            .HasForeignKey(n => n.IssuerId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+    }
+}

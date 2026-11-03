@@ -96,6 +96,9 @@ public class PosDbContext : DbContext
     public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
     public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
     public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
+    public DbSet<PlatformFiscalIssuer> PlatformFiscalIssuers => Set<PlatformFiscalIssuer>();
+    public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
+    public DbSet<PlatformSubscriptionCreditNote> PlatformSubscriptionCreditNotes => Set<PlatformSubscriptionCreditNote>();
     public DbSet<StoreOperationalPurgeState> StoreOperationalPurgeStates => Set<StoreOperationalPurgeState>();
     public DbSet<FiscalArchiveBillingCharge> FiscalArchiveBillingCharges => Set<FiscalArchiveBillingCharge>();
     public DbSet<FiscalArchiveBillingEvent> FiscalArchiveBillingEvents => Set<FiscalArchiveBillingEvent>();
@@ -1501,6 +1504,9 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformFiscalIssuerConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteConfiguration());
 
         // ── Retention / #1003a operational purge ─────────────────────────────
         modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());
