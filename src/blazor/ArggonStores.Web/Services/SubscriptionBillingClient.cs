@@ -8,6 +8,10 @@ namespace ArggonStores.Web.Services;
 
 public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBillingClient
 {
+    internal const string UnavailableMessage = "Esta acción todavía no está disponible.";
+    internal const string GenericFailureMessage = "No se pudo completar el trámite. Probá de nuevo en unos minutos.";
+    internal const int NoteMaxLength = 500;
+
     public async Task<PublicBillingCatalogDto> GetPublishedCatalogAsync(CancellationToken ct = default)
     {
         try
@@ -51,30 +55,50 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
     {
         try
         {
-            return await api.PostAsync<SubscriptionActionResultDto>(path, request, ct);
+            return await api.PostAsync<SubscriptionActionResultDto>(path, ClampNote(request), ct);
         }
         catch (ApiException ex) when (ex.StatusCode is 501 or 404)
         {
-            var msg = string.IsNullOrWhiteSpace(ex.ResponseBody)
-                ? "Esta acción todavía no está disponible."
-                : TryMessage(ex.ResponseBody);
-            return new SubscriptionActionResultDto { Ok = false, Message = msg };
+            // Soft fail for flag-off / stub: always Legal unavailable string (never Contacto / JSON).
+            return new SubscriptionActionResultDto { Ok = false, Message = UnavailableMessage };
         }
-        catch
+        catch (ApiException ex) when (ex.StatusCode == 409)
         {
+            var code = TryProblemCode(ex.ResponseBody);
+            var detail = TryPreferredMessage(ex.ResponseBody);
             return new SubscriptionActionResultDto
             {
                 Ok = false,
-                Message = "No se pudo completar el trámite. Probá de nuevo en unos minutos.",
+                Message = string.IsNullOrWhiteSpace(detail) ? GenericFailureMessage : detail,
+                Code = code,
             };
+        }
+        catch (ApiException ex) when (ex.StatusCode is 400 or 429 || ex.StatusCode >= 500)
+        {
+            return new SubscriptionActionResultDto { Ok = false, Message = GenericFailureMessage };
+        }
+        catch
+        {
+            return new SubscriptionActionResultDto { Ok = false, Message = GenericFailureMessage };
         }
     }
 
-    private static string TryMessage(string body)
+    /// <summary>UI + client clamp; server still enforces 500 / 400 on longer.</summary>
+    internal static SubscriptionCancelRequest ClampNote(SubscriptionCancelRequest request)
     {
-        // Prefer the action DTO message (API 501 returns this). Use the real client
-        // options so camelCase "message" binds — bare Deserialize left Message empty
-        // and the UI alert then showed the raw JSON body (QA on flag-on path).
+        if (request.Note is null)
+            return request;
+        var note = request.Note;
+        if (note.Length <= NoteMaxLength)
+            return request;
+        return request with { Note = note[..NoteMaxLength] };
+    }
+
+    private static string? TryPreferredMessage(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+
         try
         {
             var dto = JsonSerializer.Deserialize<SubscriptionActionResultDto>(body, ClientJsonSerializerOptions.Default);
@@ -98,8 +122,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
                     return title;
                 if (TryJsonString(root, "message", out var message))
                     return message;
-                // JSON object without a usable field — never dump raw JSON into the alert.
-                return "Esta acción todavía no está disponible.";
             }
         }
         catch
@@ -107,7 +129,38 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
             // ignore parse errors
         }
 
-        return body.Length > 280 ? body[..280] : body;
+        return null;
+    }
+
+    private static string? TryProblemCode(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            // ASP.NET Core puts extension members at the root ("code": "...").
+            if (TryJsonString(root, "code", out var code))
+                return code;
+
+            if (root.TryGetProperty("extensions", out var extensions)
+                && extensions.ValueKind == JsonValueKind.Object
+                && TryJsonString(extensions, "code", out var nested))
+            {
+                return nested;
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+
+        return null;
     }
 
     private static bool TryJsonString(JsonElement root, string name, out string value)
