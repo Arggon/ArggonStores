@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261103230817_AddPlatformSubscriptionInvoiceUnknown974")]
+    [Migration("20261103232100_AddPlatformSubscriptionInvoiceUnknown974")]
     partial class AddPlatformSubscriptionInvoiceUnknown974
     {
         /// <inheritdoc />
@@ -2506,6 +2506,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_StoreSubscriptions_Id_StoreId");
+
                     b.HasIndex("ExternalReference")
                         .IsUnique()
                         .HasDatabaseName("UQ_StoreSubscriptions_ExternalReference");
@@ -2582,6 +2585,65 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("StoreSubscriptionId", "CreatedAt");
 
                     b.ToTable("StoreSubscriptionEvents", (string)null);
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("HandledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("HandlingDeadlineAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("MpPreapprovalId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TramiteId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TramiteId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionCancellationRequests_TramiteId");
+
+                    b.HasIndex("StoreSubscriptionId", "StoreId");
+
+                    b.HasIndex("StoreId", "Kind", "RequestedAt")
+                        .HasDatabaseName("IX_SubscriptionCancellationRequests_Store_Kind_RequestedAt");
+
+                    b.ToTable("SubscriptionCancellationRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionCancellationRequests_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCharge", b =>
@@ -3354,6 +3416,22 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
                         .HasForeignKey("StoreSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("StoreSubscriptionId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
