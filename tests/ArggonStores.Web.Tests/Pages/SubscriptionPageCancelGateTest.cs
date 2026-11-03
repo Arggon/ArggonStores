@@ -1,13 +1,14 @@
 using ArggonStores.Shared.Billing;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
-/// #745 A: baja/arrepentimiento UI + ConsumerRightsStrip hidden unless SelfServiceCancelEnabled.
-/// Strip reappears automatically when the flag is on (Legal #1068 should).
+/// #745 A + Legal: baja/arrepentimiento UI hidden unless SelfServiceCancelEnabled;
+/// empty optional note submits; response mappings; idempotent success shows trámite.
 /// </summary>
 public class SubscriptionPageCancelGateTest : BunitContext
 {
@@ -86,10 +87,15 @@ public class SubscriptionPageCancelGateTest : BunitContext
         Assert.Contains("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.Contains("Tus derechos", cut.Markup);
         Assert.Contains("Acceso directo. Sin registración ni pasos extras.", cut.Markup);
+        Assert.Contains("Nota opcional", cut.Markup);
+        Assert.Contains($"maxlength=\"{SubscriptionBillingClient.NoteMaxLength}\"", cut.Markup);
         Assert.DoesNotContain("Etiquetas exactas", cut.Markup);
         Assert.DoesNotContain("Disp. 954/2025", cut.Markup);
         Assert.DoesNotContain("Contacto", cut.Markup);
         Assert.DoesNotContain("24 h", cut.Markup);
+        Assert.DoesNotContain("minlength", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("contanos por qué", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("!", cut.Markup);
     }
 
     [Fact]
@@ -105,5 +111,138 @@ public class SubscriptionPageCancelGateTest : BunitContext
         Assert.Contains("documento que anula o reduce esa Factura C", cut.Markup);
         Assert.DoesNotContain("Contacto", cut.Markup);
         Assert.DoesNotContain("24 h", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_EmptyNote_SubmitsSuccessfully_AndShowsTramiteId()
+    {
+        // Legal N2: Confirmar baja works with Nota opcional empty (no minlength / nudge).
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        SubscriptionCancelRequest? captured = null;
+        _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionCancelRequest, CancellationToken>((req, _) => captured = req)
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = true,
+                Message = "ok",
+                TramiteId = "TR-EMPTY-001",
+            });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Baja registrada", cut.Markup));
+        Assert.Contains("Tu trámite quedó iniciado. Código:", cut.Markup);
+        Assert.Contains("TR-EMPTY-001", cut.Markup);
+        Assert.NotNull(captured);
+        Assert.True(string.IsNullOrEmpty(captured!.Note));
+        Assert.DoesNotContain("Contacto", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_Idempotent200_ShowsSameTramiteId()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = true,
+                Message = "Baja ya registrada.",
+                TramiteId = "TR-IDEMP-9",
+            });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("TR-IDEMP-9", cut.Markup));
+        Assert.Contains("Baja registrada", cut.Markup);
+        Assert.Contains("Tu trámite quedó iniciado. Código:", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_NotEligible_ShowsAlert_StaysOnConfirm()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = false,
+                Code = SelfServiceCancelErrorCodes.NotEligible,
+                Message = "No podés darte de baja en este estado.",
+            });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("No podés darte de baja en este estado.", cut.Markup));
+        Assert.Contains("role=\"alert\"", cut.Markup);
+        Assert.Contains("Confirmar baja", cut.Markup);
+        Assert.DoesNotContain("Baja registrada", cut.Markup);
+    }
+
+    [Fact]
+    public void Arrepentimiento_WindowClosed_ShowsClosedState()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        _billing.Setup(b => b.RequestArrepentimientoAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = false,
+                Code = SelfServiceCancelErrorCodes.WindowClosed,
+                Message = "Pasaron los 10 días corridos.",
+            });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=arrepentimiento");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar arrepentimiento", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pasaron los 10 días corridos.", cut.Markup));
+        Assert.Contains("data-testid=\"arrep-closed\"", cut.Markup);
+        Assert.DoesNotContain("Arrepentimiento registrado", cut.Markup);
+        Assert.DoesNotContain("Contacto", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_OkWithoutTramiteId_DoesNotShowSuccess()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto { Ok = true, Message = "", TramiteId = null });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("El servidor aceptó el pedido pero todavía no devolvió el código de trámite.", cut.Markup));
+        Assert.DoesNotContain("Baja registrada", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_NoteCounter_AndMaxLength_Present()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+
+        var textarea = cut.Find("#baja-note");
+        Assert.Equal(SubscriptionBillingClient.NoteMaxLength.ToString(), textarea.GetAttribute("maxlength"));
+        Assert.Contains($"0 / {SubscriptionBillingClient.NoteMaxLength}", cut.Markup);
     }
 }
