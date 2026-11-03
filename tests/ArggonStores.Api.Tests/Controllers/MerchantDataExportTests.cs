@@ -9,7 +9,10 @@ using ArggonStores.Application.Export;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Export;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -449,6 +452,113 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
+    public async Task Export_WhenSuspendedWithSuspendedSince_SetsExportCompletedAt()
+    {
+        var suspendedAt = DateTime.UtcNow.AddDays(-10);
+        await SuspendStoreViaGapClockAsync(StoreA, suspendedAt);
+
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var state = await LoadPurgeStateAsync(StoreA);
+        Assert.NotNull(state);
+        Assert.NotNull(state!.ExportCompletedAt);
+        Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
+        Assert.Equal(StoreA, state.StoreId);
+    }
+
+    [Fact]
+    public async Task Export_WhenExportCompletedAtAlreadySet_KeepsFirstTimestamp()
+    {
+        var suspendedAt = DateTime.UtcNow.AddDays(-10);
+        await SuspendStoreViaGapClockAsync(StoreA, suspendedAt);
+
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        var first = (await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt;
+        Assert.NotNull(first);
+
+        await Task.Delay(20); // ensure wall clock can move
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        var second = (await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt;
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public async Task Export_ManagerOfOtherStore_DoesNotSetCallerPeerExportCompletedAt()
+    {
+        var suspendedAt = DateTime.UtcNow.AddDays(-10);
+        await SuspendStoreViaGapClockAsync(StoreA, suspendedAt);
+        await SuspendStoreViaGapClockAsync(StoreB, suspendedAt);
+
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreB, ManagerB, "Manager"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+
+        Assert.Null(await LoadPurgeStateAsync(StoreA));
+        var stateB = await LoadPurgeStateAsync(StoreB);
+        Assert.NotNull(stateB);
+        Assert.NotNull(stateB!.ExportCompletedAt);
+        Assert.Equal(StoreB, stateB.StoreId);
+    }
+
+    [Fact]
+    public async Task Export_WhenActive_DoesNotCreatePurgeStateOrUnlockGate()
+    {
+        // Trial/Active has no SuspendedSince — hook must no-op so purge still refuses.
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        Assert.Null(await LoadPurgeStateAsync(StoreA));
+    }
+
+    [Fact]
+    public async Task Export_AfterReactivateAndResuspend_ClearsStaleExportUntilNewExport()
+    {
+        var episode1 = DateTime.UtcNow.AddDays(-40);
+        var episode2 = DateTime.UtcNow.AddDays(-5);
+        await SuspendStoreViaGapClockAsync(StoreA, episode1);
+
+        using var client = _billingFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+
+        var afterFirst = await LoadPurgeStateAsync(StoreA);
+        Assert.NotNull(afterFirst!.ExportCompletedAt);
+        Assert.Equal(TruncateUtc(episode1), TruncateUtc(afterFirst.SuspendedAt));
+
+        // Simulate reactivation that clears the gap clock, then a new suspension episode
+        // via the PastDue path (Active → PastDue → ReadOnly → Suspended).
+        await ReactivateClearingSuspendedSinceAsync(StoreA);
+        Assert.NotNull((await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt); // row untouched until export/re-arm
+        await ResuspendFromActiveViaPastDueAsync(StoreA, episode2);
+
+        // Stale export still on disk for episode1 — fail closed until a new export re-arms.
+        var stale = await LoadPurgeStateAsync(StoreA);
+        Assert.NotNull(stale!.ExportCompletedAt);
+        Assert.Equal(TruncateUtc(episode1), TruncateUtc(stale.SuspendedAt));
+        Assert.False(stale.IsSameEpisode(TruncateUtc(episode2)));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        var rearmed = await LoadPurgeStateAsync(StoreA);
+        Assert.NotNull(rearmed!.ExportCompletedAt);
+        Assert.Equal(TruncateUtc(episode2), TruncateUtc(rearmed.SuspendedAt));
+        Assert.True(rearmed.IsSameEpisode(TruncateUtc(episode2)));
+        Assert.Equal(OperationalPurgeStatus.Pending, rearmed.Status);
+    }
+
+
+    [Fact]
     public async Task Export_FormatBogus_Returns400()
     {
         using var client = _factory.CreateClient();
@@ -567,6 +677,13 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
     }
 
+    private static DateTime TruncateUtc(DateTime value)
+    {
+        var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        // timestamptz stores microseconds; wall-clock DateTime has 100ns ticks.
+        return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
+
     private static void SetStatus(StoreSubscription sub, SubscriptionStatus status)
     {
         var prop = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!;
@@ -591,6 +708,72 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         prop.SetValue(sub, reason);
         var cancelledAt = typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.CancelledAt), BindingFlags.Instance | BindingFlags.Public)!;
         cancelledAt.SetValue(sub, DateTime.UtcNow);
+    }
+
+    private async Task SuspendStoreViaGapClockAsync(Guid storeId, DateTime suspendedAt)
+    {
+        await using var ctx = _fixture.CreateContext();
+        var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
+        var e1 = sub.EnterAwaitingPaymentMethodEndOfTrial(suspendedAt.AddDays(-14));
+        var e2 = sub.EnterReadOnly(suspendedAt.AddDays(-7));
+        var e3 = sub.EnterSuspended(suspendedAt);
+        ctx.StoreSubscriptionEvents.Add(e1);
+        ctx.StoreSubscriptionEvents.Add(e2);
+        ctx.StoreSubscriptionEvents.Add(e3);
+        await ctx.SaveChangesAsync();
+    }
+
+
+    private async Task ReactivateClearingSuspendedSinceAsync(Guid storeId)
+    {
+        await using var ctx = _fixture.CreateContext();
+        var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
+        // Reactivation path for Suspended is not fully wired yet; clear the sticky clock
+        // the way a correct resubscribe must (Reviewer M2 / #1140).
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, SubscriptionStatus.Active);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.SuspendedSince), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.ReadOnlySince), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.GraceStartedAt), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.AccessMode), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.GraceKind), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.CancelledAt), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.CancelReason), BindingFlags.Instance | BindingFlags.Public)!
+            .SetValue(sub, null);
+        await ctx.SaveChangesAsync();
+    }
+
+    private async Task ResuspendFromActiveViaPastDueAsync(Guid storeId, DateTime suspendedAt)
+    {
+        await using var ctx = _fixture.CreateContext();
+        var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
+        if (sub.Status != SubscriptionStatus.Active)
+            throw new InvalidOperationException($"Expected Active, got {sub.Status}.");
+        var e1 = sub.EnterPastDue(suspendedAt.AddDays(-14), suspendedAt.AddDays(-14));
+        var e2 = sub.EnterReadOnly(suspendedAt.AddDays(-7));
+        var e3 = sub.EnterSuspended(suspendedAt);
+        ctx.StoreSubscriptionEvents.Add(e1);
+        ctx.StoreSubscriptionEvents.Add(e2);
+        ctx.StoreSubscriptionEvents.Add(e3);
+        await ctx.SaveChangesAsync();
+    }
+
+    private async Task<StoreOperationalPurgeState?> LoadPurgeStateAsync(Guid storeId)
+    {
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "test-read-purge-state"))
+        {
+            return await ctx.StoreOperationalPurgeStates
+                .AsNoTracking()
+                .SingleOrDefaultAsync(s => s.StoreId == storeId);
+        }
     }
 
     private static string Token(Guid storeId, Guid userId, string role)

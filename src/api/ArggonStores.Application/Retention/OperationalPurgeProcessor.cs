@@ -68,18 +68,21 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         }
 
         // ── Gates (re-check every batch / every run) ─────────────────────────
+        // Refresh state after possible create so episode checks see the row.
+        state ??= await _repo.GetPurgeStateAsync(storeId, cancellationToken);
+
         string? gateFail = null;
         if (store.LegalHold)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.LegalHold;
-        else if ((state ?? await _repo.GetPurgeStateAsync(storeId, cancellationToken))?.ExportCompletedAt is null)
+        else if (state?.ExportCompletedAt is null)
+            gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
+        else if (suspendedSince is null || !state.IsSameEpisode(suspendedSince.Value))
+            // Fail closed: prior-episode export must not unlock a new suspension.
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (subStatus != SubscriptionStatus.Suspended && subStatus != SubscriptionStatus.Cancelled)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
         else if (eligibleAt is null || nowUtc < eligibleAt.Value)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotEligible;
-
-        // Refresh state after possible create
-        state ??= await _repo.GetPurgeStateAsync(storeId, cancellationToken);
 
         await AuditAsync(
             storeId,

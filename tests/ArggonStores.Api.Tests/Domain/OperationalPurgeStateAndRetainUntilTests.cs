@@ -17,6 +17,58 @@ public class OperationalPurgeStateAndRetainUntilTests
     }
 
     [Fact]
+    public void MarkExportCompleted_IsIdempotent_KeepsFirstTimestamp()
+    {
+        var storeId = Guid.NewGuid();
+        var first = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+        var second = first.AddHours(3);
+        var state = StoreOperationalPurgeState.CreatePending(
+            storeId, first.AddDays(-91), first.AddDays(-1), first);
+        state.MarkExportCompleted(first, first);
+        state.MarkExportCompleted(second, second);
+        Assert.Equal(first, state.ExportCompletedAt);
+        Assert.Equal(first, state.UpdatedAt);
+    }
+
+
+    [Fact]
+    public void RearmForNewEpisode_ClearsExportAndResetsPending()
+    {
+        var storeId = Guid.NewGuid();
+        var ep1 = new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc);
+        var exportAt = ep1.AddDays(5);
+        var ep2 = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        var now = ep2.AddHours(1);
+        var state = StoreOperationalPurgeState.CreatePending(storeId, ep1, ep1.AddDays(90), ep1);
+        state.MarkExportCompleted(exportAt, exportAt);
+        Assert.NotNull(state.ExportCompletedAt);
+
+        state.RearmForNewEpisode(ep2, ep2.AddDays(90), now);
+        Assert.Null(state.ExportCompletedAt);
+        Assert.Equal(ep2, state.SuspendedAt);
+        Assert.Equal(ep2.AddDays(90), state.PurgeEligibleAt);
+        Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
+        Assert.Null(state.ConsumedAuthorizationId);
+        Assert.Equal(now, state.UpdatedAt);
+        Assert.True(state.IsSameEpisode(ep2));
+        Assert.False(state.IsSameEpisode(ep1));
+    }
+
+    [Fact]
+    public void RearmForNewEpisode_OnPurged_Throws()
+    {
+        var now = DateTime.UtcNow;
+        var state = StoreOperationalPurgeState.CreatePending(Guid.NewGuid(), now.AddDays(-91), now.AddDays(-1), now);
+        state.MarkExportCompleted(now, now);
+        state.BeginArchiving(now);
+        state.MarkArchived("ArchiveVerify", "{}", now);
+        state.BeginPurging(now);
+        state.MarkPurged("Complete", "{}", now);
+        Assert.Throws<DomainValidationException>(() =>
+            state.RearmForNewEpisode(now, now.AddDays(90), now));
+    }
+
+    [Fact]
     public void StatusMachine_ArchiveThenPurge_HappyPath()
     {
         var now = DateTime.UtcNow;
