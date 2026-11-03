@@ -139,6 +139,7 @@ public class BillingArchitectureTests
         Assert.True(File.Exists(port));
         var text = File.ReadAllText(port);
         Assert.Contains("CreatePreapprovalAsync", text, StringComparison.Ordinal);
+        Assert.Contains("UpdatePreapprovalAmountAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetAuthorizedPaymentAsync", text, StringComparison.Ordinal);
         Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal); // no token params on port

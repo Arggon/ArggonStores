@@ -32,6 +32,8 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
         entity.Property(s => s.MpCardIdLast4).HasMaxLength(4);
         entity.Property(s => s.CancelReason).HasMaxLength(64);
         entity.Property(s => s.VolumeSnapshotArs).HasColumnType("numeric(18,2)");
+        entity.Property(s => s.BandDowngradeStreak).IsRequired().HasDefaultValue(0);
+        entity.Property(s => s.BandDowngradeCountedPeriodStart);
 
         entity.HasIndex(s => s.StoreId).IsUnique().HasDatabaseName("UQ_StoreSubscriptions_StoreId");
         entity.HasIndex(s => s.ExternalReference).IsUnique().HasDatabaseName("UQ_StoreSubscriptions_ExternalReference");

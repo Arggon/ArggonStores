@@ -41,4 +41,14 @@ public interface IStoreSubscriptionRepository
     /// to resolve the store; all subsequent writes use <c>RunAs(storeId)</c> (ADR-0008).
     /// </summary>
     Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(string mpPreapprovalId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Platform sweep page for the daily band job (#973 Slice 5). Excludes Cancelled.
+    /// Call under <c>RunAsPlatform</c>. Keyset OrderBy(StoreId).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListStoreIdsForBandSweepAsync(
+        Guid? afterStoreId,
+        int take,
+        CancellationToken cancellationToken = default);
 }
+

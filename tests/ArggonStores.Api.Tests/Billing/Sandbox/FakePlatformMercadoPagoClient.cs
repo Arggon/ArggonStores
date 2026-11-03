@@ -19,6 +19,10 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int CreatePreapprovalCalls { get; private set; }
     public int GetPreapprovalCalls { get; private set; }
     public int GetAuthorizedPaymentCalls { get; private set; }
+    public int UpdatePreapprovalAmountCalls { get; private set; }
+
+    /// <summary>Recorded PUT amounts for R4 / Slice 5 assertions (preapprovalId, amountArs).</summary>
+    public List<(string PreapprovalId, decimal AmountArs)> AmountUpdates { get; } = new();
 
     /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
@@ -71,6 +75,38 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             GetPreapprovalCalls++;
             return Task.FromResult(
                 _preapprovals.TryGetValue(preapprovalId, out var snap) ? ClonePreapproval(snap) : null);
+        }
+    }
+
+
+    public Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
+        string preapprovalId,
+        decimal amountArs,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
+        if (amountArs <= 0)
+            throw new ArgumentException("Amount must be positive.", nameof(amountArs));
+
+        lock (_gate)
+        {
+            UpdatePreapprovalAmountCalls++;
+            AmountUpdates.Add((preapprovalId.Trim(), amountArs));
+            if (!_preapprovals.TryGetValue(preapprovalId.Trim(), out var snap))
+                throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
+            var updated = new PlatformPreapprovalSnapshot
+            {
+                Id = snap.Id,
+                Status = snap.Status,
+                ExternalReference = snap.ExternalReference,
+                AutoRecurringAmount = amountArs,
+                CurrencyId = "ARS",
+                InitPoint = snap.InitPoint,
+            };
+            _preapprovals[snap.Id] = updated;
+            return Task.FromResult(ClonePreapproval(updated));
         }
     }
 

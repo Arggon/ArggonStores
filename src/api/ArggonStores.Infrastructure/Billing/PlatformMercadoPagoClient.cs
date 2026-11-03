@@ -176,6 +176,71 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
+
+    public async Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
+        string preapprovalId,
+        decimal amountArs,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
+        if (amountArs <= 0)
+            throw new ArgumentException("Platform MP preapproval amount must be positive.", nameof(amountArs));
+
+        var id = preapprovalId.Trim();
+        var token = RequireAccessToken();
+        // Design-972 §2.6 / Slice 5: PUT auto_recurring.transaction_amount from server plan only.
+        // SDK UpdateRequest AutoRecurring exposes TransactionAmount (CurrencyId is create-only).
+        var update = new PreapprovalUpdateRequest
+        {
+            AutoRecurring = new PreApprovalAutoRecurringUpdateRequest
+            {
+                TransactionAmount = amountArs,
+            },
+        };
+        var opts = new RequestOptions { AccessToken = token };
+
+        try
+        {
+            var updated = await _preapprovalClient.UpdateAsync(id, update, opts, cancellationToken);
+            return new PlatformPreapprovalSnapshot
+            {
+                Id = updated.Id ?? id,
+                Status = updated.Status ?? "",
+                ExternalReference = updated.ExternalReference ?? "",
+                AutoRecurringAmount = updated.AutoRecurring?.TransactionAmount ?? amountArs,
+                CurrencyId = updated.AutoRecurring?.CurrencyId ?? "ARS",
+                InitPoint = ResolveInitPoint(updated),
+            };
+        }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval amount update rate-limited (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw ToRateLimited(ex);
+        }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval amount update upstream fault (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw ToServerError(ex);
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval amount update rejected (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                id.Length);
+            throw new PlatformMercadoPagoRequestException(
+                "Mercado Pago rejected the preapproval amount update.",
+                StatusOf(ex));
+        }
+    }
+
     public async Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(
         string paymentId,
         CancellationToken cancellationToken = default)

@@ -40,6 +40,12 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string LatePaymentOnCancelled = "late-payment-on-cancelled";
         public const string RecoveredToActive = "recovered-to-active";
         public const string MpCancelled = "mp-cancelled";
+        public const string VolumeSnapshotChanged = "volume-snapshot-changed";
+        public const string BandNoticeSent = "band-notice";
+        public const string BandApplied = "band-applied";
+        public const string BandCancelled = "band-cancelled";
+        public const string MpAmountUpdated = "mp-amount-update";
+        public const string ResubscribeStarted = "resubscribe-started";
     }
 
     public static StoreSubscriptionEvent Create(

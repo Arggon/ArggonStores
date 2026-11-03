@@ -95,4 +95,38 @@ public sealed class BillingSandboxHarness
 
     public IReadOnlyList<StoreSubscriptionEvent> TickGapClocks(StoreSubscription sub) =>
         BillingSandboxFixtures.DriveGapClocks(sub, UtcNow, Options);
+
+    /// <summary>
+    /// R4 / Slice 5: notice a higher band from server volume (no client GMV). Does not PUT yet.
+    /// </summary>
+    public StoreSubscriptionEvent? NoticeBandUpgrade(
+        StoreSubscription sub,
+        Guid higherPlanId,
+        int? noticeDays = null)
+    {
+        var days = noticeDays ?? Math.Max(15, Options.BandUpgradeNoticeDays);
+        return sub.NoticeHigherBand(higherPlanId, UtcNow, UtcNow.AddDays(days));
+    }
+
+    /// <summary>
+    /// R4: after notice window, flip plan and PUT server AmountArs on the fake platform MP.
+    /// </summary>
+    public async Task<(StoreSubscriptionEvent Applied, PlatformPreapprovalSnapshot Updated)>
+        ApplyDueBandUpgradeAsync(
+            StoreSubscription sub,
+            Guid pendingPlanId,
+            decimal serverAmountArs,
+            CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(sub.MpPreapprovalId))
+            throw new InvalidOperationException("Active fixture needs MpPreapprovalId.");
+        var applied = sub.ApplyPendingBandPlan(pendingPlanId, UtcNow);
+        var updated = await PlatformMp.UpdatePreapprovalAmountAsync(
+            sub.MpPreapprovalId, serverAmountArs, ct);
+        return (applied, updated);
+    }
+
+    /// <summary>R4 downgrade: count one billing cycle at a lower band (advances period marker).</summary>
+    public bool ObserveDowngradeCycle(StoreSubscription sub, Guid lowerPlanId)
+        => sub.ObserveDowngradeCycle(lowerPlanId, Options.BandDowngradeCycles, UtcNow);
 }

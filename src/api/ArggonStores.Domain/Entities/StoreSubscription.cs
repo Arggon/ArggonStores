@@ -46,6 +46,16 @@ public sealed class StoreSubscription : ITenantScoped
     public Guid? PendingPlanId { get; private set; }
     public DateTime? BandNoticeSentAt { get; private set; }
     public DateTime? BandChangeEffectiveAt { get; private set; }
+    /// <summary>
+    /// Consecutive billing cycles observed at/below a lower band (#973 Slice 5 /
+    /// <c>PARAM_BAND_DOWNGRADE_CYCLES</c>). Reset when volume returns to current/higher.
+    /// Schema add-only — flag Data on the migration.
+    /// </summary>
+    public int BandDowngradeStreak { get; private set; }
+    /// <summary>
+    /// <see cref="CurrentPeriodStart"/> already counted toward <see cref="BandDowngradeStreak"/>.
+    /// </summary>
+    public DateTime? BandDowngradeCountedPeriodStart { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -351,6 +361,204 @@ public sealed class StoreSubscription : ITenantScoped
             Status,
             StoreSubscriptionEvent.Reasons.MpCancelled,
             nowUtc);
+    }
+
+
+    /// <summary>
+    /// Daily band job: persist server GMV snapshot + SuggestedPlanId (UI only; never drives MP amount).
+    /// </summary>
+    public StoreSubscriptionEvent? RecordVolumeSnapshot(
+        decimal volumeArs,
+        DateTime periodStartUtc,
+        DateTime periodEndUtc,
+        Guid? suggestedPlanId,
+        DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        EnsureUtc(periodStartUtc);
+        EnsureUtc(periodEndUtc);
+        if (volumeArs < 0)
+            throw new DomainValidationException("VolumeSnapshotArs cannot be negative.");
+
+        var changed = VolumeSnapshotArs != volumeArs
+            || VolumePeriodStart != periodStartUtc
+            || VolumePeriodEnd != periodEndUtc
+            || SuggestedPlanId != suggestedPlanId;
+        VolumeSnapshotArs = volumeArs;
+        VolumePeriodStart = periodStartUtc;
+        VolumePeriodEnd = periodEndUtc;
+        SuggestedPlanId = suggestedPlanId;
+        Touch(nowUtc);
+        if (!changed)
+            return null;
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            Status,
+            Status,
+            StoreSubscriptionEvent.Reasons.VolumeSnapshotChanged,
+            nowUtc,
+            payloadDigest: $"volume={volumeArs:F2};suggested={suggestedPlanId}");
+    }
+
+    /// <summary>
+    /// Lock a higher-band pending plan with notice clocks. Idempotent when the same PendingPlanId
+    /// is already set (Security P3-1: do not clear for a later lower snapshot).
+    /// </summary>
+    public StoreSubscriptionEvent? NoticeHigherBand(Guid pendingPlanId, DateTime noticeSentAtUtc, DateTime effectiveAtUtc)
+    {
+        EnsureUtc(noticeSentAtUtc);
+        EnsureUtc(effectiveAtUtc);
+        if (pendingPlanId == Guid.Empty)
+            throw new DomainValidationException("PendingPlanId is required.");
+        if (pendingPlanId == PlanId)
+            throw new DomainValidationException("PendingPlanId must differ from the current PlanId.");
+        if (effectiveAtUtc < noticeSentAtUtc)
+            throw new DomainValidationException("BandChangeEffectiveAt must be on/after BandNoticeSentAt.");
+
+        if (PendingPlanId is { } existing)
+        {
+            // Locked: keep the first higher-band notice; Manager cancel is the only unlock.
+            if (existing == pendingPlanId)
+                return null;
+            throw new DomainValidationException(
+                "A pending band change is already locked; cancel it before noticing a different plan.");
+        }
+
+        PendingPlanId = pendingPlanId;
+        BandNoticeSentAt = noticeSentAtUtc;
+        BandChangeEffectiveAt = effectiveAtUtc;
+        BandDowngradeStreak = 0;
+        BandDowngradeCountedPeriodStart = null;
+        Touch(noticeSentAtUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            Status,
+            Status,
+            StoreSubscriptionEvent.Reasons.BandNoticeSent,
+            noticeSentAtUtc,
+            payloadDigest: $"pending={pendingPlanId};effective={effectiveAtUtc:O}");
+    }
+
+    /// <summary>Manager unlock of a pending band notice (audit required).</summary>
+    public StoreSubscriptionEvent CancelPendingBand(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (PendingPlanId is null)
+            throw new DomainValidationException("No pending band change to cancel.");
+
+        var digest = $"cancelledPending={PendingPlanId}";
+        PendingPlanId = null;
+        BandNoticeSentAt = null;
+        BandChangeEffectiveAt = null;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            Status,
+            Status,
+            StoreSubscriptionEvent.Reasons.BandCancelled,
+            nowUtc,
+            payloadDigest: digest);
+    }
+
+    /// <summary>
+    /// Apply locked pending plan after the notice window. Does not call Mercado Pago —
+    /// the application layer PUTs <c>auto_recurring.transaction_amount</c> in a separate short step (Data D6).
+    /// </summary>
+    public StoreSubscriptionEvent ApplyPendingBandPlan(Guid expectedPendingPlanId, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (PendingPlanId != expectedPendingPlanId)
+            throw new DomainValidationException("PendingPlanId does not match the plan being applied.");
+        if (BandChangeEffectiveAt is null || nowUtc < BandChangeEffectiveAt.Value)
+            throw new DomainValidationException("Band notice window has not elapsed.");
+
+        var fromPlan = PlanId;
+        PlanId = expectedPendingPlanId;
+        PendingPlanId = null;
+        BandNoticeSentAt = null;
+        BandChangeEffectiveAt = null;
+        BandDowngradeStreak = 0;
+        BandDowngradeCountedPeriodStart = null;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            Status,
+            Status,
+            StoreSubscriptionEvent.Reasons.BandApplied,
+            nowUtc,
+            payloadDigest: $"fromPlan={fromPlan};toPlan={expectedPendingPlanId}");
+    }
+
+    /// <summary>
+    /// Count one billing cycle toward a lower-band downgrade when volume still maps lower.
+    /// Increments at most once per <see cref="CurrentPeriodStart"/>.
+    /// </summary>
+    public bool ObserveDowngradeCycle(Guid lowerPlanId, int requiredCycles, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (lowerPlanId == Guid.Empty || lowerPlanId == PlanId)
+            return false;
+        if (PendingPlanId is not null)
+            return false; // upgrade lock wins
+        if (CurrentPeriodStart is not { } periodStart)
+            return false;
+        if (BandDowngradeCountedPeriodStart == periodStart)
+            return false;
+
+        BandDowngradeCountedPeriodStart = periodStart;
+        BandDowngradeStreak++;
+        Touch(nowUtc);
+        if (BandDowngradeStreak < requiredCycles)
+            return false;
+
+        // Schedule downgrade for the following charge: effective immediately for apply job
+        // (amount PUT lands before next MP charge; no mid-cycle claw-back of past days).
+        PendingPlanId = lowerPlanId;
+        BandNoticeSentAt = nowUtc;
+        BandChangeEffectiveAt = nowUtc;
+        BandDowngradeStreak = 0;
+        return true;
+    }
+
+    /// <summary>Reset downgrade hysteresis when volume is at/above the current band.</summary>
+    public void ResetDowngradeStreak(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (BandDowngradeStreak == 0 && BandDowngradeCountedPeriodStart is null)
+            return;
+        BandDowngradeStreak = 0;
+        BandDowngradeCountedPeriodStart = null;
+        Touch(nowUtc);
+    }
+
+    /// <summary>
+    /// Clear a cancelled/stale MpPreapprovalId so re-subscribe can create a new hosted preapproval
+    /// on the same row (#973 PD5 / Slice 5). Allowed from Cancelled or Suspended only.
+    /// </summary>
+    public StoreSubscriptionEvent? ClearMpPreapprovalForResubscribe(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status is not (SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended))
+            throw new DomainValidationException(
+                "MpPreapprovalId can only be cleared for re-subscribe from Cancelled or Suspended.");
+        if (string.IsNullOrEmpty(MpPreapprovalId))
+            return null;
+
+        var digest = $"clearedPreapprovalLen={MpPreapprovalId.Length}";
+        MpPreapprovalId = null;
+        Touch(nowUtc);
+        return StoreSubscriptionEvent.Create(
+            StoreId,
+            Id,
+            Status,
+            Status,
+            StoreSubscriptionEvent.Reasons.ResubscribeStarted,
+            nowUtc,
+            payloadDigest: digest);
     }
 
     private void ApplyPeriod(DateTime? periodStart, DateTime? periodEnd)

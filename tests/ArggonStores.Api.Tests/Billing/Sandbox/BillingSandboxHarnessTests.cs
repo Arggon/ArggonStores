@@ -1,3 +1,5 @@
+using ArggonStores.Application.Billing;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
@@ -123,5 +125,93 @@ public class BillingSandboxHarnessTests
             .GetTypes()
             .Any(t => t.Name == "MercadoPagoOrderReconcilerUnitTests");
         Assert.True(shopperReconcilerTests);
+    }
+
+    /// <summary>
+    /// 976c row R4 — plan upgrade (and downgrade) against fake platform MP only.
+    /// Amount comes from server plan AmountArs; never client GMV (T19).
+    /// </summary>
+    [Fact]
+    public async Task R4_PlanUpgrade_ThenDowngrade_PutsServerAmountOnFakeMp()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        // B0 fee 19.999; B1 fee 44.999 (SubscriptionPlan seed catalog).
+        const decimal b0Amount = 19999m;
+        const decimal b1Amount = 44999m;
+        var (sub, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync(amountArs: b0Amount);
+        // Bind current period so downgrade cycle counting works.
+        sub.RefreshCurrentPeriod(h.UtcNow, h.UtcNow, h.UtcNow.AddMonths(1));
+
+        Assert.Equal(SubscriptionPlan.SeedIds.B0, sub.PlanId);
+
+        // Upgrade notice → wait ≥15d → apply + PUT B1 amount.
+        var notice = h.NoticeBandUpgrade(sub, SubscriptionPlan.SeedIds.B1);
+        Assert.NotNull(notice);
+        Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PendingPlanId);
+
+        h.AdvanceDays(15);
+        var (applied, updated) = await h.ApplyDueBandUpgradeAsync(
+            sub, SubscriptionPlan.SeedIds.B1, b1Amount);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.BandApplied, applied.Reason);
+        Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PlanId);
+        Assert.Null(sub.PendingPlanId);
+        Assert.Equal(b1Amount, updated.AutoRecurringAmount);
+        Assert.Contains(
+            h.PlatformMp.AmountUpdates,
+            u => u.PreapprovalId == pre.Id && u.AmountArs == b1Amount);
+
+        // Downgrade hysteresis: 2 consecutive cycles at/below lower band → pending → PUT B0.
+        sub.RefreshCurrentPeriod(h.UtcNow, h.UtcNow, h.UtcNow.AddMonths(1));
+        Assert.False(h.ObserveDowngradeCycle(sub, SubscriptionPlan.SeedIds.B0)); // streak 1
+        Assert.Null(sub.PendingPlanId);
+
+        h.AdvanceDays(30);
+        sub.RefreshCurrentPeriod(h.UtcNow, h.UtcNow, h.UtcNow.AddMonths(1));
+        Assert.True(h.ObserveDowngradeCycle(sub, SubscriptionPlan.SeedIds.B0)); // streak 2 → pending
+        Assert.Equal(SubscriptionPlan.SeedIds.B0, sub.PendingPlanId);
+
+        var (appliedDown, updatedDown) = await h.ApplyDueBandUpgradeAsync(
+            sub, SubscriptionPlan.SeedIds.B0, b0Amount);
+        Assert.Equal(SubscriptionPlan.SeedIds.B0, sub.PlanId);
+        Assert.Equal(b0Amount, updatedDown.AutoRecurringAmount);
+        Assert.Equal(2, h.PlatformMp.UpdatePreapprovalAmountCalls);
+        Assert.Equal(StoreSubscriptionEvent.Reasons.BandApplied, appliedDown.Reason);
+    }
+
+    /// <summary>
+    /// PD5: after MP auto-cancel, re-subscribe clears the stale preapproval id and enters
+    /// AwaitingPaymentMethod + BillingOnly (no PastDue grace) before a new create.
+    /// </summary>
+    [Fact]
+    public async Task Pd5_MpAutoCancel_Resubscribe_ClearsPreapproval_EntersBillingOnly()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
+        var (active, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync();
+        h.PlatformMp.CancelPreapproval(pre.Id);
+        var cancelledEvt = active.CancelFromMercadoPago(h.UtcNow);
+        Assert.NotNull(cancelledEvt);
+        Assert.Equal(SubscriptionStatus.Cancelled, active.Status);
+        Assert.Equal(SubscriptionCancelReasons.MpAutoCancel, active.CancelReason);
+        Assert.False(string.IsNullOrEmpty(active.MpPreapprovalId));
+
+        var cleared = active.ClearMpPreapprovalForResubscribe(h.UtcNow);
+        Assert.NotNull(cleared);
+        Assert.Null(active.MpPreapprovalId);
+        active.EnterAwaitingPaymentMethodBillingOnly(h.UtcNow);
+        Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, active.Status);
+        Assert.Equal(SubscriptionAccessMode.BillingOnly, active.AccessMode);
+
+        var created = await h.PlatformMp.CreatePreapprovalAsync(
+            new PlatformPreapprovalCreateRequest(
+                active.ExternalReference,
+                19999m,
+                "ARS",
+                Reason: "resubscribe",
+                PayerEmail: null,
+                BackUrl: null,
+                IdempotencyKey: $"preapproval:{active.ExternalReference}:2"));
+        active.LinkMpPreapproval(created.PreapprovalId, h.UtcNow);
+        Assert.Equal(created.PreapprovalId, active.MpPreapprovalId);
+        Assert.NotEqual(pre.Id, active.MpPreapprovalId);
     }
 }

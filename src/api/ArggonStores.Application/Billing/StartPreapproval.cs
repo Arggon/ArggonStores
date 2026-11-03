@@ -114,19 +114,27 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         if (sub is null)
             return new StartPreapprovalResult.NotFound("No hay una suscripción para esta tienda.");
 
-        // Active (or any status) with an existing preapproval → 409 (design §5.2 default).
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        // PD5 / Slice 5: Cancelled or Suspended re-subscribe clears a stale/cancelled
+        // MpPreapprovalId and enters AwaitingPaymentMethod + BillingOnly (no PastDue grace).
+        var isResubscribe = false;
+        if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
+        {
+            isResubscribe = true;
+            var cleared = sub.ClearMpPreapprovalForResubscribe(now);
+            if (cleared is not null)
+                await _subscriptions.AddEventAsync(cleared, cancellationToken);
+            if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
+                sub.EnterAwaitingPaymentMethodBillingOnly(now);
+        }
+
+        // Active (or any other status) with an existing preapproval → 409 (design §5.2 default).
         if (!string.IsNullOrEmpty(sub.MpPreapprovalId))
         {
             return new StartPreapprovalResult.Conflict(
                 "preapproval_already_linked",
                 "Esta tienda ya tiene un medio de pago de suscripción vinculado.");
-        }
-
-        // Cancelled must re-enter Awaiting/BillingOnly before starting a new preapproval
-        // so gap clocks / access stay coherent (design §8).
-        if (sub.Status == SubscriptionStatus.Cancelled)
-        {
-            sub.EnterAwaitingPaymentMethodBillingOnly(_time.GetUtcNow().UtcDateTime);
         }
 
         var plan = await _plans.GetByIdAsync(sub.PlanId, cancellationToken);
@@ -140,7 +148,11 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "Solo se admiten planes en ARS.");
         }
 
-        var idempotencyKey = $"preapproval:{sub.ExternalReference}";
+        // Resubscribe must not reuse the first-create MP idempotency key (would return the
+        // cancelled preapproval). Bound to this request's `now` so in-txn retries stay stable.
+        var idempotencyKey = isResubscribe
+            ? $"preapproval:{sub.ExternalReference}:rs:{now:yyyyMMddHHmmssfff}"
+            : $"preapproval:{sub.ExternalReference}";
         PlatformPreapprovalCreateResult created;
         try
         {
@@ -189,7 +201,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "Mercado Pago devolvió un enlace de checkout no permitido.");
         }
 
-        var now = _time.GetUtcNow().UtcDateTime;
         try
         {
             sub.LinkMpPreapproval(created.PreapprovalId, now);

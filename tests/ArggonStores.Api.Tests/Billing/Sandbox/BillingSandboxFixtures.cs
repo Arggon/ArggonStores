@@ -81,6 +81,9 @@ public static class BillingSandboxFixtures
         PastDueReadOnlyFromDay = 15,
         PastDueSuspendFromDay = 30,
         PastDueRetentionDays = 90,
+        BandUpgradeNoticeDays = 15,
+        BandDowngradeCycles = 2,
+        GmvWindowDays = 90,
     };
 
     /// <summary>
