@@ -59,6 +59,7 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     public async Task<MerchantDataExportResult> ExportAsync(
         Guid storeId,
         MerchantDataExportFormat format,
+        string actorOid,
         CancellationToken cancellationToken = default)
     {
         if (storeId == Guid.Empty)
@@ -94,8 +95,8 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 document.CashShifts.Count,
                 document.Staff.Count);
 
-            // Legal Q7 / design-1003 §13: set ExportCompletedAt from the #1023 export hook.
-            await MarkExportCompletedForPurgeAsync(storeId, now, cancellationToken).ConfigureAwait(false);
+            // Legal Q7 / design-1003 §13: set ExportCompletedAt from the #1023 export hook (#1143 DEFINER).
+            await MarkExportCompletedForPurgeAsync(storeId, now, actorOid, cancellationToken).ConfigureAwait(false);
 
             return format switch
             {
@@ -143,7 +144,11 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     /// Re-arms when <c>SuspendedAt</c> does not match the current episode so a prior
     /// export cannot unlock purge after reactivate → resuspend (Reviewer M2 on #1140).
     /// </summary>
-    private async Task MarkExportCompletedForPurgeAsync(Guid storeId, DateTime nowUtc, CancellationToken cancellationToken)
+    private async Task MarkExportCompletedForPurgeAsync(
+        Guid storeId,
+        DateTime nowUtc,
+        string actorOid,
+        CancellationToken cancellationToken)
     {
         // Episode-scoped: only Suspended/Cancelled with SuspendedSince (design-1003 Q7).
         // Active/Trial exports must not create a purge-state row or unlock the purge gate.
@@ -153,31 +158,43 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         if (sub.Status is not (SubscriptionStatus.Suspended or SubscriptionStatus.Cancelled))
             return;
 
+        var oid = (actorOid ?? string.Empty).Trim();
+        if (oid.Length == 0)
+        {
+            _logger.LogWarning(
+                "ExportCompletedAt skipped: missing actor oid. StoreId={StoreId}",
+                storeId);
+            return;
+        }
+
         var days = Math.Max(1, _retention.Value.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince.AddDays(days);
-        var state = await _purge.GetPurgeStateAsync(storeId, cancellationToken).ConfigureAwait(false);
 
-        if (state is null)
-        {
-            state = StoreOperationalPurgeState.CreatePending(
-                storeId, suspendedSince, eligibleAt, nowUtc);
-            await _purge.AddPurgeStateAsync(state, cancellationToken).ConfigureAwait(false);
-        }
-        else if (!state.IsSameEpisode(suspendedSince))
-        {
-            // Fail closed across episodes: clear ExportCompletedAt / auth / checkpoints.
-            state.RearmForNewEpisode(suspendedSince, eligibleAt, nowUtc);
-        }
-        else if (state.ExportCompletedAt is not null)
-        {
-            return; // same episode, first-write-wins
-        }
+        // #1143: DEFINER setter (create/re-arm/first-write + PlatformAudits). ActorTid is staff (Manager JWT).
+        var result = await _purge.MarkExportCompletedAsync(
+            storeId,
+            suspendedSince,
+            eligibleAt,
+            oid,
+            actorTid: "staff",
+            correlationId: Guid.NewGuid(),
+            cancellationToken).ConfigureAwait(false);
 
-        state.MarkExportCompleted(nowUtc, nowUtc);
-        await _purge.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        _logger.LogInformation(
-            "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId}",
-            storeId);
+        if (result.WasSet)
+        {
+            _logger.LogInformation(
+                "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId} Rearmed={Rearmed} AuditId={AuditId}",
+                storeId,
+                result.Rearmed,
+                result.AuditId);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "ExportCompletedAt already set for current episode (first-write wins). StoreId={StoreId} ExportCompletedAt={ExportCompletedAt}",
+                storeId,
+                result.ExportCompletedAt);
+        }
     }
 
     internal static string ToCsv(MerchantDataExportDocument doc)

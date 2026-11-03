@@ -75,6 +75,8 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     /// Re-arms the row for a new suspension episode (reactivate → resuspend).
     /// Clears <see cref="ExportCompletedAt"/> so a prior-episode export cannot unlock purge.
     /// Does not apply to an already-<see cref="OperationalPurgeStatus.Purged"/> row.
+    /// Persistence after #1143 is DEFINER-only (<c>purge_state_mark_export_completed</c> /
+    /// <c>purge_state_transition</c>); an EF <c>SaveChanges</c> must not write episode/export columns.
     /// </summary>
     public void RearmForNewEpisode(DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, DateTime utcNow)
     {
@@ -96,6 +98,8 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     /// <summary>
     /// Records the first successful merchant export for this episode (Legal Q7 / #1023).
     /// Idempotent: later calls keep the original <see cref="ExportCompletedAt"/>.
+    /// Persistence after #1143 is DEFINER-only (<c>purge_state_mark_export_completed</c>);
+    /// EF must not emit <see cref="ExportCompletedAt"/> on update (<c>AfterSaveBehavior.Ignore</c>).
     /// </summary>
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
     {

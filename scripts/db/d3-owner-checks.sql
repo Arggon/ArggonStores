@@ -7,9 +7,10 @@
 -- Optional: -v strict=1 after PR-B (#945) turns D11b, D13 and S01-S06 (API login least privilege, #949)
 -- from INFO into FAIL (strict accepts 0/1/true/false/on/off, else exit 3; the header prints "strict 0/1").
 -- -v secdef_allow='public.f(integer, text),g()' allowlists extra SECURITY DEFINER functions for S04.
--- Built-in allowlist always includes #1003b-auth mint:
+-- Built-in allowlist always includes #1003b-auth mint and #1143 export mark:
 --   purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)
--- Pass -v secdef_allow=... to add more; the mint entry is merged in either way.
+--   purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid),purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone),purge_state_transition(uuid,text,text,text,uuid)
+-- Pass -v secdef_allow=... to add more; both entries are merged in either way.
 \set ON_ERROR_STOP on
 \if :{?migrator}
 \else
@@ -41,7 +42,7 @@ DO $$BEGIN RAISE EXCEPTION 'invalid -v strict'; END$$;
 \echo 'd3-owner-checks: strict' :strict_n
 \if :{?secdef_allow}
 \else
-\set secdef_allow 'purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'
+\set secdef_allow 'purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid),purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid),purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone),purge_state_transition(uuid,text,text,text,uuid)'
 \endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
@@ -209,7 +210,7 @@ BEGIN
                   regexp_split_to_array(
                     nullif(regexp_replace(
                       current_setting('d3.secdef_allow')
-                        || ',purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
+                        || ',purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid),purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid),purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone),purge_state_transition(uuid,text,text,text,uuid)',
                       '[[:space:]]+', '', 'g'), ''),
                     ',(?![^()]*[)])')) a), '{}')));
     res := res || ARRAY[['S04 api login can execute no SECURITY DEFINER function (outside -v secdef_allow)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE sev END, coalesce(left(v_txt,400),'none'), 'none']];
