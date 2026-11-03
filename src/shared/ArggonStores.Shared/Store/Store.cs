@@ -189,6 +189,19 @@ public record MerchantAgreementAcceptanceStatusDto
 }
 
 /// <summary>
+/// Exact Merchant Agreement (Terms) text the store accepted — durable medium for Managers (#1064b).
+/// Body is the published snapshot tied to the acceptance row (version + locale + SHA-256).
+/// </summary>
+public record MerchantAgreementAcceptedDocumentDto
+{
+    public string Version { get; init; } = string.Empty;
+    public string Locale { get; init; } = string.Empty;
+    public string Sha256 { get; init; } = string.Empty;
+    public DateTimeOffset AcceptedAtUtc { get; init; }
+    public string BodyText { get; init; } = string.Empty;
+}
+
+/// <summary>
 /// Client only sends accepted=true flags and the locale shown; versions, SHA-256 and
 /// checkbox label version are server-assigned (#1004). Checkbox must start unticked in UI.
 /// </summary>

@@ -1,9 +1,9 @@
-# Material Symbols Outlined icon names the app uses. Source of truth for the
-# subset font: wwwroot/fonts/material-symbols-outlined.woff2 is generated from
-# material-symbols-outlined.full.woff2 with scripts/subset-icon-font.sh.
 # Add a name here and re-run the script whenever a new icon is used;
 # IconFontSubsetTest fails if code uses a name that is missing here.
+# Material Symbols Outlined icon names the app uses. Source of truth for the
+# material-symbols-outlined.full.woff2 with scripts/subset-icon-font.sh.
 # One name per line; blank lines and # comments are ignored.
+# subset font: wwwroot/fonts/material-symbols-outlined.woff2 is generated from
 360
 account_balance_wallet
 add
@@ -45,6 +45,7 @@ email
 error
 expand_more
 fact_check
+gavel
 gradient
 group
 history

@@ -202,6 +202,70 @@
                 }
             </div>
 
+            <div class="p-4 sm:p-6 border-t border-outline-variant/20" data-testid="merchant-agreement-section">
+                <div class="flex items-center gap-3 min-w-0 mb-4">
+                    <span class="material-symbols-outlined text-primary shrink-0">gavel</span>
+                    <div class="min-w-0 break-words">
+                        <h2 class="text-base font-semibold text-on-surface">Acuerdo con el Comercio</h2>
+                        <p class="text-sm text-on-surface-variant">Versión del Acuerdo que aceptaste para esta tienda.</p>
+                    </div>
+                </div>
+
+                @if (_agreementLoadFailed)
+                {
+                    <p class="text-sm text-error" role="alert">No pudimos cargar la versión aceptada del Acuerdo.</p>
+                }
+                else if (_agreementStatus is null)
+                {
+                    <p class="text-sm text-on-surface-variant" role="status">Cargando versión aceptada…</p>
+                }
+                else if (string.IsNullOrWhiteSpace(_agreementStatus.AcceptedTermsVersion))
+                {
+                    <p class="text-sm text-on-surface-variant" data-testid="merchant-agreement-none">
+                        Todavía no hay un Acuerdo aceptado registrado para esta tienda.
+                    </p>
+                }
+                else if (MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementStatus.AcceptedTermsVersion) is { } acceptedLabel)
+                {
+                    <div class="rounded-2xl bg-surface-container-low p-4 flex flex-col gap-2 min-w-0 break-words" data-testid="merchant-agreement-accepted">
+                        <p class="text-sm text-on-surface">
+                            <span class="font-medium">Versión que aceptaste:</span>
+                            <span data-testid="merchant-agreement-version-label">@acceptedLabel</span>
+                        </p>
+                        @if (_agreementStatus.TermsAcceptedAtUtc is { } acceptedAt)
+                        {
+                            <p class="text-sm text-on-surface-variant" data-testid="merchant-agreement-accepted-at">
+                                Aceptado el @FormatAcceptedDate(acceptedAt).
+                            </p>
+                        }
+                        <p class="text-sm">
+                            <a class="underline font-semibold text-on-surface" href="/inventory/acuerdo-aceptado" data-testid="merchant-agreement-view-link">
+                                Ver el texto que aceptaste
+                            </a>
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="rounded-2xl bg-surface-container-low p-4 flex flex-col gap-2 min-w-0 break-words" data-testid="merchant-agreement-accepted">
+                        <p class="text-sm text-on-surface-variant" data-testid="merchant-agreement-version-unparseable">
+                            Tenemos un Acuerdo aceptado registrado, pero no pudimos armar la etiqueta de esa versión.
+                        </p>
+                        @if (_agreementStatus.TermsAcceptedAtUtc is { } acceptedAtUnparsed)
+                        {
+                            <p class="text-sm text-on-surface-variant" data-testid="merchant-agreement-accepted-at">
+                                Aceptado el @FormatAcceptedDate(acceptedAtUnparsed).
+                            </p>
+                        }
+                        <p class="text-sm">
+                            <a class="underline font-semibold text-on-surface" href="/inventory/acuerdo-aceptado" data-testid="merchant-agreement-view-link">
+                                Ver el texto que aceptaste
+                            </a>
+                        </p>
+                    </div>
+                }
+            </div>
+
             <div class="flex flex-wrap justify-end gap-3 px-4 sm:px-6 py-4 border-t border-outline-variant/20">
                 <Button @ref="saveButton" Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-settings-save">
                     <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar

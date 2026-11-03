@@ -11,6 +11,13 @@ public class RequireStoreAttribute : ActionFilterAttribute
 {
     public string ParameterName { get; set; } = "storeId";
 
+    /// <summary>
+    /// When true, a store-claim ≠ route-id mismatch returns 404 instead of 403
+    /// so existence oracles stay flat (#926 / #1064b Security P3).
+    /// Missing store claim still returns Forbid (unchanged).
+    /// </summary>
+    public bool UniformNotFound { get; set; }
+
     public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
@@ -30,7 +37,9 @@ public class RequireStoreAttribute : ActionFilterAttribute
             && value is Guid parameterId
             && parameterId != storeId.Value)
         {
-            context.Result = new ForbidResult();
+            context.Result = UniformNotFound
+                ? new NotFoundResult()
+                : new ForbidResult();
             return;
         }
 

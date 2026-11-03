@@ -5,6 +5,7 @@ using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -24,6 +25,7 @@ public class StoreSettingsPageTest : BunitContext
     private readonly Mock<IQueryCacheService> _cache = new();
     private readonly Mock<IApiClient> _apiClient = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZone = new();
+    private readonly Mock<IStoreCrudService> _stores = new();
 
     public StoreSettingsPageTest()
     {
@@ -37,6 +39,8 @@ public class StoreSettingsPageTest : BunitContext
             .Returns((DateTimeOffset utc, string? format, TimeZoneInfo? zone) =>
                 TimeZoneInfo.ConvertTime(utc, zone ?? TimeZoneInfo.Utc)
                     .ToString(format ?? "dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        _stores.Setup(s => s.GetAgreementAcceptanceAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementAcceptanceStatusDto());
     }
 
     private StoreSettingsDto ConfiguredSettings() => new()
@@ -64,6 +68,8 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton(_cache.Object);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_dateTimeZone.Object);
+        Services.AddSingleton(Mock.Of<ILogger<StoreSettings>>());
+        Services.AddSingleton(_stores.Object);
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
@@ -510,4 +516,53 @@ public class StoreSettingsPageTest : BunitContext
         var saveBar = cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).ParentElement!;
         Assert.Contains("flex-wrap", saveBar.GetAttribute("class"));
     }
+
+
+    [Fact]
+    public void MerchantAgreementSection_ShowsAcceptedLabel_NotRawId_AndDurableLink()
+    {
+        _stores.Setup(s => s.GetAgreementAcceptanceAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementAcceptanceStatusDto
+            {
+                CurrentTermsVersion = "2026-11-02-draft-3",
+                AcceptedTermsVersion = "2026-11-02-draft-3",
+                TermsAcceptedAtUtc = DateTimeOffset.Parse("2026-11-01T15:00:00Z"),
+                TermsCurrent = true,
+                DpaCurrent = true,
+                AllCurrent = true,
+            });
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Contains("merchant-agreement-accepted", cut.Markup));
+        Assert.Contains("Versión del 02/11/2026 (borrador)", cut.Markup);
+        Assert.DoesNotContain(
+            "2026-11-02-draft-3",
+            cut.Find("[data-testid=merchant-agreement-version-label]").TextContent);
+        Assert.Contains("/inventory/acuerdo-aceptado", cut.Markup);
+        Assert.Contains("Ver el texto que aceptaste", cut.Markup);
+    }
+
+    [Fact]
+    public void MerchantAgreementSection_UnparseableVersion_ShowsHonestFallback_NotNoneCopy()
+    {
+        _stores.Setup(s => s.GetAgreementAcceptanceAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementAcceptanceStatusDto
+            {
+                CurrentTermsVersion = "draft-only",
+                AcceptedTermsVersion = "draft-only",
+                TermsAcceptedAtUtc = DateTimeOffset.Parse("2026-11-01T15:00:00Z"),
+                TermsCurrent = true,
+                DpaCurrent = true,
+                AllCurrent = true,
+            });
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Contains("merchant-agreement-version-unparseable", cut.Markup));
+        Assert.Contains("Tenemos un Acuerdo aceptado registrado", cut.Markup);
+        Assert.DoesNotContain("Todavía no hay un Acuerdo aceptado", cut.Markup);
+        Assert.Contains("/inventory/acuerdo-aceptado", cut.Markup);
+    }
+
 }
