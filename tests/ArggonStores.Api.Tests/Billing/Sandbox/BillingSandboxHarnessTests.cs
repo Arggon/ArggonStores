@@ -1,11 +1,13 @@
+using ArggonStores.Application.Billing;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
 /// <summary>
-/// Harness self-tests for #976b. No live MP, no Slice 3 HTTP endpoint.
-/// Proves QA can drive trial / decline / signature / duplicate / missed-reconcile
-/// fixtures without an Engineer sitting in.
+/// Harness self-tests for #976b / #745 R3. No live MP, no Slice 3 HTTP endpoint.
+/// Proves QA can drive trial / decline / signature / duplicate / missed-reconcile /
+/// baja / arrepentimiento fixtures without an Engineer sitting in.
 /// </summary>
 public class BillingSandboxHarnessTests
 {
@@ -16,7 +18,6 @@ public class BillingSandboxHarnessTests
         var sub = h.StartTrial();
         Assert.Equal(SubscriptionStatus.Trial, sub.Status);
 
-        // Jump to trial end and enter awaiting (Slice 4 gap job would do this).
         h.Clock.Advance(sub.TrialEndsAt - h.UtcNow);
         sub.EnterAwaitingPaymentMethodEndOfTrial(h.UtcNow);
         Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, sub.Status);
@@ -26,7 +27,7 @@ public class BillingSandboxHarnessTests
         h.TickGapClocks(sub);
         Assert.Equal(SubscriptionStatus.ReadOnly, sub.Status);
 
-        h.AdvanceDays(7); // day 14 from GraceStartedAt
+        h.AdvanceDays(7);
         h.TickGapClocks(sub);
         Assert.Equal(SubscriptionStatus.Suspended, sub.Status);
     }
@@ -48,7 +49,7 @@ public class BillingSandboxHarnessTests
         h.TickGapClocks(pastDue);
         Assert.Equal(SubscriptionStatus.ReadOnly, pastDue.Status);
 
-        h.AdvanceDays(15); // day 30 from GraceStartedAt
+        h.AdvanceDays(15);
         h.TickGapClocks(pastDue);
         Assert.Equal(SubscriptionStatus.Suspended, pastDue.Status);
     }
@@ -63,19 +64,13 @@ public class BillingSandboxHarnessTests
         Assert.True(h.VerifySignature(good, dataId));
         Assert.False(h.VerifySignature(h.BadSignatureHeader(dataId), dataId));
 
-        // Rotation: previous secret still accepted during overlap.
         var oldSecret = h.PlatformWebhookSecret;
         h.PreviousPlatformWebhookSecret = oldSecret;
-        // Simulate rotated secret by verifying with Previous set; Sign still uses current.
-        // Sign under the previous secret and ensure Verify accepts it while Previous is set.
         var (ts, v1) = PlatformWebhookSignature.Sign(dataId, oldSecret, h.Clock.GetUtcNow());
         var headerOld = PlatformWebhookSignature.FormatHeader(ts, v1);
         Assert.True(h.VerifySignature(headerOld, dataId));
 
-        // After overlap ends (Previous cleared), old secret is rejected.
         h.PreviousPlatformWebhookSecret = null;
-        // Re-key: treat PlatformWebhookSecret as the new one by verifying old header fails
-        // when only a different secret is configured.
         var h2 = new BillingSandboxHarness(platformWebhookSecret: "brand-new-secret");
         Assert.False(h2.VerifySignature(headerOld, dataId));
     }
@@ -93,7 +88,6 @@ public class BillingSandboxHarnessTests
         Assert.NotNull(second);
         Assert.Equal(first!.Id, second!.Id);
         Assert.Equal(2, h.PlatformMp.GetAuthorizedPaymentCalls);
-        // Still a single seeded payment — apply-layer idempotency is Slice 3 / charge unique.
         Assert.Equal(pay.Id, first.Id);
     }
 
@@ -107,7 +101,6 @@ public class BillingSandboxHarnessTests
         var pending = h.UnfetchedForReconcile(pre.Id);
         Assert.Contains(pending, p => p.Id == missed.Id);
 
-        // Reconcile-style fetch then list is empty (same as webhook would have done).
         _ = await h.PlatformMp.GetAuthorizedPaymentAsync(missed.Id);
         Assert.Empty(h.UnfetchedForReconcile(pre.Id));
     }
@@ -115,13 +108,107 @@ public class BillingSandboxHarnessTests
     [Fact]
     public void ShopperOrderReconcile_Row_PointsAtExisting748bStubs()
     {
-        // Matrix row "Reconciliation of a missed notification (#748)" for shopper orders
-        // is covered by MercadoPagoOrderReconcilerUnitTests (IMercadoPagoPaymentReader stubs).
-        // This assertion keeps the harness docs honest: subscription reconcile uses
-        // FakePlatformMercadoPagoClient; shopper-order reconcile uses the #748b fakes.
         var shopperReconcilerTests = typeof(BillingSandboxHarnessTests).Assembly
             .GetTypes()
             .Any(t => t.Name == "MercadoPagoOrderReconcilerUnitTests");
         Assert.True(shopperReconcilerTests);
+    }
+
+    // ── #745 / 976c R3 — baja + arrepentimiento on fake MP (#1090 harness style) ──
+
+    [Fact]
+    public async Task R3_Baja_CancelsPreapproval_WritesRequestLogAndTramiteId()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, pre, cancel) = await h.StartR3CancelSessionAsync();
+
+        var result = await cancel.BajaAsync(sub.StoreId, note: "  opcional  ");
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.True(ok.Response.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.Baja, sub.CancelReason);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        var snap = await h.PlatformMp.GetPreapprovalAsync(pre.Id);
+        Assert.Equal("cancelled", snap!.Status);
+
+        Assert.Single(cancel.RequestLog);
+        Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
+        Assert.Equal(SubscriptionCancelReasons.Baja, cancel.RequestLog[0].Kind);
+        Assert.Equal("opcional", cancel.RequestLog[0].Note);
+        Assert.Equal(pre.Id, cancel.RequestLog[0].MpPreapprovalId);
+        Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantBaja);
+        Assert.Contains(cancel.InvalidatedStoreIds, id => id == sub.StoreId);
+    }
+
+    [Fact]
+    public async Task R3_Baja_Idempotent_SameTramiteId_NoSecondMpCancel()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+
+        var first = Assert.IsType<RequestSelfServiceCancelResult.Ok>(await cancel.BajaAsync(sub.StoreId));
+        var second = Assert.IsType<RequestSelfServiceCancelResult.Ok>(await cancel.BajaAsync(sub.StoreId));
+
+        Assert.Equal(first.Response.TramiteId, second.Response.TramiteId);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Single(cancel.RequestLog);
+    }
+
+    [Fact]
+    public async Task R3_Arrepentimiento_WithinWindow_SetsRefundPending_CancelsPreapproval()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, pre, cancel) = await h.StartR3CancelSessionAsync();
+        cancel.SeedApprovedCharge(sub, providerPaymentId: "pay-r3-arr-1");
+
+        h.AdvanceDays(3);
+        var result = await cancel.ArrepentimientoAsync(sub.StoreId);
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, sub.CancelReason);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Equal("cancelled", (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.Status);
+        Assert.Single(cancel.RequestLog);
+        Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, cancel.RequestLog[0].Kind);
+        Assert.All(cancel.Charges, c => Assert.True(c.RefundPending));
+        Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantArrepentimiento);
+    }
+
+    [Fact]
+    public async Task R3_Arrepentimiento_After10Days_WindowClosed()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+
+        h.AdvanceDays(11);
+        var result = await cancel.ArrepentimientoAsync(sub.StoreId);
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal("window_closed", conflict.Code);
+
+        Assert.Equal(SubscriptionStatus.Active, sub.Status);
+        Assert.Equal(0, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Empty(cancel.RequestLog);
+    }
+
+    [Fact]
+    public async Task R3_Arrepentimiento_Idempotent_SameTramiteId()
+    {
+        var h = new BillingSandboxHarness(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var (sub, _, cancel) = await h.StartR3CancelSessionAsync();
+        cancel.SeedApprovedCharge(sub, "pay-r3-arr-idem");
+
+        var first = Assert.IsType<RequestSelfServiceCancelResult.Ok>(
+            await cancel.ArrepentimientoAsync(sub.StoreId));
+        var second = Assert.IsType<RequestSelfServiceCancelResult.Ok>(
+            await cancel.ArrepentimientoAsync(sub.StoreId));
+
+        Assert.Equal(first.Response.TramiteId, second.Response.TramiteId);
+        Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
+        Assert.Single(cancel.RequestLog);
     }
 }

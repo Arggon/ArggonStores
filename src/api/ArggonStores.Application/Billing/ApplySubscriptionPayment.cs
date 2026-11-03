@@ -32,6 +32,11 @@ public interface ISubscriptionBillingLedger
     Task AddChargeAsync(SubscriptionCharge charge, CancellationToken cancellationToken = default);
     Task AddHookAsync(SubscriptionInvoiceHook hook, CancellationToken cancellationToken = default);
     Task SaveAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>#745 arrepentimiento: tracked Approved charges for the subscription (under RunAs).</summary>
+    Task<IReadOnlyList<SubscriptionCharge>> ListApprovedChargesForSubscriptionAsync(
+        Guid storeSubscriptionId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>#973 Slice 3b / PD2 paid-cycle apply — charge + status + hook + event, then Invalidate after commit.</summary>
