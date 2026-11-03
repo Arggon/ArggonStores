@@ -40,6 +40,8 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string LatePaymentOnCancelled = "late-payment-on-cancelled";
         public const string RecoveredToActive = "recovered-to-active";
         public const string MpCancelled = "mp-cancelled";
+        public const string MerchantBaja = "merchant-baja";
+        public const string MerchantArrepentimiento = "merchant-arrepentimiento";
     }
 
     public static StoreSubscriptionEvent Create(

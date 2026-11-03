@@ -1,0 +1,42 @@
+using ArggonStores.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArggonStores.Infrastructure.Data.Configurations.Billing;
+
+public sealed class SubscriptionCancellationRequestConfiguration
+    : IEntityTypeConfiguration<SubscriptionCancellationRequest>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionCancellationRequest> entity)
+    {
+        entity.ToTable("SubscriptionCancellationRequests");
+        entity.HasKey(e => e.Id);
+
+        entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionCancellationRequest.KindMaxLength);
+        entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionCancellationRequest.TramiteIdMaxLength);
+        entity.Property(e => e.Note).HasMaxLength(SubscriptionCancellationRequest.NoteMaxLength);
+        entity.Property(e => e.MpPreapprovalId).HasMaxLength(128);
+        entity.Property(e => e.RequestedAt).IsRequired();
+        entity.Property(e => e.HandledAt).IsRequired();
+        entity.Property(e => e.HandlingDeadlineAt).IsRequired();
+
+        entity.HasIndex(e => e.TramiteId)
+            .IsUnique()
+            .HasDatabaseName("UQ_SubscriptionCancellationRequests_TramiteId");
+
+        entity.HasIndex(e => new { e.StoreId, e.Kind, e.RequestedAt })
+            .HasDatabaseName("IX_SubscriptionCancellationRequests_Store_Kind_RequestedAt");
+
+        entity.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(e => e.StoreId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<StoreSubscription>()
+            .WithMany()
+            .HasForeignKey(e => e.StoreSubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+    }
+}

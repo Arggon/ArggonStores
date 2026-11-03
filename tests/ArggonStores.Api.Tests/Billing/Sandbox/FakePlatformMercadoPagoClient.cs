@@ -19,6 +19,11 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int CreatePreapprovalCalls { get; private set; }
     public int GetPreapprovalCalls { get; private set; }
     public int GetAuthorizedPaymentCalls { get; private set; }
+    public int CancelPreapprovalCalls { get; private set; }
+
+    /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
+    public Exception? CancelPreapprovalFault { get; set; }
+
 
     /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
@@ -85,6 +90,39 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 return Task.FromResult<PlatformPaymentSnapshot?>(null);
             _fetchedPayments.Add(paymentId);
             return Task.FromResult<PlatformPaymentSnapshot?>(ClonePayment(snap));
+        }
+    }
+
+
+    public Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
+        string preapprovalId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(preapprovalId))
+            throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
+
+        lock (_gate)
+        {
+            CancelPreapprovalCalls++;
+            if (CancelPreapprovalFault is { } fault)
+            {
+                CancelPreapprovalFault = null;
+                throw fault;
+            }
+            if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
+            {
+                // Idempotent missing → treat as cancelled (mirrors live 404 path).
+                return Task.FromResult(new PlatformPreapprovalSnapshot
+                {
+                    Id = preapprovalId,
+                    Status = "cancelled",
+                    ExternalReference = "",
+                    AutoRecurringAmount = 0m,
+                    CurrencyId = "ARS",
+                });
+            }
+            snap.Status = "cancelled";
+            return Task.FromResult(ClonePreapproval(snap));
         }
     }
 

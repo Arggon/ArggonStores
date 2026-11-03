@@ -80,4 +80,15 @@ public sealed class SubscriptionCharge : ITenantScoped
             UpdatedAt = now,
         };
     }
+
+    /// <summary>#745 arrepentimiento: flag approved charges for refund workflow.</summary>
+    public void MarkRefundPending(DateTime utcNow)
+    {
+        if (!string.Equals(Status, "Approved", StringComparison.Ordinal))
+            throw new DomainValidationException("Only Approved charges can be marked refund-pending.");
+        if (RefundPending)
+            return;
+        RefundPending = true;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
 }
