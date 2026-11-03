@@ -5,8 +5,9 @@ namespace ArggonStores.Application.Billing;
 
 /// <summary>
 /// Pure capability matrix. No I/O. Null/unknown AccessMode under AwaitingPaymentMethod →
-/// BillingOnly / deny mutating (Security fail-closed). PastDue uses Option B ReadOnlyFromDay
-/// (#1032), not trial GraceDays.
+/// BillingOnly / deny mutating (Security fail-closed). PastDue uses Option B clocks
+/// (#1032 / design-972): full until ReadOnlyFromDay (15), Suspended caps at SuspendFromDay
+/// (30) even if Status has not yet flipped (gap-job lag soft-enforce, #973 PD3).
 /// </summary>
 public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 {
@@ -29,7 +30,7 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
             SubscriptionStatus.Active => StoreAccessCapabilities.Full(),
             SubscriptionStatus.PastDue => EvaluatePastDueGrace(sub, now),
             SubscriptionStatus.AwaitingPaymentMethod => EvaluateAwaiting(sub, now),
-            SubscriptionStatus.ReadOnly => StoreAccessCapabilities.ReadOnlyCaps(),
+            SubscriptionStatus.ReadOnly => EvaluateReadOnly(sub, now),
             SubscriptionStatus.Suspended => StoreAccessCapabilities.BillingSupportExportOnly(),
             SubscriptionStatus.Cancelled => StoreAccessCapabilities.BillingSupportExportOnly(),
             _ => StoreAccessCapabilities.BillingSupportExportOnly(),
@@ -59,6 +60,9 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
         // Inclusive threshold: full while now < GraceStartedAt + GraceDays; ReadOnly when now >= …
         if (now < graceEnd)
             return StoreAccessCapabilities.Full();
+        // Soft-enforce Suspended if past SuspendDays while Status still Awaiting (gap lag).
+        if (now >= graceStart.AddDays(_options.SuspendDays))
+            return StoreAccessCapabilities.BillingSupportExportOnly();
         return StoreAccessCapabilities.ReadOnlyCaps();
     }
 
@@ -69,8 +73,32 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
         if (sub.GraceStartedAt is not { } start)
             return StoreAccessCapabilities.ReadOnlyCaps();
 
+        // Soft-enforce Suspended caps if past SuspendFromDay while Status still PastDue
+        // (gap job lag) — design-972 §4.1 / PD3.
+        if (now >= start.AddDays(_options.PastDueSuspendFromDay))
+            return StoreAccessCapabilities.BillingSupportExportOnly();
+
         if (now < start.AddDays(_options.PastDueReadOnlyFromDay))
             return StoreAccessCapabilities.Full();
+        return StoreAccessCapabilities.ReadOnlyCaps();
+    }
+
+    private StoreAccessCapabilities EvaluateReadOnly(StoreSubscriptionView sub, DateTime now)
+    {
+        // Soft-enforce Suspended when clocks say so but Status has not flipped yet.
+        if (sub.GraceStartedAt is { } start && sub.GraceKindRaw is int raw
+            && Enum.IsDefined(typeof(SubscriptionGraceKind), raw))
+        {
+            var suspendDay = (SubscriptionGraceKind)raw switch
+            {
+                SubscriptionGraceKind.EndOfTrial => _options.SuspendDays,
+                SubscriptionGraceKind.PastDue => _options.PastDueSuspendFromDay,
+                _ => (int?)null,
+            };
+            if (suspendDay is int d && now >= start.AddDays(d))
+                return StoreAccessCapabilities.BillingSupportExportOnly();
+        }
+
         return StoreAccessCapabilities.ReadOnlyCaps();
     }
 }

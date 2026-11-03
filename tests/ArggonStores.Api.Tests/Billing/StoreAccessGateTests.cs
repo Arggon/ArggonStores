@@ -388,6 +388,134 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         Assert.False(doc.RootElement.GetProperty("subscriptionsEnabled").GetBoolean());
     }
 
+
+    // --- #973 PD3: PastDue path through existing Slice 2 gate ---
+
+    [Fact]
+    public async Task T_pd3_1_PastDue_InsideReadOnlyFromDay_PutProduct_Not403()
+    {
+        // Full access until day 15 (Option B). GraceStartedAt = now.
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.PastDue,
+            graceKind: SubscriptionGraceKind.PastDue);
+        using var client = AuthedClient();
+        var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task T_pd3_2_PastDue_PastReadOnlyFromDay_PutProduct_403_BillingOk()
+    {
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.PastDue,
+            graceKind: SubscriptionGraceKind.PastDue,
+            graceStartedAt: DateTime.UtcNow.AddDays(-15));
+        using var client = AuthedClient();
+        var put = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+        await AssertStoreAccessDeniedAsync(put);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/billing/resubscribe-stub", content: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/products/{ProductId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task T_pd3_3_PastDue_PastSuspendFromDay_SoftSuspended_CatalogGet403_BillingOk()
+    {
+        // Soft-enforce Suspended caps while Status still PastDue (gap-job lag).
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.PastDue,
+            graceKind: SubscriptionGraceKind.PastDue,
+            graceStartedAt: DateTime.UtcNow.AddDays(-30));
+        using var client = AuthedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/products/{ProductId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/access")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+    }
+
+    [Fact]
+    public async Task T_pd3_4_ReadOnly_FromPastDue_BillingAndExportReachable()
+    {
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.ReadOnly,
+            graceKind: SubscriptionGraceKind.PastDue,
+            graceStartedAt: DateTime.UtcNow.AddDays(-16));
+        using var client = AuthedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/billing/resubscribe-stub", content: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/products/{ProductId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task T_pd3_5_Suspended_BlocksCatalog_AllowsBillingSupportExport()
+    {
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.Suspended,
+            graceKind: SubscriptionGraceKind.PastDue,
+            graceStartedAt: DateTime.UtcNow.AddDays(-40));
+        using var client = AuthedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/products/{ProductId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/billing/resubscribe-stub", content: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/reports?from=2026-01-01&to=2026-01-31")).StatusCode);
+    }
+
+    [Fact]
+    public async Task T_pd3_6_StoreIsolation_SuspendedStoreA_DoesNotBlockActiveStoreB()
+    {
+        var storeB = Guid.Parse("97320011-0000-4000-8000-000000000011");
+        var managerB = Guid.Parse("97320012-0000-4000-8000-000000000012");
+        var categoryB = Guid.Parse("97320013-0000-4000-8000-000000000013");
+        var productB = Guid.Parse("97320014-0000-4000-8000-000000000014");
+
+        await new TestDataBuilder()
+            .WithStore(storeB, "Gate Store B", "2 Gate St", "gate-973-pd3-b")
+            .WithUser(managerB, "gateMgrB", "Test123!", "Gate Manager B", UserRole.Manager, storeB)
+            .WithCategory(categoryB, "Gate Cat B", ownerStoreId: storeB)
+            .WithProduct(productB, "GATE-B-001", "Gate Product B", UnitType.Unit, 0.21m, categoryB, ownerStoreId: storeB)
+            .WithStoreProduct(storeB, productB)
+            .WithInventory(storeB, productB, 10)
+            .WithPrice(storeB, productB, 100m)
+            .SaveAsync(_fixture.ConnectionString);
+
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.Suspended,
+            graceKind: SubscriptionGraceKind.PastDue,
+            graceStartedAt: DateTime.UtcNow.AddDays(-40));
+        await SeedSubscriptionForStoreAsync(
+            storeB,
+            SubscriptionStatus.Active);
+
+        using var clientA = AuthedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await clientA.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody())).StatusCode);
+
+        using var clientB = _factory.CreateClient();
+        clientB.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(storeB, managerB, "Manager"));
+        var putB = await clientB.PutAsJsonAsync($"/api/products/{productB}", new UpdateProductRequest
+        {
+            Barcode = "GATE-B-001",
+            Name = "Gate Product B Updated",
+            CategoryId = categoryB,
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            Price = 100m,
+        });
+        Assert.NotEqual(HttpStatusCode.Forbidden, putB.StatusCode);
+
+        // Tenant isolation: store A token must not read store B's product as own catalog.
+        var cross = await clientA.GetAsync($"/api/products/{productB}");
+        Assert.True(
+            cross.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
+            $"expected 404/403 for cross-tenant product, got {cross.StatusCode}");
+    }
+
     private static string GenerateTestTokenWithoutStore(Guid userId, string role)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
@@ -445,20 +573,30 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         await context.SaveChangesAsync();
     }
 
-    private async Task SeedSubscriptionAsync(
+    private Task SeedSubscriptionAsync(
         SubscriptionStatus status,
-        SubscriptionAccessMode? accessMode = null)
+        SubscriptionAccessMode? accessMode = null,
+        SubscriptionGraceKind? graceKind = null,
+        DateTime? graceStartedAt = null) =>
+        SeedSubscriptionForStoreAsync(StoreId, status, accessMode, graceKind, graceStartedAt);
+
+    private async Task SeedSubscriptionForStoreAsync(
+        Guid storeId,
+        SubscriptionStatus status,
+        SubscriptionAccessMode? accessMode = null,
+        SubscriptionGraceKind? graceKind = null,
+        DateTime? graceStartedAt = null)
     {
         // Options-only fixture context (no ITenantContext) — StoreSubscription is
         // ITenantScoped; do not seed via the fail-closed factory PosDbContext.
         await using var db = _fixture.CreateContext();
-        var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
+        var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == storeId);
         if (existing is not null)
             db.StoreSubscriptions.Remove(existing);
         await db.SaveChangesAsync();
 
         var now = DateTime.UtcNow;
-        var sub = StoreSubscription.CreateTrial(StoreId, now, SubscriptionPlan.SeedIds.B0);
+        var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
         SetProp(sub, nameof(StoreSubscription.Status), status);
         // AccessMode CHECK: only when AwaitingPaymentMethod.
         if (status == SubscriptionStatus.AwaitingPaymentMethod)
@@ -466,8 +604,12 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         else
             SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
 
-        if (status is SubscriptionStatus.PastDue or SubscriptionStatus.AwaitingPaymentMethod)
-            SetProp(sub, nameof(StoreSubscription.GraceStartedAt), now);
+        if (graceStartedAt is not null
+            || status is SubscriptionStatus.PastDue or SubscriptionStatus.AwaitingPaymentMethod or SubscriptionStatus.ReadOnly or SubscriptionStatus.Suspended)
+            SetProp(sub, nameof(StoreSubscription.GraceStartedAt), graceStartedAt ?? now);
+
+        if (graceKind is not null)
+            SetProp(sub, nameof(StoreSubscription.GraceKind), graceKind);
 
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();
@@ -475,7 +617,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         if (_factory is not null)
         {
             using var scope = _factory.Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(storeId);
         }
     }
 

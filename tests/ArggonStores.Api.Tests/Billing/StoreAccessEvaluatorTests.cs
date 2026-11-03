@@ -170,5 +170,56 @@ public class StoreAccessEvaluatorTests
         Assert.True(caps.CanBrowseStorefront);
         Assert.True(caps.CanExport);
     }
+
+    [Fact]
+    public void T_eval_10_PastDue_AtOrAfterSuspendFromDay_BillingSupportExportOnly()
+    {
+        // design-972 / PD3: soft-enforce Suspended caps if gap job lags past day 30.
+        var start = Utc(2026, 1, 1);
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.PastDue,
+            null,
+            graceStartedAt: start,
+            trialEndsAt: start,
+            graceKindRaw: (int)SubscriptionGraceKind.PastDue);
+        var caps = Create().Evaluate(view, start.AddDays(30));
+        Assert.False(caps.CanMutateCatalog);
+        Assert.False(caps.CanBrowseStorefront);
+        Assert.True(caps.CanUseBilling);
+        Assert.True(caps.CanExport);
+        Assert.True(caps.CanUseSupport);
+    }
+
+    [Fact]
+    public void T_eval_11_ReadOnly_PastDueClock_PastSuspend_SoftSuspendedCaps()
+    {
+        var start = Utc(2026, 1, 1);
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.ReadOnly,
+            null,
+            graceStartedAt: start,
+            trialEndsAt: start,
+            graceKindRaw: (int)SubscriptionGraceKind.PastDue);
+        var caps = Create().Evaluate(view, start.AddDays(30));
+        Assert.False(caps.CanBrowseStorefront);
+        Assert.True(caps.CanUseBilling);
+        Assert.True(caps.CanExport);
+    }
+
+    [Fact]
+    public void T_eval_12_ReadOnly_PastDueClock_BeforeSuspend_StillReadOnlyCaps()
+    {
+        var start = Utc(2026, 1, 1);
+        var view = StoreSubscriptionView.FromRaw(
+            SubscriptionStatus.ReadOnly,
+            null,
+            graceStartedAt: start,
+            trialEndsAt: start,
+            graceKindRaw: (int)SubscriptionGraceKind.PastDue);
+        var caps = Create().Evaluate(view, start.AddDays(20));
+        Assert.False(caps.CanMutateCatalog);
+        Assert.True(caps.CanBrowseStorefront);
+        Assert.True(caps.CanUseBilling);
+    }
 }
 
