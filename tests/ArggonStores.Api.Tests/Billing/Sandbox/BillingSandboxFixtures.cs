@@ -37,6 +37,26 @@ public static class BillingSandboxFixtures
     }
 
     /// <summary>
+    /// Active + primer contrato oneroso (<see cref="StoreSubscription.CurrentPeriodStart"/>)
+    /// + linked preapproval via <see cref="StoreSubscription.LinkMpPreapproval"/> (#745 R3).
+    /// </summary>
+    public static StoreSubscription ActivePaidWithPreapproval(
+        DateTime trialStartedAtUtc,
+        string preapprovalId,
+        DateTime? periodStartUtc = null,
+        Guid? storeId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        var sub = Trial(trialStartedAtUtc, storeId);
+        sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
+        var activatedAt = EnsureUtc(sub.TrialEndsAt.AddDays(1));
+        var periodStart = EnsureUtc(periodStartUtc ?? activatedAt);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, periodStart, periodStart.AddMonths(1));
+        sub.LinkMpPreapproval(preapprovalId, activatedAt);
+        return sub;
+    }
+
+    /// <summary>
     /// Active store with a bound sandbox preapproval id.
     /// MpPreapprovalId set via reflection until Slice 3 BindPreapproval.
     /// </summary>

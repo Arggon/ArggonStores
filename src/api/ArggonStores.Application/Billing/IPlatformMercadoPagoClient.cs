@@ -18,4 +18,11 @@ public interface IPlatformMercadoPagoClient
     Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(
         string paymentId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cancel a platform preapproval (PUT status=cancelled). Idempotent when already cancelled.
+    /// </summary>
+    Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
+        string preapprovalId,
+        CancellationToken cancellationToken = default);
 }

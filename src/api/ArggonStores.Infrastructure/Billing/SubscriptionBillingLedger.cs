@@ -23,4 +23,13 @@ public sealed class SubscriptionBillingLedger : ISubscriptionBillingLedger
 
     public Task SaveAsync(CancellationToken cancellationToken = default) =>
         _db.SaveChangesAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<SubscriptionCharge>> ListApprovedChargesForSubscriptionAsync(
+        Guid storeSubscriptionId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.SubscriptionCharges
+            .Where(c => c.StoreSubscriptionId == storeSubscriptionId && c.Status == "Approved")
+            .ToListAsync(cancellationToken);
+    }
 }
