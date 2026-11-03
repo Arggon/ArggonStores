@@ -60,16 +60,14 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         var retentionDays = Math.Max(1, _options.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince?.AddDays(retentionDays);
 
-        // Ensure purge state row exists (idempotent create) — skip on dry-run (no state transitions).
+        // Ensure purge state row exists (DEFINER create) — skip on dry-run (no state transitions).
         if (state is null && suspendedSince is { } sus && !dryRun)
         {
-            state = StoreOperationalPurgeState.CreatePending(storeId, sus, sus.AddDays(retentionDays), nowUtc);
-            await _repo.AddPurgeStateAsync(state, cancellationToken);
+            await _repo.EnsurePendingAsync(storeId, sus, sus.AddDays(retentionDays), cancellationToken);
+            state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
         }
 
         // ── Gates (re-check every batch / every run) ─────────────────────────
-        // Refresh state after possible create so episode checks see the row.
-        state ??= await _repo.GetPurgeStateAsync(storeId, cancellationToken);
 
         string? gateFail = null;
         if (store.LegalHold)
@@ -107,7 +105,11 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         {
             // Dry-run: audit only — no MarkFailed (Security P3: no state transitions).
             if (!dryRun && state is not null && state.Status != OperationalPurgeStatus.Failed && state.Status != OperationalPurgeStatus.Purged)
-                state.MarkFailed(OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc);
+            {
+                await TransitionAsync(
+                    storeId, state, "mark_failed",
+                    OperationalPurgeStepAudit.Steps.GateCheck, null, null, nowUtc, cancellationToken);
+            }
             await _repo.SaveChangesAsync(cancellationToken);
             return;
         }
@@ -181,7 +183,9 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
                 return;
             }
 
-            state.RecordAuthorizationConsumed(auth.Id, nowUtc);
+            await TransitionAsync(
+                storeId, state, "record_authorization_consumed",
+                null, null, auth.Id, nowUtc, cancellationToken);
             await AuditAsync(
                 storeId,
                 OperationalPurgeStepAudit.Steps.AuthorizationConsume,
@@ -243,7 +247,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         Guid correlationId,
         CancellationToken cancellationToken)
     {
-        state.BeginArchiving(nowUtc);
+        await TransitionAsync(storeId, state, "begin_archiving", null, null, null, nowUtc, cancellationToken);
         await _repo.SaveChangesAsync(cancellationToken);
 
         var fiscalYearEnd = ResolveFiscalYearEnd(nowUtc);
@@ -285,12 +289,16 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         if (!verified)
         {
-            state.MarkFailed(OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), nowUtc);
+            await TransitionAsync(
+                storeId, state, "mark_failed",
+                OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), null, nowUtc, cancellationToken);
             await _repo.SaveChangesAsync(cancellationToken);
             return false;
         }
 
-        state.MarkArchived(OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), nowUtc);
+        await TransitionAsync(
+            storeId, state, "mark_archived",
+            OperationalPurgeStepAudit.Steps.ArchiveVerify, JsonSerializer.Serialize(archiveCounts), null, nowUtc, cancellationToken);
         await _repo.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -305,7 +313,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
     {
         if (state.Status == OperationalPurgeStatus.Archived)
         {
-            state.BeginPurging(nowUtc);
+            await TransitionAsync(storeId, state, "begin_purging", null, null, null, nowUtc, cancellationToken);
             await _repo.SaveChangesAsync(cancellationToken);
         }
 
@@ -334,7 +342,7 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
                 if (!result.GatePassed)
                 {
                     var step = OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table;
-                    state.MarkFailed(step, null, nowUtc);
+                    await TransitionAsync(storeId, state, "mark_failed", step, null, null, nowUtc, cancellationToken);
                     await AuditAsync(
                         storeId,
                         OperationalPurgeStepAudit.Steps.GateCheck,
@@ -356,7 +364,9 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
             deleteTotals[table] = totalForTable;
             var doneStep = OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + table;
-            state.Checkpoint(doneStep, JsonSerializer.Serialize(deleteTotals), nowUtc);
+            await TransitionAsync(
+                storeId, state, "checkpoint",
+                doneStep, JsonSerializer.Serialize(deleteTotals), null, nowUtc, cancellationToken);
             await AuditAsync(
                 storeId,
                 doneStep,
@@ -373,7 +383,9 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         var tombstoneGate = await _repo.LockStoreAndEvaluateGatesAsync(storeId, retentionDays, nowUtc, cancellationToken);
         if (tombstoneGate is not null)
         {
-            state.MarkFailed(OperationalPurgeStepAudit.Steps.Tombstone, null, nowUtc);
+            await TransitionAsync(
+                storeId, state, "mark_failed",
+                OperationalPurgeStepAudit.Steps.Tombstone, null, null, nowUtc, cancellationToken);
             await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false, tombstoneGate, false, cancellationToken);
             await _repo.SaveChangesAsync(cancellationToken);
             return;
@@ -383,7 +395,9 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         await _repo.TombstoneStoreAsync(storeId, cancellationToken);
         await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.Tombstone, null, nowUtc, correlationId, true, null, false, cancellationToken);
 
-        state.MarkPurged(OperationalPurgeStepAudit.Steps.Complete, JsonSerializer.Serialize(deleteTotals), nowUtc);
+        await TransitionAsync(
+            storeId, state, "mark_purged",
+            OperationalPurgeStepAudit.Steps.Complete, JsonSerializer.Serialize(deleteTotals), null, nowUtc, cancellationToken);
         await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.Complete, JsonSerializer.Serialize(deleteTotals), nowUtc, correlationId, true, null, false, cancellationToken);
         await _repo.SaveChangesAsync(cancellationToken);
 
@@ -391,6 +405,53 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             "Operational purge completed for store {StoreId}; correlation {CorrelationId}",
             storeId,
             correlationId);
+    }
+
+
+    /// <summary>
+    /// Persist via DEFINER then keep the in-memory snapshot in sync for control flow.
+    /// Domain methods validate locally; SQL re-validates under the migrator role.
+    /// </summary>
+    private async Task TransitionAsync(
+        Guid storeId,
+        StoreOperationalPurgeState state,
+        string action,
+        string? lastStep,
+        string? countsJson,
+        Guid? authorizationId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        // Local validate first (same rules as SQL) so tests get DomainValidationException shapes.
+        switch (action)
+        {
+            case "begin_archiving":
+                state.BeginArchiving(nowUtc);
+                break;
+            case "mark_archived":
+                state.MarkArchived(lastStep!, countsJson, nowUtc);
+                break;
+            case "begin_purging":
+                state.BeginPurging(nowUtc);
+                break;
+            case "mark_purged":
+                state.MarkPurged(lastStep!, countsJson, nowUtc);
+                break;
+            case "mark_failed":
+                state.MarkFailed(lastStep!, countsJson, nowUtc);
+                break;
+            case "checkpoint":
+                state.Checkpoint(lastStep!, countsJson, nowUtc);
+                break;
+            case "record_authorization_consumed":
+                state.RecordAuthorizationConsumed(authorizationId!.Value, nowUtc);
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown purge state action '{action}'.");
+        }
+
+        await _repo.ApplyTransitionAsync(
+            storeId, action, lastStep, countsJson, authorizationId, cancellationToken);
     }
 
     private static DateOnly ResolveFiscalYearEnd(DateTime nowUtc)

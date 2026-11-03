@@ -5,9 +5,10 @@ using Npgsql;
 namespace ArggonStores.Tests.Retention;
 
 /// <summary>
-/// #1143 — ExportCompletedAt only via purge_state_mark_export_completed (SECURITY DEFINER):
-/// deny forge, setter+audit once, second no-op, concurrent one set/one audit, GUC mismatch,
-/// episode re-arm, #1140 first-write semantics preserved.
+/// #1143 — StoreOperationalPurgeStates writes only via DEFINER helpers:
+/// deny forge INSERT/UPDATE (export/episode/status), setter+audit once, second no-op,
+/// concurrent one set/one audit, GUC mismatch, episode re-arm, SuspendedAt-rebind denied,
+/// #1140 first-write semantics preserved.
 /// </summary>
 public class ExportCompletedAtDefiner1143Tests
     : IClassFixture<PostgreSqlDatabaseFixture<ExportCompletedAtDefiner1143Tests>>, IAsyncLifetime
@@ -141,6 +142,95 @@ public class ExportCompletedAtDefiner1143Tests
                    SET "ExportCompletedAt" = now()
                  WHERE "StoreId" = '{StoreId}';
                 """);
+            await AssertDeniedAsync(app, $"""
+                UPDATE "StoreOperationalPurgeStates"
+                   SET "SuspendedAt" = now()
+                 WHERE "StoreId" = '{StoreId}';
+                """);
+            await AssertDeniedAsync(app, $"""
+                UPDATE "StoreOperationalPurgeStates"
+                   SET "PurgeEligibleAt" = now()
+                 WHERE "StoreId" = '{StoreId}';
+                """);
+            await AssertDeniedAsync(app, $"""
+                UPDATE "StoreOperationalPurgeStates"
+                   SET "Status" = 0
+                 WHERE "StoreId" = '{StoreId}';
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task AppRole_CannotInsertPurgeStateRow()
+    {
+        var (app, _) = await OpenAppAsync();
+        await using (app)
+        {
+            await AssertDeniedAsync(app, $"""
+                INSERT INTO "StoreOperationalPurgeStates"
+                    ("StoreId", "SuspendedAt", "PurgeEligibleAt", "ExportCompletedAt",
+                     "Status", "CreatedAt", "UpdatedAt")
+                VALUES
+                    ('{StoreId}', now() - interval '40 days', now() + interval '50 days', NULL,
+                     0, now(), now());
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task AppRole_CannotRebindSuspendedAt_StaleExportStaysInvalid()
+    {
+        // Reviewer L2 / M1: stale ExportCompletedAt + UPDATE SuspendedAt to current episode
+        // must be denied; purge gate stays refused without a DEFINER re-arm + fresh export.
+        var episode1 = DateTime.UtcNow.AddDays(-100);
+        var eligible1 = episode1.AddDays(90);
+        var episode2 = DateTime.UtcNow.AddDays(-5);
+
+        var (app, _) = await OpenAppAsync();
+        await using (app)
+        {
+            await using (var tx = await app.BeginTransactionAsync())
+            {
+                await BindStoreAsync(app, (NpgsqlTransaction)tx, StoreId);
+                var first = await MarkAsync(app, (NpgsqlTransaction)tx, StoreId, episode1, eligible1);
+                Assert.True(first.WasSet);
+                await tx.CommitAsync();
+            }
+
+            var ep2Literal = episode2.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff") + "+00";
+            await AssertDeniedAsync(app, $"""
+                UPDATE "StoreOperationalPurgeStates"
+                   SET "SuspendedAt" = '{ep2Literal}'
+                 WHERE "StoreId" = '{StoreId}';
+                """);
+
+            await AssertDeniedAsync(app, $"""
+                UPDATE "StoreOperationalPurgeStates"
+                   SET "PurgeEligibleAt" = now()
+                 WHERE "StoreId" = '{StoreId}';
+                """);
+        }
+
+        await using var verify = new NpgsqlConnection(_fixture.ConnectionString);
+        await verify.OpenAsync();
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT "SuspendedAt", "ExportCompletedAt"
+            FROM "StoreOperationalPurgeStates" WHERE "StoreId" = @id;
+            """, verify))
+        {
+            cmd.Parameters.AddWithValue("id", StoreId);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            var suspended = DateTime.SpecifyKind(reader.GetDateTime(0), DateTimeKind.Utc);
+            Assert.Equal(
+                DateTime.SpecifyKind(episode1, DateTimeKind.Utc).ToString("O")[..19],
+                suspended.ToString("O")[..19]);
+            Assert.False(reader.IsDBNull(1));
+            // Episode identity still episode1 — matching against episode2 SuspendedSince fails closed.
+            Assert.NotEqual(
+                DateTime.SpecifyKind(episode2, DateTimeKind.Utc).ToString("O")[..19],
+                suspended.ToString("O")[..19]);
         }
     }
 

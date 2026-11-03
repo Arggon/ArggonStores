@@ -94,10 +94,122 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
     }
 
     public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-        _db.StoreOperationalPurgeStates.FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
+        // AsNoTracking: app role cannot UPDATE this table; mutations persist via DEFINER only.
+        _db.StoreOperationalPurgeStates.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 
-    public async Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default) =>
-        await _db.StoreOperationalPurgeStates.AddAsync(state, cancellationToken);
+    public async Task EnsurePendingAsync(
+        Guid storeId,
+        DateTime suspendedAtUtc,
+        DateTime purgeEligibleAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var storeIdText = storeId.ToString("D");
+        var suspended = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc);
+        var eligible = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc);
+
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('app.store_id', {storeIdText}, true);",
+                cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                SELECT public.purge_state_ensure_pending(
+                    {storeId},
+                    {suspended},
+                    {eligible});
+                """,
+                cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex.GetBaseException() is PostgresException pg)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            if (pg.SqlState == "P0002"
+                || (pg.MessageText?.Contains("Store not found", StringComparison.Ordinal) == true))
+            {
+                throw new DomainValidationException("Store not found.");
+            }
+
+            if (pg.SqlState == "22023")
+            {
+                _logger.LogWarning(
+                    "purge_state_ensure_pending rejected with SqlState {SqlState}: {PgMessage}",
+                    pg.SqlState,
+                    pg.MessageText);
+                throw new DomainValidationException("Invalid purge authorization request.");
+            }
+
+            throw;
+        }
+        catch
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task ApplyTransitionAsync(
+        Guid storeId,
+        string action,
+        string? lastStep,
+        string? countsJson,
+        Guid? authorizationId,
+        CancellationToken cancellationToken = default)
+    {
+        var storeIdText = storeId.ToString("D");
+        var actionText = action ?? string.Empty;
+        // Npgsql rejects null for non-nullable string interp in some paths; empty → SQL NULL via NULLIF in fn.
+        var step = lastStep;
+        var counts = countsJson;
+        var authId = authorizationId;
+
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('app.store_id', {storeIdText}, true);",
+                cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                SELECT public.purge_state_transition(
+                    {storeId},
+                    {actionText},
+                    {step},
+                    {counts},
+                    {authId});
+                """,
+                cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex.GetBaseException() is PostgresException pg)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            if (pg.SqlState == "P0002"
+                || (pg.MessageText?.Contains("missing", StringComparison.OrdinalIgnoreCase) == true))
+            {
+                throw new DomainValidationException("StoreOperationalPurgeStates row missing.");
+            }
+
+            if (pg.SqlState == "22023")
+            {
+                _logger.LogWarning(
+                    "purge_state_transition rejected with SqlState {SqlState}: {PgMessage}",
+                    pg.SqlState,
+                    pg.MessageText);
+                throw new DomainValidationException("Invalid purge authorization request.");
+            }
+
+            throw;
+        }
+        catch
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
 
     public async Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default) =>
         await _db.OperationalPurgeStepAudits.AddAsync(audit, cancellationToken);

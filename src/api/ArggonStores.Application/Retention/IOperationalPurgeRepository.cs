@@ -25,7 +25,27 @@ public interface IOperationalPurgeRepository
 
     Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-    Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Create a Pending purge-state row via <c>purge_state_ensure_pending</c> (SECURITY DEFINER)
+    /// when missing. Does not rebind an existing episode. Call under <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task EnsurePendingAsync(
+        Guid storeId,
+        DateTime suspendedAtUtc,
+        DateTime purgeEligibleAtUtc,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Apply a processor status/checkpoint/auth transition via <c>purge_state_transition</c>
+    /// (SECURITY DEFINER). Call under <c>RunAs(storeId)</c>.
+    /// </summary>
+    Task ApplyTransitionAsync(
+        Guid storeId,
+        string action,
+        string? lastStep,
+        string? countsJson,
+        Guid? authorizationId,
+        CancellationToken cancellationToken = default);
 
     Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default);
 

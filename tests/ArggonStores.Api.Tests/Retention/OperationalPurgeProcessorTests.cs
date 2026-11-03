@@ -660,8 +660,11 @@ public class OperationalPurgeProcessorTests
         public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
             _inner.GetPurgeStateAsync(storeId, cancellationToken);
 
-        public Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default) =>
-            _inner.AddPurgeStateAsync(state, cancellationToken);
+        public Task EnsurePendingAsync(Guid storeId, DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, CancellationToken cancellationToken = default) =>
+            _inner.EnsurePendingAsync(storeId, suspendedAtUtc, purgeEligibleAtUtc, cancellationToken);
+
+        public Task ApplyTransitionAsync(Guid storeId, string action, string? lastStep, string? countsJson, Guid? authorizationId, CancellationToken cancellationToken = default) =>
+            _inner.ApplyTransitionAsync(storeId, action, lastStep, countsJson, authorizationId, cancellationToken);
 
         public Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default) =>
             _inner.AddAuditAsync(audit, cancellationToken);
@@ -751,8 +754,11 @@ public class OperationalPurgeProcessorTests
         public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
             _inner.GetPurgeStateAsync(storeId, cancellationToken);
 
-        public Task AddPurgeStateAsync(StoreOperationalPurgeState state, CancellationToken cancellationToken = default) =>
-            _inner.AddPurgeStateAsync(state, cancellationToken);
+        public Task EnsurePendingAsync(Guid storeId, DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, CancellationToken cancellationToken = default) =>
+            _inner.EnsurePendingAsync(storeId, suspendedAtUtc, purgeEligibleAtUtc, cancellationToken);
+
+        public Task ApplyTransitionAsync(Guid storeId, string action, string? lastStep, string? countsJson, Guid? authorizationId, CancellationToken cancellationToken = default) =>
+            _inner.ApplyTransitionAsync(storeId, action, lastStep, countsJson, authorizationId, cancellationToken);
 
         public Task AddAuditAsync(OperationalPurgeStepAudit audit, CancellationToken cancellationToken = default) =>
             _inner.AddAuditAsync(audit, cancellationToken);
