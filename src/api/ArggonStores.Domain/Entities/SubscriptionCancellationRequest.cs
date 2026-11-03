@@ -34,7 +34,10 @@ public sealed class SubscriptionCancellationRequest : ITenantScoped
     public DateTime HandledAt { get; private set; }
     /// <summary>RequestedAt + 24h (legal SLA ceiling; audit only).</summary>
     public DateTime HandlingDeadlineAt { get; private set; }
-    /// <summary>Optional free-text note from the Manager (≤500; plain text; never log).</summary>
+    /// <summary>
+    /// Optional free-text note from the Manager (≤500; plain text; never log).
+    /// Security: any future admin UI that renders this must HTML-encode the note on output.
+    /// </summary>
     public string? Note { get; private set; }
     /// <summary>Linked MP preapproval id at cancel time (null when none).</summary>
     public string? MpPreapprovalId { get; private set; }

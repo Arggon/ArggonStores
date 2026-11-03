@@ -50,6 +50,7 @@
 | `StoreSettings` | `MercadoPagoSellerEmail?`, encrypted MP tokens, MP user/collector ids | Merchant / MP seller | **Controller** | MP integration | Contract | With store | |
 | `StoreSubscriptions` | `MpPayerId?`, `MpCardIdLast4?`, preapproval id, access states | Merchant (payer) | **Controller** | SaaS subscription | Contract | With subscription + fiscal archive | Last4 only |
 | `StoreSubscriptionEvents` | Events linked to `StoreId` / subscription | Merchant | **Controller** | Subscription audit trail | Contract / audit duty | **TODO:** event retention not fixed in code | |
+| `SubscriptionCancellationRequests` | `Note?` (Manager free-text ≤500), `RequestedByUserId?`, `TramiteId`, `StoreId` | Merchant Manager | **Controller** | Disp. 954/2025 art. 5 acuse / self-service cancel request log (#745) | Contract / legal duty (hypothesis) | With subscription audit trail | Never log `Note`; future admin UI must HTML-encode on output |
 | `SubscriptionCharges` / `SubscriptionInvoiceHooks` | Amounts, provider payment ids, `StoreId` | Merchant | **Controller** | SaaS charges / Factura C hook | Contract / tax (hypothesis) | 10-year fiscal archive (policy) | |
 | `MercadoPagoOAuthStates` | `StoreId`, `UserId`, hashes | Staff authorizing MP | **Controller** | OAuth flow | Service | Short TTL | |
 | `WebhookEvents` | `RawPayload` (**may contain PII**), `StoreId?` | Varies | Controller / Processor by event | MP webhook inbox | Service / security | **TODO (surprise):** no documented RawPayload purge | |

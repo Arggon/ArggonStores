@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -9,7 +10,12 @@ public sealed class SubscriptionCancellationRequestConfiguration
 {
     public void Configure(EntityTypeBuilder<SubscriptionCancellationRequest> entity)
     {
-        entity.ToTable("SubscriptionCancellationRequests");
+        entity.ToTable("SubscriptionCancellationRequests", t =>
+        {
+            t.HasCheckConstraint(
+                "CK_SubscriptionCancellationRequests_Kind",
+                $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
+        });
         entity.HasKey(e => e.Id);
 
         entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionCancellationRequest.KindMaxLength);
@@ -33,9 +39,11 @@ public sealed class SubscriptionCancellationRequestConfiguration
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 
+        // Data L1: StoreId must match the subscription's StoreId (composite FK).
         entity.HasOne<StoreSubscription>()
             .WithMany()
-            .HasForeignKey(e => e.StoreSubscriptionId)
+            .HasForeignKey(e => new { e.StoreSubscriptionId, e.StoreId })
+            .HasPrincipalKey(s => new { s.Id, s.StoreId })
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
     }

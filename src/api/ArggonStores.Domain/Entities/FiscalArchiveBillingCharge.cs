@@ -4,7 +4,7 @@ namespace ArggonStores.Domain.Entities;
 /// Restricted fiscal archive copy of a <see cref="SubscriptionCharge"/> (#1003a).
 /// Not <c>ITenantScoped</c>: platform retention store; access only via dedicated
 /// archive repository with explicit StoreId predicates + restricted DB grants.
-/// Factura C / credit-note archive tables are deferred until #974 / ADR-0012.
+/// Operational Factura C / NC tables land in #974 schema; separate fiscal-archive copies of those remain deferred.
 /// </summary>
 public sealed class FiscalArchiveBillingCharge
 {

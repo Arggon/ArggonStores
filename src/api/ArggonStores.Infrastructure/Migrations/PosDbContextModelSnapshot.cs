@@ -1227,6 +1227,402 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("PlatformAudits", (string)null);
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformFiscalIssuer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AutomatedRecePointOfSale")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Cuit")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<int>("DefaultCbteTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DefaultCreditNoteCbteTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DefaultInvoiceLetter")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("IssuingMode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IvaCondition")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("KeyVaultCertName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("KeyVaultCertVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("ManualPointOfSale")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformFiscalIssuers_Code");
+
+                    b.HasIndex("Environment")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformFiscalIssuers_ActivePerEnvironment")
+                        .HasFilter("\"IsActive\" = TRUE");
+
+                    b.ToTable("PlatformFiscalIssuers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformFiscalIssuers_DistinctPointOfSale", "\"ManualPointOfSale\" <> \"AutomatedRecePointOfSale\"");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionCreditNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ArcaRequestXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResultCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Cae")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("CaeFchVto")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("CbteFch")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("CbteNro")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CbteTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ExternalRefundId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateOnly>("FiscalYearEnd")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("IssuerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssuingMode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Observations")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("OriginalInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PdfBlobUri")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<int?>("PtoVta")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("QrJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QrUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalRefundId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ExternalRefundId")
+                        .HasFilter("\"ExternalRefundId\" IS NOT NULL");
+
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_LegalHold");
+
+                    b.HasIndex("OriginalInvoiceId")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_OriginalInvoiceId");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNotes_StoreId");
+
+                    b.HasIndex("IssuerId", "Environment", "PtoVta", "CbteTipo", "CbteNro")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ArcaNumber")
+                        .HasFilter("\"CbteNro\" IS NOT NULL");
+
+                    b.ToTable("PlatformSubscriptionCreditNotes", (string)null);
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ArcaRequestXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResultCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("AuthorizedPaymentId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Cae")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("CaeFchVto")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("CbteFch")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("CbteNro")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CbteTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("CreditedAmountArs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly>("FiscalYearEnd")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("IssuerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssuingMode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Observations")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("PdfBlobUri")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<int?>("PtoVta")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("QrJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("QrUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("ReceiverDocNro")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ReceiverDocTipo")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("ReceiverIvaCondition")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ReceiverName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubscriptionChargeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubscriptionInvoiceHookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorizedPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionInvoices_AuthorizedPaymentId");
+
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoices_LegalHold");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoices_StoreId");
+
+                    b.HasIndex("StoreSubscriptionId");
+
+                    b.HasIndex("SubscriptionChargeId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionInvoices_SubscriptionChargeId");
+
+                    b.HasIndex("SubscriptionInvoiceHookId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionInvoices_SubscriptionInvoiceHookId");
+
+                    b.HasIndex("IssuerId", "Environment", "PtoVta", "CbteTipo", "CbteNro")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubscriptionInvoices_ArcaNumber")
+                        .HasFilter("\"CbteNro\" IS NOT NULL");
+
+                    b.ToTable("PlatformSubscriptionInvoices", (string)null);
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2085,6 +2481,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_StoreSubscriptions_Id_StoreId");
+
                     b.HasIndex("ExternalReference")
                         .IsUnique()
                         .HasDatabaseName("UQ_StoreSubscriptions_ExternalReference");
@@ -2207,16 +2606,19 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreSubscriptionId");
-
                     b.HasIndex("TramiteId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionCancellationRequests_TramiteId");
 
+                    b.HasIndex("StoreSubscriptionId", "StoreId");
+
                     b.HasIndex("StoreId", "Kind", "RequestedAt")
                         .HasDatabaseName("IX_SubscriptionCancellationRequests_Store_Kind_RequestedAt");
 
-                    b.ToTable("SubscriptionCancellationRequests", (string)null);
+                    b.ToTable("SubscriptionCancellationRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionCancellationRequests_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCharge", b =>
@@ -2715,6 +3117,60 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionCreditNote", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformFiscalIssuer", null)
+                        .WithMany()
+                        .HasForeignKey("IssuerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformFiscalIssuer", null)
+                        .WithMany()
+                        .HasForeignKey("IssuerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("StoreSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionCharge", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionChargeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionInvoiceHook", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionInvoiceHookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
                 {
                     b.HasOne("ArggonStores.Domain.Entities.Category", "Category")
@@ -2949,7 +3405,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
-                        .HasForeignKey("StoreSubscriptionId")
+                        .HasForeignKey("StoreSubscriptionId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

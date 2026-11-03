@@ -7,13 +7,22 @@ namespace ArggonStores.Infrastructure.Migrations
 {
     /// <inheritdoc />
     /// <summary>
-    /// #745: request-log + acuse rows for botón de baja / arrepentimiento (TramiteId unique).
+    /// #745: append-only request-log + acuse for botón de baja / arrepentimiento.
+    /// After #974 HardenPlatformSubscriptionInvoice974Review. arggon_app SELECT+INSERT only
+    /// (mirror StoreSubscriptionEvents); composite FK pins StoreId to StoreSubscriptions.
     /// </summary>
     public partial class AddSubscriptionCancellationRequests745 : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
+            migrationBuilder.AddUniqueConstraint(
+                name: "AK_StoreSubscriptions_Id_StoreId",
+                table: "StoreSubscriptions",
+                columns: new[] { "Id", "StoreId" });
+
             migrationBuilder.CreateTable(
                 name: "SubscriptionCancellationRequests",
                 columns: table => new
@@ -33,11 +42,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_SubscriptionCancellationRequests", x => x.Id);
+                    table.CheckConstraint("CK_SubscriptionCancellationRequests_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
                     table.ForeignKey(
                         name: "FK_SubscriptionCancellationRequests_StoreSubscriptions_StoreSu~",
-                        column: x => x.StoreSubscriptionId,
+                        columns: x => new { x.StoreSubscriptionId, x.StoreId },
                         principalTable: "StoreSubscriptions",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "Id", "StoreId" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_SubscriptionCancellationRequests_Stores_StoreId",
@@ -53,22 +63,42 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "StoreId", "Kind", "RequestedAt" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_SubscriptionCancellationRequests_StoreSubscriptionId",
+                name: "IX_SubscriptionCancellationRequests_StoreSubscriptionId_StoreId",
                 table: "SubscriptionCancellationRequests",
-                column: "StoreSubscriptionId");
+                columns: new[] { "StoreSubscriptionId", "StoreId" });
 
             migrationBuilder.CreateIndex(
                 name: "UQ_SubscriptionCancellationRequests_TramiteId",
                 table: "SubscriptionCancellationRequests",
                 column: "TramiteId",
                 unique: true);
+
+            migrationBuilder.Sql(
+                """
+                REVOKE ALL ON TABLE public."SubscriptionCancellationRequests" FROM PUBLIC;
+
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+                        GRANT SELECT, INSERT ON TABLE public."SubscriptionCancellationRequests" TO arggon_app;
+                        REVOKE UPDATE, DELETE ON TABLE public."SubscriptionCancellationRequests" FROM arggon_app;
+                        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."SubscriptionCancellationRequests" FROM arggon_app;
+                    END IF;
+                END $$;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
             migrationBuilder.DropTable(
                 name: "SubscriptionCancellationRequests");
+
+            migrationBuilder.DropUniqueConstraint(
+                name: "AK_StoreSubscriptions_Id_StoreId",
+                table: "StoreSubscriptions");
         }
     }
 }

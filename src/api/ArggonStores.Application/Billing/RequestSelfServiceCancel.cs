@@ -38,8 +38,13 @@ public interface IRequestSelfServiceCancelHandler
 /// <summary>
 /// One command for botón de baja / arrepentimiento (#745): cancel platform MP preapproval,
 /// <c>CancelByBaja</c>/<c>CancelByArrepentimiento</c>, event, request-log + acuse (HandledAt),
-/// and (arrepentimiento) mark approved charges refund-pending. Retry-safe when MP succeeds
-/// but the DB write fails (MP cancel is idempotent; DB rewrite on retry).
+/// and (arrepentimiento) mark approved charges refund-pending.
+/// <para>
+/// Lock scope (Reviewer M2 / Data append-only): short FOR UPDATE eligibility txn → commit →
+/// MP GET+cancel outside the DB transaction → short finalize txn that re-checks and INSERTs
+/// the append-only request log (no UPDATE on request rows). Retry-safe: MP cancel is
+/// idempotent; finalize re-locks; same-kind Cancelled replay returns the stored tramiteId.
+/// </para>
 /// </summary>
 public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelHandler
 {
@@ -95,18 +100,179 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (!TrySanitizeNote(command.Note, out var note, out var noteError))
             return noteError!;
 
-        // MP cancel happens inside the locked path after eligibility, before DB mutate —
-        // so a crash after MP still leaves Cancelled=false and retry cancels MP again (idempotent).
+        // Phase 1 — short lock: eligibility / idempotent replay only (no outbound HTTP).
+        var gate = await _unitOfWork.ExecuteInTransactionAsync(
+            ct => AssessEligibilityAsync(command.StoreId, kind, ct),
+            cancellationToken);
+        if (gate.EarlyExit is not null)
+            return gate.EarlyExit;
+
+        // Phase 2 — MP outside any DB transaction (Reviewer M2). Security P3: GET + bind check first.
+        if (!string.IsNullOrWhiteSpace(gate.MpPreapprovalId))
+        {
+            var bind = await VerifyAndCancelPreapprovalAsync(
+                command.StoreId,
+                gate.ExternalReference!,
+                gate.MpPreapprovalId!,
+                kind,
+                cancellationToken);
+            if (bind is not null)
+                return bind;
+        }
+
+        // Phase 3 — short lock: re-check, mutate subscription, INSERT append-only request log.
         return await _unitOfWork.ExecuteInTransactionAsync(
-            ct => ExecuteAsync(command.StoreId, command.RequestedByUserId, kind, note, ct),
+            ct => FinalizeCancelAsync(
+                command.StoreId,
+                command.RequestedByUserId,
+                kind,
+                note,
+                gate.MpPreapprovalId,
+                ct),
             cancellationToken);
     }
 
-    private async Task<RequestSelfServiceCancelResult> ExecuteAsync(
+    private async Task<EligibilityGate> AssessEligibilityAsync(
+        Guid storeId,
+        string kind,
+        CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        var sub = await _subscriptions.GetTrackedByStoreIdForUpdateAsync(storeId, cancellationToken);
+        if (sub is null)
+        {
+            return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
+                "not_eligible",
+                "No hay una suscripción activa para esta tienda."));
+        }
+
+        if (sub.Status == SubscriptionStatus.Cancelled
+            && string.Equals(sub.CancelReason, kind, StringComparison.Ordinal))
+        {
+            var existing = await _cancelRequests.FindLatestByStoreAndKindAsync(storeId, kind, cancellationToken);
+            if (existing is null || string.IsNullOrWhiteSpace(existing.TramiteId))
+            {
+                return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
+                    "not_eligible",
+                    "La suscripción ya está cancelada pero no encontramos el código de trámite."));
+            }
+
+            return EligibilityGate.Exit(Success(kind, existing.TramiteId, idempotent: true));
+        }
+
+        if (sub.Status == SubscriptionStatus.Cancelled)
+        {
+            return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
+                "not_eligible",
+                "La suscripción ya está cancelada."));
+        }
+
+        if (kind == SubscriptionCancelReasons.Arrepentimiento)
+        {
+            var window = EvaluateArrepentimientoWindow(sub, now);
+            if (window is not null)
+                return EligibilityGate.Exit(window);
+        }
+
+        return new EligibilityGate(
+            EarlyExit: null,
+            MpPreapprovalId: string.IsNullOrWhiteSpace(sub.MpPreapprovalId) ? null : sub.MpPreapprovalId,
+            ExternalReference: sub.ExternalReference);
+    }
+
+    private async Task<RequestSelfServiceCancelResult?> VerifyAndCancelPreapprovalAsync(
+        Guid storeId,
+        string expectedExternalReference,
+        string mpPreapprovalId,
+        string kind,
+        CancellationToken cancellationToken)
+    {
+        PlatformPreapprovalSnapshot? remote;
+        try
+        {
+            remote = await _platformMp.GetPreapprovalAsync(mpPreapprovalId, cancellationToken);
+        }
+        catch (PlatformMercadoPagoUpstreamException)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP GET upstream fault store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                "mp_unavailable",
+                "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
+        }
+        catch (PlatformMercadoPagoRequestException)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP GET rejected store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                "mp_rejected",
+                "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
+        }
+
+        // Security P3: never cancel when the remote preapproval is missing or not bound to this store.
+        var remoteId = remote?.Id?.Trim() ?? string.Empty;
+        var remoteRef = remote?.ExternalReference?.Trim() ?? string.Empty;
+        var idOk = string.Equals(remoteId, mpPreapprovalId, StringComparison.Ordinal);
+        var refOk = string.Equals(remoteRef, expectedExternalReference, StringComparison.Ordinal);
+        if (remote is null || !idOk || !refOk)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP preapproval bind mismatch (audit) store={StoreId} kind={Kind} preapprovalLen={Len} hasRemote={HasRemote} idMatch={IdMatch} refMatch={RefMatch} expectedRefLen={ExpectedRefLen} remoteRefLen={RemoteRefLen}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length,
+                remote is not null,
+                idOk,
+                refOk,
+                expectedExternalReference.Length,
+                remoteRef.Length);
+            return new RequestSelfServiceCancelResult.Conflict(
+                "mp_preapproval_mismatch",
+                "No se pudo verificar la suscripción en Mercado Pago. Contactá soporte.");
+        }
+
+        try
+        {
+            await _platformMp.CancelPreapprovalAsync(mpPreapprovalId, cancellationToken);
+        }
+        catch (PlatformMercadoPagoUpstreamException)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP upstream fault store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                "mp_unavailable",
+                "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
+        }
+        catch (PlatformMercadoPagoRequestException)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP rejected store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                "mp_rejected",
+                "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
+        }
+
+        return null;
+    }
+
+    private async Task<RequestSelfServiceCancelResult> FinalizeCancelAsync(
         Guid storeId,
         Guid? requestedByUserId,
         string kind,
         string? note,
+        string? mpPreapprovalId,
         CancellationToken cancellationToken)
     {
         var now = _time.GetUtcNow().UtcDateTime;
@@ -118,7 +284,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 "No hay una suscripción activa para esta tienda.");
         }
 
-        // Idempotent replay: already Cancelled with same reason → same tramiteId, no second MP cancel.
+        // Race / recovery: another request (or prior finalize) already completed same kind.
         if (sub.Status == SubscriptionStatus.Cancelled
             && string.Equals(sub.CancelReason, kind, StringComparison.Ordinal))
         {
@@ -147,38 +313,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 return window;
         }
 
-        // Cancel platform preapproval first (idempotent). Safe to retry if DB write fails after.
-        var mpId = sub.MpPreapprovalId;
-        if (!string.IsNullOrWhiteSpace(mpId))
-        {
-            try
-            {
-                await _platformMp.CancelPreapprovalAsync(mpId, cancellationToken);
-            }
-            catch (PlatformMercadoPagoUpstreamException)
-            {
-                _logger.LogWarning(
-                    "Self-service cancel MP upstream fault store={StoreId} kind={Kind} preapprovalLen={Len}",
-                    storeId,
-                    kind,
-                    mpId.Length);
-                return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                    "mp_unavailable",
-                    "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
-            }
-            catch (PlatformMercadoPagoRequestException)
-            {
-                _logger.LogWarning(
-                    "Self-service cancel MP rejected store={StoreId} kind={Kind} preapprovalLen={Len}",
-                    storeId,
-                    kind,
-                    mpId.Length);
-                return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                    "mp_rejected",
-                    "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
-            }
-        }
-
         StoreSubscriptionEvent? statusEvent;
         try
         {
@@ -203,6 +337,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
 
         var tramiteId = NewTramiteId(kind, now);
         // Note is stored plain text; intentionally never passed to the logger.
+        // Append-only INSERT (Data M1 / Reviewer M2): no UPDATE path on this table.
         var requestLog = SubscriptionCancellationRequest.Create(
             storeId,
             sub.Id,
@@ -211,7 +346,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             now,
             requestedByUserId,
             note,
-            mpId);
+            mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -222,7 +357,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             storeId,
             kind,
             tramiteId.Length,
-            !string.IsNullOrWhiteSpace(mpId));
+            !string.IsNullOrWhiteSpace(mpPreapprovalId ?? sub.MpPreapprovalId));
 
         return Success(kind, tramiteId, idempotent: false);
     }
@@ -321,5 +456,14 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // Non-empty, ≤64: PREFIX-yyyyMMdd-<12 hex>
         var suffix = Guid.NewGuid().ToString("N")[..12];
         return $"{prefix}-{nowUtc:yyyyMMdd}-{suffix}";
+    }
+
+    private sealed record EligibilityGate(
+        RequestSelfServiceCancelResult? EarlyExit,
+        string? MpPreapprovalId,
+        string? ExternalReference)
+    {
+        public static EligibilityGate Exit(RequestSelfServiceCancelResult result) =>
+            new(EarlyExit: result, MpPreapprovalId: null, ExternalReference: null);
     }
 }

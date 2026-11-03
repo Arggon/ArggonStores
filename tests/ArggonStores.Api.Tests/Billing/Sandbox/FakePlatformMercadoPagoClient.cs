@@ -126,6 +126,31 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
+    /// <summary>Seed a remote preapproval snapshot for GET/cancel bind tests (#745 Security P3).</summary>
+    public PlatformPreapprovalSnapshot SeedPreapproval(
+        string preapprovalId,
+        string externalReference,
+        string status = "authorized",
+        decimal amountArs = 19999m)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(externalReference);
+        lock (_gate)
+        {
+            var snap = new PlatformPreapprovalSnapshot
+            {
+                Id = preapprovalId,
+                Status = status,
+                ExternalReference = externalReference,
+                AutoRecurringAmount = amountArs,
+                CurrencyId = "ARS",
+                InitPoint = $"https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id={preapprovalId}",
+            };
+            _preapprovals[preapprovalId] = snap;
+            return ClonePreapproval(snap);
+        }
+    }
+
     public PlatformPreapprovalSnapshot AuthorizePreapproval(string preapprovalId)
     {
         lock (_gate)
