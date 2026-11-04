@@ -24,24 +24,24 @@ namespace ArggonStores.Infrastructure.Migrations
                     v_owner name;
                     v_owner_oid oid;
                     v_ok boolean;
+                    v_mint regprocedure;
                 BEGIN
                     -- Architect: require the mint DEFINER owner; never fall back to a table owner.
-                    SELECT pg_get_userbyid(p.proowner), p.proowner
-                      INTO v_owner, v_owner_oid
-                    FROM pg_proc p
-                    WHERE p.pronamespace = 'public'::regnamespace
-                      AND p.prosecdef
-                      AND p.proname = 'purge_authorization_mint'
-                    LIMIT 1;
-
-                    IF v_owner IS NULL THEN
+                    -- QA LOW: resolve by exact signature (not LIMIT 1) so decoy overloads cannot win.
+                    v_mint := to_regprocedure(
+                        'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)');
+                    IF v_mint IS NULL OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_mint) THEN
                         RAISE EXCEPTION
                             '#1196: purge_authorization_mint DEFINER owner is missing; refusing silent fallback'
                             USING ERRCODE = 'P0001';
                     END IF;
+                    SELECT pg_get_userbyid(p.proowner), p.proowner
+                      INTO v_owner, v_owner_oid
+                    FROM pg_proc p
+                    WHERE p.oid = v_mint;
 
-                    -- QA LOW: chosen owner must be able to act on constancia + attempt tables.
-                    -- Prefer table ownership (prod migrator). Also accept explicit privileges.
+                    -- QA MEDIUM: owner must own the table OR hold every privilege the body needs.
+                    -- Constancia release reads LegalHold + inserts RetentionEvents.
                     IF to_regclass('public."SubscriptionConstancias"') IS NOT NULL THEN
                         SELECT (c.relowner = v_owner_oid)
                             OR (
@@ -61,16 +61,21 @@ namespace ArggonStores.Infrastructure.Migrations
                         END IF;
                     END IF;
 
+                    -- Attempt purge: SELECT (WHERE/CTE) + UPDATE (FOR UPDATE SKIP LOCKED) + DELETE.
                     IF to_regclass('public."PlatformSubscriptionInvoiceAttempts"') IS NOT NULL THEN
                         SELECT (c.relowner = v_owner_oid)
-                            OR has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'DELETE')
+                            OR (
+                                has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT')
+                                AND has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'UPDATE')
+                                AND has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'DELETE')
+                            )
                           INTO v_ok
                         FROM pg_class c
                         WHERE c.oid = 'public."PlatformSubscriptionInvoiceAttempts"'::regclass;
 
                         IF NOT COALESCE(v_ok, false) THEN
                             RAISE EXCEPTION
-                                '#1196: DEFINER owner % lacks DELETE on PlatformSubscriptionInvoiceAttempts (would 42501 at runtime)',
+                                '#1196: DEFINER owner % lacks SELECT/UPDATE/DELETE on PlatformSubscriptionInvoiceAttempts (would 42501 at runtime)',
                                 v_owner
                                 USING ERRCODE = '42501';
                         END IF;
@@ -78,14 +83,18 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     IF to_regclass('public."PlatformSubscriptionCreditNoteAttempts"') IS NOT NULL THEN
                         SELECT (c.relowner = v_owner_oid)
-                            OR has_table_privilege(v_owner, 'public."PlatformSubscriptionCreditNoteAttempts"', 'DELETE')
+                            OR (
+                                has_table_privilege(v_owner, 'public."PlatformSubscriptionCreditNoteAttempts"', 'SELECT')
+                                AND has_table_privilege(v_owner, 'public."PlatformSubscriptionCreditNoteAttempts"', 'UPDATE')
+                                AND has_table_privilege(v_owner, 'public."PlatformSubscriptionCreditNoteAttempts"', 'DELETE')
+                            )
                           INTO v_ok
                         FROM pg_class c
                         WHERE c.oid = 'public."PlatformSubscriptionCreditNoteAttempts"'::regclass;
 
                         IF NOT COALESCE(v_ok, false) THEN
                             RAISE EXCEPTION
-                                '#1196: DEFINER owner % lacks DELETE on PlatformSubscriptionCreditNoteAttempts (would 42501 at runtime)',
+                                '#1196: DEFINER owner % lacks SELECT/UPDATE/DELETE on PlatformSubscriptionCreditNoteAttempts (would 42501 at runtime)',
                                 v_owner
                                 USING ERRCODE = '42501';
                         END IF;
