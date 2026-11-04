@@ -44,7 +44,7 @@ param linkDomain bool = false
 @description('Send ACS Email logs (send, delivery status, engagement) to Log Analytics. Requires logAnalyticsWorkspaceId.')
 param enableDiagnostics bool = false
 
-@description('Existing Log Analytics workspace resource id (same one App Insights uses).')
+@description('Existing Log Analytics workspace resource id (same one App Insights uses). Logs hold recipient emails (PII): confirm the workspace is in Brazil South (or another approved region) BEFORE enableDiagnostics=true.')
 param logAnalyticsWorkspaceId string = ''
 
 @description('Enable send-failure / suppression-spike alerts. Requires enableDiagnostics and actionGroupId. Apply only after Gonzalo OK.')
@@ -266,7 +266,7 @@ resource suppressedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-prev
 }
 
 // Non-secret app config (set on the API Container App only after the Engineer's
-// AcsEmailSender PR has merged):
+// AcsEmailSender PR #1180 has merged):
 //   Email__Provider=Acs, Email__Acs__Endpoint, Email__FromAddress, AZURE_CLIENT_ID
 output acsEndpoint string = enableAcsEmail ? 'https://${communicationService!.properties.hostName}' : ''
 output fromAddress string = enableAcsEmail ? '${senderUsername}@${customDomainName}' : ''

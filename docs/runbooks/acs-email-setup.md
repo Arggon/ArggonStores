@@ -75,8 +75,11 @@ in app PR **#1180**. This PR only provisions infrastructure.
    If a table or `DeliveryStatus` value doesn't match, fix the query in
    `acs-email.bicep` before enabling the alerts.
 5. **Personal data:** the ACS log tables hold recipient email addresses. Before
-   `enableDiagnostics=true`, confirm the workspace's retention (target 30 days) and that
-   access is limited to platform admins. See the inventory row in
+   `enableDiagnostics=true`, confirm (a) the target Log Analytics workspace is in
+   **Brazil South** (or another documented, approved region): check with
+   `az monitor log-analytics workspace show --ids <workspaceId> --query location`,
+   (b) its retention (target 30 days), and (c) that access is limited to platform
+   admins. Do not enable diagnostics until all three are confirmed. See the inventory row in
    `docs/en/legal/personal-data-inventory.md` and
    `docs/es-AR/legal/inventario-bases-datos-personales.md`.
 6. **Keys:** `disableLocalAuth: true` means access keys can't be used. Still keep
