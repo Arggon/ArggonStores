@@ -5,6 +5,8 @@ namespace ArggonStores.Domain.Legal;
 /// Acceptance evidence is kept until 5 years after the commercial relationship ends
 /// (Legal provisional / CCyC art. 2560; lawyer to confirm), then destroyed under an
 /// audited process — not by the operational purge job.
+/// Constancia / cancel-request legal evidence (#745 B2 retention): same exclusion;
+/// long-retention destruction must honor RetainUntil + LegalHold (fail closed).
 /// </summary>
 public static class OperationalPurgeExclusions
 {
@@ -12,6 +14,8 @@ public static class OperationalPurgeExclusions
     [
         "MerchantAgreementAcceptances",
         "MerchantAgreementDocuments",
+        "SubscriptionConstancias",
+        "SubscriptionCancellationRequests",
     ];
 
     public static bool IsExcluded(string tableName) =>

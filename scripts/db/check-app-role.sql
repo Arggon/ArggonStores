@@ -97,7 +97,7 @@ BEGIN
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'UPDATE'), ('SubscriptionCancellationRequests', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'TRUNCATE'),
-                         ('SubscriptionConstancias', 'UPDATE'), ('SubscriptionConstancias', 'DELETE'),
+                         ('SubscriptionConstancias', 'DELETE'),
                          ('SubscriptionConstancias', 'TRUNCATE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
@@ -336,6 +336,34 @@ BEGIN
               AND p.prosecdef
         ) THEN
             problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_mark_authorized is missing'];
+        END IF;
+    END IF;
+
+    -- #745 B2 retention: SubscriptionConstancias allows UPDATE only on RetainUntil/LegalHold/SentAt.
+    IF to_regclass('public."SubscriptionConstancias"') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        problems := problems || ARRAY(
+            SELECT format('arggon_app must not UPDATE SubscriptionConstancias.%s', c.col)
+            FROM unnest(ARRAY[
+                'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
+                'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
+                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt'
+            ]) AS c(col)
+            WHERE has_column_privilege(
+                'arggon_app',
+                'public."SubscriptionConstancias"',
+                c.col,
+                'UPDATE')
+        );
+        -- Soft columns must remain updatable for retention extension / hold / delivery.
+        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.RetainUntil'];
+        END IF;
+        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.LegalHold'];
+        END IF;
+        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'SentAt', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.SentAt'];
         END IF;
     END IF;
 

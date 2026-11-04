@@ -2731,6 +2731,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -2739,12 +2742,24 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("DueByAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("LegalHold")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("StoreId")
@@ -2769,13 +2784,18 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
 
-                    b.HasIndex("StoreId");
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_SubscriptionConstancias_LegalHold")
+                        .HasFilter("\"LegalHold\" = TRUE");
 
                     b.HasIndex("TramiteId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
                     b.HasIndex("CancellationRequestId", "StoreId");
+
+                    b.HasIndex("StoreId", "RetainUntil")
+                        .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
 
                     b.HasIndex("StoreSubscriptionId", "StoreId");
 
@@ -2790,6 +2810,8 @@ namespace ArggonStores.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_RetainUntil_GeCreatedArt", "\"RetainUntil\" >= ((\"CreatedAt\" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)");
                         });
                 });
 

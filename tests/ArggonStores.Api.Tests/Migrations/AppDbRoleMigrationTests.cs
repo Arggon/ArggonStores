@@ -51,9 +51,20 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionCancellationRequests\";");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionConstancias\";") >= 0);
+        // #745 B2: identity/content frozen; RetainUntil/LegalHold/SentAt column UPDATE allowed.
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"ContentBody\" = \"ContentBody\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"DecidedAt\" = \"DecidedAt\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstancias\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstancias\";");
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'SentAt', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'ContentBody', 'UPDATE');"""));
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");
