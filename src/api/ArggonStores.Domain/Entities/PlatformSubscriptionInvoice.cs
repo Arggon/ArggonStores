@@ -8,7 +8,7 @@ namespace ArggonStores.Domain.Entities;
 /// Platform Factura C for a verified subscription charge (design-974 §9.1; #974 Unknown).
 /// Clear ARCA result R: <see cref="MarkRejected"/> nulls <see cref="CbteNro"/> (gap-free A5).
 /// WSFE timeout / ambiguous: <see cref="MarkUnknown"/> keeps <see cref="CbteNro"/> reserved;
-/// after FECompConsultar, resolve to Authorized or Rejected (never-received keeps the number for audit).
+/// after FECompConsultar, resolve to Authorized or Rejected. Never-received CbteNro policy awaits Gonzalo/A5 (open; current keep-number is not a closed A5 decision).
 /// </summary>
 public sealed class PlatformSubscriptionInvoice : ITenantScoped
 {
@@ -177,8 +177,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     }
 
     /// <summary>
-    /// Clear ARCA result R: release number (A5 gap-free) unless <paramref name="releaseCbteNro"/> is false
-    /// (Unknown never-received → Rejected keeps number for audit / unique reservation).
+    /// Clear ARCA result R: release number (A5 gap-free) unless <paramref name="releaseCbteNro"/> is false.
+    /// Unknown→Rejected keep-number path is provisional pending Gonzalo/A5 (do not treat as closed).
     /// </summary>
     public void MarkRejected(
         string? arcaResultCode,
@@ -192,7 +192,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         {
             if (LastConsultedAt is null)
                 throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
-            // Never-received / audit path always keeps the number; clear-R release is not used from Unknown.
+            // Provisional keep-number (open A5 / Gonzalo); clear-R release is not used from Unknown.
             releaseCbteNro = false;
         }
 

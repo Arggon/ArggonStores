@@ -672,8 +672,14 @@ public class PlatformSubscriptionInvoice974MigrationTests
                  {
                      "CK_PlatformSubInv_UnknownRequiresCbteNro",
                      "CK_PlatformSubInv_NumberedRequireCbteNro",
+                     "CK_PlatformSubInv_LastConsultXmlMax",
+                     "CK_PlatformSubInv_ArcaRequestXmlMax",
+                     "CK_PlatformSubInv_ArcaResponseXmlMax",
                      "CK_PlatformSubCN_UnknownRequiresCbteNro",
                      "CK_PlatformSubCN_NumberedRequireCbteNro",
+                     "CK_PlatformSubCN_LastConsultXmlMax",
+                     "CK_PlatformSubCN_ArcaRequestXmlMax",
+                     "CK_PlatformSubCN_ArcaResponseXmlMax",
                  })
         {
             await using var cmd = new NpgsqlCommand(
@@ -749,23 +755,22 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-        // Numbered status without CbteNro must fail CHECK.
+        // Unknown freeze blocks nulling CbteNro (L1); CHECK also forbids Unknown without number on INSERT.
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "PlatformSubscriptionInvoices" SET "CbteNro" = NULL WHERE "Id" = @id;""",
             conn))
         {
             cmd.Parameters.AddWithValue("id", invoiceId);
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
-            Assert.Equal("23514", ex.SqlState);
+            Assert.Equal("27000", ex.SqlState);
         }
 
-        // Unknown row can still change observations / consult fields (freeze is Authorized-only).
+        // Unknown row may update consult audit + UpdatedAt (L1 allow-list).
         await using (var cmd = new NpgsqlCommand(
             """
             UPDATE "PlatformSubscriptionInvoices"
                SET "LastConsultedAt" = now(),
                    "LastConsultResponseXml" = '<consultar/>',
-                   "Observations" = 'consulted',
                    "UpdatedAt" = now()
              WHERE "Id" = @id;
             """,
@@ -773,6 +778,120 @@ public class PlatformSubscriptionInvoice974MigrationTests
         {
             cmd.Parameters.AddWithValue("id", invoiceId);
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        // Observations frozen while staying Unknown.
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "PlatformSubscriptionInvoices" SET "Observations" = 'nope' WHERE "Id" = @id;""",
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Equal("27000", ex.SqlState);
+        }
+
+        // AmountArs / CbteNro frozen on Unknown.
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "PlatformSubscriptionInvoices" SET "AmountArs" = 1 WHERE "Id" = @id;""",
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Equal("27000", ex.SqlState);
+        }
+    }
+
+    [Fact]
+    public async Task Unknown974_Authorized_FreezesConsultColumns()
+    {
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var pay = $"pay-ac-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "AuthConsult974", "Addr", null, null, null, null, null, null, $"ac974-{storeId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"ac-{storeId:N}"[..20],
+            cuit: "20919191919",
+            legalName: "Auth Consult Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 11,
+            automatedRecePointOfSale: 12,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-auth-consult-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-974-auth-consult-seed"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20919191919", "Auth Consult SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 11, 8118, now);
+            inv.MarkUnknown("timeout", now);
+            inv.RecordFeCompConsultar("<consultar-auth/>", now);
+            // Authorize via DEFINER path in SQL below; seed as Requesting→ will use mark_authorized
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT public.platform_subscription_invoice_mark_authorized(
+                @id, 'CAE-AC', CURRENT_DATE, CURRENT_DATE,
+                '{}', 'https://qr.example/ac', null, null, null, null, null);
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            UPDATE "PlatformSubscriptionInvoices"
+               SET "LastConsultedAt" = now(),
+                   "LastConsultResponseXml" = '<tamper/>',
+                   "UpdatedAt" = now()
+             WHERE "Id" = @id;
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Equal("27000", ex.SqlState);
         }
     }
 
@@ -991,6 +1110,111 @@ public class PlatformSubscriptionInvoice974MigrationTests
         {
             cmd.Parameters.AddWithValue("id", invoiceId);
             Assert.Equal(60m, (decimal)(await cmd.ExecuteScalarAsync())!);
+        }
+    }
+
+
+    [Fact]
+    public async Task Unknown974_UnknownCreditNote_CountsTowardRemainingBalance()
+    {
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var pay = $"pay-ukb-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "UnkBal974", "Addr", null, null, null, null, null, null, $"ukb974-{storeId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"ukb-{storeId:N}"[..20],
+            cuit: "20121212121",
+            legalName: "Unk Bal Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 17,
+            automatedRecePointOfSale: 18,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-ukb-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-974-ukb"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20121212121", "Unk Bal SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 17, 9119, now);
+            inv.MarkAuthorized(
+                "CAE-UKB", DateOnly.FromDateTime(now.AddDays(10)), DateOnly.FromDateTime(now),
+                null, null, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+
+            var nc = PlatformSubscriptionCreditNote.CreatePending(
+                storeId, inv.Id, issuer.Id, "Homologacion",
+                PlatformSubscriptionCreditNoteReason.Refund, 70m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now,
+                externalRefundId: $"ref-ukb-{storeId:N}"[..24]);
+            nc.AssignNumber(13, 17, 9120, now);
+            nc.MarkUnknown("timeout", now);
+            ctx.PlatformSubscriptionCreditNotes.Add(nc);
+            await ctx.SaveChangesAsync();
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using (var cmd = new NpgsqlCommand(
+            """SELECT "CreditedAmountArs" FROM "PlatformSubscriptionInvoices" WHERE "Id" = @id;""",
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            Assert.Equal(70m, (decimal)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // Unknown NC still reserves balance — over-credit must fail.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO "PlatformSubscriptionCreditNotes" (
+                "Id", "StoreId", "OriginalInvoiceId", "IssuerId", "Environment",
+                "AmountArs", "Currency", "Status", "Reason", "IssuingMode",
+                "CreatedAt", "UpdatedAt", "LegalHold", "FiscalYearEnd", "RetainUntil", "ExternalRefundId")
+            SELECT
+                gen_random_uuid(), i."StoreId", i."Id", i."IssuerId", i."Environment",
+                40.00, 'ARS', 0, 0, i."IssuingMode",
+                now(), now(), false, i."FiscalYearEnd", i."RetainUntil", 'ref-ukb-over'
+            FROM "PlatformSubscriptionInvoices" i WHERE i."Id" = @id;
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Contains("exceeds", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
     }
 

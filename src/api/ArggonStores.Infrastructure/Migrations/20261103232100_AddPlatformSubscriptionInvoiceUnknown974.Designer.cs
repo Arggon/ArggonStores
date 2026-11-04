@@ -1462,6 +1462,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.ToTable("PlatformSubscriptionCreditNotes", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PlatformSubCN_ArcaRequestXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_ArcaResponseXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_LastConsultXmlMax", "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+
                             t.HasCheckConstraint("CK_PlatformSubCN_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_PlatformSubCN_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
@@ -1642,6 +1648,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.ToTable("PlatformSubscriptionInvoices", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PlatformSubInv_ArcaRequestXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_ArcaResponseXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_LastConsultXmlMax", "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+
                             t.HasCheckConstraint("CK_PlatformSubInv_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_PlatformSubInv_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");

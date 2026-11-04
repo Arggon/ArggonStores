@@ -16,6 +16,15 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
             tbl.HasCheckConstraint(
                 "CK_PlatformSubInv_NumberedRequireCbteNro",
                 "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_LastConsultXmlMax",
+                "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_ArcaRequestXmlMax",
+                "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_ArcaResponseXmlMax",
+                "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
         });
         entity.HasKey(i => i.Id);
         entity.Property<uint>("xmin").IsRowVersion();

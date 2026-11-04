@@ -207,15 +207,45 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoices\";");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionCreditNotes\";");
 
-        // Reviewer M1 / Security P2: CAE/QR column UPDATE denied; authorize DEFINER EXECUTE for app, not PUBLIC.
+        // Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Cae', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'QrJson', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Id', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'StoreId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'SubscriptionChargeId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'AuthorizedPaymentId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'IssuerId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'SubscriptionInvoiceHookId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'Cae', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'QrUrl', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'Id', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'StoreId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'OriginalInvoiceId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'IssuerId', 'UPDATE');"""));
+
+        // Security P3: consult columns positively UPDATEable for FECompConsultar worker path.
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'LastConsultedAt', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'LastConsultResponseXml', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultedAt', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultResponseXml', 'UPDATE');"""));
         Assert.True(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,

@@ -20,9 +20,10 @@
 -- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
--- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
--- trigger covers AmountArs/Cae/CbteNro/auth fields. Unknown (=5) is not frozen; consult columns
--- LastConsultedAt/LastConsultResponseXml are app-updatable (included in column GRANT list).
+-- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER.
+-- Authorized freeze includes consult columns. Unknown freeze allows consult/LegalHold/UpdatedAt
+-- (+ Auth/Reject transition fields). Identity FKs/Ids omitted from app UPDATE grants.
+-- Consult columns LastConsultedAt/LastConsultResponseXml positively asserted as UPDATEable.
 -- Grants (Reviewer M1): it also fails when
 -- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
@@ -339,12 +340,18 @@ BEGIN
         END IF;
     END IF;
 
-    -- #974 Reviewer M1 / Security P2: CAE/QR column UPDATE denied for arggon_app on invoice + NC.
+    -- #974 Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
+    -- Security P3: consult columns positively asserted as UPDATEable for arggon_app.
     IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionInvoices.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'StoreSubscriptionId', 'SubscriptionChargeId',
+                'SubscriptionInvoiceHookId', 'AuthorizedPaymentId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionInvoices"',
@@ -353,13 +360,44 @@ BEGIN
         );
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'OriginalInvoiceId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionCreditNotes"',
                 c.col,
                 'UPDATE')
         );
+
+        -- Positive: consult columns must be UPDATEable (worker FECompConsultar path).
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'PlatformSubscriptionInvoices'
+              AND column_name = 'LastConsultedAt'
+        ) THEN
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionInvoices.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionInvoices"',
+                    c.col,
+                    'UPDATE')
+            );
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionCreditNotes"',
+                    c.col,
+                    'UPDATE')
+            );
+        END IF;
     END IF;
 
     IF cardinality(problems) > 0 THEN
