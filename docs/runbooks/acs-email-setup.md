@@ -3,9 +3,11 @@
 Every step is **needs Gonzalo OK**. Nothing here has been run. IaC:
 [`infra/email/acs-email.bicep`](../../infra/email/acs-email.bicep).
 
-> ⚠️ **ACS Email retires on 2028-09-30.** Microsoft recommends not onboarding new
-> solutions ([retirement guide](https://learn.microsoft.com/en-us/azure/communication-services/acs-retirement-and-breaking-changes-guide)).
-> Gonzalo should confirm the choice with this in mind. Plan a provider swap before 2028.
+> ⚠️ **ACS Email retires after 2028-09-30**
+> ([Microsoft retirement guide](https://learn.microsoft.com/en-us/azure/communication-services/acs-retirement-and-breaking-changes-guide)).
+> **Decision (Gonzalo, 2026-11-04):** use ACS Email anyway, and plan a migration to
+> another provider (e.g. SendGrid, via the existing `IEmailSender` / `Smtp` seam)
+> before 2028-09-30. Tracked as a follow-up.
 
 ## App config contract
 
