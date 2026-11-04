@@ -59,6 +59,22 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstanciaDeliveries\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstanciaDeliveries\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstanciaDeliveries\";");
+        // #1005b / Architect M2: deliveries are SELECT/INSERT only; constancias have no table-level UPDATE
+        // (#1181 may add column UPDATE on retention cols — leave that to Data; do not assert columns here).
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'INSERT');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app, """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.table_privileges
+                WHERE grantee = 'arggon_app'
+                  AND table_schema = 'public'
+                  AND table_name = 'SubscriptionConstancias'
+                  AND privilege_type = 'UPDATE');
+            """));
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");

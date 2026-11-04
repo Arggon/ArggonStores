@@ -122,14 +122,43 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Outcome\" = 'Delivered'");
 
-            // Constancia stays SELECT/INSERT (append-only). Deliveries are append-only too.
-            // EmailSendRecords may UPDATE (ApplyOutcome) — not on the append-only list.
+            // Deliveries append-only (SELECT/INSERT). EmailSendRecords may UPDATE (not append-only).
+            // Constancias: do NOT blanket-REVOKE UPDATE — that would strip #1181 column grants
+            // (RetainUntil/LegalHold/SentAt). Only remove table-level UPDATE if present, then
+            // re-grant any captured column UPDATE privileges (#1181 owns those grants).
             migrationBuilder.Sql("""
                 DO $$
+                DECLARE
+                    cols text;
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        GRANT SELECT, INSERT ON TABLE public."SubscriptionConstancias" TO arggon_app;
-                        REVOKE UPDATE, DELETE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
+                        -- Strip table-level UPDATE only when present; preserve column UPDATE (#1181).
+                        IF EXISTS (
+                            SELECT 1
+                            FROM information_schema.table_privileges
+                            WHERE grantee = 'arggon_app'
+                              AND table_schema = 'public'
+                              AND table_name = 'SubscriptionConstancias'
+                              AND privilege_type = 'UPDATE'
+                        ) THEN
+                            SELECT string_agg(quote_ident(cp.column_name), ', ' ORDER BY cp.column_name)
+                            INTO cols
+                            FROM information_schema.column_privileges cp
+                            WHERE cp.grantee = 'arggon_app'
+                              AND cp.table_schema = 'public'
+                              AND cp.table_name = 'SubscriptionConstancias'
+                              AND cp.privilege_type = 'UPDATE';
+
+                            EXECUTE 'REVOKE UPDATE ON TABLE public."SubscriptionConstancias" FROM arggon_app';
+
+                            IF cols IS NOT NULL THEN
+                                EXECUTE format(
+                                    'GRANT UPDATE (%s) ON TABLE public."SubscriptionConstancias" TO arggon_app',
+                                    cols);
+                            END IF;
+                        END IF;
+
+                        REVOKE DELETE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
                         REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."SubscriptionConstancias" FROM arggon_app;
 
                         REVOKE ALL ON TABLE public."SubscriptionConstanciaDeliveries" FROM PUBLIC;
