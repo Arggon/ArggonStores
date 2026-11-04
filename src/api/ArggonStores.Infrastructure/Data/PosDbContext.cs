@@ -102,6 +102,7 @@ public class PosDbContext : DbContext
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
     public DbSet<PlatformSubscriptionCreditNote> PlatformSubscriptionCreditNotes => Set<PlatformSubscriptionCreditNote>();
     public DbSet<PlatformSubscriptionInvoiceAttempt> PlatformSubscriptionInvoiceAttempts => Set<PlatformSubscriptionInvoiceAttempt>();
+    public DbSet<PlatformSubscriptionCreditNoteAttempt> PlatformSubscriptionCreditNoteAttempts => Set<PlatformSubscriptionCreditNoteAttempt>();
     public DbSet<StoreOperationalPurgeState> StoreOperationalPurgeStates => Set<StoreOperationalPurgeState>();
     public DbSet<FiscalArchiveBillingCharge> FiscalArchiveBillingCharges => Set<FiscalArchiveBillingCharge>();
     public DbSet<FiscalArchiveBillingEvent> FiscalArchiveBillingEvents => Set<FiscalArchiveBillingEvent>();
@@ -1513,6 +1514,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteAttemptConfiguration());
 
         // ── Retention / #1003a operational purge ─────────────────────────────
         modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());

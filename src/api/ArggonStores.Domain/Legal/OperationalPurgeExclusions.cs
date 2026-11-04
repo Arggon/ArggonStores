@@ -22,6 +22,7 @@ public static class OperationalPurgeExclusions
         "PlatformSubscriptionInvoices",
         "PlatformSubscriptionCreditNotes",
         "PlatformSubscriptionInvoiceAttempts",
+        "PlatformSubscriptionCreditNoteAttempts",
         // Other fiscal-archive DbSets stay on the retention archive path only
         // (OperationalPurgeArchitectureTests allowlist); do not name them here.
     ];

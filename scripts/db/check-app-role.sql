@@ -115,6 +115,7 @@ BEGIN
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
                          ('PlatformSubscriptionInvoiceAttempts', 'UPDATE'), ('PlatformSubscriptionInvoiceAttempts', 'DELETE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'UPDATE'), ('PlatformSubscriptionCreditNoteAttempts', 'DELETE'),
                          ('PlatformFiscalIssuers', 'INSERT'), ('PlatformFiscalIssuers', 'UPDATE'), ('PlatformFiscalIssuers', 'DELETE'),
                          ('PlatformFiscalIssuers', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoices', 'DELETE'),
@@ -122,6 +123,7 @@ BEGIN
                          ('PlatformSubscriptionCreditNotes', 'DELETE'),
                          ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoiceAttempts', 'TRUNCATE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
@@ -172,7 +174,7 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'platform_subscription_invoice_attempts_purge_expired'
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
     );
 
@@ -188,7 +190,7 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'platform_subscription_invoice_attempts_purge_expired'
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -215,7 +217,7 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'platform_subscription_invoice_attempts_purge_expired'
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -243,7 +245,7 @@ BEGIN
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname = 'platform_subscription_invoice_attempts_purge_expired'
+          AND p.proname IN ('platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired')
           AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
           AND has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
@@ -263,7 +265,7 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'platform_subscription_invoice_attempts_purge_expired'
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -372,6 +374,16 @@ BEGIN
               AND p.prosecdef
         ) THEN
             problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_invoice_attempts_purge_expired is missing'];
+        END IF;
+    END IF;
+    IF to_regclass('public."PlatformSubscriptionCreditNoteAttempts"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_credit_note_attempts_purge_expired'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_attempts_purge_expired is missing'];
         END IF;
     END IF;
 

@@ -1,53 +1,86 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace ArggonStores.Domain.Fiscal;
 
 /// <summary>
-/// #974 Legal S1 / Security P3 — strip WSAA Token/Sign before persisting ARCA/WSFE XML.
+/// #974 Legal S1 / Security P2 — strip WSAA Token/Sign before persisting ARCA/WSFE XML.
 /// Parse is XXE-safe (<see cref="DtdProcessing.Prohibit"/>, <c>XmlResolver = null</c>).
 /// Worker/consult client MUST call this (or equivalent) before SaveChanges; domain Create paths also sanitize.
 /// </summary>
 public static class ArcaXmlSanitizer
 {
-    private static readonly HashSet<string> SecretLocalNames = new(StringComparer.Ordinal)
+    /// <summary>Matches DB <c>octet_length &lt;= 1 MiB</c> CHECKs (Security P3 alignment).</summary>
+    public const int MaxUtf8Bytes = 1_048_576;
+
+    private static readonly HashSet<string> SecretLocalNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Token",
         "Sign",
     };
 
+    private static readonly Regex SecretTagRegex = new(
+        @"</?\s*([\w.-]+:)?(token|sign)(\s|>|/)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex SecretInDecodedTextRegex = new(
+        @"<\s*([\w.-]+:)?(token|sign)\b",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     /// <summary>
     /// Returns sanitized XML, or null when input is null/whitespace.
-    /// Throws <see cref="XmlException"/> on malformed input or undeclared-entity XXE attempts (fail closed).
+    /// Throws <see cref="XmlException"/> on malformed input, DTD/XXE, oversized docs,
+    /// or when Token/Sign remain after sanitization (fail closed).
     /// </summary>
     public static string? SanitizeForStore(string? xml)
     {
         if (string.IsNullOrWhiteSpace(xml))
             return null;
 
-        var settings = CreateReaderSettings();
-        using var reader = XmlReader.Create(new StringReader(xml), settings);
-        var doc = new XmlDocument { XmlResolver = null };
-        doc.Load(reader);
-
+        var doc = LoadDocument(xml);
         if (doc.DocumentElement is not null)
-            RemoveSecretElements(doc.DocumentElement);
+            RemoveSecrets(doc.DocumentElement);
 
-        var result = doc.OuterXml;
-        if (ContainsSecretTags(result))
-            throw new XmlException("ARCA XML still contains WSAA Token/Sign after sanitization.");
-        return result;
+        AssertNoResidualSecrets(doc);
+        return doc.OuterXml;
     }
 
-    /// <summary>True when raw text still looks like it contains Token/Sign elements.</summary>
+    /// <summary>
+    /// Soft-fail for reconcile loops on malformed / oversized / DTD input (<c>false</c>,
+    /// <paramref name="sanitized"/> = null). Residual Token/Sign after a successful parse
+    /// still throws — credentials never soft-fail.
+    /// </summary>
+    public static bool TrySanitizeForStore(string? xml, out string? sanitized)
+    {
+        sanitized = null;
+        if (string.IsNullOrWhiteSpace(xml))
+            return true;
+
+        XmlDocument doc;
+        try
+        {
+            doc = LoadDocument(xml);
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+
+        if (doc.DocumentElement is not null)
+            RemoveSecrets(doc.DocumentElement);
+
+        AssertNoResidualSecrets(doc); // throws on credentials — fail closed
+        sanitized = doc.OuterXml;
+        return true;
+    }
+
+    /// <summary>True when raw text still looks like it contains Token/Sign elements (any casing / prefix).</summary>
     public static bool ContainsSecretTags(string? xml)
     {
         if (string.IsNullOrEmpty(xml))
             return false;
-        // Match <Token / <xxx:Token / </Token etc. Case-sensitive local names per WSAA.
-        return System.Text.RegularExpressions.Regex.IsMatch(
-            xml,
-            @"</?\s*([\w.-]+:)?(Token|Sign)(\s|>|/)",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return SecretTagRegex.IsMatch(xml);
     }
 
     public static XmlReaderSettings CreateReaderSettings() => new()
@@ -56,12 +89,41 @@ public static class ArcaXmlSanitizer
         XmlResolver = null,
         IgnoreComments = true,
         MaxCharactersFromEntities = 0,
-        MaxCharactersInDocument = 1_048_576,
+        MaxCharactersInDocument = MaxUtf8Bytes,
     };
 
-    private static void RemoveSecretElements(XmlNode node)
+    private static XmlDocument LoadDocument(string xml)
     {
-        // Snapshot children — RemoveChild mutates the list.
+        if (Encoding.UTF8.GetByteCount(xml) > MaxUtf8Bytes)
+            throw new XmlException("ARCA XML exceeds 1 MiB UTF-8 byte cap.");
+
+        var settings = CreateReaderSettings();
+        using var reader = XmlReader.Create(new StringReader(xml), settings);
+        var doc = new XmlDocument { XmlResolver = null };
+        doc.Load(reader);
+        return doc;
+    }
+
+    private static void AssertNoResidualSecrets(XmlDocument doc)
+    {
+        if (ContainsSecretTags(doc.OuterXml) || ContainsSecretInDecodedText(doc))
+            throw new XmlException("ARCA XML still contains WSAA Token/Sign after sanitization.");
+    }
+
+    private static void RemoveSecrets(XmlNode node)
+    {
+        if (node.Attributes is not null)
+        {
+            var toRemove = new List<XmlAttribute>();
+            foreach (XmlAttribute attr in node.Attributes)
+            {
+                if (SecretLocalNames.Contains(attr.LocalName))
+                    toRemove.Add(attr);
+            }
+            foreach (var attr in toRemove)
+                node.Attributes.Remove(attr);
+        }
+
         var children = node.ChildNodes.Cast<XmlNode>().ToList();
         foreach (var child in children)
         {
@@ -72,8 +134,34 @@ public static class ArcaXmlSanitizer
                 continue;
             }
 
-            if (child.HasChildNodes)
-                RemoveSecretElements(child);
+            if (child.HasChildNodes || (child.Attributes?.Count ?? 0) > 0)
+                RemoveSecrets(child);
+        }
+    }
+
+    private static bool ContainsSecretInDecodedText(XmlDocument doc)
+    {
+        foreach (var text in EnumerateTextLike(doc.DocumentElement))
+        {
+            if (SecretInDecodedTextRegex.IsMatch(text))
+                return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<string> EnumerateTextLike(XmlNode? node)
+    {
+        if (node is null)
+            yield break;
+        if (node.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace)
+        {
+            if (!string.IsNullOrEmpty(node.Value))
+                yield return node.Value;
+        }
+        foreach (XmlNode child in node.ChildNodes)
+        {
+            foreach (var t in EnumerateTextLike(child))
+                yield return t;
         }
     }
 }

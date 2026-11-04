@@ -81,9 +81,9 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
             AttemptedCbteNro = attemptedCbteNro,
             Outcome = outcome,
             ReasonCode = reasonCode,
-            ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml),
-            ArcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(arcaResponseXml),
-            ConsultResponseXml = ArcaXmlSanitizer.SanitizeForStore(consultResponseXml),
+            ArcaRequestXml = SanitizeXmlOrNull(arcaRequestXml),
+            ArcaResponseXml = SanitizeXmlOrNull(arcaResponseXml),
+            ConsultResponseXml = SanitizeXmlOrNull(consultResponseXml),
             FiscalYearEnd = fiscalYearEnd,
             RetainUntil = retainUntil,
             LegalHold = legalHold,
@@ -108,4 +108,12 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
             throw new DomainValidationException("kind must be 'issue' or 'consult'.");
         return $"{attemptedCbteNro}:{normalized}:{seq}";
     }
+
+    /// <summary>
+    /// Persist-safe sanitize: malformed/DTD/oversized → null (Reviewer L-c). Residual Token/Sign still throws.
+    /// </summary>
+    private static string? SanitizeXmlOrNull(string? xml) =>
+        ArcaXmlSanitizer.TrySanitizeForStore(xml, out var sanitized)
+            ? sanitized
+            : null;
 }

@@ -27,6 +27,8 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
                 "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
         });
         entity.HasKey(n => n.Id);
+        entity.HasAlternateKey(n => new { n.Id, n.StoreId })
+            .HasName("AK_PlatformSubscriptionCreditNotes_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
 
         entity.Property(n => n.Environment).IsRequired().HasMaxLength(32);

@@ -116,18 +116,25 @@ namespace ArggonStores.Infrastructure.Migrations
                   'Append-only ARCA issue/consult audit. Excluded from 90-day store purge. Long purge only via DEFINER platform_subscription_invoice_attempts_purge_expired (flags stay off).';
 
                 REVOKE ALL ON TABLE public."PlatformSubscriptionInvoiceAttempts" FROM PUBLIC;
-                GRANT SELECT, INSERT ON TABLE public."PlatformSubscriptionInvoiceAttempts" TO arggon_app;
-                REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public."PlatformSubscriptionInvoiceAttempts" FROM arggon_app;
+                DO $grant$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+                        EXECUTE 'GRANT SELECT, INSERT ON TABLE public."PlatformSubscriptionInvoiceAttempts" TO arggon_app';
+                        EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public."PlatformSubscriptionInvoiceAttempts" FROM arggon_app';
+                    END IF;
+                END
+                $grant$;
 
-                -- Reviewer low: releasing CbteNro (Unknown/Requesting → Rejected with NULL) requires an
-                -- attempt audit row with NeverReceivedReleased(2) or RejectedClearR(4) in the same txn.
+                -- Architect M6 / Reviewer L-b: Requesting(1) or Unknown(5) → Rejected with NULL CbteNro
+                -- requires a same-transaction attempt row whose AttemptedCbteNro equals the released N
+                -- and Outcome is NeverReceivedReleased(2) or RejectedClearR(4). xmin = pg_current_xact_id()::xid.
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_require_release_attempt()
                 RETURNS trigger
                 LANGUAGE plpgsql
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF OLD."Status" = 5 -- Unknown
+                    IF OLD."Status" IN (1, 5) -- Requesting, Unknown
                        AND OLD."CbteNro" IS NOT NULL
                        AND NEW."CbteNro" IS NULL
                        AND NEW."Status" = 3
@@ -136,9 +143,11 @@ namespace ArggonStores.Infrastructure.Migrations
                               FROM public."PlatformSubscriptionInvoiceAttempts" a
                              WHERE a."InvoiceId" = NEW."Id"
                                AND a."StoreId" = NEW."StoreId"
+                               AND a."AttemptedCbteNro" = OLD."CbteNro"
                                AND a."Outcome" IN (2, 4) -- NeverReceivedReleased, RejectedClearR
+                               AND a.xmin = (pg_current_xact_id())::xid
                        ) THEN
-                        RAISE EXCEPTION 'Releasing CbteNro requires a PlatformSubscriptionInvoiceAttempts audit row (NeverReceivedReleased or RejectedClearR) in the same transaction.'
+                        RAISE EXCEPTION 'Releasing CbteNro requires a same-transaction PlatformSubscriptionInvoiceAttempts audit row (matching AttemptedCbteNro; NeverReceivedReleased or RejectedClearR).'
                             USING ERRCODE = '23514';
                     END IF;
                     RETURN NEW;
@@ -153,8 +162,10 @@ namespace ArggonStores.Infrastructure.Migrations
                     FOR EACH ROW
                     EXECUTE FUNCTION public.platform_subscription_invoice_require_release_attempt();
 
-                -- M5: fail-closed DEFINER purge for expired attempts (LegalHold blocks; flags stay off in prod).
+                -- Architect M5: tenant-scoped DEFINER purge — required p_store_id (ADR-0008 RunAs(storeId)).
+                -- Caller iterates stores under RunAs(storeId). NULL store id fails closed.
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_attempts_purge_expired(
+                    p_store_id uuid,
                     p_as_of date,
                     p_limit int DEFAULT 5000
                 )
@@ -166,6 +177,9 @@ namespace ArggonStores.Infrastructure.Migrations
                 DECLARE
                     v_deleted bigint;
                 BEGIN
+                    IF p_store_id IS NULL THEN
+                        RAISE EXCEPTION 'p_store_id is required' USING ERRCODE = '22004';
+                    END IF;
                     IF p_as_of IS NULL THEN
                         RAISE EXCEPTION 'p_as_of is required' USING ERRCODE = '22004';
                     END IF;
@@ -176,7 +190,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     WITH doomed AS (
                         SELECT a."Id"
                           FROM public."PlatformSubscriptionInvoiceAttempts" a
-                         WHERE a."LegalHold" = false
+                         WHERE a."StoreId" = p_store_id
+                           AND a."LegalHold" = false
                            AND a."RetainUntil" < p_as_of
                          ORDER BY a."RetainUntil", a."Id"
                          LIMIT p_limit
@@ -191,12 +206,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $fn$;
 
-                REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(date, int) FROM PUBLIC;
+                REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(uuid, date, int) FROM PUBLIC;
                 -- Flags stay off: withhold EXECUTE from arggon_app until Gonzalo enables long-retention purge.
                 DO $revoke$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        EXECUTE 'REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(date, int) FROM arggon_app';
+                        EXECUTE 'REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(uuid, date, int) FROM arggon_app';
                     END IF;
                 END
                 $revoke$;
@@ -212,7 +227,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 DROP TRIGGER IF EXISTS trg_platform_subscription_invoice_require_release_attempt
                     ON public."PlatformSubscriptionInvoices";
                 DROP FUNCTION IF EXISTS public.platform_subscription_invoice_require_release_attempt();
-                                DROP FUNCTION IF EXISTS public.platform_subscription_invoice_attempts_purge_expired(date, int);
+                                DROP FUNCTION IF EXISTS public.platform_subscription_invoice_attempts_purge_expired(uuid, date, int);
                 """);
             migrationBuilder.DropTable(
                 name: "PlatformSubscriptionInvoiceAttempts");

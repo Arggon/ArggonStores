@@ -21,7 +21,9 @@ public class OperationalPurgeExclusionsTests
         Assert.Contains("PlatformSubscriptionInvoices", OperationalPurgeExclusions.FiscalArchiveTables);
         Assert.Contains("PlatformSubscriptionCreditNotes", OperationalPurgeExclusions.FiscalArchiveTables);
         Assert.Contains("PlatformSubscriptionInvoiceAttempts", OperationalPurgeExclusions.FiscalArchiveTables);
+        Assert.Contains("PlatformSubscriptionCreditNoteAttempts", OperationalPurgeExclusions.FiscalArchiveTables);
         Assert.True(OperationalPurgeExclusions.IsExcluded("PlatformSubscriptionInvoiceAttempts"));
+        Assert.True(OperationalPurgeExclusions.IsExcluded("PlatformSubscriptionCreditNoteAttempts"));
         Assert.True(OperationalPurgeExclusions.IsExcluded("PlatformSubscriptionInvoices"));
     }
 }
