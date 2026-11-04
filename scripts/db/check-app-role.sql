@@ -447,6 +447,35 @@ BEGIN
         END IF;
     END IF;
 
+    -- #1187: CreatedXactId must be forced by an enabled BEFORE INSERT trigger on both attempt
+    -- tables, so arggon_app cannot pre-seed a predicted xid that a later release would trust.
+    problems := problems || ARRAY(
+        SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
+        FROM unnest(ARRAY[
+            'PlatformSubscriptionInvoiceAttempts',
+            'PlatformSubscriptionCreditNoteAttempts'
+        ]) AS t(tbl)
+        WHERE EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = t.tbl
+              AND column_name = 'CreatedXactId'
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2   -- BEFORE
+              AND (tg.tgtype & 4) = 4   -- INSERT
+              AND (tg.tgtype & 1) = 1   -- FOR EACH ROW
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_attempt_force_created_xact_id'
+        )
+    );
+
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;
