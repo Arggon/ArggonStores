@@ -14,17 +14,24 @@
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
 -- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
 -- purge_state_mark_export_completed, purge_state_ensure_pending,
--- purge_state_transition, platform_subscription_invoice_mark_authorized, and
--- platform_subscription_credit_note_mark_authorized (pinned
--- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
--- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
+-- purge_state_transition, platform_subscription_invoice_mark_authorized,
+-- platform_subscription_credit_note_mark_authorized, and
+-- platform_subscription_invoice_attempts_purge_expired (pinned
+-- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; owner must be
+-- NOLOGIN except bootstrap superusers). mark_authorized helpers: EXECUTE to
+-- arggon_app only. attempts_purge_expired: EXECUTE deliberately withheld from
+-- arggon_app until Gonzalo enables long-retention purge (flags stay off). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
--- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
--- trigger covers AmountArs/Cae/CbteNro/auth fields. Grants (Reviewer M1): it also fails when
+-- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER.
+-- Authorized freeze includes consult columns. Unknown freeze allows consult/LegalHold/UpdatedAt
+-- (+ Auth/Reject transition fields). Identity FKs/Ids omitted from app UPDATE grants.
+-- Consult columns LastConsultedAt/LastConsultResponseXml positively asserted as UPDATEable.
+-- #974 M1: PlatformSubscriptionInvoiceAttempts is append-only (SELECT/INSERT; no UPDATE/DELETE/TRUNCATE).
+-- Grants (Reviewer M1): it also fails when
 -- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
--- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes (DELETE/TRUNCATE) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes|InvoiceAttempts (DELETE/TRUNCATE; fiscal-archive / purge exclusion) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
 -- migrator's default privileges for arggon_app on tables and sequences in public are
 -- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
@@ -107,12 +114,16 @@ BEGIN
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'UPDATE'), ('PlatformSubscriptionInvoiceAttempts', 'DELETE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'UPDATE'), ('PlatformSubscriptionCreditNoteAttempts', 'DELETE'),
                          ('PlatformFiscalIssuers', 'INSERT'), ('PlatformFiscalIssuers', 'UPDATE'), ('PlatformFiscalIssuers', 'DELETE'),
                          ('PlatformFiscalIssuers', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoices', 'DELETE'),
                          ('PlatformSubscriptionInvoices', 'TRUNCATE'),
                          ('PlatformSubscriptionCreditNotes', 'DELETE'),
                          ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'TRUNCATE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
@@ -162,7 +173,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
     );
 
@@ -177,7 +189,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -203,7 +216,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -225,6 +239,17 @@ BEGIN
           AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
 
+    -- #974 M5: attempts long-purge DEFINER exists but flags stay off — arggon_app must not EXECUTE.
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER helper public.%I must not be executable by arggon_app (long-purge flags off)', p.proname)
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname IN ('platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired')
+          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
+          AND has_function_privilege('arggon_app', p.oid, 'EXECUTE')
+    );
+
     -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
     -- (local Testcontainers) are exempt so check-app-role still passes in CI.
     problems := problems || ARRAY(
@@ -239,7 +264,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired', 'platform_subscription_credit_note_attempts_purge_expired'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -339,12 +365,40 @@ BEGIN
         END IF;
     END IF;
 
-    -- #974 Reviewer M1 / Security P2: CAE/QR column UPDATE denied for arggon_app on invoice + NC.
+    -- #974 M5: attempts_purge_expired DEFINER required once attempts table exists (EXECUTE withheld).
+    IF to_regclass('public."PlatformSubscriptionInvoiceAttempts"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_invoice_attempts_purge_expired'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_invoice_attempts_purge_expired is missing'];
+        END IF;
+    END IF;
+    IF to_regclass('public."PlatformSubscriptionCreditNoteAttempts"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_credit_note_attempts_purge_expired'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_attempts_purge_expired is missing'];
+        END IF;
+    END IF;
+
+    -- #974 Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
+    -- Security P3: consult columns positively asserted as UPDATEable for arggon_app.
     IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionInvoices.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'StoreSubscriptionId', 'SubscriptionChargeId',
+                'SubscriptionInvoiceHookId', 'AuthorizedPaymentId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionInvoices"',
@@ -353,13 +407,44 @@ BEGIN
         );
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'OriginalInvoiceId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionCreditNotes"',
                 c.col,
                 'UPDATE')
         );
+
+        -- Positive: consult columns must be UPDATEable (worker FECompConsultar path).
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'PlatformSubscriptionInvoices'
+              AND column_name = 'LastConsultedAt'
+        ) THEN
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionInvoices.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionInvoices"',
+                    c.col,
+                    'UPDATE')
+            );
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionCreditNotes"',
+                    c.col,
+                    'UPDATE')
+            );
+        END IF;
     END IF;
 
     IF cardinality(problems) > 0 THEN

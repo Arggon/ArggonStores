@@ -212,15 +212,65 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoices\";");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionCreditNotes\";");
 
-        // Reviewer M1 / Security P2: CAE/QR column UPDATE denied; authorize DEFINER EXECUTE for app, not PUBLIC.
+        // Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Cae', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'QrJson', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Id', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'StoreId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'SubscriptionChargeId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'AuthorizedPaymentId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'IssuerId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'SubscriptionInvoiceHookId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'Cae', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'QrUrl', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'Id', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'StoreId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'OriginalInvoiceId', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'IssuerId', 'UPDATE');"""));
+
+        // Security P3: consult columns positively UPDATEable for FECompConsultar worker path.
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'LastConsultedAt', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'LastConsultResponseXml', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultedAt', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultResponseXml', 'UPDATE');"""));
+
+        // #974 M1: attempt audit append-only.
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'INSERT');"""));
+        await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionInvoiceAttempts\" SET \"ReasonCode\" = \"ReasonCode\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoiceAttempts\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoiceAttempts\";");
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionCreditNoteAttempts"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionCreditNoteAttempts"', 'INSERT');"""));
+        await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionCreditNoteAttempts\" SET \"ReasonCode\" = \"ReasonCode\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionCreditNoteAttempts\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionCreditNoteAttempts\";");
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,
@@ -302,6 +352,12 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
     [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
+    [InlineData("psiau", "GRANT UPDATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has UPDATE on append-only PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("psiad", "GRANT DELETE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("psiat", "GRANT TRUNCATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("pscnau", "GRANT UPDATE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has UPDATE on append-only PlatformSubscriptionCreditNoteAttempts")]
+    [InlineData("pscnad", "GRANT DELETE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionCreditNoteAttempts")]
+    [InlineData("pscnat", "GRANT TRUNCATE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionCreditNoteAttempts")]
     [InlineData("pfii", "GRANT INSERT ON \"PlatformFiscalIssuers\" TO {0};", "", "has INSERT on append-only PlatformFiscalIssuers")]
     [InlineData("pfiu", "GRANT UPDATE ON \"PlatformFiscalIssuers\" TO {0};", "", "has UPDATE on append-only PlatformFiscalIssuers")]
     [InlineData("pfid", "GRANT DELETE ON \"PlatformFiscalIssuers\" TO {0};", "", "has DELETE on append-only PlatformFiscalIssuers")]

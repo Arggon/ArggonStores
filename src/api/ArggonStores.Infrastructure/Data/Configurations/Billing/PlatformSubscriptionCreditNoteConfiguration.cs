@@ -8,8 +8,27 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
 {
     public void Configure(EntityTypeBuilder<PlatformSubscriptionCreditNote> entity)
     {
-        entity.ToTable("PlatformSubscriptionCreditNotes");
+        entity.ToTable("PlatformSubscriptionCreditNotes", tbl =>
+        {
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_UnknownRequiresCbteNro",
+                "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_NumberedRequireCbteNro",
+                "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_LastConsultXmlMax",
+                "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_ArcaRequestXmlMax",
+                "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubCN_ArcaResponseXmlMax",
+                "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+        });
         entity.HasKey(n => n.Id);
+        entity.HasAlternateKey(n => new { n.Id, n.StoreId })
+            .HasName("AK_PlatformSubscriptionCreditNotes_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
 
         entity.Property(n => n.Environment).IsRequired().HasMaxLength(32);
@@ -25,6 +44,8 @@ public sealed class PlatformSubscriptionCreditNoteConfiguration : IEntityTypeCon
         entity.Property(n => n.Observations).HasMaxLength(2048);
         entity.Property(n => n.ArcaRequestXml).HasColumnType("text");
         entity.Property(n => n.ArcaResponseXml).HasColumnType("text");
+        entity.Property(n => n.LastConsultedAt);
+        entity.Property(n => n.LastConsultResponseXml).HasColumnType("text");
         entity.Property(n => n.Status).HasConversion<int>();
         entity.Property(n => n.IssuingMode).IsRequired().HasMaxLength(64);
         entity.Property(n => n.LegalHold).IsRequired().HasDefaultValue(false);

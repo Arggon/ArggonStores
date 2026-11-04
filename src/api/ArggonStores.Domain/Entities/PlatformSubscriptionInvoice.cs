@@ -1,12 +1,15 @@
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Platform Factura C for a verified subscription charge (design-974 §9.1).
-/// On WSFE result R, set <see cref="Status"/> = Rejected and null <see cref="CbteNro"/> so the ARCA number is free.
+/// Platform Factura C for a verified subscription charge (design-974 §9.1; #974 Unknown).
+/// Clear ARCA result R and consult never-received: <see cref="MarkRejected"/> nulls <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
+/// WSFE timeout / ambiguous: <see cref="MarkUnknown"/> keeps <see cref="CbteNro"/> reserved until FECompConsultar;
+/// Authorized at ARCA → adopt CAE; never-received → Rejected + release number + re-issue; consult fail → stay Unknown.
 /// </summary>
 public sealed class PlatformSubscriptionInvoice : ITenantScoped
 {
@@ -44,6 +47,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public string? ArcaRequestXml { get; private set; }
     /// <summary>ARCA response XML/body retained for fiscal keep-set (design-1003 / Legal MUST).</summary>
     public string? ArcaResponseXml { get; private set; }
+    /// <summary>UTC of last FECompConsultar used to resolve <see cref="PlatformSubscriptionInvoiceStatus.Unknown"/>.</summary>
+    public DateTime? LastConsultedAt { get; private set; }
+    /// <summary>FECompConsultar response XML/body retained for audit / Unknown resolution.</summary>
+    public string? LastConsultResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
     /// <summary>Snapshot of issuer IssuingMode at create.</summary>
     public string IssuingMode { get; private set; } = string.Empty;
@@ -52,7 +59,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public bool LegalHold { get; private set; }
     public DateOnly FiscalYearEnd { get; private set; }
     public DateOnly RetainUntil { get; private set; }
-    /// <summary>Sum of non-rejected/failed credit notes (durable remaining-balance hook).</summary>
+    /// <summary>Sum of non-Rejected credit notes (Unknown still counts; durable remaining-balance hook).</summary>
     public decimal CreditedAmountArs { get; private set; }
 
     public decimal RemainingBalanceArs => AmountArs - CreditedAmountArs;
@@ -95,6 +102,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
             throw new DomainValidationException("IssuingMode is required.");
         if (amountArs < 0)
             throw new DomainValidationException("AmountArs cannot be negative.");
+        if (status is PlatformSubscriptionInvoiceStatus.Requesting
+            or PlatformSubscriptionInvoiceStatus.Authorized
+            or PlatformSubscriptionInvoiceStatus.Unknown)
+            throw new DomainValidationException("CreatePending cannot start in a numbered ARCA status.");
         FiscalArchiveGuards.ValidateRetainUntilFormula(fiscalYearEnd, retainUntil, fiscalArchiveYears: 10);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         return new PlatformSubscriptionInvoice
@@ -127,6 +138,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     /// <summary>Allocate / persist ARCA number before FECAESolicitar (design-974 §5.1).</summary>
     public void AssignNumber(int cbteTipo, int ptoVta, long cbteNro, DateTime utcNow)
     {
+        if (Status is PlatformSubscriptionInvoiceStatus.Authorized or PlatformSubscriptionInvoiceStatus.Unknown)
+            throw new DomainValidationException("Cannot reassign CbteNro after Authorized or Unknown.");
         if (cbteTipo <= 0)
             throw new DomainValidationException("CbteTipo must be positive.");
         if (ptoVta <= 0)
@@ -140,11 +153,47 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>WSFE result R: release number so the next allocate can reuse last+1.</summary>
-    public void MarkRejected(string? arcaResultCode, string? observations, DateTime utcNow)
+    /// <summary>WSFE timeout / ambiguous result: keep CbteNro reserved until FECompConsultar resolves.</summary>
+    public void MarkUnknown(string? observations, DateTime utcNow)
+    {
+        if (Status != PlatformSubscriptionInvoiceStatus.Requesting)
+            throw new DomainValidationException("Unknown is only allowed from Requesting.");
+        if (CbteNro is null)
+            throw new DomainValidationException("Unknown requires CbteNro to stay reserved.");
+        Status = PlatformSubscriptionInvoiceStatus.Unknown;
+        Observations = observations;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>Record FECompConsultar before resolving Unknown → Authorized or Rejected.</summary>
+    public void RecordFeCompConsultar(string? consultResponseXml, DateTime utcNow)
+    {
+        if (Status is not (PlatformSubscriptionInvoiceStatus.Unknown or PlatformSubscriptionInvoiceStatus.Requesting))
+            throw new DomainValidationException("FECompConsultar recording is only for Unknown or Requesting.");
+        if (CbteNro is null)
+            throw new DomainValidationException("FECompConsultar requires CbteNro.");
+        LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        // Security P3 / Reviewer L3: malformed/DTD/truncated bodies must not crash reconcile —
+        // keep the previous good LastConsultResponseXml (never overwrite with null).
+        if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
+            LastConsultResponseXml = sanitized;
+        UpdatedAt = LastConsultedAt.Value;
+    }
+
+    /// <summary>
+    /// Reject and release <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
+    /// Clear ARCA R from Requesting, or consult never-received from Unknown (after FECompConsultar).
+    /// </summary>
+    public void MarkRejected(
+        string? arcaResultCode,
+        string? observations,
+        DateTime utcNow)
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Authorized invoices are immutable; cannot reject.");
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown && LastConsultedAt is null)
+            throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
+
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
         CbteNro = null;
         ArcaResultCode = arcaResultCode;
@@ -187,6 +236,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Invoice is already Authorized; CAE/QR are immutable.");
+        if (Status is PlatformSubscriptionInvoiceStatus.Rejected or PlatformSubscriptionInvoiceStatus.Failed)
+            throw new DomainValidationException($"Cannot authorize from status {Status}.");
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown && LastConsultedAt is null)
+            throw new DomainValidationException("Unknown → Authorized requires FECompConsultar to be recorded first.");
         if (string.IsNullOrWhiteSpace(cae))
             throw new DomainValidationException("Cae is required.");
         if (CbteNro is null)
@@ -198,8 +251,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         QrJson = qrJson;
         QrUrl = qrUrl;
         PdfBlobUri = pdfBlobUri;
-        ArcaRequestXml = arcaRequestXml;
-        ArcaResponseXml = arcaResponseXml;
+        ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml);
+        ArcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(arcaResponseXml);
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
@@ -209,8 +262,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Cannot change ARCA payloads after Authorized.");
-        ArcaRequestXml = arcaRequestXml;
+        ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml);
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 }
-
