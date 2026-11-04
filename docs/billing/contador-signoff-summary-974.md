@@ -57,8 +57,9 @@ Propuesta operativa nuestra:
 - Antes de cualquier reintento: `FECompUltimoAutorizado` + `FECompConsultar(PtoVta, CbteTipo, CbteNro)`. **Sin reintento a ciegas** con otro número.
 - Si ARCA **autorizó** → adoptamos el CAE.
 - **Decisión Gonzalo 2026-11-03 (slice 1a / #1170), vía Agent Lead — no quemar el número:**
-  - Si `FECompConsultar` confirma que ARCA **nunca recibió** el comprobante → **liberamos N** y **re-emitimos el mismo cobro como N** (gap-free A5); la auditoría queda en el **registro de intento** (Data ya tiene esa forma).
+  - Si `FECompConsultar` confirma que ARCA **nunca recibió** el comprobante → **liberamos N** y **re-emitimos el mismo cobro como N** (gap-free A5); la auditoría queda en el **registro de intento** (Data ya tiene esa forma). El registro de intento es **independiente** de `CbteNro` (no está indexado por número): un N re-emitido tiene **dos** filas de intento y **una** factura.
   - Si la consulta **no puede confirmar** → seguimos en **Unknown** y **bloqueamos ese PtoVta** hasta resolver.
+- Nota interna: el tripwire de monotributo se calcula por `CbteFch` en fechas ART y cuenta solo facturas con CAE autorizado.
 - Pedimos tu OK (o corrección) sobre esta regla operativa; el pack sigue **DRAFT / sin enviar**.
 
 **OK contador (§4):** ______________________  Fecha: __________
@@ -101,12 +102,9 @@ No afirmamos cuál de esas opciones es la correcta ante ARCA: eso lo definís vo
 
 ---
 
-
----
-
 ## 7. Pregunta abierta — abogado (retención constancia / #745 B2)
 
-**Audience:** abogado matriculado (counsel). Contador: FYI only (distinct from fiscal archive 10y / brief A1).
+**Audience:** abogado matriculado (counsel). Contador: FYI only (distinct from the fiscal archive retention period — **pregunta abierta para el contador, brief A1 [NO VERIFICADO]**; 10y is our assumption, not settled).
 
 **Pregunta:** ¿Las **constancias** de baja / arrepentimiento (Ley 24.240 art. 10 ter) y los pedidos de cancelación asociados deben retenerse **5 años** (hipótesis de trabajo alineada al **CCyC art. 2560**) o **3 años** (**Ley 24.240 art. 50**)? ¿Desde qué hito se computa el plazo (decisión / fin de relación comercial / otro)?
 
