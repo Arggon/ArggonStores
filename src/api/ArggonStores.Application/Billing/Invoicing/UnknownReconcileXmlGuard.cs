@@ -8,7 +8,7 @@ namespace ArggonStores.Application.Billing.Invoicing;
 /// <summary>
 /// #974 Reviewer L-c — safe XML gate for the Unknown reconcile worker loop.
 /// Catches non-XML / truncated ARCA bodies without crashing the loop; never logs the raw body.
-/// Residual WSAA Token/Sign still fail closed (exception propagates).
+/// Residual Token/Sign credentials still fail closed (exception propagates).
 /// </summary>
 public static class UnknownReconcileXmlGuard
 {
