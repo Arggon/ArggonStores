@@ -428,9 +428,22 @@ BEGIN
             FROM unnest(ARRAY[
                 'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
                 'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
-                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt'
+                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt',
+                -- #1197 Security P3: SentAt was dropped in #1181/#1180; deny UPDATE if reintroduced.
+                'SentAt'
             ]) AS c(col)
-            WHERE has_column_privilege(
+            WHERE EXISTS (
+                    SELECT 1
+                    FROM pg_attribute a
+                    JOIN pg_class rel ON rel.oid = a.attrelid
+                    JOIN pg_namespace n ON n.oid = rel.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND rel.relname = 'SubscriptionConstancias'
+                      AND a.attname = c.col
+                      AND NOT a.attisdropped
+                      AND a.attnum > 0
+                )
+              AND has_column_privilege(
                 'arggon_app',
                 'public."SubscriptionConstancias"',
                 c.col,
@@ -532,7 +545,8 @@ BEGIN
         END IF;
     END IF;
 
-    -- Architect H10: PUBLIC must not have CREATE on schema public (PG ≤ 14 default revoked in mig).
+    -- Architect H10 / #1197: PUBLIC must not have CREATE on schema public (revoked in #1181 mig).
+    -- Post-deploy read-only confirm on managed Postgres: scripts/db/verify-revoke-create-public.sql
     IF EXISTS (
         SELECT 1
         FROM pg_namespace n
