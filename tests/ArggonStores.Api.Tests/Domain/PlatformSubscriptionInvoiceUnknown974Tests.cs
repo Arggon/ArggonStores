@@ -92,17 +92,17 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
     }
 
     [Fact]
-    public void Unknown_AfterConsult_RejectKeepsCbteNro()
+    public void Unknown_AfterConsult_NeverReceived_ReleasesCbteNro()
     {
         var (fyEnd, retain, now) = ArchiveClock();
         var inv = NewInvoice(now, fyEnd, retain);
         inv.AssignNumber(11, 1, 99, now);
         inv.MarkUnknown("timeout", now);
         inv.RecordFeCompConsultar("<consultar not-found/>", now);
-        inv.MarkRejected("never-received", "arca never saw it", now, releaseCbteNro: true);
+        inv.MarkRejected("never-received", "arca never saw it", now);
 
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, inv.Status);
-        Assert.Equal(99L, inv.CbteNro); // forced keep from Unknown
+        Assert.Null(inv.CbteNro); // Gonzalo M1 / A5 gap-free: release for re-issue
     }
 
     [Fact]
@@ -131,8 +131,32 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
         Assert.Contains("FECompConsultar", ex.Message, StringComparison.OrdinalIgnoreCase);
 
         nc.RecordFeCompConsultar("<nc consult/>", now);
-        nc.MarkRejected("never", "keep", now);
+        nc.MarkRejected("never", "release", now);
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, nc.Status);
-        Assert.Equal(55L, nc.CbteNro);
+        Assert.Null(nc.CbteNro);
+    }
+
+    [Fact]
+    public void Attempt_Create_RequiresPositiveCbteNroAndIds()
+    {
+        var now = DateTime.UtcNow;
+        var storeId = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+        var attempt = PlatformSubscriptionInvoiceAttempt.Create(
+            storeId, invoiceId, 42,
+            PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased,
+            now, notes: "reissue");
+        Assert.Equal(42L, attempt.AttemptedCbteNro);
+        Assert.Equal(PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased, attempt.Outcome);
+
+        Assert.Throws<DomainValidationException>(() =>
+            PlatformSubscriptionInvoiceAttempt.Create(
+                Guid.Empty, invoiceId, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
+        Assert.Throws<DomainValidationException>(() =>
+            PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, Guid.Empty, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
+        Assert.Throws<DomainValidationException>(() =>
+            PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, invoiceId, 0, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
     }
 }

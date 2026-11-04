@@ -14,7 +14,7 @@ namespace ArggonStores.Infrastructure.Migrations
     ///   - Freeze: Authorized (incl. consult columns); Unknown allows only consult/LegalHold/UpdatedAt + resolve transition fields
     ///   - Recalc remaining-balance excludes Rejected only (Unknown NCs still count against the cap)
     ///   - Column UPDATE grants omit identity FKs/Ids; consult columns granted (asserted in check-app-role)
-    /// Never-received number handling remains as implemented pending Gonzalo / A5 (open — not closed by this PR).
+    /// Gonzalo M1: never-received releases CbteNro (treat like R); attempt audit table; block issue while Unknown on POS.
     /// Expand-only; lock_timeout 5s; reversible Down. FOR UPDATE on parent already on #1162; concurrency test covers it.
     /// </summary>
     public partial class AddPlatformSubscriptionInvoiceUnknown974 : Migration
@@ -258,9 +258,9 @@ namespace ArggonStores.Infrastructure.Migrations
                                 USING ERRCODE = '27000';
                         END IF;
 
-                        -- Always frozen while Unknown (and across resolve): money, number, identity, receiver.
+                        -- Always frozen while Unknown (and across resolve): money, identity, receiver.
+                        -- CbteNro may only change to NULL when resolving → Rejected (M1 never-received / clear R).
                         IF NEW."AmountArs" IS DISTINCT FROM OLD."AmountArs"
-                           OR NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
                            OR NEW."CbteTipo" IS DISTINCT FROM OLD."CbteTipo"
                            OR NEW."PtoVta" IS DISTINCT FROM OLD."PtoVta"
                            OR NEW."Currency" IS DISTINCT FROM OLD."Currency"
@@ -282,6 +282,12 @@ namespace ArggonStores.Infrastructure.Migrations
                            OR NEW."RetainUntil" IS DISTINCT FROM OLD."RetainUntil"
                         THEN
                             RAISE EXCEPTION 'Unknown PlatformSubscriptionInvoice fiscal/identity fields are immutable.'
+                                USING ERRCODE = '27000';
+                        END IF;
+
+                        IF NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
+                           AND NOT (NEW."Status" = 3 AND NEW."CbteNro" IS NULL) THEN
+                            RAISE EXCEPTION 'Unknown PlatformSubscriptionInvoice CbteNro may only be released on Rejected.'
                                 USING ERRCODE = '27000';
                         END IF;
 
@@ -367,7 +373,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         END IF;
 
                         IF NEW."AmountArs" IS DISTINCT FROM OLD."AmountArs"
-                           OR NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
                            OR NEW."CbteTipo" IS DISTINCT FROM OLD."CbteTipo"
                            OR NEW."PtoVta" IS DISTINCT FROM OLD."PtoVta"
                            OR NEW."Currency" IS DISTINCT FROM OLD."Currency"
@@ -384,6 +389,12 @@ namespace ArggonStores.Infrastructure.Migrations
                            OR NEW."RetainUntil" IS DISTINCT FROM OLD."RetainUntil"
                         THEN
                             RAISE EXCEPTION 'Unknown PlatformSubscriptionCreditNote fiscal/identity fields are immutable.'
+                                USING ERRCODE = '27000';
+                        END IF;
+
+                        IF NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
+                           AND NOT (NEW."Status" = 3 AND NEW."CbteNro" IS NULL) THEN
+                            RAISE EXCEPTION 'Unknown PlatformSubscriptionCreditNote CbteNro may only be released on Rejected.'
                                 USING ERRCODE = '27000';
                         END IF;
 
@@ -421,12 +432,105 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $fn$;
                 """);
+
+            // Gonzalo M1: at most one Unknown per ARCA series; block Requesting while Unknown exists.
+            migrationBuilder.Sql(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS "UQ_PlatformSubInv_OneUnknownPerPos"
+                    ON public."PlatformSubscriptionInvoices" ("IssuerId", "Environment", "PtoVta", "CbteTipo")
+                    WHERE "Status" = 5;
+
+                CREATE UNIQUE INDEX IF NOT EXISTS "UQ_PlatformSubCN_OneUnknownPerPos"
+                    ON public."PlatformSubscriptionCreditNotes" ("IssuerId", "Environment", "PtoVta", "CbteTipo")
+                    WHERE "Status" = 5;
+
+                CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_block_issue_while_unknown()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = pg_catalog, public
+                AS $fn$
+                BEGIN
+                    IF NEW."Status" = 1
+                       AND NEW."PtoVta" IS NOT NULL
+                       AND NEW."CbteTipo" IS NOT NULL
+                       AND EXISTS (
+                            SELECT 1
+                              FROM public."PlatformSubscriptionInvoices" i
+                             WHERE i."IssuerId" = NEW."IssuerId"
+                               AND i."Environment" = NEW."Environment"
+                               AND i."PtoVta" = NEW."PtoVta"
+                               AND i."CbteTipo" = NEW."CbteTipo"
+                               AND i."Status" = 5
+                               AND i."Id" IS DISTINCT FROM NEW."Id"
+                       ) THEN
+                        RAISE EXCEPTION 'Cannot issue on this point of sale while an Unknown invoice exists for the same ARCA series.'
+                            USING ERRCODE = '23505';
+                    END IF;
+                    RETURN NEW;
+                END
+                $fn$;
+
+                DROP TRIGGER IF EXISTS trg_platform_subscription_invoice_block_issue_while_unknown
+                    ON public."PlatformSubscriptionInvoices";
+                CREATE TRIGGER trg_platform_subscription_invoice_block_issue_while_unknown
+                    BEFORE INSERT OR UPDATE OF "Status", "PtoVta", "CbteTipo", "IssuerId", "Environment"
+                    ON public."PlatformSubscriptionInvoices"
+                    FOR EACH ROW
+                    EXECUTE FUNCTION public.platform_subscription_invoice_block_issue_while_unknown();
+
+                CREATE OR REPLACE FUNCTION public.platform_subscription_credit_note_block_issue_while_unknown()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = pg_catalog, public
+                AS $fn$
+                BEGIN
+                    IF NEW."Status" = 1
+                       AND NEW."PtoVta" IS NOT NULL
+                       AND NEW."CbteTipo" IS NOT NULL
+                       AND EXISTS (
+                            SELECT 1
+                              FROM public."PlatformSubscriptionCreditNotes" n
+                             WHERE n."IssuerId" = NEW."IssuerId"
+                               AND n."Environment" = NEW."Environment"
+                               AND n."PtoVta" = NEW."PtoVta"
+                               AND n."CbteTipo" = NEW."CbteTipo"
+                               AND n."Status" = 5
+                               AND n."Id" IS DISTINCT FROM NEW."Id"
+                       ) THEN
+                        RAISE EXCEPTION 'Cannot issue on this point of sale while an Unknown credit note exists for the same ARCA series.'
+                            USING ERRCODE = '23505';
+                    END IF;
+                    RETURN NEW;
+                END
+                $fn$;
+
+                DROP TRIGGER IF EXISTS trg_platform_subscription_credit_note_block_issue_while_unknown
+                    ON public."PlatformSubscriptionCreditNotes";
+                CREATE TRIGGER trg_platform_subscription_credit_note_block_issue_while_unknown
+                    BEFORE INSERT OR UPDATE OF "Status", "PtoVta", "CbteTipo", "IssuerId", "Environment"
+                    ON public."PlatformSubscriptionCreditNotes"
+                    FOR EACH ROW
+                    EXECUTE FUNCTION public.platform_subscription_credit_note_block_issue_while_unknown();
+                """);
+
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
+            migrationBuilder.Sql(
+                """
+                DROP TRIGGER IF EXISTS trg_platform_subscription_invoice_block_issue_while_unknown
+                    ON public."PlatformSubscriptionInvoices";
+                DROP TRIGGER IF EXISTS trg_platform_subscription_credit_note_block_issue_while_unknown
+                    ON public."PlatformSubscriptionCreditNotes";
+                DROP FUNCTION IF EXISTS public.platform_subscription_invoice_block_issue_while_unknown();
+                DROP FUNCTION IF EXISTS public.platform_subscription_credit_note_block_issue_while_unknown();
+                DROP INDEX IF EXISTS public."UQ_PlatformSubInv_OneUnknownPerPos";
+                DROP INDEX IF EXISTS public."UQ_PlatformSubCN_OneUnknownPerPos";
+                """);
 
             // Restore Authorized-only freeze (pre-Unknown) without consult-column freeze.
             migrationBuilder.Sql(

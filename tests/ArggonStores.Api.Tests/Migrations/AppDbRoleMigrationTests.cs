@@ -246,6 +246,15 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultedAt', 'UPDATE');"""));
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultResponseXml', 'UPDATE');"""));
+
+        // #974 M1: attempt audit append-only.
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'INSERT');"""));
+        await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionInvoiceAttempts\" SET \"Notes\" = \"Notes\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoiceAttempts\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoiceAttempts\";");
         Assert.True(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,
@@ -327,6 +336,9 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("opad", "GRANT DELETE ON \"OperationalPurgeStepAudits\" TO {0};", "", "has DELETE on append-only OperationalPurgeStepAudits")]
     [InlineData("pau", "GRANT UPDATE ON \"PlatformAudits\" TO {0};", "", "has UPDATE on append-only PlatformAudits")]
     [InlineData("pad", "GRANT DELETE ON \"PlatformAudits\" TO {0};", "", "has DELETE on append-only PlatformAudits")]
+    [InlineData("psiau", "GRANT UPDATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has UPDATE on append-only PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("psiad", "GRANT DELETE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("psiat", "GRANT TRUNCATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionInvoiceAttempts")]
     [InlineData("pfii", "GRANT INSERT ON \"PlatformFiscalIssuers\" TO {0};", "", "has INSERT on append-only PlatformFiscalIssuers")]
     [InlineData("pfiu", "GRANT UPDATE ON \"PlatformFiscalIssuers\" TO {0};", "", "has UPDATE on append-only PlatformFiscalIssuers")]
     [InlineData("pfid", "GRANT DELETE ON \"PlatformFiscalIssuers\" TO {0};", "", "has DELETE on append-only PlatformFiscalIssuers")]

@@ -6,9 +6,9 @@ namespace ArggonStores.Domain.Entities;
 
 /// <summary>
 /// Platform Factura C for a verified subscription charge (design-974 §9.1; #974 Unknown).
-/// Clear ARCA result R: <see cref="MarkRejected"/> nulls <see cref="CbteNro"/> (gap-free A5).
-/// WSFE timeout / ambiguous: <see cref="MarkUnknown"/> keeps <see cref="CbteNro"/> reserved;
-/// after FECompConsultar, resolve to Authorized or Rejected. Never-received CbteNro policy awaits Gonzalo/A5 (open; current keep-number is not a closed A5 decision).
+/// Clear ARCA result R and consult never-received: <see cref="MarkRejected"/> nulls <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
+/// WSFE timeout / ambiguous: <see cref="MarkUnknown"/> keeps <see cref="CbteNro"/> reserved until FECompConsultar;
+/// Authorized at ARCA → adopt CAE; never-received → Rejected + release number + re-issue; consult fail → stay Unknown.
 /// </summary>
 public sealed class PlatformSubscriptionInvoice : ITenantScoped
 {
@@ -58,7 +58,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public bool LegalHold { get; private set; }
     public DateOnly FiscalYearEnd { get; private set; }
     public DateOnly RetainUntil { get; private set; }
-    /// <summary>Sum of non-rejected / non-Unknown credit notes (durable remaining-balance hook).</summary>
+    /// <summary>Sum of non-Rejected credit notes (Unknown still counts; durable remaining-balance hook).</summary>
     public decimal CreditedAmountArs { get; private set; }
 
     public decimal RemainingBalanceArs => AmountArs - CreditedAmountArs;
@@ -177,28 +177,21 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     }
 
     /// <summary>
-    /// Clear ARCA result R: release number (A5 gap-free) unless <paramref name="releaseCbteNro"/> is false.
-    /// Unknown→Rejected keep-number path is provisional pending Gonzalo/A5 (do not treat as closed).
+    /// Reject and release <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
+    /// Clear ARCA R from Requesting, or consult never-received from Unknown (after FECompConsultar).
     /// </summary>
     public void MarkRejected(
         string? arcaResultCode,
         string? observations,
-        DateTime utcNow,
-        bool releaseCbteNro = true)
+        DateTime utcNow)
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Authorized invoices are immutable; cannot reject.");
-        if (Status == PlatformSubscriptionInvoiceStatus.Unknown)
-        {
-            if (LastConsultedAt is null)
-                throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
-            // Provisional keep-number (open A5 / Gonzalo); clear-R release is not used from Unknown.
-            releaseCbteNro = false;
-        }
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown && LastConsultedAt is null)
+            throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
 
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
-        if (releaseCbteNro)
-            CbteNro = null;
+        CbteNro = null;
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);

@@ -6,7 +6,7 @@ namespace ArggonStores.Domain.Entities;
 
 /// <summary>
 /// Platform Nota de crédito C linked to an original Factura C (design-974 §9.2; #974 Unknown).
-/// Same Unknown / consult / keep-number-on-never-received rules as invoices.
+/// Same Unknown / consult / never-received-releases-CbteNro rules as invoices (Gonzalo M1).
 /// </summary>
 public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 {
@@ -142,21 +142,15 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
     public void MarkRejected(
         string? arcaResultCode,
         string? observations,
-        DateTime utcNow,
-        bool releaseCbteNro = true)
+        DateTime utcNow)
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Authorized credit notes are immutable; cannot reject.");
-        if (Status == PlatformSubscriptionInvoiceStatus.Unknown)
-        {
-            if (LastConsultedAt is null)
-                throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
-            releaseCbteNro = false;
-        }
+        if (Status == PlatformSubscriptionInvoiceStatus.Unknown && LastConsultedAt is null)
+            throw new DomainValidationException("Unknown → Rejected requires FECompConsultar to be recorded first.");
 
         Status = PlatformSubscriptionInvoiceStatus.Rejected;
-        if (releaseCbteNro)
-            CbteNro = null;
+        CbteNro = null;
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);

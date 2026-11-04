@@ -1657,6 +1657,63 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoiceAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArcaRequestXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<long>("AttemptedCbteNro")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_CreatedAt");
+
+                    b.HasIndex("InvoiceId")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
+
+                    b.ToTable("PlatformSubscriptionInvoiceAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_CbteNroPos", "\"AttemptedCbteNro\" > 0");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_ConsultXmlMax", "octet_length(COALESCE(\"ConsultResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_ReqXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_RespXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3201,6 +3258,21 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.SubscriptionInvoiceHook", null)
                         .WithMany()
                         .HasForeignKey("SubscriptionInvoiceHookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoiceAttempt", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

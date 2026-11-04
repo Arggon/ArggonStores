@@ -24,6 +24,7 @@
 -- Authorized freeze includes consult columns. Unknown freeze allows consult/LegalHold/UpdatedAt
 -- (+ Auth/Reject transition fields). Identity FKs/Ids omitted from app UPDATE grants.
 -- Consult columns LastConsultedAt/LastConsultResponseXml positively asserted as UPDATEable.
+-- #974 M1: PlatformSubscriptionInvoiceAttempts is append-only (SELECT/INSERT; no UPDATE/DELETE/TRUNCATE).
 -- Grants (Reviewer M1): it also fails when
 -- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
@@ -108,12 +109,14 @@ BEGIN
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'UPDATE'), ('PlatformSubscriptionInvoiceAttempts', 'DELETE'),
                          ('PlatformFiscalIssuers', 'INSERT'), ('PlatformFiscalIssuers', 'UPDATE'), ('PlatformFiscalIssuers', 'DELETE'),
                          ('PlatformFiscalIssuers', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoices', 'DELETE'),
                          ('PlatformSubscriptionInvoices', 'TRUNCATE'),
                          ('PlatformSubscriptionCreditNotes', 'DELETE'),
                          ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
