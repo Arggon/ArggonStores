@@ -71,7 +71,7 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 Tu baja quedó registrada y tiene efecto desde **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
 {{/if}}
 {{#if KindIsArrepentimientoRefundDecided}}
-Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el {{DecidedAt}} (hora Argentina).
+Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
 {{/if}}
 {{#if KindIsArrepentimientoRefundPending}}
 Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.

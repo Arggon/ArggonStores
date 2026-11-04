@@ -166,13 +166,29 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_Line1_WhenRefundDecided_UsesAsentadaWording()
     {
-        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Arrepentimiento, isRefundDecided: true));
+        // Legal comment 6644709558: restore bold DecidedAt + "bajo el código **{{TramiteId}}**".
+        var model = new ConstanciaTemplateModel
+        {
+            TramiteId = "ARREP-DECIDED-1",
+            StoreId = StoreId,
+            StoreName = "Tienda Demo",
+            Kind = SubscriptionCancelReasons.Arrepentimiento,
+            RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+            DecidedAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
+            EffectiveAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
+            KindIsBaja = false,
+            KindIsArrepentimiento = true,
+            IsRefundDecided = true,
+        };
+        var text = _sut.Render(model);
         Assert.Contains(
-            "La decisión sobre el reintegro quedó asentada el 03/11/2026 15:45 (hora Argentina).",
+            "La decisión sobre el reintegro quedó asentada el **03/11/2026 15:45** (hora Argentina), bajo el código **ARREP-DECIDED-1**.",
             text,
             StringComparison.Ordinal);
         Assert.DoesNotContain("todavía está pendiente", text, StringComparison.Ordinal);
         Assert.DoesNotContain("quedó asentada el pendiente", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{DecidedAt}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{TramiteId}}", text, StringComparison.Ordinal);
     }
 
     [Fact]
