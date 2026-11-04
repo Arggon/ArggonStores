@@ -423,37 +423,39 @@ BEGIN
         ) THEN
             problems := problems || ARRAY['arggon_app must not have table-level UPDATE on SubscriptionConstancias'];
         END IF;
-        -- Deny-list includes SentAt so a reintroduce (#1180 delivery move) stays blocked.
-        -- Filter to existing columns first: has_column_privilege errors if the name is absent
-        -- (AND does not reliably short-circuit in this ARRAY subquery).
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE SubscriptionConstancias.%s', c.col)
-            FROM (
-                SELECT c.col
-                FROM unnest(ARRAY[
-                    'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
-                    'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
-                    'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt',
-                    'SentAt'
-                ]) AS c(col)
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM pg_attribute a
-                    JOIN pg_class rel ON rel.oid = a.attrelid
-                    JOIN pg_namespace n ON n.oid = rel.relnamespace
-                    WHERE n.nspname = 'public'
-                      AND rel.relname = 'SubscriptionConstancias'
-                      AND a.attname = c.col
-                      AND NOT a.attisdropped
-                      AND a.attnum > 0
-                )
-            ) AS c
+            FROM unnest(ARRAY[
+                'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
+                'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
+                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."SubscriptionConstancias"',
                 c.col,
                 'UPDATE')
         );
+        -- #1197 Security P3: SentAt was dropped in #1181/#1180. Separate IF so
+        -- has_column_privilege is never called when the column is absent (planner
+        -- can evaluate it before an EXISTS filter in a set subquery).
+        IF EXISTS (
+            SELECT 1
+            FROM pg_attribute a
+            JOIN pg_class rel ON rel.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = rel.relnamespace
+            WHERE n.nspname = 'public'
+              AND rel.relname = 'SubscriptionConstancias'
+              AND a.attname = 'SentAt'
+              AND NOT a.attisdropped
+              AND a.attnum > 0
+        ) AND has_column_privilege(
+            'arggon_app',
+            'public."SubscriptionConstancias"',
+            'SentAt',
+            'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must not UPDATE SubscriptionConstancias.SentAt'];
+        END IF;
         IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE') THEN
             problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.RetainUntil'];
         END IF;
