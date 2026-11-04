@@ -344,18 +344,21 @@
     private async Task SubmitBaja() => await SubmitCancelAsync(
         request: () => Billing.RequestBajaAsync(new SubscriptionCancelRequest { Reason = "Baja", Note = string.IsNullOrWhiteSpace(_note) ? null : _note }),
         successView: "baja-ok",
-        successPath: "/inventory/subscription?view=baja-ok");
+        successPath: "/inventory/subscription?view=baja-ok",
+        missingCodigoMessage: SubscriptionBillingClient.MissingCodigoBajaMessage);
 
     private async Task SubmitArrep() => await SubmitCancelAsync(
         request: () => Billing.RequestArrepentimientoAsync(new SubscriptionCancelRequest { Reason = "Arrepentimiento", Note = string.IsNullOrWhiteSpace(_note) ? null : _note }),
         successView: "arrep-ok",
         successPath: "/inventory/subscription?view=arrep-ok",
+        missingCodigoMessage: SubscriptionBillingClient.MissingCodigoArrepentimientoMessage,
         treatWindowClosed: true);
 
     private async Task SubmitCancelAsync(
         Func<Task<SubscriptionActionResultDto>> request,
         string successView,
         string successPath,
+        string missingCodigoMessage,
         bool treatWindowClosed = false)
     {
         if (_busy)
@@ -379,7 +382,7 @@
             {
                 // Server claimed Ok without código — do not show a false "registrada" panel.
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
-                    ? "El servidor aceptó el pedido pero todavía no devolvió el código de trámite."
+                    ? missingCodigoMessage
                     : result.Message;
             }
             else if (treatWindowClosed && string.Equals(result.Code, SelfServiceCancelErrorCodes.WindowClosed, StringComparison.Ordinal))
