@@ -13,7 +13,8 @@ public class LegalConstanciaTemplateRendererTests
         string kind,
         bool hasChannel = false,
         string? channelLabel = null,
-        string? masked = null) =>
+        string? masked = null,
+        bool isRefundDecided = true) =>
         new()
         {
             TramiteId = "BAJA-LEGAL-1",
@@ -22,8 +23,10 @@ public class LegalConstanciaTemplateRendererTests
             Kind = kind,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
+            EffectiveAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
             KindIsArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento,
+            IsRefundDecided = isRefundDecided,
             HasDeliveryChannel = hasChannel,
             ChannelLabel = channelLabel,
             MaskedEmail = masked,
@@ -161,9 +164,20 @@ public class LegalConstanciaTemplateRendererTests
 
 
     [Fact]
-    public void Render_NullDecidedAt_EmitsPendiente()
+    public void Render_Line1_WhenRefundDecided_UsesAsentadaWording()
     {
-        // Legal item 1: arrepentimiento RefundPending must not invent a decision timestamp.
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Arrepentimiento, isRefundDecided: true));
+        Assert.Contains(
+            "La decisión sobre el reintegro quedó asentada el 03/11/2026 15:45 (hora Argentina).",
+            text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("todavía está pendiente", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("quedó asentada el pendiente", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Line1_WhenRefundPending_UsesPendingWording_NoDate()
+    {
         var model = new ConstanciaTemplateModel
         {
             TramiteId = "ARREP-PEND-1",
@@ -172,12 +186,49 @@ public class LegalConstanciaTemplateRendererTests
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = null,
+            EffectiveAtUtc = null,
             KindIsBaja = false,
             KindIsArrepentimiento = true,
+            IsRefundDecided = false,
         };
         var text = _sut.Render(model);
-        Assert.Contains("pendiente", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.",
+            text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("quedó asentada el", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{DecidedAt}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{EffectiveAt}}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Line2_WhenRefundDecided_UsesEffectiveAt()
+    {
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Arrepentimiento, isRefundDecided: true));
+        Assert.Contains("| Trámite efectivizado | 03/11/2026 15:45 (hora Argentina) |", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pendiente de resolución", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Line2_WhenRefundPending_UsesPendienteDeResolucion_NoDateSuffix()
+    {
+        var model = new ConstanciaTemplateModel
+        {
+            TramiteId = "ARREP-PEND-2",
+            StoreId = StoreId,
+            StoreName = "Tienda Demo",
+            Kind = SubscriptionCancelReasons.Arrepentimiento,
+            RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+            DecidedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(), // must not leak
+            EffectiveAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+            KindIsBaja = false,
+            KindIsArrepentimiento = true,
+            IsRefundDecided = false,
+        };
+        var text = _sut.Render(model);
+        Assert.Contains("| Trámite efectivizado | Pendiente de resolución |", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("| Trámite efectivizado | 03/11/2026", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pendiente de resolución (hora Argentina)", text, StringComparison.Ordinal);
     }
 
 }

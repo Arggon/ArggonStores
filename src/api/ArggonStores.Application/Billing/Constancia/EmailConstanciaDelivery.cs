@@ -31,6 +31,8 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     public const string ErrorNoEmail = "no-email";
     public const string ErrorStartFailed = "start-failed";
     public const string ErrorStartFailedRetried = "start-failed-retried";
+    /// <summary>Terminal marker once the 24h window or :retry-n cap is exhausted (QA Low).</summary>
+    public const string ErrorRetriesExhausted = "retries-exhausted";
 
     private readonly BillingOptions _billing;
     private readonly IEmailSender _email;
@@ -171,13 +173,9 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         {
             if (windowElapsed)
             {
-                _logger.LogError(
-                    "Acuse email retry window elapsed store={StoreId} constanciaId={ConstanciaId} kind={Kind} windowStart={WindowStart:o}",
-                    constancia.StoreId,
-                    constancia.Id,
-                    constancia.Kind,
-                    windowStart);
-                EmailMetrics.RecordFailed(MessageType, "retry-window-elapsed");
+                await MarkRetriesExhaustedAsync(
+                    latest, constancia, to!, now, "retry-window-elapsed", cancellationToken)
+                    .ConfigureAwait(false);
                 return;
             }
 
@@ -203,13 +201,9 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 {
                     if (priorAttempt >= MaxRetryAttempts)
                     {
-                        _logger.LogError(
-                            "Acuse email retry cap reached store={StoreId} constanciaId={ConstanciaId} kind={Kind} attempts={Attempts}",
-                            constancia.StoreId,
-                            constancia.Id,
-                            constancia.Kind,
-                            priorAttempt);
-                        EmailMetrics.RecordFailed(MessageType, "retry-cap-reached");
+                        await MarkRetriesExhaustedAsync(
+                            latest, constancia, to!, now, "retry-cap-reached", cancellationToken)
+                            .ConfigureAwait(false);
                         return;
                     }
 
@@ -360,6 +354,46 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             constancia.Id,
             constancia.Kind,
             EmailMetrics.BoundErrorCode(failCode));
+    }
+
+    private static bool IsRetriesExhausted(EmailSendRecord? latest) =>
+        latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorRetriesExhausted };
+
+    /// <summary>
+    /// Terminal mark (QA Low): set the latest Failed row's ErrorCode to
+    /// <see cref="ErrorRetriesExhausted"/> so <c>ListFailedForRetryAsync</c> skips it
+    /// (same pattern as <see cref="ErrorNoEmail"/>). Metrics keep the specific reason once.
+    /// </summary>
+    private async Task MarkRetriesExhaustedAsync(
+        EmailSendRecord latest,
+        SubscriptionConstancia constancia,
+        string to,
+        DateTime now,
+        string metricReason,
+        CancellationToken cancellationToken)
+    {
+        if (IsRetriesExhausted(latest))
+            return;
+
+        _logger.LogError(
+            "Acuse email retries exhausted ({Reason}) store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+            metricReason,
+            constancia.StoreId,
+            constancia.Id,
+            constancia.Kind);
+
+        var masked = EmailAddressMasking.Mask(to);
+        await PersistSendAsync(
+            latest,
+            constancia.StoreId,
+            latest.IdempotencyKey,
+            masked,
+            EmailSendRecord.StatusFailed,
+            now,
+            providerMessageId: latest.ProviderMessageId,
+            errorCode: ErrorRetriesExhausted,
+            cancellationToken).ConfigureAwait(false);
+        EmailMetrics.RecordFailed(MessageType, metricReason);
     }
 
     private static int NextAttemptAfter(EmailSendRecord? latest)

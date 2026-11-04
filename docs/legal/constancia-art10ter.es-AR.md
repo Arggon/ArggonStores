@@ -55,7 +55,12 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 | Código de identificación | **{{TramiteId}}** |
 | Tienda | {{StoreName}} |
 | Pedido registrado | {{RequestedAt}} (hora Argentina) |
-| Trámite efectivizado | {{DecidedAt}} (hora Argentina) |
+{{#if IsRefundDecided}}
+| Trámite efectivizado | {{EffectiveAt}} (hora Argentina) |
+{{/if}}
+{{#if IsRefundPending}}
+| Trámite efectivizado | Pendiente de resolución |
+{{/if}}
 {{#if HasDeliveryChannel}}
 | Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
 {{/if}}
@@ -65,8 +70,11 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 {{#if KindIsBaja}}
 Tu baja quedó registrada y tiene efecto desde **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
 {{/if}}
-{{#if KindIsArrepentimiento}}
-Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
+{{#if KindIsArrepentimientoRefundDecided}}
+Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el {{DecidedAt}} (hora Argentina).
+{{/if}}
+{{#if KindIsArrepentimientoRefundPending}}
+Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.
 {{/if}}
 
 Conservá este código: te identifica ante nosotros si necesitás consultar el estado del trámite.

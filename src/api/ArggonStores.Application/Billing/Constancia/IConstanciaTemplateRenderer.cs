@@ -22,16 +22,29 @@ public sealed class ConstanciaTemplateModel
     public required string Kind { get; init; }
     public required DateTime RequestedAtUtc { get; init; }
     /// <summary>
-    /// When the baja/arrepentimiento was decided. Null when no decision yet
-    /// (e.g. arrepentimiento still RefundPending) — renderer emits <c>pendiente</c>.
+    /// When the baja/arrepentimiento was decided. Null when <see cref="IsRefundDecided"/> is false;
+    /// never substituted into the body while undecided (Legal: no "pendiente" date).
     /// </summary>
     public DateTime? DecidedAtUtc { get; init; }
+
+    /// <summary>
+    /// Efectivización timestamp for <c>{{EffectiveAt}}</c>. Only rendered when
+    /// <see cref="IsRefundDecided"/> is true.
+    /// </summary>
+    public DateTime? EffectiveAtUtc { get; init; }
 
     /// <summary><c>{{KindIsBaja}}</c> block flag.</summary>
     public bool KindIsBaja { get; init; }
 
     /// <summary><c>{{KindIsArrepentimiento}}</c> block flag.</summary>
     public bool KindIsArrepentimiento { get; init; }
+
+    /// <summary>
+    /// True once refund status is no longer RefundPending; always true for baja.
+    /// Derived from refund status only — never from stored DecidedAt/EffectiveAt.
+    /// Wired like <see cref="HasDeliveryChannel"/>.
+    /// </summary>
+    public bool IsRefundDecided { get; init; }
 
     /// <summary>
     /// When false, the delivery row is omitted (stub / no-op channel).
@@ -71,7 +84,9 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
             "kindIsBaja=" + model.KindIsBaja,
             "kindIsArrepentimiento=" + model.KindIsArrepentimiento,
             "requestedAtUtc=" + model.RequestedAtUtc.ToString("O"),
-            "decidedAtUtc=" + (model.DecidedAtUtc is { } d ? d.ToString("O") : "pendiente"),
+            "decidedAtUtc=" + (model.DecidedAtUtc is { } d ? d.ToString("O") : ""),
+            "effectiveAtUtc=" + (model.EffectiveAtUtc is { } e ? e.ToString("O") : ""),
+            "isRefundDecided=" + model.IsRefundDecided,
             "hasDeliveryChannel=" + model.HasDeliveryChannel,
             "channelLabel=" + (model.ChannelLabel ?? ""),
             "maskedEmail=" + (model.MaskedEmail ?? ""));

@@ -341,12 +341,17 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (statusEvent is not null)
             await _subscriptions.AddEventAsync(statusEvent, cancellationToken);
 
+        IReadOnlyList<SubscriptionCharge> approvedCharges = Array.Empty<SubscriptionCharge>();
         if (kind == SubscriptionCancelReasons.Arrepentimiento)
         {
-            var charges = await _ledger.ListApprovedChargesForSubscriptionAsync(sub.Id, cancellationToken);
-            foreach (var charge in charges)
+            approvedCharges = await _ledger.ListApprovedChargesForSubscriptionAsync(sub.Id, cancellationToken);
+            foreach (var charge in approvedCharges)
                 charge.MarkRefundPending(now);
         }
+
+        // Legal: IsRefundDecided from refund status only (always true for baja; false while any
+        // approved charge remains RefundPending). Never from stored DecidedAt/EffectiveAt.
+        var isRefundDecided = ConstanciaArt10TerEmailGate.IsRefundDecided(kind, approvedCharges);
 
         var tramiteId = NewTramiteId(kind, now);
         // Note is stored plain text; intentionally never passed to the logger.
@@ -366,13 +371,13 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
-        // Legal item 1: Baja decides/takes effect at cancel (sync). Arrepentimiento still in
-        // RefundPending has no decision yet — render "pendiente" and omit decided/effective
-        // (Create fills to RequestedAt under #1181 NOT NULL; gate blocks constancia email).
+        // When undecided, omit DecidedAt/EffectiveAt from the template (Create still fills
+        // RequestedAt under #1181 NOT NULL; IsReady blocks constancia email until refund settles).
         var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
-        DateTime? decidedForTemplate = isArrepentimiento ? null : now;
-        DateTime? decidedForRow = isArrepentimiento ? null : now;
-        DateTime? effectiveForRow = isArrepentimiento ? null : now;
+        DateTime? decidedForTemplate = isRefundDecided ? now : null;
+        DateTime? effectiveForTemplate = isRefundDecided ? now : null;
+        DateTime? decidedForRow = isRefundDecided ? now : null;
+        DateTime? effectiveForRow = isRefundDecided ? now : null;
         var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
         {
             TramiteId = tramiteId,
@@ -381,8 +386,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             Kind = kind,
             RequestedAtUtc = now,
             DecidedAtUtc = decidedForTemplate,
+            EffectiveAtUtc = effectiveForTemplate,
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
             KindIsArrepentimiento = isArrepentimiento,
+            IsRefundDecided = isRefundDecided,
             // Persist without delivery row until EmailConstanciaDelivery succeeds.
             HasDeliveryChannel = false,
         });

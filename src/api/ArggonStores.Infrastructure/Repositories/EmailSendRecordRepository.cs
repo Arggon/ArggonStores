@@ -95,22 +95,26 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         // Reviewer M1: do not filter on the newest row's CreatedAt (that never ages out under H8
         // retry keys). Over-fetch Failed rows, drop no-email, keep newest per base key; the
         // delivery path anchors the 24h window + attempt cap to the first attempt.
+        // notBeforeUtc reserved for callers; exhaustion is marked terminal (retries-exhausted)
+        // on the delivery path so exhausted keys drop out of this list (QA Low / Security P3).
         _ = notBeforeUtc;
         var rows = await _db.EmailSendRecords
             .Where(r => r.MessageType == messageType
                 && r.Status == EmailSendRecord.StatusFailed
-                && (r.ErrorCode == null || r.ErrorCode != "no-email"))
+                && (r.ErrorCode == null
+                    || (r.ErrorCode != "no-email" && r.ErrorCode != "retries-exhausted")))
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
             .Take(Math.Max(take * 10, take))
             .ToListAsync(cancellationToken);
 
         var newestPerBase = new List<EmailSendRecord>(take);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // Security P3: dedupe by (StoreId, baseKey), not base key alone.
+        var seen = new HashSet<(Guid StoreId, string Base)>();
         foreach (var row in rows)
         {
             var bas = BaseKey(row.IdempotencyKey);
-            if (!seen.Add(bas))
+            if (!seen.Add((row.StoreId, bas)))
                 continue;
             newestPerBase.Add(row);
             if (newestPerBase.Count >= take)

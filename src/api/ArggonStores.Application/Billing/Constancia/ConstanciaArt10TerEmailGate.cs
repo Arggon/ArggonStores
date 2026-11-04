@@ -5,7 +5,8 @@ namespace ArggonStores.Application.Billing.Constancia;
 
 /// <summary>
 /// Legal item 2 / item 1: art. 10 ter constancia email requires a recorded decision
-/// (<see cref="SubscriptionConstancia.DecidedAt"/> / <see cref="SubscriptionConstancia.EffectiveAt"/>).
+/// (<see cref="SubscriptionConstancia.DecidedAt"/> / <see cref="SubscriptionConstancia.EffectiveAt"/>)
+/// and a resolved refund status (<see cref="IsRefundDecided"/>).
 /// Call before any <see cref="SubscriptionConstanciaDelivery.MessageTypeConstancia"/> send.
 /// </summary>
 public static class ConstanciaArt10TerEmailGate
@@ -14,12 +15,37 @@ public static class ConstanciaArt10TerEmailGate
     public const string BlockReasonArrepentimientoDecisionPending = "arrepentimiento-decision-pending";
 
     /// <summary>
-    /// Returns <c>true</c> when decision timestamps are present (UTC, EffectiveAt ≥ DecidedAt)
-    /// and arrepentimiento is not still awaiting a refund decision.
+    /// True once refund status is no longer <c>RefundPending</c>; always true for baja.
+    /// Derived from refund status only — never from stored DecidedAt/EffectiveAt.
     /// </summary>
-    public static bool IsReady(SubscriptionConstancia constancia, out string blockReason)
+    public static bool IsRefundDecided(string kind, IReadOnlyList<SubscriptionCharge> approvedCharges)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        ArgumentNullException.ThrowIfNull(approvedCharges);
+        if (string.Equals(kind, SubscriptionCancelReasons.Baja, StringComparison.Ordinal))
+            return true;
+        for (var i = 0; i < approvedCharges.Count; i++)
+        {
+            if (approvedCharges[i].RefundPending)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when the refund decision is settled and decision timestamps are present
+    /// (UTC, EffectiveAt ≥ DecidedAt). Refund readiness is taken from <paramref name="isRefundDecided"/>,
+    /// never from comparing DecidedAt to RequestedAt.
+    /// </summary>
+    public static bool IsReady(SubscriptionConstancia constancia, bool isRefundDecided, out string blockReason)
     {
         ArgumentNullException.ThrowIfNull(constancia);
+        if (!isRefundDecided)
+        {
+            blockReason = BlockReasonArrepentimientoDecisionPending;
+            return false;
+        }
+
         if (constancia.DecidedAt == default || constancia.EffectiveAt == default)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
@@ -29,17 +55,6 @@ public static class ConstanciaArt10TerEmailGate
         if (constancia.EffectiveAt < constancia.DecidedAt)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
-            return false;
-        }
-
-        // Legal item 1: arrepentimiento created while RefundPending has no refund decision yet.
-        // #1181 keeps DecidedAt NOT NULL + insert-fill to RequestedAt, so cancel-time rows land with
-        // DecidedAt == RequestedAt. Treat that as "decision pending" until a post-refund path
-        // records a distinct DecidedAt (schema nullability is a follow-up vs #1181).
-        if (string.Equals(constancia.Kind, SubscriptionCancelReasons.Arrepentimiento, StringComparison.Ordinal)
-            && constancia.DecidedAt == constancia.RequestedAt)
-        {
-            blockReason = BlockReasonArrepentimientoDecisionPending;
             return false;
         }
 

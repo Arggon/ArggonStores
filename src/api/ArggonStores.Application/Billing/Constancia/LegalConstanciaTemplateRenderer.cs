@@ -32,13 +32,21 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         ArgumentNullException.ThrowIfNull(model);
 
         var body = TemplateBody.Value;
+        var kindIsBaja = model.KindIsBaja
+            || string.Equals(model.Kind, SubscriptionCancelReasons.Baja, StringComparison.Ordinal);
+        var kindIsArrepentimiento = model.KindIsArrepentimiento
+            || string.Equals(model.Kind, SubscriptionCancelReasons.Arrepentimiento, StringComparison.Ordinal);
         var flags = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
-            ["KindIsBaja"] = model.KindIsBaja
-                || string.Equals(model.Kind, SubscriptionCancelReasons.Baja, StringComparison.Ordinal),
-            ["KindIsArrepentimiento"] = model.KindIsArrepentimiento
-                || string.Equals(model.Kind, SubscriptionCancelReasons.Arrepentimiento, StringComparison.Ordinal),
+            ["KindIsBaja"] = kindIsBaja,
+            ["KindIsArrepentimiento"] = kindIsArrepentimiento,
+            // Flat (non-nested) composites — IfBlock is non-greedy to the first {{/if}}.
+            ["KindIsArrepentimientoRefundDecided"] = kindIsArrepentimiento && model.IsRefundDecided,
+            ["KindIsArrepentimientoRefundPending"] = kindIsArrepentimiento && !model.IsRefundDecided,
             ["HasDeliveryChannel"] = model.HasDeliveryChannel,
+            // Same wiring as HasDeliveryChannel; IsRefundPending is the template otherwise branch.
+            ["IsRefundDecided"] = model.IsRefundDecided,
+            ["IsRefundPending"] = !model.IsRefundDecided,
         };
 
         body = IfBlock.Replace(body, m =>
@@ -49,10 +57,14 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         });
 
         var requested = FormatArt(model.RequestedAtUtc);
-        // Legal item 1: no decision yet → "pendiente" (never invent a decision timestamp).
-        var decided = model.DecidedAtUtc is { } decidedUtc
+        // Legal: never render DecidedAt/EffectiveAt while IsRefundDecided is false
+        // (and never emit the word "pendiente" inside the "quedó asentada el" sentence).
+        var decided = model.IsRefundDecided && model.DecidedAtUtc is { } decidedUtc
             ? FormatArt(decidedUtc)
-            : "pendiente";
+            : string.Empty;
+        var effective = model.IsRefundDecided && model.EffectiveAtUtc is { } effectiveUtc
+            ? FormatArt(effectiveUtc)
+            : string.Empty;
 
         // Single-pass token map (Reviewer L): values must not re-introduce {{tokens}}.
         var tokens = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -62,6 +74,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
             ["{{StoreName}}"] = StoreNameSanitizer.ForDocument(model.StoreName),
             ["{{RequestedAt}}"] = requested,
             ["{{DecidedAt}}"] = decided,
+            ["{{EffectiveAt}}"] = effective,
             ["{{ChannelLabel}}"] = model.ChannelLabel ?? string.Empty,
             ["{{MaskedEmail}}"] = model.MaskedEmail ?? string.Empty,
         };
