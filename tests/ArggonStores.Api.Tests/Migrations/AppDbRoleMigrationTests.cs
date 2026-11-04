@@ -388,6 +388,82 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     [Fact]
+    public async Task OwnershipCheck_Fails_WhenPublicHasCreateOnSchemaPublic()
+    {
+        // #1197: Architect H10 continuous check — PUBLIC CREATE on schema public must fail.
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecAsync(owner, script);
+        try
+        {
+            await ExecAsync(owner, "GRANT CREATE ON SCHEMA public TO PUBLIC;");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("PUBLIC must not have CREATE on schema public", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, "REVOKE CREATE ON SCHEMA public FROM PUBLIC;");
+        }
+    }
+
+    [Fact]
+    public async Task OwnershipCheck_Fails_WhenSentAtUpdateGranted_OnReintroducedColumn()
+    {
+        // #1197 Security P3: if SentAt is ever re-added, arggon_app must not UPDATE it.
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecAsync(owner, script);
+        try
+        {
+            await ExecAsync(owner, """
+                ALTER TABLE public."SubscriptionConstancias"
+                    ADD COLUMN IF NOT EXISTS "SentAt" timestamp with time zone NULL;
+                REVOKE UPDATE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
+                GRANT UPDATE ("RetainUntil", "LegalHold", "SentAt")
+                    ON TABLE public."SubscriptionConstancias" TO arggon_app;
+                """);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("arggon_app must not UPDATE SubscriptionConstancias.SentAt", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, """
+                REVOKE UPDATE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
+                GRANT UPDATE ("RetainUntil", "LegalHold")
+                    ON TABLE public."SubscriptionConstancias" TO arggon_app;
+                ALTER TABLE public."SubscriptionConstancias" DROP COLUMN IF EXISTS "SentAt";
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task AppLogin_SentAtColumnAbsent_OrUpdateDenied()
+    {
+        // #1197: SentAt is dropped; if a future migration reintroduces it, UPDATE stays denied.
+        await using var app = await OpenAsAppLoginAsync();
+        var exists = await ScalarAsync<bool>(app, """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'SubscriptionConstancias'
+                  AND column_name = 'SentAt');
+            """);
+        if (exists)
+        {
+            Assert.False(await ScalarAsync<bool>(app,
+                """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'SentAt', 'UPDATE');"""));
+        }
+        else
+        {
+            Assert.False(exists);
+        }
+    }
+
+    [Fact]
     public async Task OwnershipCheck_Passes_ForNonOwnerLogin_AndFails_WhenLoginIsInOwnerRole()
     {
         var login = await EnsureAppLoginAsync();
