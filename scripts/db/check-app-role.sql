@@ -423,16 +423,20 @@ BEGIN
         ) THEN
             problems := problems || ARRAY['arggon_app must not have table-level UPDATE on SubscriptionConstancias'];
         END IF;
+        -- Deny-list includes SentAt so a reintroduce (#1180 delivery move) stays blocked.
+        -- Filter to existing columns first: has_column_privilege errors if the name is absent
+        -- (AND does not reliably short-circuit in this ARRAY subquery).
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE SubscriptionConstancias.%s', c.col)
-            FROM unnest(ARRAY[
-                'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
-                'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
-                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt',
-                -- #1197 Security P3: SentAt was dropped in #1181/#1180; deny UPDATE if reintroduced.
-                'SentAt'
-            ]) AS c(col)
-            WHERE EXISTS (
+            FROM (
+                SELECT c.col
+                FROM unnest(ARRAY[
+                    'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
+                    'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
+                    'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt',
+                    'SentAt'
+                ]) AS c(col)
+                WHERE EXISTS (
                     SELECT 1
                     FROM pg_attribute a
                     JOIN pg_class rel ON rel.oid = a.attrelid
@@ -443,7 +447,8 @@ BEGIN
                       AND NOT a.attisdropped
                       AND a.attnum > 0
                 )
-              AND has_column_privilege(
+            ) AS c
+            WHERE has_column_privilege(
                 'arggon_app',
                 'public."SubscriptionConstancias"',
                 c.col,
