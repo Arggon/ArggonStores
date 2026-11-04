@@ -1841,6 +1841,59 @@ public class PlatformSubscriptionInvoice974MigrationTests
         }
     }
 
+    [Fact]
+    public async Task PurgeExpired_RejectsNullAsOf_InvoiceAndCreditNote()
+    {
+        // #1202 Security P3: NULL p_as_of → 22004 (same contract as p_store_id).
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""SELECT public.{fn}(@store, NULL::date, 10);""",
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteScalarAsync());
+            Assert.Equal("22004", ex.SqlState);
+            Assert.Contains("p_as_of", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_AllowsAsOfEqualToArtToday_InvoiceAndCreditNote()
+    {
+        // #1202 Security P3: ART today is the inclusive ceiling (must not raise 22023).
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT public.{fn}(
+                    @store,
+                    (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
+                    10);
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var result = await cmd.ExecuteScalarAsync();
+            Assert.NotNull(result);
+            Assert.True((int)result! >= 0, fn + " returned negative");
+        }
+    }
+
 
     [Fact]
     public async Task Unknown974_ParallelCreditNotes_SerializeViaParentForUpdate()

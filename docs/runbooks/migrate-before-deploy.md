@@ -43,6 +43,23 @@ no `set -x`. Both are registered with `##vso[task.setsecret]`. Tokens expire aft
 hour; one is fetched right before each use. Re-running is safe, because applying an
 already-applied set is a no-op.
 
+## Attempt tables append-only + ART as-of (#1170 / #1202)
+
+Apply **after** the DEFINER ownership pin (#1196 / PR #1200). `CREATE OR REPLACE FUNCTION`
+for `platform_subscription_*_attempts_purge_expired` keeps the existing owner only when that
+owner already matches the mint pin; the migrator must be a **member of the mint-owner role**
+#1200 pins (or be that owner). Otherwise replace recreates under the wrong owner and #1196
+preflight / check-app-role will fail on the next gate.
+
+**LegalHold (Security P3):** attempt `LegalHold` is set only at INSERT (`Attempt.Create(...)`).
+App grants are SELECT+INSERT; BEFORE UPDATE blocks every UPDATE (including LegalHold). There
+is no post-insert hold path in product yet — do **not** add a flip DEFINER here. If Legal later
+needs to place a hold on an existing row, ship a dedicated DEFINER (mirror constancia release)
+in a separate PR.
+
+**p_as_of:** required (NULL → 22004); must be ≤ ART today (`America/Argentina/Buenos_Aires`);
+ART today is allowed. Flags stay off.
+
 ## Timeouts
 
 Since #826 (item c), the automated apply bounds both waits (before, it ran with `Command Timeout=0`
