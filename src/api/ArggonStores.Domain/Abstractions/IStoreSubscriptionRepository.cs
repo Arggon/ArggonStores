@@ -37,6 +37,16 @@ public interface IStoreSubscriptionRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Like <see cref="HasEventWithReasonAsync(Guid, string, CancellationToken)"/> but also
+    /// matches <paramref name="providerReference"/> (e.g. tramiteId for constancia overdue).
+    /// </summary>
+    Task<bool> HasEventWithReasonAsync(
+        Guid storeSubscriptionId,
+        string reason,
+        string? providerReference,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Platform lookup by linked MpPreapprovalId. Call under <c>RunAsPlatform</c> only
     /// to resolve the store; all subsequent writes use <c>RunAs(storeId)</c> (ADR-0008).
     /// </summary>

@@ -164,6 +164,7 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
         Assert.Contains("StoreOperationalPurgeState", filtered);
         Assert.Contains("PaymentTransaction", filtered);
         Assert.Contains("SubscriptionCancellationRequest", filtered);
+        Assert.Contains("SubscriptionConstancia", filtered);
         Assert.Contains("PlatformSubscriptionInvoice", filtered);
         Assert.Contains("PlatformSubscriptionCreditNote", filtered);
 

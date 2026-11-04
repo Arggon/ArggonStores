@@ -1,0 +1,191 @@
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Constancia;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Infrastructure.Tenancy;
+using ArggonStores.Tests.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace ArggonStores.Tests.Billing.Constancia;
+
+/// <summary>
+/// Reviewer #1175 M1: real Postgres coverage for the platform overdue keyset
+/// (<see cref="SubscriptionConstanciaRepository.ListOverduePendingAsync"/>) and
+/// per-store alert write under <c>RunAs(storeId)</c>.
+/// </summary>
+public class SubscriptionConstanciaOverduePostgreSqlTests
+    : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaOverduePostgreSqlTests>>
+{
+    private readonly PostgreSqlDatabaseFixture<SubscriptionConstanciaOverduePostgreSqlTests> _fixture;
+
+    public SubscriptionConstanciaOverduePostgreSqlTests(
+        PostgreSqlDatabaseFixture<SubscriptionConstanciaOverduePostgreSqlTests> fixture) =>
+        _fixture = fixture;
+
+    [Fact]
+    public async Task ListOverduePending_TwoStores_FiltersAlertedAndNotDue_AndSweepWritesStoreScopedEvent()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+
+        var now = DateTime.Parse("2026-11-03T18:00:00Z").ToUniversalTime();
+        var storeA = Guid.Parse("a1175000-0000-4000-8000-00000000000a");
+        var storeB = Guid.Parse("b1175000-0000-4000-8000-00000000000b");
+        var storeC = Guid.Parse("c1175000-0000-4000-8000-00000000000c");
+
+        SubscriptionConstancia overdueA;
+        SubscriptionConstancia overdueBAlerted;
+        SubscriptionConstancia notDueC;
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(storeA, "Constancia A", "1 A", null, null, null, null, null, null, "c1175-a", now));
+            seed.Stores.Add(new Store(storeB, "Constancia B", "1 B", null, null, null, null, null, null, "c1175-b", now));
+            seed.Stores.Add(new Store(storeC, "Constancia C", "1 C", null, null, null, null, null, null, "c1175-c", now));
+            await seed.SaveChangesAsync();
+
+            var subA = StoreSubscription.CreateTrial(storeA, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
+            subA.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
+            subA.CancelByBaja(now.AddHours(-80));
+            var subB = StoreSubscription.CreateTrial(storeB, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
+            subB.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
+            subB.CancelByBaja(now.AddHours(-80));
+            var subC = StoreSubscription.CreateTrial(storeC, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
+            subC.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
+            subC.CancelByBaja(now.AddHours(-1));
+            seed.StoreSubscriptions.AddRange(subA, subB, subC);
+            await seed.SaveChangesAsync();
+
+            var reqA = SubscriptionCancellationRequest.Create(
+                storeA, subA.Id, SubscriptionCancelReasons.Baja, "TRAMITE-A-1175", now.AddHours(-80), null, null, null);
+            var reqB = SubscriptionCancellationRequest.Create(
+                storeB, subB.Id, SubscriptionCancelReasons.Baja, "TRAMITE-B-1175", now.AddHours(-80), null, null, null);
+            var reqC = SubscriptionCancellationRequest.Create(
+                storeC, subC.Id, SubscriptionCancelReasons.Baja, "TRAMITE-C-1175", now.AddHours(-1), null, null, null);
+            seed.SubscriptionCancellationRequests.AddRange(reqA, reqB, reqC);
+            await seed.SaveChangesAsync();
+
+            overdueA = SubscriptionConstancia.Create(
+                storeA, subA.Id, reqA.Id, SubscriptionCancelReasons.Baja, reqA.TramiteId,
+                requestedAtUtc: reqA.RequestedAt, contentBody: "placeholder-a", templateKey: "placeholder/v1",
+                createdAtUtc: reqA.RequestedAt);
+            overdueBAlerted = SubscriptionConstancia.Create(
+                storeB, subB.Id, reqB.Id, SubscriptionCancelReasons.Baja, reqB.TramiteId,
+                requestedAtUtc: reqB.RequestedAt, contentBody: "placeholder-b", templateKey: "placeholder/v1",
+                createdAtUtc: reqB.RequestedAt);
+            notDueC = SubscriptionConstancia.Create(
+                storeC, subC.Id, reqC.Id, SubscriptionCancelReasons.Baja, reqC.TramiteId,
+                requestedAtUtc: reqC.RequestedAt, contentBody: "placeholder-c", templateKey: "placeholder/v1",
+                createdAtUtc: reqC.RequestedAt);
+            seed.SubscriptionConstancias.AddRange(overdueA, overdueBAlerted, notDueC);
+            await seed.SaveChangesAsync();
+
+            // (b) prior overdue event for B — ProviderReference = TramiteId.
+            seed.StoreSubscriptionEvents.Add(StoreSubscriptionEvent.Create(
+                storeB,
+                subB.Id,
+                fromStatus: SubscriptionStatus.Cancelled,
+                toStatus: SubscriptionStatus.Cancelled,
+                reason: StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h,
+                utcNow: now.AddHours(-1),
+                providerReference: overdueBAlerted.TramiteId));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var constanciaRepo = new SubscriptionConstanciaRepository(ctx);
+        var subRepo = new StoreSubscriptionRepository(ctx);
+        var uow = new UnitOfWork(ctx);
+
+        // (a)(b)(c): platform list sees only store A's overdue row.
+        List<SubscriptionConstancia> listed;
+        using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
+        {
+            listed = (await constanciaRepo.ListOverduePendingAsync(now, afterId: null, take: 100)).ToList();
+        }
+
+        Assert.Single(listed);
+        Assert.Equal(overdueA.Id, listed[0].Id);
+        Assert.Equal(storeA, listed[0].StoreId);
+        Assert.DoesNotContain(listed, r => r.Id == overdueBAlerted.Id);
+        Assert.DoesNotContain(listed, r => r.Id == notDueC.Id);
+
+        // (d): sweep writes the overdue event under store A only.
+        var tracker = new ConstanciaOverdueTracker(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
+            constanciaRepo,
+            subRepo,
+            uow,
+            tenant,
+            new FixedTimeProvider(now),
+            NullLogger<ConstanciaOverdueTracker>.Instance);
+
+        int alerted;
+        using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
+        {
+            alerted = await tracker.SweepAsync();
+        }
+
+        Assert.Equal(1, alerted);
+
+        using (tenant.RunAs(storeA, "assert-event-a"))
+        {
+            var eventsA = await ctx.StoreSubscriptionEvents.AsNoTracking()
+                .Where(e => e.StoreId == storeA && e.Reason == StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h)
+                .ToListAsync();
+            var evt = Assert.Single(eventsA);
+            Assert.Equal(overdueA.TramiteId, evt.ProviderReference);
+            Assert.Equal(SubscriptionStatus.Cancelled, evt.FromStatus);
+            Assert.Equal(SubscriptionStatus.Cancelled, evt.ToStatus);
+        }
+
+        using (tenant.RunAs(storeB, "assert-event-b"))
+        {
+            var eventsB = await ctx.StoreSubscriptionEvents.AsNoTracking()
+                .Where(e => e.StoreId == storeB && e.Reason == StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h)
+                .ToListAsync();
+            Assert.Single(eventsB); // the pre-seeded one only
+        }
+
+        using (tenant.RunAs(storeC, "assert-event-c"))
+        {
+            Assert.Empty(await ctx.StoreSubscriptionEvents.AsNoTracking()
+                .Where(e => e.StoreId == storeC && e.Reason == StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h)
+                .ToListAsync());
+        }
+
+        // Second sweep is a no-op (idempotent).
+        using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
+        {
+            Assert.Equal(0, await tracker.SweepAsync());
+        }
+    }
+
+    private async Task EnsurePlanAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        if (await context.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            return;
+        context.SubscriptionPlans.Add(SubscriptionPlan.Create(
+            SubscriptionPlan.SeedIds.B0,
+            "B0",
+            "Emprendedor",
+            19999.00m,
+            0m,
+            1_500_001m,
+            isSelfServe: true,
+            DateTime.UtcNow));
+        await context.SaveChangesAsync();
+    }
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        private readonly DateTimeOffset _utc;
+        public FixedTimeProvider(DateTime utc) => _utc = new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+        public override DateTimeOffset GetUtcNow() => _utc;
+    }
+}

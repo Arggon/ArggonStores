@@ -3,6 +3,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Application.Billing.Constancia;
 using ArggonStores.Shared.Billing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -53,6 +54,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
     private readonly BillingOptions _billing;
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly ISubscriptionCancellationRequestRepository _cancelRequests;
+    private readonly ISubscriptionConstanciaRepository _constancias;
+    private readonly IStoreRepository _stores;
+    private readonly IConstanciaTemplateRenderer _constanciaTemplate;
+    private readonly IConstanciaDelivery _constanciaDelivery;
     private readonly ISubscriptionBillingLedger _ledger;
     private readonly IPlatformMercadoPagoClient _platformMp;
     private readonly IStoreSubscriptionAccessCache _accessCache;
@@ -64,6 +69,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         IOptions<BillingOptions> billing,
         IStoreSubscriptionRepository subscriptions,
         ISubscriptionCancellationRequestRepository cancelRequests,
+        ISubscriptionConstanciaRepository constancias,
+        IStoreRepository stores,
+        IConstanciaTemplateRenderer constanciaTemplate,
+        IConstanciaDelivery constanciaDelivery,
         ISubscriptionBillingLedger ledger,
         IPlatformMercadoPagoClient platformMp,
         IStoreSubscriptionAccessCache accessCache,
@@ -74,6 +83,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         _billing = billing.Value;
         _subscriptions = subscriptions;
         _cancelRequests = cancelRequests;
+        _constancias = constancias;
+        _stores = stores;
+        _constanciaTemplate = constanciaTemplate;
+        _constanciaDelivery = constanciaDelivery;
         _ledger = ledger;
         _platformMp = platformMp;
         _accessCache = accessCache;
@@ -349,15 +362,60 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
+        // #745 B2: append-only constancia record (placeholder template until Legal copy PR).
+        // Channel stays Pendiente; NoOpConstanciaDelivery until #1005 + counsel.
+        // StoreName matches Legal #1173 {{StoreName}} placeholder.
+        var store = await _stores.GetByIdAsync(storeId, cancellationToken);
+        var storeName = store?.Name ?? string.Empty;
+        var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
+        {
+            TramiteId = tramiteId,
+            StoreId = storeId,
+            StoreName = storeName,
+            Kind = kind,
+            RequestedAtUtc = now,
+            DecidedAtUtc = now,
+            Channel = SubscriptionConstancia.ChannelPending,
+        });
+        var constancia = SubscriptionConstancia.Create(
+            storeId,
+            sub.Id,
+            requestLog.Id,
+            kind,
+            tramiteId,
+            requestedAtUtc: now,
+            contentBody: content,
+            templateKey: _constanciaTemplate.TemplateKey,
+            createdAtUtc: now);
+        await _constancias.AddAsync(constancia, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _accessCache.Invalidate(storeId);
 
+        // L4: baja/constancia already committed — delivery failures must not fail the user response.
+        try
+        {
+            // Seam call only — no-op until delivery wiring (#1005 / counsel).
+            await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(
+                ex,
+                "Constancia delivery failed after cancel commit store={StoreId} kind={Kind} tramiteLen={TramiteLen} constanciaId={ConstanciaId}",
+                storeId,
+                kind,
+                tramiteId.Length,
+                constancia.Id);
+        }
+
         _logger.LogInformation(
-            "Self-service cancel recorded store={StoreId} kind={Kind} tramiteLen={TramiteLen} hadMp={HadMp}",
+            "Self-service cancel recorded store={StoreId} kind={Kind} tramiteLen={TramiteLen} hadMp={HadMp} constanciaId={ConstanciaId}",
             storeId,
             kind,
             tramiteId.Length,
-            !string.IsNullOrWhiteSpace(mpPreapprovalId ?? sub.MpPreapprovalId));
+            !string.IsNullOrWhiteSpace(mpPreapprovalId ?? sub.MpPreapprovalId),
+            constancia.Id);
 
         return Success(kind, tramiteId, idempotent: false);
     }

@@ -257,6 +257,7 @@ public class BandEvaluationProcessorTests
         public Task<IReadOnlyList<Guid>> ListStoreIdsForLifecycleSweepAsync(DateTime nowUtc, int reminderHorizonDays, Guid? afterStoreId, int take, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
         public Task<IReadOnlyList<Guid>> ListStoreIdsForBandSweepAsync(Guid? afterStoreId, int take, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
         public Task<bool> HasEventWithReasonAsync(Guid storeSubscriptionId, string reason, CancellationToken cancellationToken = default) => Task.FromResult(events.Any(e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason));
+        public Task<bool> HasEventWithReasonAsync(Guid storeSubscriptionId, string reason, string? providerReference, CancellationToken cancellationToken = default) => Task.FromResult(events.Any(e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason && e.ProviderReference == providerReference));
         public Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(string mpPreapprovalId, CancellationToken cancellationToken = default) => Task.FromResult<Guid?>(null);
     }
 
