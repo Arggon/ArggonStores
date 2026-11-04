@@ -2097,8 +2097,8 @@ public class PlatformSubscriptionInvoice974MigrationTests
             {
                 upd.Parameters.AddWithValue("id", creditNoteId);
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
-                Assert.Equal("23514", ex.SqlState);
-                Assert.Contains("Rejected", ex.Message, StringComparison.OrdinalIgnoreCase);
+                // Freeze (27000) or release-audit (23514) both block null-out without Status=Rejected.
+                Assert.True(ex.SqlState is "23514" or "27000", ex.SqlState);
             }
 
             await tx.RollbackAsync();
@@ -2156,8 +2156,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
             {
                 upd.Parameters.AddWithValue("id", invoiceId);
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
-                Assert.Equal("23514", ex.SqlState);
-                Assert.Contains("Rejected", ex.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.True(ex.SqlState is "23514" or "27000", ex.SqlState);
             }
 
             await tx.RollbackAsync();

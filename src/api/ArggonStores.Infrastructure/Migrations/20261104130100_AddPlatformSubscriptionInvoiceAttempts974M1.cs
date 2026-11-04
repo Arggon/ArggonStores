@@ -125,6 +125,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $grant$;
 
+                -- Reviewer L2 / Architect H10: top-level xid at INSERT (survives EF savepoints; xmin does not).
+                ALTER TABLE public."PlatformSubscriptionInvoiceAttempts"
+                  ADD COLUMN "CreatedXactId" xid8 NOT NULL DEFAULT pg_current_xact_id();
+                COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."CreatedXactId" IS
+                  'Top-level pg_current_xact_id() at INSERT. Release trigger matches this, not xmin, so savepoint/subtransaction inserts still satisfy same-txn audit.';
+
                 -- Architect M6a: ANY non-NULL→NULL CbteNro requires Status=Rejected(3) + same-txn attempt.
                 -- Architect M6 / Reviewer L-b: AttemptedCbteNro must equal released N; Outcome IN (2,4).
                 -- Reviewer L2 / Architect H10: compare CreatedXactId (= pg_current_xact_id() at INSERT)
