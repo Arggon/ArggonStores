@@ -162,7 +162,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """
             SELECT p.prosecdef AND EXISTS (
                   SELECT 1 FROM unnest(p.proconfig) cfg
-                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public'))
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public', 'search_path=pg_catalog, public, pg_temp', 'search_path=pg_catalog,public,pg_temp'))
                FROM pg_proc p
                WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_state_mark_export_completed';
             """));
@@ -170,7 +170,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """
             SELECT bool_and(p.prosecdef AND EXISTS (
                   SELECT 1 FROM unnest(p.proconfig) cfg
-                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public')))
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public', 'search_path=pg_catalog, public, pg_temp', 'search_path=pg_catalog,public,pg_temp')))
                FROM pg_proc p
                WHERE p.pronamespace = 'public'::regnamespace
                  AND p.proname IN ('purge_state_ensure_pending', 'purge_state_transition');
@@ -195,7 +195,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """
             SELECT p.prosecdef AND EXISTS (
                   SELECT 1 FROM unnest(p.proconfig) cfg
-                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public'))
+                  WHERE cfg IN ('search_path=pg_catalog, public', 'search_path=pg_catalog,public', 'search_path=pg_catalog, public, pg_temp', 'search_path=pg_catalog,public,pg_temp'))
                FROM pg_proc p
                WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_authorization_mint';
             """));

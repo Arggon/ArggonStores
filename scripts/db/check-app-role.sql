@@ -20,7 +20,7 @@
 -- platform_subscription_credit_note_attempts_purge_expired, and
 -- subscription_constancia_release_legal_hold / subscription_constancia_retention_audit
 -- (#745 B2; EXECUTE withheld from arggon_app until Legal enables release) (pinned
--- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; owner must be
+-- search_path=pg_catalog, public[, pg_temp]; EXECUTE revoked from PUBLIC; owner must be
 -- NOLOGIN except bootstrap superusers). mark_authorized helpers: EXECUTE to
 -- arggon_app only. attempts_purge_expired / constancia release: EXECUTE deliberately
 -- withheld from arggon_app until Gonzalo/Legal enable them (flags stay off). Raw INSERT on
@@ -188,7 +188,7 @@ BEGIN
     );
 
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER helper public.%I missing pinned search_path=pg_catalog, public', p.proname)
+        SELECT format('SECURITY DEFINER helper public.%I missing pinned search_path=pg_catalog, public[, pg_temp]', p.proname)
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
@@ -211,7 +211,9 @@ BEGIN
                   FROM unnest(p.proconfig) cfg
                   WHERE cfg IN (
                       'search_path=pg_catalog, public',
-                      'search_path=pg_catalog,public'
+                      'search_path=pg_catalog,public',
+                      'search_path=pg_catalog, public, pg_temp',
+                      'search_path=pg_catalog,public,pg_temp'
                   )
               )
           )

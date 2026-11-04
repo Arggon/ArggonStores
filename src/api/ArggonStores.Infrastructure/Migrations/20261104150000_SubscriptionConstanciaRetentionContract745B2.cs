@@ -5,9 +5,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ArggonStores.Infrastructure.Migrations
 {
     /// <summary>
-    /// #745 B2 retention contract (post-app-deploy): SET DecidedAt/EffectiveAt/RetainUntil NOT NULL
-    /// and drop the temporary INSERT fill trigger. Ships after #1180 (20261104145407) so expand
-    /// grants/schema land first; run only when every API instance writes the new columns (Architect M4).
+    /// #745 B2 retention contract: SET DecidedAt/EffectiveAt/RetainUntil NOT NULL and drop the
+    /// temporary INSERT fill trigger. Sorts after #1180 (20261104145407) so expand grants/schema
+    /// land first when #1180 merges. Applied in the same <c>database update</c> as Expand (143632) —
+    /// not a separately gated post-deploy step. Same-deploy is safe: Expand already installs the
+    /// insert-fill trigger and validated IS NOT NULL CHECKs, so older API instances cannot insert
+    /// nulls; SET NOT NULL only hardens the catalog (Architect M4 / Reviewer L-2 honest note).
     /// </summary>
     public partial class SubscriptionConstanciaRetentionContract745B2 : Migration
     {
@@ -83,6 +86,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     FOR EACH ROW
                     EXECUTE FUNCTION public.subscription_constancia_retention_insert_fill();
 
+                -- ADD … NOT VALID in this short transaction (ACCESS EXCLUSIVE released at commit).
                 ALTER TABLE public."SubscriptionConstancias"
                     DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_DecidedAt_NotNull";
                 ALTER TABLE public."SubscriptionConstancias"
@@ -98,6 +102,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 ALTER TABLE public."SubscriptionConstancias"
                     ADD CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull"
                     CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
+                """);
+
+            // VALIDATE in a later transaction (SHARE UPDATE EXCLUSIVE only; Reviewer N1).
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
                 ALTER TABLE public."SubscriptionConstancias"
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_DecidedAt_NotNull";
                 ALTER TABLE public."SubscriptionConstancias"

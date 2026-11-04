@@ -83,10 +83,50 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Contains("StoreId", def, StringComparison.Ordinal);
             Assert.DoesNotContain("CURRENT_DATE", def, StringComparison.Ordinal);
         }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT a.atttypid::regtype::text
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            WHERE c.relname = 'SubscriptionConstanciaRetentionEvents'
+              AND a.attname = 'CreatedXactId'
+              AND NOT a.attisdropped;
+            """,
+            conn))
+        {
+            Assert.Equal("xid8", (string)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT pg_get_functiondef(p.oid)
+            FROM pg_proc p
+            WHERE p.proname = 'subscription_constancia_retention_freeze';
+            """,
+            conn))
+        {
+            var def = (string)(await cmd.ExecuteScalarAsync())!;
+            Assert.Contains("CreatedXactId", def, StringComparison.Ordinal);
+            Assert.Contains("pg_current_xact_id()", def, StringComparison.Ordinal);
+            Assert.DoesNotContain("xmin = pg_current_xact_id()", def, StringComparison.Ordinal);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT pg_get_functiondef(p.oid)
+            FROM pg_proc p
+            WHERE p.proname = 'SubscriptionConstanciaRetentionEvents_guard';
+            """,
+            conn))
+        {
+            var def = (string)(await cmd.ExecuteScalarAsync())!;
+            Assert.Contains("""NEW."CreatedXactId" := pg_current_xact_id()""", def, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
-    public async Task DeleteTruncateHoldAuditAndFiveYearCheck_Behave()
+    public async Task DeleteTruncateHoldAuditFiveYearCheck_AndRetiredGucClearIsRejected()
     {
         await _fixture.ResetDatabaseAsync();
         await EnsurePlanAsync();
@@ -131,7 +171,7 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
 
         await AssertFiveYearCheckAsync(conn, liveId);
 
-        // Set hold (owner) audits with non-null Reason/Actor; plain clear blocked even with GUC.
+        // Set hold (owner) audits with non-null Reason/Actor.
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", conn))
         {
@@ -153,6 +193,9 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.False(r.IsDBNull(1));
         }
 
+        // Regression probe (Reviewer L-5): retired GUC is NOT a live release mechanism — clear must
+        // still fail (same-txn ClearHold audit required). Dedicated app-role coverage:
+        // AppRole_QaLegalHoldGucBypass_IsRejected_NoClearHoldEvent.
         await using (var cmd = new NpgsqlCommand(
             """
             SET LOCAL app.constancia_allow_legal_hold_release = '1';
@@ -387,6 +430,138 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
             }
         }
+    }
+
+    /// <summary>
+    /// QA #1181 r3 Medium / Architect H8 / Reviewer L-1: release inside SAVEPOINT must succeed
+    /// because CreatedXactId stores the top-level xid (xmin would be the subxact xid).
+    /// </summary>
+    [Fact]
+    public async Task ReleaseLegalHold_InsideSavepoint_Succeeds()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        var actor = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var hold = new NpgsqlCommand(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
+            conn, (NpgsqlTransaction)tx))
+        {
+            hold.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await hold.ExecuteNonQueryAsync());
+        }
+
+        await using (var sp = new NpgsqlCommand("SAVEPOINT release_sp;", conn, (NpgsqlTransaction)tx))
+            await sp.ExecuteNonQueryAsync();
+
+        await using (var rel = new NpgsqlCommand(
+            """SELECT public.subscription_constancia_release_legal_hold(@id, 'Litigation', @actor);""",
+            conn, (NpgsqlTransaction)tx))
+        {
+            rel.Parameters.AddWithValue("id", liveId);
+            rel.Parameters.AddWithValue("actor", actor);
+            await rel.ExecuteNonQueryAsync();
+        }
+
+        await using (var chk = new NpgsqlCommand(
+            """SELECT "LegalHold" FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+            conn, (NpgsqlTransaction)tx))
+        {
+            chk.Parameters.AddWithValue("id", liveId);
+            Assert.False((bool)(await chk.ExecuteScalarAsync())!);
+        }
+
+        await tx.CommitAsync();
+    }
+
+    /// <summary>
+    /// Same CreatedXactId fix: plpgsql EXCEPTION subtransaction must not break ClearHold matching.
+    /// </summary>
+    [Fact]
+    public async Task ReleaseLegalHold_InsidePlpgsqlExceptionBlock_Succeeds()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        var actor = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        await using (var hold = new NpgsqlCommand(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
+            conn))
+        {
+            hold.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await hold.ExecuteNonQueryAsync());
+        }
+
+        // Guids interpolated into dollar-quoted DO (DO cannot take bind params).
+        await using (var cmd = new NpgsqlCommand(
+            $"""
+            DO $do$
+            BEGIN
+                BEGIN
+                    PERFORM public.subscription_constancia_release_legal_hold(
+                        '{liveId:D}'::uuid, 'RegulatoryRequest', '{actor:D}'::uuid);
+                EXCEPTION
+                    WHEN others THEN
+                        RAISE EXCEPTION 'release inside EXCEPTION block failed: %', SQLERRM;
+                END;
+            END
+            $do$;
+            """,
+            conn))
+        {
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (var chk = new NpgsqlCommand(
+            """SELECT "LegalHold" FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+            conn))
+        {
+            chk.Parameters.AddWithValue("id", liveId);
+            Assert.False((bool)(await chk.ExecuteScalarAsync())!);
+        }
+    }
+
+    /// <summary>
+    /// EF BeginTransaction + SaveChanges (nested savepoints) + DEFINER release in the same txn.
+    /// </summary>
+    [Fact]
+    public async Task ReleaseLegalHold_InsideEfTransaction_WithSaveChanges_Succeeds()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        var actor = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        await using var ctx = _fixture.CreateContext();
+        await using var tx = await ctx.Database.BeginTransactionAsync();
+
+        await ctx.Database.ExecuteSqlRawAsync(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = {0};""",
+            liveId);
+        // Touch the row through EF so SaveChanges runs inside the ambient transaction (savepoints).
+        var row = await ctx.SubscriptionConstancias.SingleAsync(c => c.Id == liveId);
+        Assert.True(row.LegalHold);
+        row.ExtendRetainUntil(row.RetainUntil.AddDays(1));
+        await ctx.SaveChangesAsync();
+
+        await ctx.Database.ExecuteSqlRawAsync(
+            """SELECT public.subscription_constancia_release_legal_hold({0}, 'ContadorHold', {1});""",
+            liveId,
+            actor);
+
+        await ctx.Entry(row).ReloadAsync();
+        Assert.False(row.LegalHold);
+        await ctx.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     private static async Task AssertDeleteBlockedAsync(NpgsqlConnection conn, Guid id)

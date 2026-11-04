@@ -9,11 +9,11 @@ namespace ArggonStores.Infrastructure.Migrations
     /// expand RetainUntil / LegalHold / DecidedAt / EffectiveAt on SubscriptionConstancias.
     /// Batched backfill (DecidedAt/EffectiveAt ≈ RequestedAt — documented approximation);
     /// CHECK RetainUntil &gt;= ART(CreatedAt)+5y NOT VALID→VALIDATE; IS NOT NULL CHECKs VALIDATED here;
-    /// SET NOT NULL + fill-trigger drop deferred to 20261104150000 (post-app-deploy / after #1180 145407).
+    /// SET NOT NULL + fill-trigger drop deferred to 20261104150000 (same database update as Expand; after #1180 145407 in sort order).
     /// column UPDATE grants (RetainUntil + LegalHold; SentAt dropped → #1180);
-    /// BEFORE UPDATE freeze: LegalHold true→false requires same-txn ClearHold audit row (no session GUC);
+    /// BEFORE UPDATE freeze: LegalHold true→false requires same-txn ClearHold audit (CreatedXactId = pg_current_xact_id(), not xmin — QA/Architect H8 / Reviewer L-1);
     /// BEFORE DELETE (RetainUntil &lt; ART today AND NOT LegalHold AND StoreId present); BEFORE TRUNCATE raises;
-    /// append-only SubscriptionConstanciaRetentionEvents (Reason+Actor NOT NULL; StoreId index; no FK — audit outlives purge);
+    /// append-only SubscriptionConstanciaRetentionEvents (Reason+Actor NOT NULL; CreatedXactId xid8 forced on INSERT; StoreId index; no FK — audit outlives purge);
     /// audit AFTER trigger SECURITY DEFINER; DEFINER release (controlled reason code + required actor);
     /// CONCURRENTLY indexes; lock_timeout 5s; Down refuses while any LegalHold=true and keeps audit table.
     /// Long-retention store-scoped purge deferred to task-745-b2-constancia-retention-purge-2.
@@ -85,6 +85,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     "PrevRetainUntil" date NULL,
                     "NewRetainUntil" date NULL,
                     "At" timestamp with time zone NOT NULL,
+                    -- Top-level xid at INSERT (DEFAULT + BEFORE INSERT force). Guard matches this, not xmin,
+                    -- so SAVEPOINT / plpgsql EXCEPTION / EF nested savepoints still satisfy same-txn ClearHold.
+                    "CreatedXactId" xid8 NOT NULL DEFAULT pg_current_xact_id(),
                     CONSTRAINT "PK_SubscriptionConstanciaRetentionEvents" PRIMARY KEY ("Id"),
                     CONSTRAINT "CK_SubscriptionConstanciaRetentionEvents_Action"
                         CHECK ("Action" IN ('SetHold', 'ClearHold', 'ExtendRetainUntil')),
@@ -97,6 +100,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     ON public."SubscriptionConstanciaRetentionEvents" ("ConstanciaId", "At");
                 CREATE INDEX IF NOT EXISTS "IX_SubscriptionConstanciaRetentionEvents_StoreId"
                     ON public."SubscriptionConstanciaRetentionEvents" ("StoreId");
+                COMMENT ON COLUMN public."SubscriptionConstanciaRetentionEvents"."CreatedXactId" IS
+                  'Top-level pg_current_xact_id() at INSERT (forced by BEFORE INSERT). Freeze clear matches this, not xmin, so savepoint/subtransaction ClearHold still satisfies same-txn audit (#1170/#1187 pattern).';
                 """);
 
             migrationBuilder.Sql(
@@ -108,6 +113,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 AS $fn$
                 BEGIN
                     IF TG_OP = 'INSERT' THEN
+                        -- Never trust a caller-supplied xid (Architect H8 / #1187): always top-level xid.
+                        NEW."CreatedXactId" := pg_current_xact_id();
                         RETURN NEW;
                     END IF;
                     RAISE EXCEPTION 'SubscriptionConstanciaRetentionEvents is append-only: % is not allowed', TG_OP
@@ -228,6 +235,28 @@ namespace ArggonStores.Infrastructure.Migrations
                     ) NOT VALID;
                 """);
 
+            // #827 IS NOT NULL recipe: ADD … NOT VALID before CONCURRENTLY so VALIDATE runs in a
+            // later transaction (SHARE UPDATE EXCLUSIVE only). Same pattern as RetainUntil_GeCreatedArt.
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."SubscriptionConstancias"
+                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_DecidedAt_NotNull";
+                ALTER TABLE public."SubscriptionConstancias"
+                    ADD CONSTRAINT "CK_SubscriptionConstancias_DecidedAt_NotNull"
+                    CHECK ("DecidedAt" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."SubscriptionConstancias"
+                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_EffectiveAt_NotNull";
+                ALTER TABLE public."SubscriptionConstancias"
+                    ADD CONSTRAINT "CK_SubscriptionConstancias_EffectiveAt_NotNull"
+                    CHECK ("EffectiveAt" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."SubscriptionConstancias"
+                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_RetainUntil_NotNull";
+                ALTER TABLE public."SubscriptionConstancias"
+                    ADD CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull"
+                    CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
+                """);
+
             // Narrow UPDATE: only RetainUntil + LegalHold. No table-level UPDATE.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
@@ -288,13 +317,14 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     -- LegalHold clear only when a ClearHold audit row was inserted in this transaction
                     -- (DEFINER release inserts it before UPDATE; app has no INSERT on RetentionEvents).
+                    -- Match CreatedXactId (top-level xid). System row-header xid is the subxact id inside SAVEPOINT.
                     IF OLD."LegalHold" IS TRUE AND NEW."LegalHold" IS NOT TRUE THEN
                         IF NOT EXISTS (
                             SELECT 1
                             FROM public."SubscriptionConstanciaRetentionEvents" e
                             WHERE e."ConstanciaId" = NEW."Id"
                               AND e."Action" = 'ClearHold'
-                              AND e.xmin = pg_current_xact_id()::xid
+                              AND e."CreatedXactId" = pg_current_xact_id()
                         ) THEN
                             RAISE EXCEPTION 'SubscriptionConstancias.LegalHold clear requires subscription_constancia_release_legal_hold (same-txn ClearHold audit).'
                                 USING ERRCODE = 'integrity_constraint_violation';
@@ -362,7 +392,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 RETURNS trigger
                 LANGUAGE plpgsql
                 SECURITY DEFINER
-                SET search_path = pg_catalog, public
+                SET search_path = pg_catalog, public, pg_temp
                 AS $fn$
                 BEGIN
                     IF NEW."LegalHold" IS TRUE AND OLD."LegalHold" IS NOT TRUE THEN
@@ -399,7 +429,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.subscription_constancia_retention_audit();
                 """);
 
-            // DEFINER release: NOLOGIN owner (migrator), search_path pg_catalog first, EXECUTE withheld.
+            // DEFINER release: NOLOGIN owner (migrator), search_path pg_catalog, public, pg_temp (pg_temp last), EXECUTE withheld.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -411,7 +441,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 RETURNS void
                 LANGUAGE plpgsql
                 SECURITY DEFINER
-                SET search_path = pg_catalog, public
+                SET search_path = pg_catalog, public, pg_temp
                 AS $fn$
                 DECLARE
                     v_store uuid;
@@ -490,32 +520,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
 
-            // #827: VALIDATE RetainUntil+5y CHECK; IS NOT NULL CHECKs → VALIDATE → SET NOT NULL → drop helpers.
+            // #827: VALIDATE RetainUntil+5y + IS NOT NULL CHECKs (ADDed NOT VALID before CONCURRENTLY). SET NOT NULL → 150000.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
                 ALTER TABLE public."SubscriptionConstancias"
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_GeCreatedArt";
-                """);
-
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            migrationBuilder.Sql(
-                """
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_DecidedAt_NotNull";
-                ALTER TABLE public."SubscriptionConstancias"
-                    ADD CONSTRAINT "CK_SubscriptionConstancias_DecidedAt_NotNull"
-                    CHECK ("DecidedAt" IS NOT NULL) NOT VALID;
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_EffectiveAt_NotNull";
-                ALTER TABLE public."SubscriptionConstancias"
-                    ADD CONSTRAINT "CK_SubscriptionConstancias_EffectiveAt_NotNull"
-                    CHECK ("EffectiveAt" IS NOT NULL) NOT VALID;
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_RetainUntil_NotNull";
-                ALTER TABLE public."SubscriptionConstancias"
-                    ADD CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull"
-                    CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
                 """);
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
