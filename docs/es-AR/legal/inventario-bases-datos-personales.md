@@ -18,6 +18,7 @@
 | Azure Container Apps (API / Web) | Hostnames `*.brazilsouth.azurecontainerapps.io` | Brazil South |
 | Backup geo-redundante Postgres | Política #940 / `prod-deploy-strategy.md` | **Deshabilitado** («geo-redundant backup off»). No hay geo-restore a South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; sin PAN/CVV en infra propia | Infraestructura de Mercado Pago (subencargado / destinatario) |
+| Logs de ACS Email → Log Analytics (#1005, **aún no desplegado**; solo si `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Contiene **direcciones de email de destinatarios** + estado de entrega (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Región = la del workspace existente (**debe confirmarse que sea Brazil South, u otra región aprobada y documentada, antes de habilitar**). Retención: la del workspace, objetivo **30 días** (**TODO:** confirmar antes de habilitar). Acceso: solo administradores de plataforma (Log Analytics Reader en el workspace / RG); sin acceso de la app ni del Comercio. ACS (Microsoft) pasa a ser subencargado (DPA §A.6). |
 
 **TODO (infra):** confirmar si logs de Application Insights / Log Analytics u otros sinks de Azure retienen PII fuera de Brazil South.
 

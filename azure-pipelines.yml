@@ -151,6 +151,8 @@ stages:
           displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
+        - bash: ./scripts/ci/bicep-build-email.sh
+          displayName: Build + lint infra/email bicep (compile-only, no deploy, #1005)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers

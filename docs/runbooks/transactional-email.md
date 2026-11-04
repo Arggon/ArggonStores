@@ -72,7 +72,7 @@ Amazon SES SMTP, Brevo, or any STARTTLS SMTP relay works with the same
 `Email:Provider=Smtp` shape — only Host/Port/Username/Password change. Prefer
 SendGrid unless cost or Azure-billing constraints force SES/Brevo.
 
-ACS Email is **not** recommended (retirement clock; see task-1005).
+**Update (Gonzalo decision, 2026-11-04): ACS Email chosen for prod** despite the 2028-09-30 retirement. See [acs-email-setup.md](acs-email-setup.md); `Email:Provider=Acs` arrives in a separate app PR.
 
 ## Out of scope (follow-ups)
 
