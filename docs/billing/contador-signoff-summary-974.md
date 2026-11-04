@@ -56,7 +56,10 @@ Propuesta operativa nuestra:
 - El número **se queda** mientras el caso está sin resolver.
 - Antes de cualquier reintento: `FECompUltimoAutorizado` + `FECompConsultar(PtoVta, CbteTipo, CbteNro)`. **Sin reintento a ciegas** con otro número.
 - Si ARCA **autorizó** → adoptamos el CAE.
-- Si ARCA **nunca recibió** el comprobante: el manejo del número sigue **abierto** para Data (hoja de schema) y para vos (brief **A5**). Acá **no** afirmamos conservar ni liberar; default de producto pendiente = gap-free A5 **salvo** que indiques otra práctica.
+- **Decisión Gonzalo 2026-11-03 (slice 1a / #1170), vía Agent Lead — no quemar el número:**
+  - Si `FECompConsultar` confirma que ARCA **nunca recibió** el comprobante → **liberamos N** y **re-emitimos el mismo cobro como N** (gap-free A5); la auditoría queda en el **registro de intento** (Data ya tiene esa forma).
+  - Si la consulta **no puede confirmar** → seguimos en **Unknown** y **bloqueamos ese PtoVta** hasta resolver.
+- Pedimos tu OK (o corrección) sobre esta regla operativa; el pack sigue **DRAFT / sin enviar**.
 
 **OK contador (§4):** ______________________  Fecha: __________
 
