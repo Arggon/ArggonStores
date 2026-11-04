@@ -56,7 +56,11 @@ Propuesta operativa nuestra:
 - El número **se queda** mientras el caso está sin resolver.
 - Antes de cualquier reintento: `FECompUltimoAutorizado` + `FECompConsultar(PtoVta, CbteTipo, CbteNro)`. **Sin reintento a ciegas** con otro número.
 - Si ARCA **autorizó** → adoptamos el CAE.
-- Si ARCA **nunca recibió** el comprobante: el manejo del número sigue **abierto** para Data (hoja de schema) y para vos (brief **A5**). Acá **no** afirmamos conservar ni liberar; default de producto pendiente = gap-free A5 **salvo** que indiques otra práctica.
+- **Decisión Gonzalo 2026-11-03 (slice 1a / #1170), vía Agent Lead — no quemar el número:**
+  - Si `FECompConsultar` confirma que ARCA **nunca recibió** el comprobante → **liberamos N** y **re-emitimos el mismo cobro como N** (gap-free A5); la auditoría queda en el **registro de intento** (Data ya tiene esa forma). El registro de intento es **independiente** de `CbteNro` (no está indexado por número): un N re-emitido tiene **dos** filas de intento y **una** factura.
+  - Si la consulta **no puede confirmar** → seguimos en **Unknown** y **bloqueamos ese PtoVta** hasta resolver.
+- Nota interna: el tripwire de monotributo se calcula por `CbteFch` en fechas ART y cuenta solo facturas con CAE autorizado.
+- Pedimos tu OK (o corrección) sobre esta regla operativa; el pack sigue **DRAFT / sin enviar**.
 
 **OK contador (§4):** ______________________  Fecha: __________
 
@@ -97,6 +101,16 @@ No afirmamos cuál de esas opciones es la correcta ante ARCA: eso lo definís vo
 **OK contador (§6, incluido fuera de plazo):** ______________________  Fecha: __________
 
 ---
+
+## 7. Pregunta abierta — abogado (retención constancia / #745 B2)
+
+**Audience:** abogado matriculado (counsel). Contador: FYI only (distinct from the fiscal archive retention period — **pregunta abierta para el contador, brief A1 [NO VERIFICADO]**; 10y is our assumption, not settled).
+
+**Pregunta:** ¿Las **constancias** de baja / arrepentimiento (Ley 24.240 art. 10 ter) y los pedidos de cancelación asociados deben retenerse **5 años** (hipótesis de trabajo alineada al **CCyC art. 2560**) o **3 años** (**Ley 24.240 art. 50**)? ¿Desde qué hito se computa el plazo (decisión / fin de relación comercial / otro)?
+
+**Contexto provisional de producto** (no es norma): `RetainUntil` tentativo a 5 años; `LegalHold` de tienda bloquea el purge; el purge operativo de tienda **conserva** cancel requests + constancias; las **Notes** POS siguen el purge a **90 días**; las constancias entran en el **export** del comercio. Board: `task-745-b2-constancia-retention-purge` (bloqueado a merge de #1175).
+
+**OK abogado (§7):** ______________________  Fecha: __________  Plazo elegido: 5y / 3y / otro: __________  Hito de cómputo: __________
 
 ## Cierre
 
