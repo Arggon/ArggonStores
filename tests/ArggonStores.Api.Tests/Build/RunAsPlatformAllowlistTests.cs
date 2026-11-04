@@ -18,6 +18,7 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
         "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",
+        "src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",

@@ -1,0 +1,67 @@
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArggonStores.Infrastructure.Data.Configurations.Billing;
+
+public sealed class SubscriptionConstanciaConfiguration
+    : IEntityTypeConfiguration<SubscriptionConstancia>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionConstancia> entity)
+    {
+        entity.ToTable("SubscriptionConstancias", t =>
+        {
+            t.HasCheckConstraint(
+                "CK_SubscriptionConstancias_Kind",
+                $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
+            t.HasCheckConstraint(
+                "CK_SubscriptionConstancias_Channel",
+                $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}')");
+            t.HasCheckConstraint(
+                "CK_SubscriptionConstancias_DeliveryStatus",
+                $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}')");
+        });
+        entity.HasKey(e => e.Id);
+
+        entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionConstancia.KindMaxLength);
+        entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionConstancia.TramiteIdMaxLength);
+        entity.Property(e => e.Channel).IsRequired().HasMaxLength(SubscriptionConstancia.ChannelMaxLength);
+        entity.Property(e => e.DeliveryStatus).IsRequired().HasMaxLength(SubscriptionConstancia.DeliveryStatusMaxLength);
+        entity.Property(e => e.ContentBody).IsRequired().HasMaxLength(SubscriptionConstancia.ContentMaxLength);
+        entity.Property(e => e.TemplateKey).IsRequired().HasMaxLength(SubscriptionConstancia.TemplateKeyMaxLength);
+        entity.Property(e => e.RequestedAt).IsRequired();
+        entity.Property(e => e.DueByAt).IsRequired();
+        entity.Property(e => e.CreatedAt).IsRequired();
+
+        entity.HasIndex(e => e.CancellationRequestId)
+            .IsUnique()
+            .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
+
+        entity.HasIndex(e => e.TramiteId)
+            .IsUnique()
+            .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
+
+        entity.HasIndex(e => new { e.DeliveryStatus, e.DueByAt, e.Id })
+            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+
+        entity.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(e => e.StoreId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<StoreSubscription>()
+            .WithMany()
+            .HasForeignKey(e => new { e.StoreSubscriptionId, e.StoreId })
+            .HasPrincipalKey(s => new { s.Id, s.StoreId })
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        entity.HasOne<SubscriptionCancellationRequest>()
+            .WithMany()
+            .HasForeignKey(e => e.CancellationRequestId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+    }
+}

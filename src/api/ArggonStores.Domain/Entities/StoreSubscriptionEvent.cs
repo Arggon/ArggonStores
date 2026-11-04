@@ -42,6 +42,7 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string MpCancelled = "mp-cancelled";
         public const string MerchantBaja = "merchant-baja";
         public const string MerchantArrepentimiento = "merchant-arrepentimiento";
+        public const string ConstanciaOverdue72h = "constancia-overdue-72h";
     }
 
     public static StoreSubscriptionEvent Create(

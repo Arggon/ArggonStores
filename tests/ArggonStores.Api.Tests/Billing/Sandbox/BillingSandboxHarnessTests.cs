@@ -138,6 +138,10 @@ public class BillingSandboxHarnessTests
         Assert.Equal(SubscriptionCancelReasons.Baja, cancel.RequestLog[0].Kind);
         Assert.Equal("opcional", cancel.RequestLog[0].Note);
         Assert.Equal(pre.Id, cancel.RequestLog[0].MpPreapprovalId);
+        Assert.Single(cancel.Constancias);
+        Assert.Equal(ok.Response.TramiteId, cancel.Constancias[0].TramiteId);
+        Assert.Equal(SubscriptionConstancia.ChannelPending, cancel.Constancias[0].Channel);
+        Assert.Equal(cancel.RequestLog[0].RequestedAt.AddHours(72), cancel.Constancias[0].DueByAt);
         Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantBaja);
         Assert.Contains(cancel.InvalidatedStoreIds, id => id == sub.StoreId);
     }
@@ -154,6 +158,7 @@ public class BillingSandboxHarnessTests
         Assert.Equal(first.Response.TramiteId, second.Response.TramiteId);
         Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
         Assert.Single(cancel.RequestLog);
+        Assert.Single(cancel.Constancias);
     }
 
     [Fact]
@@ -175,6 +180,9 @@ public class BillingSandboxHarnessTests
         Assert.Single(cancel.RequestLog);
         Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
         Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, cancel.RequestLog[0].Kind);
+        Assert.Single(cancel.Constancias);
+        Assert.Equal(ok.Response.TramiteId, cancel.Constancias[0].TramiteId);
+        Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, cancel.Constancias[0].Kind);
         Assert.All(cancel.Charges, c => Assert.True(c.RefundPending));
         Assert.Contains(cancel.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MerchantArrepentimiento);
     }

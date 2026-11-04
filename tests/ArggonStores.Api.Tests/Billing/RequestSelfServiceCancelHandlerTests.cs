@@ -1,5 +1,6 @@
 using System.Reflection;
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Constancia;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -12,6 +13,41 @@ namespace ArggonStores.Tests.Billing;
 
 public class RequestSelfServiceCancelHandlerTests
 {
+
+    private static RequestSelfServiceCancelHandler CreateHandler(
+        IStoreSubscriptionRepository subscriptions,
+        ISubscriptionCancellationRequestRepository cancelRequests,
+        ISubscriptionBillingLedger ledger,
+        IPlatformMercadoPagoClient platformMp,
+        IStoreSubscriptionAccessCache accessCache,
+        TimeProvider time,
+        BillingOptions? options = null,
+        ISubscriptionConstanciaRepository? constancias = null)
+    {
+        if (constancias is null)
+        {
+            var repo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+            repo.Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            constancias = repo.Object;
+        }
+
+        return new RequestSelfServiceCancelHandler(
+            Options.Create(options ?? new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subscriptions,
+            cancelRequests,
+            constancias,
+            new PlaceholderConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
+            ledger,
+            platformMp,
+            accessCache,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+    }
+
+
     private static readonly Guid StoreId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 
     [Theory]
@@ -98,16 +134,13 @@ public class RequestSelfServiceCancelHandlerTests
         var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
         cache.Setup(c => c.Invalidate(StoreId));
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             cancelRepo.Object,
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             fakeMp,
             cache.Object,
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var first = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -148,16 +181,13 @@ public class RequestSelfServiceCancelHandlerTests
         subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -179,16 +209,13 @@ public class RequestSelfServiceCancelHandlerTests
         subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -218,16 +245,13 @@ public class RequestSelfServiceCancelHandlerTests
         subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -258,16 +282,13 @@ public class RequestSelfServiceCancelHandlerTests
 
         var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             cancelRepo.Object,
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             fakeMp,
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -302,16 +323,13 @@ public class RequestSelfServiceCancelHandlerTests
 
         var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
 
-        var handler = new RequestSelfServiceCancelHandler(
-            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+        var handler = CreateHandler(
             subs.Object,
             cancelRepo.Object,
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             fakeMp,
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
-            time,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            time);
 
         var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
         {
@@ -329,20 +347,18 @@ public class RequestSelfServiceCancelHandlerTests
     }
 
     private static RequestSelfServiceCancelHandler CreateHandler(bool subscriptionsEnabled, bool selfService) =>
-        new(
-            Options.Create(new BillingOptions
-            {
-                SubscriptionsEnabled = subscriptionsEnabled,
-                SelfServiceCancelEnabled = selfService,
-            }),
+        CreateHandler(
             Mock.Of<IStoreSubscriptionRepository>(MockBehavior.Strict),
             Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            new PassthroughUnitOfWork(),
             TimeProvider.System,
-            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+            options: new BillingOptions
+            {
+                SubscriptionsEnabled = subscriptionsEnabled,
+                SelfServiceCancelEnabled = selfService,
+            });
 
     private static void ForceCancel(StoreSubscription sub, string reason, DateTime at)
     {

@@ -69,10 +69,20 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
         Guid storeSubscriptionId,
         string reason,
         CancellationToken cancellationToken = default) =>
-        _db.StoreSubscriptionEvents.AsNoTracking()
-            .AnyAsync(
-                e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason,
-                cancellationToken);
+        HasEventWithReasonAsync(storeSubscriptionId, reason, providerReference: null, cancellationToken);
+
+    public Task<bool> HasEventWithReasonAsync(
+        Guid storeSubscriptionId,
+        string reason,
+        string? providerReference,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.StoreSubscriptionEvents.AsNoTracking()
+            .Where(e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason);
+        if (providerReference is not null)
+            query = query.Where(e => e.ProviderReference == providerReference);
+        return query.AnyAsync(cancellationToken);
+    }
 
     public async Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(
         string mpPreapprovalId,
