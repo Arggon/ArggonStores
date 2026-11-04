@@ -366,6 +366,13 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
+        // Legal item 1: Baja decides/takes effect at cancel (sync). Arrepentimiento still in
+        // RefundPending has no decision yet — render "pendiente" and omit decided/effective
+        // (Create fills to RequestedAt under #1181 NOT NULL; gate blocks constancia email).
+        var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
+        DateTime? decidedForTemplate = isArrepentimiento ? null : now;
+        DateTime? decidedForRow = isArrepentimiento ? null : now;
+        DateTime? effectiveForRow = isArrepentimiento ? null : now;
         var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
         {
             TramiteId = tramiteId,
@@ -373,9 +380,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             StoreName = storeName,
             Kind = kind,
             RequestedAtUtc = now,
-            DecidedAtUtc = now,
+            DecidedAtUtc = decidedForTemplate,
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
-            KindIsArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento,
+            KindIsArrepentimiento = isArrepentimiento,
             // Persist without delivery row until EmailConstanciaDelivery succeeds.
             HasDeliveryChannel = false,
         });
@@ -390,8 +397,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             contentBody: content,
             templateKey: _constanciaTemplate.TemplateKey,
             createdAtUtc: now,
-            decidedAtUtc: now,
-            effectiveAtUtc: now);
+            decidedAtUtc: decidedForRow,
+            effectiveAtUtc: effectiveForRow);
         await _constancias.AddAsync(constancia, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -25,6 +25,13 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     public const string ChannelLabelEmail = SubscriptionConstancia.ChannelEmail;
     public static readonly TimeSpan RetryWindow = TimeSpan.FromHours(24);
 
+    /// <summary>Reviewer M1: max <c>:retry-n</c> attempts after the base key (n = 1..Max).</summary>
+    public const int MaxRetryAttempts = 5;
+
+    public const string ErrorNoEmail = "no-email";
+    public const string ErrorStartFailed = "start-failed";
+    public const string ErrorStartFailedRetried = "start-failed-retried";
+
     private readonly BillingOptions _billing;
     private readonly IEmailSender _email;
     private readonly IStoreRepository _stores;
@@ -86,6 +93,12 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         var latest = await _sendRecords.FindLatestForKeyPrefixAsync(
             constancia.StoreId, baseKey, cancellationToken).ConfigureAwait(false);
+        var earliest = await _sendRecords.FindEarliestForKeyPrefixAsync(
+            constancia.StoreId, baseKey, cancellationToken).ConfigureAwait(false);
+
+        // Reviewer M1: window is anchored to the FIRST attempt (else constancia.CreatedAt).
+        var windowStart = earliest?.CreatedAt ?? constancia.CreatedAt;
+        var windowElapsed = now - windowStart > RetryWindow;
 
         if (string.IsNullOrWhiteSpace(to) || !to.Contains('@', StringComparison.Ordinal))
         {
@@ -95,25 +108,12 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 constancia.Id,
                 constancia.Kind);
 
-            var attempt = NextAttemptAfter(latest);
-            var key = AcuseEmailTemplates.IdempotencyKeyFor(constancia.TramiteId, constancia.Kind, attempt);
-            var existingForKey = attempt == 0 ? latest : null;
-            if (attempt > 0)
-            {
-                existingForKey = await _sendRecords.FindByIdempotencyKeyAsync(
-                    constancia.StoreId, key, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (latest is { Status: EmailSendRecord.StatusFailed }
-                && now - latest.CreatedAt > RetryWindow)
-            {
-                _logger.LogError(
-                    "Acuse email retry window elapsed (no-email) store={StoreId} constanciaId={ConstanciaId}",
-                    constancia.StoreId,
-                    constancia.Id);
+            // Reviewer M1: no-email is terminal — record once, never retry.
+            if (latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorNoEmail })
                 return;
-            }
 
+            var key = baseKey;
+            var existingForKey = latest is not null && latest.IdempotencyKey == key ? latest : null;
             var failedId = await PersistSendAsync(
                 existingForKey,
                 constancia.StoreId,
@@ -122,7 +122,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 EmailSendRecord.StatusFailed,
                 now,
                 providerMessageId: null,
-                errorCode: "no-email",
+                errorCode: ErrorNoEmail,
                 cancellationToken).ConfigureAwait(false);
             await TryAddDeliveryAsync(
                 constancia,
@@ -130,7 +130,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 failedId,
                 now,
                 cancellationToken).ConfigureAwait(false);
-            EmailMetrics.RecordFailed(MessageType, "no-email");
+            EmailMetrics.RecordFailed(MessageType, ErrorNoEmail);
             return;
         }
 
@@ -162,34 +162,74 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-        // Failed, or Unknown without operation id (start-failed): new idempotency key (H8 / N2).
+        // Failed, or Unknown without operation id (start-failed): decide same-key vs :retry-n.
         var retryAttempt = 0;
+        var sameKeyStartFailedRetry = false;
+        EmailSendRecord? existing = null;
+
         if (latest is not null)
         {
-            if (now - latest.CreatedAt > RetryWindow)
+            if (windowElapsed)
             {
                 _logger.LogError(
-                    "Acuse email retry window elapsed store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+                    "Acuse email retry window elapsed store={StoreId} constanciaId={ConstanciaId} kind={Kind} windowStart={WindowStart:o}",
                     constancia.StoreId,
                     constancia.Id,
-                    constancia.Kind);
+                    constancia.Kind,
+                    windowStart);
+                EmailMetrics.RecordFailed(MessageType, "retry-window-elapsed");
                 return;
             }
 
-            if (latest.Status is EmailSendRecord.StatusFailed
+            var priorAttempt = AcuseEmailTemplates.ParseRetryAttempt(latest.IdempotencyKey);
+            var isFailedOrStranded =
+                latest.Status is EmailSendRecord.StatusFailed
                 || (latest.Status == EmailSendRecord.StatusUnknown
-                    && string.IsNullOrWhiteSpace(latest.ProviderMessageId)))
+                    && string.IsNullOrWhiteSpace(latest.ProviderMessageId));
+
+            if (isFailedOrStranded)
             {
-                retryAttempt = NextAttemptAfter(latest);
+                // Reviewer L-1: start-failed → retry once under the SAME key before minting :retry-n.
+                if (string.Equals(latest.ErrorCode, ErrorStartFailed, StringComparison.Ordinal)
+                    || (latest.Status == EmailSendRecord.StatusUnknown
+                        && string.IsNullOrWhiteSpace(latest.ProviderMessageId)
+                        && string.IsNullOrWhiteSpace(latest.ErrorCode)))
+                {
+                    sameKeyStartFailedRetry = true;
+                    retryAttempt = priorAttempt;
+                    existing = latest;
+                }
+                else
+                {
+                    if (priorAttempt >= MaxRetryAttempts)
+                    {
+                        _logger.LogError(
+                            "Acuse email retry cap reached store={StoreId} constanciaId={ConstanciaId} kind={Kind} attempts={Attempts}",
+                            constancia.StoreId,
+                            constancia.Id,
+                            constancia.Kind,
+                            priorAttempt);
+                        EmailMetrics.RecordFailed(MessageType, "retry-cap-reached");
+                        return;
+                    }
+
+                    retryAttempt = NextAttemptAfter(latest);
+                }
             }
         }
 
         var idempotencyKey = AcuseEmailTemplates.IdempotencyKeyFor(
             constancia.TramiteId, constancia.Kind, retryAttempt);
-        var existing = retryAttempt == 0
-            ? latest
-            : await _sendRecords.FindByIdempotencyKeyAsync(
-                constancia.StoreId, idempotencyKey, cancellationToken).ConfigureAwait(false);
+        if (!sameKeyStartFailedRetry)
+        {
+            existing = retryAttempt == 0
+                ? (latest is not null && latest.IdempotencyKey == idempotencyKey ? latest : null)
+                : await _sendRecords.FindByIdempotencyKeyAsync(
+                    constancia.StoreId, idempotencyKey, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (retryAttempt > 0 || sameKeyStartFailedRetry)
+            EmailMetrics.RecordRetried(MessageType, latest?.ErrorCode ?? "send-failed");
 
         var masked = EmailAddressMasking.Mask(to);
         var storeName = store?.Name ?? string.Empty;
@@ -242,6 +282,34 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         if (result.Ambiguous)
         {
+            // L-1: same-key start-failed retry that stays stranded → mark Failed(start-failed-retried)
+            // so the next sweep mints :retry-n instead of looping same-key forever.
+            if (sameKeyStartFailedRetry && string.IsNullOrWhiteSpace(result.ProviderMessageId))
+            {
+                var strandedId = await PersistSendAsync(
+                    existing,
+                    constancia.StoreId,
+                    idempotencyKey,
+                    masked,
+                    EmailSendRecord.StatusFailed,
+                    now,
+                    providerMessageId: null,
+                    errorCode: ErrorStartFailedRetried,
+                    cancellationToken).ConfigureAwait(false);
+                await TryAddDeliveryAsync(
+                    constancia,
+                    SubscriptionConstanciaDelivery.OutcomeFailed,
+                    strandedId,
+                    now,
+                    cancellationToken).ConfigureAwait(false);
+                _logger.LogError(
+                    "Acuse email start-failed same-key retry still stranded store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+                    constancia.StoreId,
+                    constancia.Id,
+                    constancia.Kind);
+                return;
+            }
+
             var recordId = await PersistSendAsync(
                 existing,
                 constancia.StoreId,
@@ -266,6 +334,10 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
+        var failCode = string.IsNullOrWhiteSpace(result.Error) ? "send-failed" : result.Error!;
+        if (sameKeyStartFailedRetry)
+            failCode = ErrorStartFailedRetried;
+
         var failedRecordId = await PersistSendAsync(
             existing,
             constancia.StoreId,
@@ -274,7 +346,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             EmailSendRecord.StatusFailed,
             now,
             result.ProviderMessageId,
-            errorCode: string.IsNullOrWhiteSpace(result.Error) ? "send-failed" : result.Error!,
+            errorCode: failCode,
             cancellationToken).ConfigureAwait(false);
         await TryAddDeliveryAsync(
             constancia,
@@ -287,7 +359,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             constancia.StoreId,
             constancia.Id,
             constancia.Kind,
-            EmailMetrics.BoundErrorCode(result.Error));
+            EmailMetrics.BoundErrorCode(failCode));
     }
 
     private static int NextAttemptAfter(EmailSendRecord? latest)

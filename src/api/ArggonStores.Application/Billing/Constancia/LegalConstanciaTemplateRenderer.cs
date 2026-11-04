@@ -49,7 +49,10 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         });
 
         var requested = FormatArt(model.RequestedAtUtc);
-        var decided = FormatArt(model.DecidedAtUtc);
+        // Legal item 1: no decision yet → "pendiente" (never invent a decision timestamp).
+        var decided = model.DecidedAtUtc is { } decidedUtc
+            ? FormatArt(decidedUtc)
+            : "pendiente";
 
         // Single-pass token map (Reviewer L): values must not re-introduce {{tokens}}.
         var tokens = new Dictionary<string, string>(StringComparer.Ordinal)

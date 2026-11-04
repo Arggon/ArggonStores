@@ -159,4 +159,25 @@ public class LegalConstanciaTemplateRendererTests
         Assert.DoesNotContain("templateKey=", row.ContentBody, StringComparison.Ordinal);
     }
 
+
+    [Fact]
+    public void Render_NullDecidedAt_EmitsPendiente()
+    {
+        // Legal item 1: arrepentimiento RefundPending must not invent a decision timestamp.
+        var model = new ConstanciaTemplateModel
+        {
+            TramiteId = "ARREP-PEND-1",
+            StoreId = StoreId,
+            StoreName = "Tienda Demo",
+            Kind = SubscriptionCancelReasons.Arrepentimiento,
+            RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+            DecidedAtUtc = null,
+            KindIsBaja = false,
+            KindIsArrepentimiento = true,
+        };
+        var text = _sut.Render(model);
+        Assert.Contains("pendiente", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{DecidedAt}}", text, StringComparison.Ordinal);
+    }
+
 }

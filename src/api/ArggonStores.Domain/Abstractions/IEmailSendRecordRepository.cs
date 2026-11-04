@@ -21,6 +21,23 @@ public interface IEmailSendRecordRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Earliest send for the base key or any <c>:retry-n</c> (anchors Reviewer M1 retry window).
+    /// </summary>
+    Task<EmailSendRecord?> FindEarliestForKeyPrefixAsync(
+        Guid storeId,
+        string keyPrefix,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Unknown sends with a provider operation id older than <paramref name="olderThanUtc"/> (Reviewer L-n3).
+    /// </summary>
+    Task<IReadOnlyList<EmailSendRecord>> ListStaleUnknownWithOperationIdAsync(
+        string messageType,
+        DateTime olderThanUtc,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Unknown sends with a provider operation id, created within <paramref name="notBeforeUtc"/>…now
     /// (24h reconcile window). Platform sweep uses this under RunAsPlatform.
     /// </summary>
@@ -31,7 +48,8 @@ public interface IEmailSendRecordRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Failed sends created within the retry window (same idempotency key on retry).
+    /// Newest Failed send per base idempotency key, excluding <c>no-email</c> (Reviewer M1).
+    /// Window/cap enforced in <c>EmailConstanciaDelivery</c> against the first attempt.
     /// </summary>
     Task<IReadOnlyList<EmailSendRecord>> ListFailedForRetryAsync(
         string messageType,

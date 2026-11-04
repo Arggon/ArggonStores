@@ -8,8 +8,8 @@ selected by `Email:Provider`.
 
 | Value | Implementation | When to use |
 |---|---|---|
-| `Off` (default) | `NoOpEmailSender` | CI, tests, and any environment until a real relay is configured. Silently succeeds. |
-| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker only. Logs masked recipient + MessageType + body byte lengths. **Rejected** outside Development/Testing (`ValidateOnStart`). |
+| `Off` (default) | `NoOpEmailSender` | CI, tests, and any environment until a real relay is configured. Returns `Failed(provider-off)` (not Delivered). With `Billing:ConstanciaEmailDeliveryEnabled=true`, Production/Staging **reject** Off at startup (`ValidateOnStart`). |
+| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker only. Logs masked recipient + MessageType + body byte lengths; returns `Failed(provider-log)` (not Delivered). **Rejected** outside Development/Testing (`ValidateOnStart`); also rejected in Production/Staging when constancia email delivery is enabled. |
 | `Smtp` | `SmtpEmailSender` | Real SMTP relay (SendGrid recommended) or the Aspire Mailpit container in local AppHost. |
 
 Config section: `Email` (`Email__*` env vars). Secrets (`Email__Smtp__Password`)

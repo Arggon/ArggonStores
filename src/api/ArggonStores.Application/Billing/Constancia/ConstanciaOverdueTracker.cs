@@ -90,6 +90,13 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             if (already)
                                 return false;
 
+                            // QA L1: production caller for derived delivery status (create-time column stays Pending).
+                            var derivedStatus = await _deliveries.GetDerivedDeliveryStatusAsync(
+                                current.Id,
+                                current.StoreId,
+                                ct,
+                                SubscriptionConstanciaDelivery.MessageTypeConstancia);
+
                             // Not a status transition (L1): mirror trial-reminder from==to current.
                             var sub = await _subscriptions.GetByStoreIdAsync(current.StoreId, ct);
                             var status = sub?.Status ?? Domain.Enums.SubscriptionStatus.Cancelled;
@@ -101,7 +108,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                                 reason: StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h,
                                 utcNow: now,
                                 providerReference: current.TramiteId,
-                                payloadDigest: $"dueBy={current.DueByAt:O};channel={current.Channel}");
+                                payloadDigest: $"dueBy={current.DueByAt:O};channel={current.Channel};derived={derivedStatus}");
                             await _subscriptions.AddEventAsync(evt, ct);
                             await _unitOfWork.SaveChangesAsync(ct);
                             return true;

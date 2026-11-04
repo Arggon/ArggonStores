@@ -27,6 +27,10 @@ public static class EmailMetrics
         "http-4xx",
         "timeout",
         "unknown-result",
+        "start-failed-retried",
+        "retry-window-elapsed",
+        "retry-cap-reached",
+        "stale-unknown",
     };
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
@@ -40,6 +44,11 @@ public static class EmailMetrics
         "email.send_retries",
         unit: "{retry}",
         description: "Email send retries after a retryable transport failure.");
+
+    private static readonly Counter<long> StaleUnknown = Meter.CreateCounter<long>(
+        "email.stale_unknown",
+        unit: "{send}",
+        description: "Unknown sends older than the reconcile window (Reviewer L-n3).");
 
     public static string BoundErrorCode(string? errorCode)
     {
@@ -68,4 +77,10 @@ public static class EmailMetrics
         Retries.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
             new KeyValuePair<string, object?>("outcome", "retried"),
             new KeyValuePair<string, object?>("error_code", BoundErrorCode(errorCode)));
+
+    /// <summary>Reviewer L-n3: Unknown-with-operation-id past the 24h window.</summary>
+    public static void RecordStaleUnknown(string messageType) =>
+        StaleUnknown.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
+            new KeyValuePair<string, object?>("outcome", "stale_unknown"),
+            new KeyValuePair<string, object?>("error_code", "stale-unknown"));
 }

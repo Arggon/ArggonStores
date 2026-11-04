@@ -254,6 +254,30 @@ namespace ArggonStores.Infrastructure.Migrations
                 """DROP INDEX CONCURRENTLY IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";""",
                 suppressTransaction: true);
 
+            // Data low: Down rebuilds OverdueSweep CONCURRENTLY — drop INVALID leftover first (same as Up).
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM pg_class c
+                        JOIN pg_index i ON i.indexrelid = c.oid
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'public'
+                          AND c.relname = 'IX_SubscriptionConstancias_OverdueSweep'
+                          AND NOT i.indisvalid
+                    ) THEN
+                        EXECUTE 'DROP INDEX IF EXISTS public."IX_SubscriptionConstancias_OverdueSweep"';
+                    END IF;
+                END $$;
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                """DROP INDEX CONCURRENTLY IF EXISTS "IX_SubscriptionConstancias_OverdueSweep";""",
+                suppressTransaction: true);
+
             migrationBuilder.Sql(
                 """
                 CREATE INDEX CONCURRENTLY IF NOT EXISTS "IX_SubscriptionConstancias_OverdueSweep"

@@ -36,6 +36,38 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public Task<EmailSendRecord?> FindEarliestForKeyPrefixAsync(
+        Guid storeId,
+        string keyPrefix,
+        CancellationToken cancellationToken = default)
+    {
+        var retryPrefix = keyPrefix + ":retry-";
+        return _db.EmailSendRecords
+            .Where(r => r.StoreId == storeId
+                && (r.IdempotencyKey == keyPrefix || r.IdempotencyKey.StartsWith(retryPrefix)))
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<EmailSendRecord>> ListStaleUnknownWithOperationIdAsync(
+        string messageType,
+        DateTime olderThanUtc,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var olderThan = DateTime.SpecifyKind(olderThanUtc, DateTimeKind.Utc);
+        return await _db.EmailSendRecords
+            .Where(r => r.MessageType == messageType
+                && r.Status == EmailSendRecord.StatusUnknown
+                && r.ProviderMessageId != null
+                && r.CreatedAt < olderThan)
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<EmailSendRecord>> ListUnknownForReconcileAsync(
         string messageType,
         DateTime notBeforeUtc,
@@ -60,15 +92,39 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default)
     {
-        var since = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
-        return await _db.EmailSendRecords
+        // Reviewer M1: do not filter on the newest row's CreatedAt (that never ages out under H8
+        // retry keys). Over-fetch Failed rows, drop no-email, keep newest per base key; the
+        // delivery path anchors the 24h window + attempt cap to the first attempt.
+        _ = notBeforeUtc;
+        var rows = await _db.EmailSendRecords
             .Where(r => r.MessageType == messageType
                 && r.Status == EmailSendRecord.StatusFailed
-                && r.CreatedAt >= since)
-            .OrderBy(r => r.CreatedAt)
-            .ThenBy(r => r.Id)
-            .Take(take)
+                && (r.ErrorCode == null || r.ErrorCode != "no-email"))
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .Take(Math.Max(take * 10, take))
             .ToListAsync(cancellationToken);
+
+        var newestPerBase = new List<EmailSendRecord>(take);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            var bas = BaseKey(row.IdempotencyKey);
+            if (!seen.Add(bas))
+                continue;
+            newestPerBase.Add(row);
+            if (newestPerBase.Count >= take)
+                break;
+        }
+
+        return newestPerBase;
+    }
+
+    private static string BaseKey(string idempotencyKey)
+    {
+        const string marker = ":retry-";
+        var idx = idempotencyKey.LastIndexOf(marker, StringComparison.Ordinal);
+        return idx < 0 ? idempotencyKey : idempotencyKey[..idx];
     }
 
     public async Task<IReadOnlyList<EmailSendRecord>> ListUnknownWithoutOperationIdAsync(

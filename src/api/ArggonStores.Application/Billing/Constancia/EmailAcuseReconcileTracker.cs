@@ -126,6 +126,22 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             }
         }
 
+        // Reviewer L-n3: Unknown-with-operation-id older than the 24h window → alert + metric (no re-send).
+        var staleUnknown = await _sends.ListStaleUnknownWithOperationIdAsync(
+            EmailConstanciaDelivery.MessageType, olderThanUtc: notBefore, take: 100, cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var record in staleUnknown)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _logger.LogError(
+                "Acuse email Unknown stale past retry window store={StoreId} sendId={SendId} createdAt={CreatedAt:o}",
+                record.StoreId,
+                record.Id,
+                record.CreatedAt);
+            EmailMetrics.RecordStaleUnknown(EmailConstanciaDelivery.MessageType);
+            touched++;
+        }
+
         var failed = await _sends.ListFailedForRetryAsync(
             EmailConstanciaDelivery.MessageType, notBefore, take: 100, cancellationToken)
             .ConfigureAwait(false);

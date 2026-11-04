@@ -21,8 +21,11 @@ public sealed class ConstanciaTemplateModel
     /// <summary>Visible kind label: Baja or Arrepentimiento (<c>{{Kind}}</c>).</summary>
     public required string Kind { get; init; }
     public required DateTime RequestedAtUtc { get; init; }
-    /// <summary>When the baja/arrepentimiento was decided (same as requested on the sync path).</summary>
-    public required DateTime DecidedAtUtc { get; init; }
+    /// <summary>
+    /// When the baja/arrepentimiento was decided. Null when no decision yet
+    /// (e.g. arrepentimiento still RefundPending) — renderer emits <c>pendiente</c>.
+    /// </summary>
+    public DateTime? DecidedAtUtc { get; init; }
 
     /// <summary><c>{{KindIsBaja}}</c> block flag.</summary>
     public bool KindIsBaja { get; init; }
@@ -68,7 +71,7 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
             "kindIsBaja=" + model.KindIsBaja,
             "kindIsArrepentimiento=" + model.KindIsArrepentimiento,
             "requestedAtUtc=" + model.RequestedAtUtc.ToString("O"),
-            "decidedAtUtc=" + model.DecidedAtUtc.ToString("O"),
+            "decidedAtUtc=" + (model.DecidedAtUtc is { } d ? d.ToString("O") : "pendiente"),
             "hasDeliveryChannel=" + model.HasDeliveryChannel,
             "channelLabel=" + (model.ChannelLabel ?? ""),
             "maskedEmail=" + (model.MaskedEmail ?? ""));

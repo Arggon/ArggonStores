@@ -115,6 +115,8 @@ public class EmailConstanciaDeliveryTests
         SubscriptionConstanciaDelivery? delivery = null;
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
         sends.Setup(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()))
@@ -169,6 +171,8 @@ public class EmailConstanciaDeliveryTests
         SubscriptionConstanciaDelivery? delivery = null;
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => existing);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => existing);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => existing);
         sends.Setup(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()))
@@ -209,6 +213,8 @@ public class EmailConstanciaDeliveryTests
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateStoreWithEmail("merchant@tienda.example"));
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, key, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(prior);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, key, It.IsAny<CancellationToken>()))
             .ReturnsAsync(prior);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, key, It.IsAny<CancellationToken>()))
             .ReturnsAsync(prior);
@@ -272,6 +278,8 @@ public class EmailConstanciaDeliveryTests
         EmailSendRecord? added = null;
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
         sends.Setup(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()))
@@ -305,6 +313,8 @@ public class EmailConstanciaDeliveryTests
             subdomain: "tienda-xss", createdAt: Now);
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(hostile);
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
@@ -345,6 +355,8 @@ public class EmailConstanciaDeliveryTests
             .ReturnsAsync(CreateStoreWithEmail("merchant@tienda.example"));
         sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync(prior);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(prior);
         var retryKey = AcuseEmailTemplates.IdempotencyKeyFor(row.TramiteId, row.Kind, retryAttempt: 1);
         sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, retryKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync((EmailSendRecord?)null);
@@ -370,5 +382,77 @@ public class EmailConstanciaDeliveryTests
             It.Is<EmailMessage>(m => m.IdempotencyKey == retryKey),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+
+    [Fact]
+    public async Task DeliverAsync_FailedRetries_StopAfterWindowFromFirstAttempt()
+    {
+        // Reviewer M1 / QA MEDIUM: window anchors to first attempt, not latest :retry-n CreatedAt.
+        var row = NewConstancia(tramite: "BAJA-M1-WINDOW");
+        var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
+        var first = EmailSendRecord.Create(
+            StoreId, baseKey, EmailConstanciaDelivery.MessageType,
+            EmailAddressMasking.Mask("merchant@tienda.example"),
+            EmailSendRecord.StatusFailed, Now.AddHours(-25), errorCode: "send-failed");
+        var latestKey = AcuseEmailTemplates.IdempotencyKeyFor(row.TramiteId, row.Kind, retryAttempt: 3);
+        var latest = EmailSendRecord.Create(
+            StoreId, latestKey, EmailConstanciaDelivery.MessageType,
+            EmailAddressMasking.Mask("merchant@tienda.example"),
+            EmailSendRecord.StatusFailed, Now.AddMinutes(-10), errorCode: "send-failed");
+
+        var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
+        stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateStoreWithEmail("merchant@tienda.example"));
+        sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(latest);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(first);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        await sut.DeliverAsync(row);
+
+        email.Verify(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        sends.Verify(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeliverAsync_StartFailed_RetriesSameKeyOnce_ThenMintsRetryN()
+    {
+        // Reviewer L-1 / double-send guard: start-failed → same key once; second strand → :retry-n.
+        var row = NewConstancia(tramite: "BAJA-STARTFAIL-1");
+        var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
+        var prior = EmailSendRecord.Create(
+            StoreId, baseKey, EmailConstanciaDelivery.MessageType,
+            EmailAddressMasking.Mask("merchant@tienda.example"),
+            EmailSendRecord.StatusFailed, Now.AddMinutes(-5),
+            errorCode: EmailConstanciaDelivery.ErrorStartFailed);
+
+        var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
+        stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateStoreWithEmail("merchant@tienda.example"));
+        sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(prior);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(prior);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        deliveries.Setup(d => d.FindLatestAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionConstanciaDelivery?)null);
+        deliveries.Setup(d => d.TryAddAsync(It.IsAny<SubscriptionConstanciaDelivery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        EmailMessage? sent = null;
+        email.Setup(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailMessage, CancellationToken>((m, _) => sent = m)
+            .ReturnsAsync(EmailSendResult.Ok("op-same-key"));
+
+        await sut.DeliverAsync(row);
+
+        Assert.NotNull(sent);
+        Assert.Equal(baseKey, sent!.IdempotencyKey);
+        email.Verify(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
 
 }

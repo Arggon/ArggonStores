@@ -42,6 +42,15 @@ public static class AcuseEmailTemplates
         return !string.IsNullOrWhiteSpace(tramiteId);
     }
 
+
+    /// <summary>Strip <c>:retry-n</c> suffix; identity for attempt 0.</summary>
+    public static string BaseKey(string idempotencyKey)
+    {
+        var marker = ":retry-";
+        var idx = idempotencyKey.LastIndexOf(marker, StringComparison.Ordinal);
+        return idx < 0 ? idempotencyKey : idempotencyKey[..idx];
+    }
+
     /// <summary>0 for base key; n for <c>:retry-n</c> suffix.</summary>
     public static int ParseRetryAttempt(string idempotencyKey)
     {

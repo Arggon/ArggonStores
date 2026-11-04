@@ -49,6 +49,9 @@ public class ConstanciaOverdueTrackerTests
         var deliveries = new Mock<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict);
         deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
+        deliveries.Setup(d => d.GetDerivedDeliveryStatusAsync(
+                row.Id, StoreId, It.IsAny<CancellationToken>(), It.IsAny<string>()))
+            .ReturnsAsync(SubscriptionConstancia.DeliveryStatusPending);
 
         var events = new List<StoreSubscriptionEvent>();
         var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
