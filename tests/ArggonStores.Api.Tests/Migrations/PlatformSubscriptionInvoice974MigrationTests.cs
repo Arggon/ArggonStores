@@ -1724,6 +1724,125 @@ public class PlatformSubscriptionInvoice974MigrationTests
     }
 
     [Fact]
+    public async Task AttemptTables_BlockUpdateAndTruncate_AppendOnly()
+    {
+        // Security / Data L2 at c49328a8: BEFORE UPDATE (+ TRUNCATE) raise like RetentionEvents.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        foreach (var table in new[]
+                 {
+                     "PlatformSubscriptionInvoiceAttempts",
+                     "PlatformSubscriptionCreditNoteAttempts"
+                 })
+        {
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM pg_trigger tg
+                JOIN pg_proc p ON p.oid = tg.tgfoid
+                WHERE tg.tgrelid = @reg::regclass
+                  AND NOT tg.tgisinternal
+                  AND tg.tgenabled IN ('O', 'A')
+                  AND p.proname = 'platform_subscription_attempt_block_update';
+                """,
+                conn))
+            {
+                cmd.Parameters.AddWithValue("reg", $"public.\"{table}\"");
+                Assert.True((long)(await cmd.ExecuteScalarAsync())! >= 1L, table + " UPDATE guard");
+            }
+
+            await using (var cmd = new NpgsqlCommand($"""TRUNCATE public."{table}";""", conn))
+            {
+                var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+                Assert.Equal("42501", ex.SqlState);
+                Assert.Contains("TRUNCATE", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Seed under replica to skip FKs; UPDATE under origin must raise 42501 (append-only).
+        var storeId = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+        var fy = new DateOnly(DateTime.UtcNow.Year, 12, 31);
+        var retain = fy.AddYears(10);
+        Guid id;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var role = new NpgsqlCommand(
+                "SET LOCAL session_replication_role = 'replica';", conn, (NpgsqlTransaction)tx))
+            {
+                await role.ExecuteNonQueryAsync();
+            }
+
+            await using (var seed = new NpgsqlCommand(
+                """
+                INSERT INTO "PlatformSubscriptionInvoiceAttempts" (
+                    "Id", "StoreId", "InvoiceId", "AttemptKey", "AttemptedCbteNro",
+                    "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+                VALUES (
+                    gen_random_uuid(), @store, @inv, @key, 1,
+                    0, 0, @fy, @ret, false, now())
+                RETURNING "Id";
+                """,
+                conn,
+                (NpgsqlTransaction)tx))
+            {
+                seed.Parameters.AddWithValue("store", storeId);
+                seed.Parameters.AddWithValue("inv", invoiceId);
+                seed.Parameters.AddWithValue("key", $"upd-guard-{storeId:N}"[..40]);
+                seed.Parameters.AddWithValue("fy", fy);
+                seed.Parameters.AddWithValue("ret", retain);
+                id = (Guid)(await seed.ExecuteScalarAsync())!;
+            }
+
+            await tx.CommitAsync();
+        }
+
+        await using (var upd = new NpgsqlCommand(
+            """
+            UPDATE public."PlatformSubscriptionInvoiceAttempts"
+               SET "LegalHold" = "LegalHold"
+             WHERE "Id" = @id;
+            """,
+            conn))
+        {
+            upd.Parameters.AddWithValue("id", id);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await upd.ExecuteNonQueryAsync());
+            Assert.Equal("42501", ex.SqlState);
+            Assert.Contains("append-only", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_RejectsAsOfAfterArtToday_InvoiceAndCreditNote()
+    {
+        // Security / Data L4: refuse p_as_of later than ART today.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT public.{fn}(
+                    @store,
+                    ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + 1),
+                    10);
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteScalarAsync());
+            Assert.Equal("22023", ex.SqlState);
+            Assert.Contains("ART today", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+
+    [Fact]
     public async Task Unknown974_ParallelCreditNotes_SerializeViaParentForUpdate()
     {
         var now = DateTime.UtcNow;
