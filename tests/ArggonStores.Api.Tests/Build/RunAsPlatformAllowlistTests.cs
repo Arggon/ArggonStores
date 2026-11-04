@@ -18,6 +18,8 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
         "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",
+        // #973 Slice 5 / PD5: platform keyset sweep only; per-store work under RunAs(storeId).
+        "src/api/ArggonStores.Api/Services/BandEvaluationService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",

@@ -15,6 +15,9 @@ public sealed class SubscriptionChargeConfiguration : IEntityTypeConfiguration<S
         entity.Property(c => c.ProviderPaymentId).HasMaxLength(128);
         entity.Property(c => c.Status).IsRequired().HasMaxLength(32);
         entity.Property(c => c.RefundPending).IsRequired().HasDefaultValue(false);
+        entity.Property(c => c.Gmv90Ars).HasColumnType("numeric(18,2)");
+        entity.Property(c => c.WindowStart);
+        entity.Property(c => c.WindowEnd);
 
         entity.HasIndex(c => c.ProviderPaymentId)
             .IsUnique()
