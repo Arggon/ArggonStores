@@ -55,6 +55,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly ISubscriptionCancellationRequestRepository _cancelRequests;
     private readonly ISubscriptionConstanciaRepository _constancias;
+    private readonly IStoreRepository _stores;
     private readonly IConstanciaTemplateRenderer _constanciaTemplate;
     private readonly IConstanciaDelivery _constanciaDelivery;
     private readonly ISubscriptionBillingLedger _ledger;
@@ -69,6 +70,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         IStoreSubscriptionRepository subscriptions,
         ISubscriptionCancellationRequestRepository cancelRequests,
         ISubscriptionConstanciaRepository constancias,
+        IStoreRepository stores,
         IConstanciaTemplateRenderer constanciaTemplate,
         IConstanciaDelivery constanciaDelivery,
         ISubscriptionBillingLedger ledger,
@@ -82,6 +84,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         _subscriptions = subscriptions;
         _cancelRequests = cancelRequests;
         _constancias = constancias;
+        _stores = stores;
         _constanciaTemplate = constanciaTemplate;
         _constanciaDelivery = constanciaDelivery;
         _ledger = ledger;
@@ -361,10 +364,14 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
 
         // #745 B2: append-only constancia record (placeholder template until Legal copy PR).
         // Channel stays Pendiente; NoOpConstanciaDelivery until #1005 + counsel.
+        // StoreName matches Legal #1173 {{StoreName}} placeholder.
+        var store = await _stores.GetByIdAsync(storeId, cancellationToken);
+        var storeName = store?.Name ?? string.Empty;
         var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
         {
             TramiteId = tramiteId,
             StoreId = storeId,
+            StoreName = storeName,
             Kind = kind,
             RequestedAtUtc = now,
             DecidedAtUtc = now,
@@ -385,8 +392,22 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _accessCache.Invalidate(storeId);
 
-        // Seam call only — no-op until delivery wiring (#1005 / counsel).
-        await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
+        // L4: baja/constancia already committed — delivery failures must not fail the user response.
+        try
+        {
+            // Seam call only — no-op until delivery wiring (#1005 / counsel).
+            await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(
+                ex,
+                "Constancia delivery failed after cancel commit store={StoreId} kind={Kind} tramiteLen={TramiteLen} constanciaId={ConstanciaId}",
+                storeId,
+                kind,
+                tramiteId.Length,
+                constancia.Id);
+        }
 
         _logger.LogInformation(
             "Self-service cancel recorded store={StoreId} kind={Kind} tramiteLen={TramiteLen} hadMp={HadMp} constanciaId={ConstanciaId}",

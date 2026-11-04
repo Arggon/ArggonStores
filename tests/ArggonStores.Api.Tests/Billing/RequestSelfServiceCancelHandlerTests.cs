@@ -37,6 +37,7 @@ public class RequestSelfServiceCancelHandlerTests
             subscriptions,
             cancelRequests,
             constancias,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
             ledger,
@@ -344,6 +345,72 @@ public class RequestSelfServiceCancelHandlerTests
         cancelRepo.Verify(
             r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+
+    [Fact]
+    public async Task Handle_DeliveryThrowsAfterCommit_StillReturnsSuccess()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference);
+
+        SubscriptionCancellationRequest? saved = null;
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionCancellationRequest, CancellationToken>((r, _) => saved = r)
+            .Returns(Task.CompletedTask);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Baja, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => saved);
+
+        var constanciaRepo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        constanciaRepo.Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var delivery = new Mock<IConstanciaDelivery>(MockBehavior.Strict);
+        delivery.Setup(d => d.DeliverAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("smtp down"));
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        subs.Setup(s => s.AddEventAsync(It.IsAny<StoreSubscriptionEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
+        cache.Setup(c => c.Invalidate(StoreId));
+
+        var handler = new RequestSelfServiceCancelHandler(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subs.Object,
+            cancelRepo.Object,
+            constanciaRepo.Object,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
+            new PlaceholderConstanciaTemplateRenderer(),
+            delivery.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            cache.Object,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        delivery.Verify(d => d.DeliverAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static RequestSelfServiceCancelHandler CreateHandler(bool subscriptionsEnabled, bool selfService) =>

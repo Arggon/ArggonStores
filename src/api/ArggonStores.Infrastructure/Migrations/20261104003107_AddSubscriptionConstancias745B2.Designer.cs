@@ -2609,6 +2609,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_SubscriptionCancellationRequests_Id_StoreId");
+
                     b.HasIndex("TramiteId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionCancellationRequests_TramiteId");
@@ -2749,10 +2752,13 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
+                    b.HasIndex("CancellationRequestId", "StoreId");
+
                     b.HasIndex("StoreSubscriptionId", "StoreId");
 
                     b.HasIndex("DeliveryStatus", "DueByAt", "Id")
-                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+                        .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
                     b.ToTable("SubscriptionConstancias", null, t =>
                         {
@@ -3518,15 +3524,16 @@ namespace ArggonStores.Infrastructure.Migrations
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstancia", b =>
                 {
-                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", null)
-                        .WithMany()
-                        .HasForeignKey("CancellationRequestId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("ArggonStores.Domain.Entities.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", null)
+                        .WithMany()
+                        .HasForeignKey("CancellationRequestId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

@@ -21,6 +21,7 @@ public class SubscriptionConstanciaTests
         var body = renderer.Render(new ConstanciaTemplateModel
         {
             TramiteId = "BAJA-TEST-1",
+            StoreName = "Test Store",
             StoreId = StoreId,
             Kind = kind,
             RequestedAtUtc = requested,
@@ -65,6 +66,7 @@ public class SubscriptionConstanciaTests
         var model = new ConstanciaTemplateModel
         {
             TramiteId = "ARR-42",
+            StoreName = "Test Store",
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-01T10:00:00Z").ToUniversalTime(),

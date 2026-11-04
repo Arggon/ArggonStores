@@ -25,6 +25,7 @@ public class ConstanciaOverdueTrackerTests
         var body = renderer.Render(new ConstanciaTemplateModel
         {
             TramiteId = "BAJA-OVERDUE-1",
+            StoreName = "Test Store",
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = requested,
@@ -48,6 +49,11 @@ public class ConstanciaOverdueTrackerTests
 
         var events = new List<StoreSubscriptionEvent>();
         var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        var cancelled = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        cancelled.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        cancelled.CancelByBaja(now.AddHours(-73));
+        subs.Setup(s => s.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cancelled);
         subs.Setup(s => s.HasEventWithReasonAsync(
                 SubId,
                 StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h,
@@ -80,6 +86,8 @@ public class ConstanciaOverdueTrackerTests
         Assert.Single(events);
         Assert.Equal(StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h, events[0].Reason);
         Assert.Equal("BAJA-OVERDUE-1", events[0].ProviderReference);
+        Assert.Equal(SubscriptionStatus.Cancelled, events[0].FromStatus);
+        Assert.Equal(SubscriptionStatus.Cancelled, events[0].ToStatus);
 
         // List returns empty second time (repo excludes already-alerted) — zero again.
         var second = await tracker.SweepAsync();

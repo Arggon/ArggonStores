@@ -22,7 +22,10 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary>Channel while delivery is not wired (#1005 / counsel).</summary>
     public const string ChannelPending = "Pendiente";
 
-    /// <summary>Initial delivery status; no UPDATE path — Delivered arrives as a future append-only event.</summary>
+    /// <summary>
+    /// Initial delivery status; no UPDATE path — Delivered arrives as a future append-only event.
+    /// Delivery PR must exclude delivered rows from the overdue sweep (L2 / <c>ListOverduePendingAsync</c>).
+    /// </summary>
     public const string DeliveryStatusPending = "Pending";
 
     public const string PlaceholderTemplateKey = "constancia.placeholder.v1";

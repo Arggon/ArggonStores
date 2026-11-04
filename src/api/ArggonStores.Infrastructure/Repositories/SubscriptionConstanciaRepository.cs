@@ -39,6 +39,7 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
 
         // Platform sweep under RunAsPlatform. Exclude rows that already have an overdue event
         // for the same tramiteId (ProviderReference).
+        // Delivery PR (L2): also exclude successfully delivered constancias — see interface docs.
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
         var query =
             from c in _db.SubscriptionConstancias.AsNoTracking()

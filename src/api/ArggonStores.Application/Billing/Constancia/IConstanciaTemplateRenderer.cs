@@ -16,6 +16,8 @@ public sealed class ConstanciaTemplateModel
 {
     public required string TramiteId { get; init; }
     public required Guid StoreId { get; init; }
+    /// <summary>Matches Legal #1173 placeholder <c>{{StoreName}}</c>.</summary>
+    public required string StoreName { get; init; }
     public required string Kind { get; init; }
     public required DateTime RequestedAtUtc { get; init; }
     /// <summary>When the baja/arrepentimiento was decided (same as requested on the sync path).</summary>
@@ -34,11 +36,13 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
     {
         ArgumentNullException.ThrowIfNull(model);
         // Deliberately machine-readable keys only — Legal replaces this renderer/content later.
+        // Keys align with Legal #1173: {{Kind}} {{Channel}} {{TramiteId}} {{StoreName}} {{RequestedAt}} {{DecidedAt}}
         return string.Join(
             '\n',
             "templateKey=" + TemplateKey,
             "tramiteId=" + model.TramiteId,
             "storeId=" + model.StoreId.ToString("D"),
+            "storeName=" + model.StoreName,
             "kind=" + model.Kind,
             "requestedAtUtc=" + model.RequestedAtUtc.ToString("O"),
             "decidedAtUtc=" + model.DecidedAtUtc.ToString("O"),

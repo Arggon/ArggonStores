@@ -40,6 +40,7 @@ public sealed class BillingSandboxSelfServiceCancel
             _subscriptions,
             _cancelRequests,
             _constancias,
+            new HarnessStoreRepository(),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
             _ledger,
@@ -206,6 +207,23 @@ public sealed class BillingSandboxSelfServiceCancel
                     .FirstOrDefault());
     }
 
+
+
+    private sealed class HarnessStoreRepository : IStoreRepository
+    {
+        public Task AddAsync(Store entity, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Update(Store entity) { }
+        public void Remove(Store entity) { }
+        public Task<Store?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Store?>(null);
+        public Task<List<Store>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<Store>());
+        public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<Store?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Store?>(null);
+        public Task<bool> ExistsAnyAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+    }
 
     private sealed class HarnessConstanciaRepository : ISubscriptionConstanciaRepository
     {

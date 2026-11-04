@@ -42,7 +42,9 @@ public sealed class SubscriptionConstanciaConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
+        // Data #1175 M1: partial so future Delivered/Sent rows do not bloat the sweep index.
         entity.HasIndex(e => new { e.DeliveryStatus, e.DueByAt, e.Id })
+            .HasFilter($"\"DeliveryStatus\" = '{SubscriptionConstancia.DeliveryStatusPending}'")
             .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
 
         entity.HasOne<Store>()
@@ -58,9 +60,11 @@ public sealed class SubscriptionConstanciaConfiguration
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 
+        // Data #1175 M2: pin Constancia.StoreId to CancellationRequest.StoreId.
         entity.HasOne<SubscriptionCancellationRequest>()
             .WithMany()
-            .HasForeignKey(e => e.CancellationRequestId)
+            .HasForeignKey(e => new { e.CancellationRequestId, e.StoreId })
+            .HasPrincipalKey(r => new { r.Id, r.StoreId })
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
     }

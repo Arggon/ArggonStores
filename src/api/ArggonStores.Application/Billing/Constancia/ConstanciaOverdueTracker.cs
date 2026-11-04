@@ -9,6 +9,9 @@ namespace ArggonStores.Application.Billing.Constancia;
 
 public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 {
+    // L2: when delivery lands, ListOverduePendingAsync must exclude delivered constancias
+    // (today DeliveryStatus is always Pending — see ISubscriptionConstanciaRepository).
+
     public const string PlatformSweepReason = "constancia-overdue-72h-sweep";
     public const string MeterName = "ArggonStores.Billing.Constancia";
 
@@ -87,11 +90,14 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             if (already)
                                 return false;
 
+                            // Not a status transition (L1): mirror trial-reminder from==to current.
+                            var sub = await _subscriptions.GetByStoreIdAsync(current.StoreId, ct);
+                            var status = sub?.Status ?? Domain.Enums.SubscriptionStatus.Cancelled;
                             var evt = StoreSubscriptionEvent.Create(
                                 current.StoreId,
                                 current.StoreSubscriptionId,
-                                fromStatus: null,
-                                toStatus: Domain.Enums.SubscriptionStatus.Cancelled,
+                                fromStatus: status,
+                                toStatus: status,
                                 reason: StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h,
                                 utcNow: now,
                                 providerReference: current.TramiteId,

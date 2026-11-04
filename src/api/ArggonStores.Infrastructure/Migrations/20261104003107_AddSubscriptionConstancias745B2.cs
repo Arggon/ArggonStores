@@ -10,6 +10,7 @@ namespace ArggonStores.Infrastructure.Migrations
     /// #745 B2: append-only Ley 24.240 art. 10 ter constancia record (placeholder template seam).
     /// After AddSubscriptionCancellationRequests745. arggon_app SELECT+INSERT only; channel stays
     /// Pendiente until #1005 + counsel wires delivery.
+    /// Data M1: partial overdue index. Data M2: AK on cancellation requests + composite FK.
     /// </summary>
     public partial class AddSubscriptionConstancias745B2 : Migration
     {
@@ -17,6 +18,11 @@ namespace ArggonStores.Infrastructure.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
+            migrationBuilder.AddUniqueConstraint(
+                name: "AK_SubscriptionCancellationRequests_Id_StoreId",
+                table: "SubscriptionCancellationRequests",
+                columns: new[] { "Id", "StoreId" });
 
             migrationBuilder.CreateTable(
                 name: "SubscriptionConstancias",
@@ -56,16 +62,22 @@ namespace ArggonStores.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_SubscriptionConstancias_SubscriptionCancellationRequests_Ca~",
-                        column: x => x.CancellationRequestId,
+                        columns: x => new { x.CancellationRequestId, x.StoreId },
                         principalTable: "SubscriptionCancellationRequests",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "Id", "StoreId" },
                         onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_SubscriptionConstancias_CancellationRequestId_StoreId",
+                table: "SubscriptionConstancias",
+                columns: new[] { "CancellationRequestId", "StoreId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_SubscriptionConstancias_OverdueSweep",
                 table: "SubscriptionConstancias",
-                columns: new[] { "DeliveryStatus", "DueByAt", "Id" });
+                columns: new[] { "DeliveryStatus", "DueByAt", "Id" },
+                filter: "\"DeliveryStatus\" = 'Pending'");
 
             migrationBuilder.CreateIndex(
                 name: "IX_SubscriptionConstancias_StoreId",
@@ -111,6 +123,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "SubscriptionConstancias");
+
+            migrationBuilder.DropUniqueConstraint(
+                name: "AK_SubscriptionCancellationRequests_Id_StoreId",
+                table: "SubscriptionCancellationRequests");
         }
     }
 }
