@@ -251,6 +251,8 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCat
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialSubscriptionOnRegister, ArggonStores.Application.Billing.TrialSubscriptionOnRegister>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingQueries, ArggonStores.Application.Billing.SubscriptionBillingQueries>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ITrialLifecycleGapProcessor, ArggonStores.Application.Billing.TrialLifecycleGapProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProcessor, ArggonStores.Application.Billing.BandEvaluationProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
 builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.PlaceholderConstanciaTemplateRenderer>();
@@ -506,6 +508,10 @@ builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
 
 // #973 Slice 4: trial lifecycle + gap-policy job (no-op while Billing:SubscriptionsEnabled is false).
 var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.BandEvaluationService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.BandEvaluationService>>(),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifecycleGapService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
@@ -524,7 +530,7 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
-    timeProvider: sp.GetService<TimeProvider>()));
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
 // #1089 P3: Postgres advisory lease so multi-replica ACA does not overlap sweeps.

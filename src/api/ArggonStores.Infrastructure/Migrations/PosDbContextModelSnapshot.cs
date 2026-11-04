@@ -2392,6 +2392,14 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime?>("BandChangeEffectiveAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("BandDowngradeCountedPeriodStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("BandDowngradeStreak")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime?>("BandNoticeSentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2415,6 +2423,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<int?>("GraceKind")
                         .HasColumnType("integer");
@@ -2472,6 +2483,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<decimal?>("VolumeSnapshotArs")
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly?>("VolumeWindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("VolumeWindowStart")
+                        .HasColumnType("date");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -2641,6 +2658,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
@@ -2666,6 +2686,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("WindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("WindowStart")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 

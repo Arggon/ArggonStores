@@ -40,6 +40,16 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string LatePaymentOnCancelled = "late-payment-on-cancelled";
         public const string RecoveredToActive = "recovered-to-active";
         public const string MpCancelled = "mp-cancelled";
+        public const string VolumeSnapshotChanged = "volume-snapshot-changed";
+        public const string BandNoticeSent = "band-notice";
+        public const string BandApplied = "band-applied";
+        public const string BandCancelled = "band-cancelled";
+        public const string MpAmountUpdated = "mp-amount-update";
+        public const string MpAmountReconciled = "mp-amount-reconciled";
+        public const string MpAmountReconcileExhausted = "mp-amount-reconcile-exhausted";
+        public const string BandB4Clamped = "band-b4-clamped";
+        public const string BandEnterpriseThreshold = "band-enterprise-threshold";
+        public const string ResubscribeStarted = "resubscribe-started";
         public const string MerchantBaja = "merchant-baja";
         public const string MerchantArrepentimiento = "merchant-arrepentimiento";
         /// <summary>

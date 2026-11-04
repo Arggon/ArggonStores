@@ -161,6 +161,12 @@ public sealed class BillingSandboxSelfServiceCancel
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
 
+        public Task<IReadOnlyList<Guid>> ListStoreIdsForBandSweepAsync(
+            Guid? afterStoreId,
+            int take,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
+
         public Task<bool> HasEventWithReasonAsync(
             Guid storeSubscriptionId,
             string reason,

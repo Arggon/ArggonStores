@@ -96,4 +96,34 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
             .Select(s => (Guid?)s.StoreId)
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<Guid>> ListStoreIdsForBandSweepAsync(
+        Guid? afterStoreId,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+            return Array.Empty<Guid>();
+
+        // Call under RunAsPlatform: IsPlatform bypasses the ADR-0008 tenant filter
+        // (same pattern as ListStoreIdsForLifecycleSweepAsync / #1038).
+        var query = _db.StoreSubscriptions
+            .AsNoTracking()
+            .Where(s =>
+                s.Status == SubscriptionStatus.Trial
+                || s.Status == SubscriptionStatus.Active
+                || s.Status == SubscriptionStatus.AwaitingPaymentMethod
+                || s.Status == SubscriptionStatus.PastDue
+                || s.Status == SubscriptionStatus.ReadOnly
+                || s.Status == SubscriptionStatus.Suspended);
+
+        if (afterStoreId is { } after)
+            query = query.Where(s => s.StoreId > after);
+
+        return await query
+            .OrderBy(s => s.StoreId)
+            .Take(take)
+            .Select(s => s.StoreId)
+            .ToListAsync(cancellationToken);
+    }
 }

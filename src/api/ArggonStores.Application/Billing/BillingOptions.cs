@@ -8,6 +8,8 @@ namespace ArggonStores.Application.Billing;
 /// GraceDays=10 (soft messaging), ReadOnlyFromDay=15, SuspendFromDay=30, Retention=90.
 /// Retention on both paths is <b>90 days after suspension</b> (<c>SuspendedSince</c>), per
 /// Gonzalo's policy via Agent Lead, design-972 §7.5 / Legal D5 — not from GraceStartedAt.
+/// Band moves (#973 Slice 5): <c>PARAM_BAND_UPGRADE_NOTICE_DAYS</c> ≥15 (default 15),
+/// <c>PARAM_BAND_DOWNGRADE_CYCLES</c> = 2, <c>PARAM_GMV_WINDOW_DAYS</c> = 90.
 /// </summary>
 public sealed class BillingOptions
 {
@@ -66,4 +68,32 @@ public sealed class BillingOptions
     /// Keyset pages ordered by StoreId; default 500.
     /// </summary>
     public int GapJobBatchSize { get; set; } = 500;
+
+    /// <summary>
+    /// Days of notice before a higher-band fee applies (<c>PARAM_BAND_UPGRADE_NOTICE_DAYS</c>).
+    /// Gonzalo floor ≥15; default 15 (planes UI #1020). Use 30 when the billing calendar allows.
+    /// </summary>
+    public int BandUpgradeNoticeDays { get; set; } = 15;
+
+    /// <summary>
+    /// Consecutive monthly billing cycles at/below the lower band before downgrade
+    /// (<c>PARAM_BAND_DOWNGRADE_CYCLES</c>). Approved value = 2.
+    /// </summary>
+    public int BandDowngradeCycles { get; set; } = 2;
+
+    /// <summary>
+    /// Trailing calendar days for GMV_90 smoothing (<c>PARAM_GMV_WINDOW_DAYS</c>). Default 90.
+    /// </summary>
+    public int GmvWindowDays { get; set; } = 90;
+
+    /// <summary>
+    /// Platform sweep page size for the daily band job (Billing:BandJobBatchSize). Default 500.
+    /// </summary>
+    public int BandJobBatchSize { get; set; } = 500;
+
+    /// <summary>
+    /// Max UpdatePreapprovalAmountAsync attempts per store per band sweep when reconciling a
+    /// committed plan amount that drifted from MP (Billing:BandAmountReconcileMaxAttempts). Default 2.
+    /// </summary>
+    public int BandAmountReconcileMaxAttempts { get; set; } = 2;
 }
