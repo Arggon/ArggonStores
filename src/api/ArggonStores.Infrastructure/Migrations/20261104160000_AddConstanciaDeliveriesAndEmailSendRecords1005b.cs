@@ -12,7 +12,7 @@ namespace ArggonStores.Infrastructure.Migrations
     /// 72h sweep pending = NOT EXISTS Delivered delivery row with MessageType=Constancia.
     /// Online-safe AK/index on SubscriptionConstancias (lock_timeout + CONCURRENTLY).
     /// Down discards EmailSendRecords and SubscriptionConstanciaDeliveries history (expand-only rollback).
-    /// #1181 owns SubscriptionConstancias column UPDATE grants — this migration only REVOKEs table-level UPDATE.
+    /// #1181 owns all SubscriptionConstancias grants — this migration does not touch them.
     /// </summary>
     public partial class AddConstanciaDeliveriesAndEmailSendRecords1005b : Migration
     {
@@ -204,27 +204,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Outcome\" = 'Delivered'");
 
-            // Architect: #1180 grants NOTHING on SubscriptionConstancias column UPDATE — #1181 owns that.
-            // Only strip table-level UPDATE if present; keep DELETE/TRUNCATE revoked.
+            // #1181 owns all SubscriptionConstancias grants — do not revoke/re-grant here.
             // Deliveries SELECT/INSERT. EmailSendRecords column-scoped UPDATE only.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM information_schema.table_privileges
-                            WHERE grantee = 'arggon_app'
-                              AND table_schema = 'public'
-                              AND table_name = 'SubscriptionConstancias'
-                              AND privilege_type = 'UPDATE'
-                        ) THEN
-                            EXECUTE 'REVOKE UPDATE ON TABLE public."SubscriptionConstancias" FROM arggon_app';
-                        END IF;
-
-                        REVOKE DELETE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
-                        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."SubscriptionConstancias" FROM arggon_app;
-
                         REVOKE ALL ON TABLE public."SubscriptionConstanciaDeliveries" FROM PUBLIC;
                         GRANT SELECT, INSERT ON TABLE public."SubscriptionConstanciaDeliveries" TO arggon_app;
                         REVOKE UPDATE, DELETE ON TABLE public."SubscriptionConstanciaDeliveries" FROM arggon_app;

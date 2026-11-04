@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using ArggonStores.Domain.Billing;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing.Constancia;
@@ -12,8 +14,6 @@ namespace ArggonStores.Application.Billing.Constancia;
 /// </summary>
 public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
-    // TODO(#1181): switch to ConstanciaTemplateKeys.Art10TerV1 + EmbedMarker when #1181 lands on dev.
-    public const string LegalTemplateKey = "constancia.art10ter.v1";
     public const string EmbeddedResourceName = "ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md";
 
     private static readonly TimeZoneInfo Art =
@@ -25,7 +25,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
 
     private static readonly Lazy<string> TemplateBody = new(LoadAndStripFrontMatter);
 
-    public string TemplateKey => LegalTemplateKey;
+    public string TemplateKey => ConstanciaTemplateKeys.Art10TerV1;
 
     public string Render(ConstanciaTemplateModel model)
     {
@@ -56,7 +56,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         {
             ["{{Kind}}"] = model.Kind,
             ["{{TramiteId}}"] = model.TramiteId,
-            ["{{StoreName}}"] = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(model.StoreName),
+            ["{{StoreName}}"] = StoreNameSanitizer.ForDocument(model.StoreName),
             ["{{RequestedAt}}"] = requested,
             ["{{DecidedAt}}"] = decided,
             ["{{ChannelLabel}}"] = model.ChannelLabel ?? string.Empty,
@@ -65,12 +65,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         foreach (var (token, value) in tokens)
             body = body.Replace(token, value, StringComparison.Ordinal);
 
-        // Exact EmbedMarker format expected by #1181 EnsureTemplateRenderedBody
-        // (ConstanciaTemplateKeys.EmbedMarker(key) => "templateKey=" + key).
-        // TODO(#1181): switch to ConstanciaTemplateKeys.EmbedMarker(Art10TerV1) after #1181 on dev.
-        const string embedMarker = "templateKey=" + LegalTemplateKey;
-        if (!body.Contains(embedMarker, StringComparison.Ordinal))
-            body = embedMarker + Environment.NewLine + body;
+        // Reviewer N1 / #1181: allowlisted TemplateKey column is provenance; body has no templateKey= marker.
         return body;
     }
 

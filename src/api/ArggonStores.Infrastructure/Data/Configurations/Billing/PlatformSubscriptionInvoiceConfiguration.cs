@@ -8,8 +8,28 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
 {
     public void Configure(EntityTypeBuilder<PlatformSubscriptionInvoice> entity)
     {
-        entity.ToTable("PlatformSubscriptionInvoices");
+        entity.ToTable("PlatformSubscriptionInvoices", tbl =>
+        {
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_UnknownRequiresCbteNro",
+                "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_NumberedRequireCbteNro",
+                "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_LastConsultXmlMax",
+                "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_ArcaRequestXmlMax",
+                "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInv_ArcaResponseXmlMax",
+                "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+        });
         entity.HasKey(i => i.Id);
+        // Parent key for composite FKs that pin child StoreId (#974 M3 / #1036 class).
+        entity.HasAlternateKey(i => new { i.Id, i.StoreId })
+            .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
 
         entity.Property(i => i.AuthorizedPaymentId).IsRequired().HasMaxLength(128);
@@ -28,6 +48,8 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
         entity.Property(i => i.Observations).HasMaxLength(2048);
         entity.Property(i => i.ArcaRequestXml).HasColumnType("text");
         entity.Property(i => i.ArcaResponseXml).HasColumnType("text");
+        entity.Property(i => i.LastConsultedAt);
+        entity.Property(i => i.LastConsultResponseXml).HasColumnType("text");
         entity.Property(i => i.CreditedAmountArs).HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
         entity.Property(i => i.Status).HasConversion<int>();
         entity.Property(i => i.IssuingMode).IsRequired().HasMaxLength(64);
@@ -45,7 +67,7 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubscriptionInvoices_SubscriptionChargeId");
 
-        // Rejected / unnumbered rows leave CbteNro NULL so they do not occupy an ARCA number.
+        // Partial unique: any row with CbteNro set (incl. Unknown and Rejected-keep-number) holds the ARCA number.
         entity.HasIndex(i => new { i.IssuerId, i.Environment, i.PtoVta, i.CbteTipo, i.CbteNro })
             .IsUnique()
             .HasFilter("\"CbteNro\" IS NOT NULL")

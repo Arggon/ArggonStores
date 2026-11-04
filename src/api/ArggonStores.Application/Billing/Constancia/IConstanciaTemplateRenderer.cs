@@ -1,3 +1,5 @@
+using ArggonStores.Domain.Billing;
+
 namespace ArggonStores.Application.Billing.Constancia;
 
 /// <summary>
@@ -48,9 +50,9 @@ public sealed class ConstanciaTemplateModel
 public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
     /// <summary>Cap below Store.Name MaxLength(200) so a forged newline payload cannot bloat the body.</summary>
-    public const int StoreNameRenderMaxLength = 120;
+    public const int StoreNameRenderMaxLength = StoreNameSanitizer.ForDocumentMaxLength;
 
-    public string TemplateKey => Domain.Entities.SubscriptionConstancia.PlaceholderTemplateKey;
+    public string TemplateKey => Domain.Entities.ConstanciaTemplateKeys.Placeholder;
 
     public string Render(ConstanciaTemplateModel model)
     {
@@ -58,7 +60,7 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
         // Deliberately machine-readable keys only — Legal #1173 tokens.
         return string.Join(
             '\n',
-            "templateKey=" + TemplateKey,
+            Domain.Entities.ConstanciaTemplateKeys.EmbedMarker(TemplateKey),
             "tramiteId=" + model.TramiteId,
             "storeId=" + model.StoreId.ToString("D"),
             "storeName=" + SanitizeStoreName(model.StoreName),
@@ -73,25 +75,8 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
     }
 
     /// <summary>
-    /// Strip CR/LF/control characters and length-cap so a merchant-controlled name cannot forge
-    /// extra key=value lines in the immutable evidentiary body (Security P2 / shared with #1181).
+    /// Delegates to <see cref="StoreNameSanitizer.ForDocument"/> (U+2028/U+2029 stripped).
     /// </summary>
-    public static string SanitizeStoreName(string? storeName)
-    {
-        if (string.IsNullOrEmpty(storeName))
-            return string.Empty;
-
-        var buffer = new char[Math.Min(storeName.Length, StoreNameRenderMaxLength)];
-        var n = 0;
-        foreach (var ch in storeName)
-        {
-            if (n >= StoreNameRenderMaxLength)
-                break;
-            if (ch == '\r' || ch == '\n' || ch == '\0' || char.IsControl(ch))
-                continue;
-            buffer[n++] = ch;
-        }
-
-        return n == 0 ? string.Empty : new string(buffer, 0, n);
-    }
+    public static string SanitizeStoreName(string? storeName) =>
+        StoreNameSanitizer.ForDocument(storeName, StoreNameRenderMaxLength);
 }

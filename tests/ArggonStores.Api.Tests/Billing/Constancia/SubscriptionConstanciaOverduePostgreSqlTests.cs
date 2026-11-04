@@ -70,15 +70,15 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
 
             overdueA = SubscriptionConstancia.Create(
                 storeA, subA.Id, reqA.Id, SubscriptionCancelReasons.Baja, reqA.TramiteId,
-                requestedAtUtc: reqA.RequestedAt, contentBody: "placeholder-a", templateKey: "placeholder/v1",
+                requestedAtUtc: reqA.RequestedAt, contentBody: "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey + "\ntramiteId=A", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: reqA.RequestedAt);
             overdueBAlerted = SubscriptionConstancia.Create(
                 storeB, subB.Id, reqB.Id, SubscriptionCancelReasons.Baja, reqB.TramiteId,
-                requestedAtUtc: reqB.RequestedAt, contentBody: "placeholder-b", templateKey: "placeholder/v1",
+                requestedAtUtc: reqB.RequestedAt, contentBody: "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey + "\ntramiteId=B", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: reqB.RequestedAt);
             notDueC = SubscriptionConstancia.Create(
                 storeC, subC.Id, reqC.Id, SubscriptionCancelReasons.Baja, reqC.TramiteId,
-                requestedAtUtc: reqC.RequestedAt, contentBody: "placeholder-c", templateKey: "placeholder/v1",
+                requestedAtUtc: reqC.RequestedAt, contentBody: "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey + "\ntramiteId=C", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: reqC.RequestedAt);
             seed.SubscriptionConstancias.AddRange(overdueA, overdueBAlerted, notDueC);
             await seed.SaveChangesAsync();
@@ -204,11 +204,11 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
 
             deliveredRow = SubscriptionConstancia.Create(
                 storeD, subD.Id, reqD.Id, SubscriptionCancelReasons.Baja, reqD.TramiteId,
-                requestedAtUtc: reqD.RequestedAt, contentBody: "placeholder-d", templateKey: "placeholder/v1",
+                requestedAtUtc: reqD.RequestedAt, contentBody: "placeholder-d", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: reqD.RequestedAt);
             unknownRow = SubscriptionConstancia.Create(
                 storeU, subU.Id, reqU.Id, SubscriptionCancelReasons.Baja, reqU.TramiteId,
-                requestedAtUtc: reqU.RequestedAt, contentBody: "placeholder-u", templateKey: "placeholder/v1",
+                requestedAtUtc: reqU.RequestedAt, contentBody: "placeholder-u", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: reqU.RequestedAt);
             seed.SubscriptionConstancias.AddRange(deliveredRow, unknownRow);
             await seed.SaveChangesAsync();
@@ -267,7 +267,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
 
             row = SubscriptionConstancia.Create(
                 storeId, sub.Id, req.Id, SubscriptionCancelReasons.Baja, req.TramiteId,
-                requestedAtUtc: req.RequestedAt, contentBody: "placeholder-a", templateKey: "placeholder/v1",
+                requestedAtUtc: req.RequestedAt, contentBody: "placeholder-a", templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
                 createdAtUtc: req.RequestedAt);
             seed.SubscriptionConstancias.Add(row);
             await seed.SaveChangesAsync();

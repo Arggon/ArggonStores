@@ -6,8 +6,11 @@ namespace ArggonStores.Domain.Entities;
 
 /// <summary>
 /// Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2 / 1005b).
-/// Append-only (SELECT/INSERT). Delivery outcomes go to
-/// <see cref="SubscriptionConstanciaDelivery"/> — never UPDATE this row.
+/// Content comes from <c>IConstanciaTemplateRenderer</c> only (no Manager free-text / Note).
+/// Retention (#745 B2 retention-purge): RetainUntil = ART(CreatedAt)+5y, may only move later
+/// (GREATEST with fiscal FYE+10y); LegalHold blocks destruction; excluded from 90-day purge.
+/// Narrow UPDATE: RetainUntil (monotonic), LegalHold. Delivery lives in SubscriptionConstanciaDeliveries.
+/// Identity/ContentBody frozen. LegalHold clear only via DEFINER release (DB-enforced).
 /// </summary>
 public sealed class SubscriptionConstancia : ITenantScoped
 {
@@ -17,7 +20,12 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public const int DeliveryStatusMaxLength = 32;
     public const int TemplateKeyMaxLength = 128;
     public const int ContentMaxLength = 8000;
+    public const int DefaultRetainYears = 5;
+    public const int FiscalArchiveRetainYears = 10;
     public static readonly TimeSpan DeliverySla = TimeSpan.FromHours(72);
+
+    /// <summary>Argentina civil calendar for RetainUntil stamp (Legal + Data agreement).</summary>
+    public const string ArtTimeZoneId = "America/Argentina/Buenos_Aires";
 
     /// <summary>Channel stamped at create; stays Pendiente (append-only row).</summary>
     public const string ChannelPending = "Pendiente";
@@ -25,9 +33,14 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary>Email delivery channel label (Legal #1173 ChannelLabel / delivery rows).</summary>
     public const string ChannelEmail = "Correo electrónico";
 
+    /// <summary>
+    /// Initial delivery status; delivery facts live in SubscriptionConstanciaDeliveries (not mutated here).
+    /// Overdue sweep excludes Delivered Constancia message-type rows (L2 / <c>ListOverduePendingAsync</c>).
+    /// </summary>
     public const string DeliveryStatusPending = "Pending";
 
-    public const string PlaceholderTemplateKey = "constancia.placeholder.v1";
+    /// <summary>Alias for <see cref="ConstanciaTemplateKeys.Placeholder"/> (call sites / tests).</summary>
+    public const string PlaceholderTemplateKey = ConstanciaTemplateKeys.Placeholder;
 
     private SubscriptionConstancia()
     {
@@ -47,13 +60,54 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary>
     /// Create-time stamp only (always <see cref="DeliveryStatusPending"/>). Never current delivery state —
     /// readers must use <c>ISubscriptionConstanciaDeliveryRepository.GetDerivedDeliveryStatusAsync</c>
-    /// (latest delivery outcome, or Pending when none). Column kept for #1181 compatibility.
+    /// (latest delivery outcome, or Pending when none).
     /// </summary>
     public string DeliveryStatus { get; private set; } = DeliveryStatusPending;
-    /// <summary>Rendered body from the template seam (create-time; no channel row).</summary>
+    /// <summary>Rendered body from the controlled template only — never Manager Note free text.</summary>
     public string ContentBody { get; private set; } = string.Empty;
     public string TemplateKey { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
+
+    /// <summary>When the baja/arrepentimiento was decided (art. 10 ter proof of effect).</summary>
+    public DateTime DecidedAt { get; private set; }
+    /// <summary>When the decision took effect (sync path: same as <see cref="DecidedAt"/>).</summary>
+    public DateTime EffectiveAt { get; private set; }
+    /// <summary>
+    /// Keep until this ART calendar date (inclusive intent). Stamped at insert as ART(CreatedAt)+5y;
+    /// may only move later (fiscal FYE+10y GREATEST). Honored by fail-closed long-retention purge.
+    /// </summary>
+    public DateOnly RetainUntil { get; private set; }
+
+    /// <summary>When true, destruction / long-retention purge must refuse (fail closed).</summary>
+    public bool LegalHold { get; private set; }
+
+    public static DateOnly ArtCalendarDate(DateTime utc)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(ArtTimeZoneId);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+        return DateOnly.FromDateTime(local);
+    }
+
+    public static DateOnly ComputeDefaultRetainUntil(DateTime createdAtUtc) =>
+        ArtCalendarDate(createdAtUtc).AddYears(DefaultRetainYears);
+
+    /// <summary>
+    /// ContentBody must come from an allowlisted template renderer.
+    /// Note free-text is excluded structurally: <c>ConstanciaTemplateModel</c> has no Note member.
+    /// </summary>
+    public static void EnsureTemplateRenderedBody(
+        string contentBody,
+        string templateKey)
+    {
+        if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Trim().Length > TemplateKeyMaxLength)
+            throw new DomainValidationException($"TemplateKey is required and must be ≤{TemplateKeyMaxLength}.");
+        var key = templateKey.Trim();
+        if (!ConstanciaTemplateKeys.Allowed.Contains(key))
+            throw new DomainValidationException($"TemplateKey '{key}' is not an allowlisted constancia template.");
+        if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
+            throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
+        // Provenance is the allowlisted TemplateKey column (Reviewer N3). Legal art10ter.v1 body has no EmbedMarker.
+    }
 
     public static SubscriptionConstancia Create(
         Guid storeId,
@@ -64,7 +118,9 @@ public sealed class SubscriptionConstancia : ITenantScoped
         DateTime requestedAtUtc,
         string contentBody,
         string templateKey,
-        DateTime createdAtUtc)
+        DateTime createdAtUtc,
+        DateTime? decidedAtUtc = null,
+        DateTime? effectiveAtUtc = null)
     {
         if (storeId == Guid.Empty || storeSubscriptionId == Guid.Empty || cancellationRequestId == Guid.Empty)
             throw new DomainValidationException("StoreId, StoreSubscriptionId and CancellationRequestId are required.");
@@ -72,13 +128,18 @@ public sealed class SubscriptionConstancia : ITenantScoped
             throw new DomainValidationException("Kind must be Baja or Arrepentimiento.");
         if (string.IsNullOrWhiteSpace(tramiteId) || tramiteId.Trim().Length > TramiteIdMaxLength)
             throw new DomainValidationException($"TramiteId is required and must be ≤{TramiteIdMaxLength}.");
-        if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
-            throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
-        if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Trim().Length > TemplateKeyMaxLength)
-            throw new DomainValidationException($"TemplateKey is required and must be ≤{TemplateKeyMaxLength}.");
+
+        EnsureTemplateRenderedBody(contentBody, templateKey);
 
         var requested = DateTime.SpecifyKind(requestedAtUtc, DateTimeKind.Utc);
         var created = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
+        var decided = DateTime.SpecifyKind(decidedAtUtc ?? requested, DateTimeKind.Utc);
+        var effective = DateTime.SpecifyKind(effectiveAtUtc ?? decided, DateTimeKind.Utc);
+        var retainUntil = ComputeDefaultRetainUntil(created);
+        var createdArt = ArtCalendarDate(created);
+        if (retainUntil < createdArt)
+            throw new DomainValidationException("RetainUntil must be on or after the ART calendar date of CreatedAt.");
+
         return new SubscriptionConstancia
         {
             Id = Guid.NewGuid(),
@@ -94,6 +155,43 @@ public sealed class SubscriptionConstancia : ITenantScoped
             ContentBody = contentBody,
             TemplateKey = templateKey.Trim(),
             CreatedAt = created,
+            DecidedAt = decided,
+            EffectiveAt = effective,
+            RetainUntil = retainUntil,
+            LegalHold = false,
         };
+    }
+
+    /// <summary>Monotonic: RetainUntil may only stay or move later. Earlier candidates throw (matches DB trigger).</summary>
+    public void ExtendRetainUntil(DateOnly candidate)
+    {
+        if (candidate < RetainUntil)
+            throw new DomainValidationException("RetainUntil may only move later.");
+        if (candidate > RetainUntil)
+            RetainUntil = candidate;
+    }
+
+    /// <summary>When a fiscal document links: RetainUntil = GREATEST(current, FYE + 10y). Earlier FYE is a no-op.</summary>
+    public void ExtendRetainUntilForFiscalYearEnd(DateOnly fiscalYearEnd)
+    {
+        var candidate = FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, FiscalArchiveRetainYears);
+        if (candidate > RetainUntil)
+            ExtendRetainUntil(candidate);
+    }
+
+    public void SetLegalHold()
+    {
+        LegalHold = true;
+    }
+
+    /// <summary>
+    /// In-memory clear only. Persistence must go through
+    /// <c>subscription_constancia_release_legal_hold</c> (DEFINER); the freeze trigger blocks direct true→false.
+    /// </summary>
+    public void ClearLegalHold()
+    {
+        if (!LegalHold)
+            throw new DomainValidationException("LegalHold is not set.");
+        LegalHold = false;
     }
 }

@@ -22,6 +22,12 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_DeliveryStatus",
                 $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}')");
+            // Legal + Data / Architect H2 / QA: RetainUntil on/after ART(CreatedAt)+5y.
+            t.HasCheckConstraint(
+                "CK_SubscriptionConstancias_RetainUntil_GeCreatedArt",
+                """
+                "RetainUntil" >= ((("CreatedAt" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + INTERVAL '5 years')::date)
+                """);
         });
         entity.HasKey(e => e.Id);
         // AK for composite FKs from delivery rows (tenant-scoped).
@@ -37,6 +43,10 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RequestedAt).IsRequired();
         entity.Property(e => e.DueByAt).IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
+        entity.Property(e => e.DecidedAt).IsRequired();
+        entity.Property(e => e.EffectiveAt).IsRequired();
+        entity.Property(e => e.RetainUntil).IsRequired();
+        entity.Property(e => e.LegalHold).IsRequired();
 
         entity.HasIndex(e => e.CancellationRequestId)
             .IsUnique()
@@ -51,6 +61,13 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.HasIndex(e => new { e.DueByAt, e.Id })
             .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
             .HasFilter("\"DeliveryStatus\" = 'Pending'");
+
+        entity.HasIndex(e => new { e.StoreId, e.RetainUntil })
+            .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
+
+        entity.HasIndex(e => e.LegalHold)
+            .HasFilter("\"LegalHold\" = TRUE")
+            .HasDatabaseName("IX_SubscriptionConstancias_LegalHold");
 
         entity.HasOne<Store>()
             .WithMany()

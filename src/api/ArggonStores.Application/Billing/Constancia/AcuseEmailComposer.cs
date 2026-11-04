@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using ArggonStores.Domain.Billing;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
@@ -25,7 +26,7 @@ public static class AcuseEmailComposer
         DateTime requestedAtUtc,
         string miSuscripcionUrl)
     {
-        var safeName = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(storeName);
+        var safeName = StoreNameSanitizer.ForDocument(storeName);
         var requested = FormatArt(requestedAtUtc);
         var body = TemplateBody.Value
             .Replace("{{Kind}}", kind, StringComparison.Ordinal)

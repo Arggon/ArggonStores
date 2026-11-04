@@ -1,4 +1,5 @@
 using ArggonStores.Application.Billing.Constancia;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Constancia;
@@ -31,7 +32,7 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void TemplateKey_IsLegalV1()
     {
-        Assert.Equal(LegalConstanciaTemplateRenderer.LegalTemplateKey, _sut.TemplateKey);
+        Assert.Equal(ConstanciaTemplateKeys.Art10TerV1, _sut.TemplateKey);
     }
 
     [Fact]
@@ -63,7 +64,7 @@ public class LegalConstanciaTemplateRendererTests
         Assert.DoesNotContain("path_in_repo", text, StringComparison.Ordinal);
         Assert.Contains("Constancia de Baja", text, StringComparison.Ordinal);
         Assert.Contains("Ley 24.240 art. 10 ter", text, StringComparison.Ordinal);
-        Assert.Contains("templateKey=constancia.art10ter.v1", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("templateKey=", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -132,4 +133,30 @@ public class LegalConstanciaTemplateRendererTests
         var utc = DateTime.Parse("2026-06-15T12:00:00Z").ToUniversalTime();
         Assert.Equal("15/06/2026 09:00", LegalConstanciaTemplateRenderer.FormatArt(utc));
     }
+
+    [Fact]
+    public void Render_Body_HasNoTemplateKeyMarker_AndCreateAcceptsIt()
+    {
+        // Reviewer N1: #1181 Allowlist TemplateKey — Legal body must not start with templateKey=.
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
+        Assert.False(text.StartsWith("templateKey=", StringComparison.Ordinal));
+        Assert.DoesNotContain("templateKey=", text, StringComparison.Ordinal);
+
+        var now = DateTime.UtcNow;
+        var row = SubscriptionConstancia.Create(
+            StoreId,
+            Guid.Parse("11111111-2222-3333-4444-555555555555"),
+            Guid.Parse("99999999-8888-7777-6666-555555555555"),
+            SubscriptionCancelReasons.Baja,
+            "BAJA-NO-MARKER-1",
+            requestedAtUtc: now,
+            contentBody: text,
+            templateKey: ConstanciaTemplateKeys.Art10TerV1,
+            createdAtUtc: now,
+            decidedAtUtc: now,
+            effectiveAtUtc: now);
+        Assert.Equal(ConstanciaTemplateKeys.Art10TerV1, row.TemplateKey);
+        Assert.DoesNotContain("templateKey=", row.ContentBody, StringComparison.Ordinal);
+    }
+
 }

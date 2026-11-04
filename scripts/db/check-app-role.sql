@@ -7,24 +7,34 @@
 --   * owns any table, view, sequence or function in the public schema, or the schema itself
 --   * is a member of the role that owns any of those objects
 --   * is a member of azure_pg_admin (Azure Flexible Server)
---   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; run
---     REVOKE CREATE ON SCHEMA public FROM PUBLIC there)
+--   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; migrations
+--     REVOKE CREATE ON SCHEMA public FROM PUBLIC — this script also fails if PUBLIC retains CREATE)
 --   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
 -- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
 -- purge_state_mark_export_completed, purge_state_ensure_pending,
--- purge_state_transition, platform_subscription_invoice_mark_authorized, and
--- platform_subscription_credit_note_mark_authorized (pinned
--- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
--- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
+-- purge_state_transition, platform_subscription_invoice_mark_authorized,
+-- platform_subscription_credit_note_mark_authorized,
+-- platform_subscription_invoice_attempts_purge_expired /
+-- platform_subscription_credit_note_attempts_purge_expired, and
+-- subscription_constancia_release_legal_hold / subscription_constancia_retention_audit
+-- (#745 B2; EXECUTE withheld from arggon_app until Legal enables release) (pinned
+-- search_path=pg_catalog, public[, pg_temp]; EXECUTE revoked from PUBLIC; owner must be
+-- NOLOGIN except bootstrap superusers). mark_authorized helpers: EXECUTE to
+-- arggon_app only. attempts_purge_expired / constancia release: EXECUTE deliberately
+-- withheld from arggon_app until Gonzalo/Legal enable them (flags stay off). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
--- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
--- trigger covers AmountArs/Cae/CbteNro/auth fields. Grants (Reviewer M1): it also fails when
+-- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER.
+-- Authorized freeze includes consult columns. Unknown freeze allows consult/LegalHold/UpdatedAt
+-- (+ Auth/Reject transition fields). Identity FKs/Ids omitted from app UPDATE grants.
+-- Consult columns LastConsultedAt/LastConsultResponseXml positively asserted as UPDATEable.
+-- #974 M1: PlatformSubscriptionInvoiceAttempts is append-only (SELECT/INSERT; no UPDATE/DELETE/TRUNCATE).
+-- Grants (Reviewer M1): it also fails when
 -- arggon_app or a member has TRUNCATE, REFERENCES or
 -- TRIGGER on any public table (so GRANT ALL is caught), UPDATE/DELETE on the append-only
--- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes (DELETE/TRUNCATE) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
+-- OrderAttentionHistory / MerchantAgreementAcceptances / FiscalArchive* / StoreLegalHoldEvents / PlatformFiscalIssuers (INSERT/UPDATE/DELETE/TRUNCATE) / PlatformSubscriptionInvoices|CreditNotes|InvoiceAttempts (DELETE/TRUNCATE; fiscal-archive / purge exclusion) (and DELETE on StoreOperationalPurgeStates), or anything beyond SELECT on __EFMigrationsHistory; and when the
 -- migrator's default privileges for arggon_app on tables and sequences in public are
 -- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
@@ -97,13 +107,16 @@ BEGIN
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'UPDATE'), ('SubscriptionCancellationRequests', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'TRUNCATE'),
-                         ('SubscriptionConstancias', 'UPDATE'), ('SubscriptionConstancias', 'DELETE'),
+                         ('SubscriptionConstancias', 'DELETE'),
                          ('SubscriptionConstancias', 'TRUNCATE'),
                          ('SubscriptionConstanciaDeliveries', 'UPDATE'), ('SubscriptionConstanciaDeliveries', 'DELETE'),
                          ('SubscriptionConstanciaDeliveries', 'TRUNCATE'),
                          ('EmailSendRecords', 'UPDATE'),
                          ('EmailSendRecords', 'DELETE'),
                          ('EmailSendRecords', 'TRUNCATE'),
+                         ('SubscriptionConstanciaRetentionEvents', 'UPDATE'),
+                         ('SubscriptionConstanciaRetentionEvents', 'DELETE'),
+                         ('SubscriptionConstanciaRetentionEvents', 'TRUNCATE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
                          ('FiscalArchiveBillingCharges', 'UPDATE'), ('FiscalArchiveBillingCharges', 'DELETE'),
@@ -112,12 +125,16 @@ BEGIN
                          ('StoreLegalHoldEvents', 'UPDATE'), ('StoreLegalHoldEvents', 'DELETE'),
                          ('OperationalPurgeStepAudits', 'UPDATE'), ('OperationalPurgeStepAudits', 'DELETE'),
                          ('PlatformAudits', 'UPDATE'), ('PlatformAudits', 'DELETE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'UPDATE'), ('PlatformSubscriptionInvoiceAttempts', 'DELETE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'UPDATE'), ('PlatformSubscriptionCreditNoteAttempts', 'DELETE'),
                          ('PlatformFiscalIssuers', 'INSERT'), ('PlatformFiscalIssuers', 'UPDATE'), ('PlatformFiscalIssuers', 'DELETE'),
                          ('PlatformFiscalIssuers', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoices', 'DELETE'),
                          ('PlatformSubscriptionInvoices', 'TRUNCATE'),
                          ('PlatformSubscriptionCreditNotes', 'DELETE'),
                          ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
+                         ('PlatformSubscriptionInvoiceAttempts', 'TRUNCATE'),
+                         ('PlatformSubscriptionCreditNoteAttempts', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),
@@ -197,12 +214,16 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
     );
 
     problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER helper public.%I missing pinned search_path=pg_catalog, public', p.proname)
+        SELECT format('SECURITY DEFINER helper public.%I missing pinned search_path=pg_catalog, public[, pg_temp]', p.proname)
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
@@ -212,7 +233,11 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -221,7 +246,9 @@ BEGIN
                   FROM unnest(p.proconfig) cfg
                   WHERE cfg IN (
                       'search_path=pg_catalog, public',
-                      'search_path=pg_catalog,public'
+                      'search_path=pg_catalog,public',
+                      'search_path=pg_catalog, public, pg_temp',
+                      'search_path=pg_catalog,public,pg_temp'
                   )
               )
           )
@@ -238,7 +265,11 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -260,6 +291,20 @@ BEGIN
           AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
 
+    -- #974 M5: attempts long-purge DEFINER exists but flags stay off — arggon_app must not EXECUTE.
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER helper public.%I must not be executable by arggon_app (long-purge flags off)', p.proname)
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname IN ('platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit')
+          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
+          AND has_function_privilege('arggon_app', p.oid, 'EXECUTE')
+    );
+
     -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
     -- (local Testcontainers) are exempt so check-app-role still passes in CI.
     problems := problems || ARRAY(
@@ -274,7 +319,11 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -374,12 +423,102 @@ BEGIN
         END IF;
     END IF;
 
-    -- #974 Reviewer M1 / Security P2: CAE/QR column UPDATE denied for arggon_app on invoice + NC.
+    -- #974 M5: attempts_purge_expired DEFINER required once attempts table exists (EXECUTE withheld).
+    IF to_regclass('public."PlatformSubscriptionInvoiceAttempts"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_invoice_attempts_purge_expired'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_invoice_attempts_purge_expired is missing'];
+        END IF;
+    END IF;
+    IF to_regclass('public."PlatformSubscriptionCreditNoteAttempts"') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_credit_note_attempts_purge_expired'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_attempts_purge_expired is missing'];
+        END IF;
+    END IF;
+
+    -- #745 B2 retention: no table-level UPDATE; column UPDATE only on RetainUntil/LegalHold.
+    IF to_regclass('public."SubscriptionConstancias"') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        IF EXISTS (
+            SELECT 1
+            FROM information_schema.table_privileges
+            WHERE grantee = 'arggon_app'
+              AND table_schema = 'public'
+              AND table_name = 'SubscriptionConstancias'
+              AND privilege_type = 'UPDATE'
+        ) THEN
+            problems := problems || ARRAY['arggon_app must not have table-level UPDATE on SubscriptionConstancias'];
+        END IF;
+        problems := problems || ARRAY(
+            SELECT format('arggon_app must not UPDATE SubscriptionConstancias.%s', c.col)
+            FROM unnest(ARRAY[
+                'Id', 'StoreId', 'StoreSubscriptionId', 'CancellationRequestId',
+                'Kind', 'TramiteId', 'RequestedAt', 'DueByAt', 'Channel', 'DeliveryStatus',
+                'ContentBody', 'TemplateKey', 'CreatedAt', 'DecidedAt', 'EffectiveAt'
+            ]) AS c(col)
+            WHERE has_column_privilege(
+                'arggon_app',
+                'public."SubscriptionConstancias"',
+                c.col,
+                'UPDATE')
+        );
+        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.RetainUntil'];
+        END IF;
+        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE') THEN
+            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.LegalHold'];
+        END IF;
+        -- Release DEFINER must exist and stay unexecutable by arggon_app until Legal enables it.
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'subscription_constancia_release_legal_hold'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.subscription_constancia_release_legal_hold is missing'];
+        ELSIF has_function_privilege(
+            'arggon_app',
+            'public.subscription_constancia_release_legal_hold(uuid, text, uuid)',
+            'EXECUTE') THEN
+            problems := problems || ARRAY['arggon_app must not EXECUTE subscription_constancia_release_legal_hold yet'];
+        END IF;
+        -- Architect M5: retention audit trigger function must be SECURITY DEFINER
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'subscription_constancia_retention_audit'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.subscription_constancia_retention_audit is missing'];
+        END IF;
+        IF to_regclass('public."SubscriptionConstanciaRetentionEvents"') IS NOT NULL THEN
+            IF has_table_privilege('arggon_app', 'public."SubscriptionConstanciaRetentionEvents"', 'INSERT') THEN
+                problems := problems || ARRAY['arggon_app must not INSERT SubscriptionConstanciaRetentionEvents'];
+            END IF;
+        END IF;
+    END IF;
+
+    -- #974 Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
+    -- Security P3: consult columns positively asserted as UPDATEable for arggon_app.
     IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionInvoices.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'StoreSubscriptionId', 'SubscriptionChargeId',
+                'SubscriptionInvoiceHookId', 'AuthorizedPaymentId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionInvoices"',
@@ -388,13 +527,129 @@ BEGIN
         );
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
-            FROM unnest(ARRAY['Cae', 'CaeFchVto', 'QrJson', 'QrUrl']) AS c(col)
+            FROM unnest(ARRAY[
+                'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
+                'Id', 'StoreId', 'OriginalInvoiceId', 'IssuerId',
+                'CreatedAt', 'Environment', 'IssuingMode'
+            ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',
                 'public."PlatformSubscriptionCreditNotes"',
                 c.col,
                 'UPDATE')
         );
+
+        -- Positive: consult columns must be UPDATEable (worker FECompConsultar path).
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'PlatformSubscriptionInvoices'
+              AND column_name = 'LastConsultedAt'
+        ) THEN
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionInvoices.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionInvoices"',
+                    c.col,
+                    'UPDATE')
+            );
+            problems := problems || ARRAY(
+                SELECT format('arggon_app must UPDATE PlatformSubscriptionCreditNotes.%s', c.col)
+                FROM unnest(ARRAY['LastConsultedAt', 'LastConsultResponseXml']) AS c(col)
+                WHERE NOT has_column_privilege(
+                    'arggon_app',
+                    'public."PlatformSubscriptionCreditNotes"',
+                    c.col,
+                    'UPDATE')
+            );
+        END IF;
+    END IF;
+
+    -- Architect H10: PUBLIC must not have CREATE on schema public (PG ≤ 14 default revoked in mig).
+    IF EXISTS (
+        SELECT 1
+        FROM pg_namespace n
+        CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+        WHERE n.nspname = 'public'
+          AND a.grantee = 0
+          AND a.privilege_type = 'CREATE'
+    ) THEN
+        problems := problems || ARRAY['PUBLIC must not have CREATE on schema public'];
+    END IF;
+
+    -- #1187: CreatedXactId must be forced by an enabled BEFORE INSERT trigger on both attempt
+    -- tables, so arggon_app cannot pre-seed a predicted xid that a later release would trust.
+    problems := problems || ARRAY(
+        SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
+        FROM unnest(ARRAY[
+            'PlatformSubscriptionInvoiceAttempts',
+            'PlatformSubscriptionCreditNoteAttempts'
+        ]) AS t(tbl)
+        WHERE EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = t.tbl
+              AND column_name = 'CreatedXactId'
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2   -- BEFORE
+              AND (tg.tgtype & 4) = 4   -- INSERT
+              AND (tg.tgtype & 1) = 1   -- FOR EACH ROW
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_attempt_force_created_xact_id'
+        )
+    );
+
+    -- #745 B2 / Security P3 / Reviewer: RetentionEvents CreatedXactId forced on BEFORE INSERT;
+    -- same guard must also cover BEFORE UPDATE + BEFORE DELETE (append-only).
+    problems := problems || ARRAY(
+        SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
+        FROM unnest(ARRAY['SubscriptionConstanciaRetentionEvents']) AS t(tbl)
+        WHERE EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = t.tbl
+              AND column_name = 'CreatedXactId'
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2   -- BEFORE
+              AND (tg.tgtype & 4) = 4   -- INSERT
+              AND (tg.tgtype & 1) = 1   -- FOR EACH ROW
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
+        )
+    );
+    IF to_regclass('public."SubscriptionConstanciaRetentionEvents"') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_trigger tg
+           JOIN pg_proc p ON p.oid = tg.tgfoid
+           WHERE tg.tgrelid = 'public."SubscriptionConstanciaRetentionEvents"'::regclass
+             AND NOT tg.tgisinternal
+             AND tg.tgenabled IN ('O', 'A')
+             AND (tg.tgtype & 2) = 2    -- BEFORE
+             AND (tg.tgtype & 8) = 8    -- DELETE
+             AND (tg.tgtype & 16) = 16  -- UPDATE
+             AND (tg.tgtype & 1) = 1    -- FOR EACH ROW
+             AND p.pronamespace = 'public'::regnamespace
+             AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
+       ) THEN
+        problems := problems || ARRAY[
+            'SubscriptionConstanciaRetentionEvents append-only BEFORE UPDATE/DELETE trigger missing or disabled'];
     END IF;
 
     IF cardinality(problems) > 0 THEN

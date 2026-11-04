@@ -1438,6 +1438,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("LastConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastConsultedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("LegalHold")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1487,6 +1493,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_PlatformSubscriptionCreditNotes_Id_StoreId");
+
                     b.HasIndex("ExternalRefundId")
                         .IsUnique()
                         .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ExternalRefundId")
@@ -1506,7 +1515,101 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("UQ_PlatformSubscriptionCreditNotes_ArcaNumber")
                         .HasFilter("\"CbteNro\" IS NOT NULL");
 
-                    b.ToTable("PlatformSubscriptionCreditNotes", (string)null);
+                    b.ToTable("PlatformSubscriptionCreditNotes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubCN_ArcaRequestXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_ArcaResponseXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_LastConsultXmlMax", "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PlatformSubCN_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionCreditNoteAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArcaRequestXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AttemptKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long>("AttemptedCbteNro")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreditNoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("FiscalYearEnd")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReasonCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreatedAt");
+
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_LegalHold");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_StoreId");
+
+                    b.HasIndex("CreditNoteId", "AttemptKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubCnAtt_CreditNote_AttemptKey");
+
+                    b.HasIndex("CreditNoteId", "StoreId");
+
+                    b.HasIndex("StoreId", "RetainUntil")
+                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_StoreId_RetainUntil");
+
+                    b.ToTable("PlatformSubscriptionCreditNoteAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubCnAtt_CbteNroPos", "\"AttemptedCbteNro\" > 0");
+
+                            t.HasCheckConstraint("CK_PlatformSubCnAtt_ConsultXmlMax", "octet_length(COALESCE(\"ConsultResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCnAtt_ReqXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCnAtt_RespXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubCnAtt_RetainUntilOnOrAfterFye", "\"RetainUntil\" >= \"FiscalYearEnd\"");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", b =>
@@ -1577,6 +1680,12 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LastConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastConsultedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("LegalHold")
                         .ValueGeneratedOnAdd()
@@ -1650,6 +1759,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
+
                     b.HasIndex("AuthorizedPaymentId")
                         .IsUnique()
                         .HasDatabaseName("UQ_PlatformSubscriptionInvoices_AuthorizedPaymentId");
@@ -1675,7 +1787,104 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasDatabaseName("UQ_PlatformSubscriptionInvoices_ArcaNumber")
                         .HasFilter("\"CbteNro\" IS NOT NULL");
 
-                    b.ToTable("PlatformSubscriptionInvoices", (string)null);
+                    b.ToTable("PlatformSubscriptionInvoices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubInv_ArcaRequestXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_ArcaResponseXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_LastConsultXmlMax", "octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_NumberedRequireCbteNro", "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PlatformSubInv_UnknownRequiresCbteNro", "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoiceAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArcaRequestXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArcaResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AttemptKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long>("AttemptedCbteNro")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ConsultResponseXml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("FiscalYearEnd")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReasonCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_CreatedAt");
+
+                    b.HasIndex("InvoiceId")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
+
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
+
+                    b.HasIndex("InvoiceId", "AttemptKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
+
+                    b.HasIndex("InvoiceId", "StoreId");
+
+                    b.HasIndex("StoreId", "RetainUntil")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil");
+
+                    b.ToTable("PlatformSubscriptionInvoiceAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_CbteNroPos", "\"AttemptedCbteNro\" > 0");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_ConsultXmlMax", "octet_length(COALESCE(\"ConsultResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_ReqXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_RespXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_RetainUntilOnOrAfterFye", "\"RetainUntil\" >= \"FiscalYearEnd\"");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>
@@ -2786,6 +2995,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -2794,13 +3006,22 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("DueByAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("LegalHold")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
@@ -2827,7 +3048,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
 
-                    b.HasIndex("StoreId");
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_SubscriptionConstancias_LegalHold")
+                        .HasFilter("\"LegalHold\" = TRUE");
 
                     b.HasIndex("TramiteId")
                         .IsUnique()
@@ -2835,11 +3058,14 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CancellationRequestId", "StoreId");
 
+                    b.HasIndex("StoreId", "RetainUntil")
+                        .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
+
+                    b.HasIndex("StoreSubscriptionId", "StoreId");
+
                     b.HasIndex("DueByAt", "Id")
                         .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
                         .HasFilter("\"DeliveryStatus\" = 'Pending'");
-
-                    b.HasIndex("StoreSubscriptionId", "StoreId");
 
                     b.ToTable("SubscriptionConstancias", null, t =>
                         {
@@ -2848,6 +3074,8 @@ namespace ArggonStores.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_RetainUntil_GeCreatedArt", "\"RetainUntil\" >= (((\"CreatedAt\" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + INTERVAL '5 years')::date)");
                         });
                 });
 
@@ -3375,6 +3603,22 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionCreditNoteAttempt", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformSubscriptionCreditNote", null)
+                        .WithMany()
+                        .HasForeignKey("CreditNoteId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", b =>
                 {
                     b.HasOne("ArggonStores.Domain.Entities.PlatformFiscalIssuer", null)
@@ -3404,6 +3648,22 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.SubscriptionInvoiceHook", null)
                         .WithMany()
                         .HasForeignKey("SubscriptionInvoiceHookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.PlatformSubscriptionInvoiceAttempt", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -61,7 +61,7 @@ param suppressedDeliveryThreshold int = 10
 
 param tags object = {}
 
-resource emailService 'Microsoft.Communication/emailServices@2025-05-01' = if (enableAcsEmail) {
+resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = if (enableAcsEmail) {
   name: '${namePrefix}-email'
   location: 'global'
   tags: tags
@@ -71,7 +71,7 @@ resource emailService 'Microsoft.Communication/emailServices@2025-05-01' = if (e
 }
 
 // Customer-managed custom domain only (no Azure-managed *.azurecomm.net domain).
-resource domain 'Microsoft.Communication/emailServices/domains@2025-05-01' = if (enableAcsEmail) {
+resource domain 'Microsoft.Communication/emailServices/domains@2025-09-01' = if (enableAcsEmail) {
   parent: emailService
   name: customDomainName
   location: 'global'
@@ -82,7 +82,7 @@ resource domain 'Microsoft.Communication/emailServices/domains@2025-05-01' = if 
   }
 }
 
-resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2025-05-01' = if (enableAcsEmail) {
+resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2025-09-01' = if (enableAcsEmail) {
   parent: domain
   name: senderUsername
   properties: {
@@ -91,7 +91,7 @@ resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2
   }
 }
 
-resource communicationService 'Microsoft.Communication/communicationServices@2025-05-01' = if (enableAcsEmail) {
+resource communicationService 'Microsoft.Communication/communicationServices@2025-09-01' = if (enableAcsEmail) {
   name: '${namePrefix}-acs'
   location: 'global'
   tags: tags

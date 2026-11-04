@@ -379,6 +379,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             // Persist without delivery row until EmailConstanciaDelivery succeeds.
             HasDeliveryChannel = false,
         });
+        // Legal: ContentBody is template-only — never interpolate Manager Note free text.
         var constancia = SubscriptionConstancia.Create(
             storeId,
             sub.Id,
@@ -388,7 +389,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             requestedAtUtc: now,
             contentBody: content,
             templateKey: _constanciaTemplate.TemplateKey,
-            createdAtUtc: now);
+            createdAtUtc: now,
+            decidedAtUtc: now,
+            effectiveAtUtc: now);
         await _constancias.AddAsync(constancia, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
