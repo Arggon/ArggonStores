@@ -19,7 +19,6 @@ public sealed class SubscriptionConstanciaDeliveryRepository : ISubscriptionCons
         Guid storeId,
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstanciaDeliveries
-            .AsNoTracking()
             .Where(d => d.ConstanciaId == constanciaId && d.StoreId == storeId)
             .OrderByDescending(d => d.OccurredAt)
             .ThenByDescending(d => d.Id)
@@ -31,7 +30,16 @@ public sealed class SubscriptionConstanciaDeliveryRepository : ISubscriptionCons
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstanciaDeliveries.AnyAsync(
             d => d.ConstanciaId == constanciaId
-                 && d.StoreId == storeId
-                 && d.Outcome == SubscriptionConstanciaDelivery.OutcomeDelivered,
+                && d.StoreId == storeId
+                && d.Outcome == SubscriptionConstanciaDelivery.OutcomeDelivered,
             cancellationToken);
+
+    public async Task<string> GetDerivedDeliveryStatusAsync(
+        Guid constanciaId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        var latest = await FindLatestAsync(constanciaId, storeId, cancellationToken).ConfigureAwait(false);
+        return latest?.Outcome ?? SubscriptionConstancia.DeliveryStatusPending;
+    }
 }

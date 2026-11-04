@@ -13,6 +13,13 @@ public interface IAcsEmailTransport
     Task<AcsTransportResult> SendOnceAsync(
         AcsTransportRequest request,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Re-polls a prior operation id without starting a new send (Reviewer M1 reconcile).
+    /// </summary>
+    Task<AcsTransportResult> GetOperationStatusAsync(
+        string operationId,
+        CancellationToken cancellationToken);
 }
 
 public sealed class AcsTransportRequest

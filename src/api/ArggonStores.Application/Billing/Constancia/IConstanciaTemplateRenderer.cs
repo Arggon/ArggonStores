@@ -47,20 +47,21 @@ public sealed class ConstanciaTemplateModel
 /// </summary>
 public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
+    /// <summary>Cap below Store.Name MaxLength(200) so a forged newline payload cannot bloat the body.</summary>
+    public const int StoreNameRenderMaxLength = 120;
+
     public string TemplateKey => Domain.Entities.SubscriptionConstancia.PlaceholderTemplateKey;
 
     public string Render(ConstanciaTemplateModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        // Deliberately machine-readable keys only — Legal #1173 tokens:
-        // Kind, KindIsBaja, KindIsArrepentimiento, HasDeliveryChannel, ChannelLabel,
-        // MaskedEmail, StoreName, TramiteId, RequestedAt, DecidedAt.
+        // Deliberately machine-readable keys only — Legal #1173 tokens.
         return string.Join(
             '\n',
             "templateKey=" + TemplateKey,
             "tramiteId=" + model.TramiteId,
             "storeId=" + model.StoreId.ToString("D"),
-            "storeName=" + model.StoreName,
+            "storeName=" + SanitizeStoreName(model.StoreName),
             "kind=" + model.Kind,
             "kindIsBaja=" + model.KindIsBaja,
             "kindIsArrepentimiento=" + model.KindIsArrepentimiento,
@@ -69,5 +70,28 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
             "hasDeliveryChannel=" + model.HasDeliveryChannel,
             "channelLabel=" + (model.ChannelLabel ?? ""),
             "maskedEmail=" + (model.MaskedEmail ?? ""));
+    }
+
+    /// <summary>
+    /// Strip CR/LF/control characters and length-cap so a merchant-controlled name cannot forge
+    /// extra key=value lines in the immutable evidentiary body (Security P2 / shared with #1181).
+    /// </summary>
+    public static string SanitizeStoreName(string? storeName)
+    {
+        if (string.IsNullOrEmpty(storeName))
+            return string.Empty;
+
+        var buffer = new char[Math.Min(storeName.Length, StoreNameRenderMaxLength)];
+        var n = 0;
+        foreach (var ch in storeName)
+        {
+            if (n >= StoreNameRenderMaxLength)
+                break;
+            if (ch == '\r' || ch == '\n' || ch == '\0' || char.IsControl(ch))
+                continue;
+            buffer[n++] = ch;
+        }
+
+        return n == 0 ? string.Empty : new string(buffer, 0, n);
     }
 }

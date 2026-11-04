@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Azure;
+using Azure.Core;
 using Azure.Communication.Email;
 using Azure.Identity;
 using Microsoft.Extensions.Logging;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Infrastructure.Emailing;
 
 /// <summary>
-/// ACS Email transport: <see cref="EmailClient"/> + <see cref="DefaultAzureCredential"/>.
+/// ACS Email transport: <see cref="EmailClient"/> + managed identity.
 /// No connection string. SDK types stay inside this class.
 /// </summary>
 public sealed class AzureAcsEmailTransport : IAcsEmailTransport
@@ -39,9 +40,16 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         if (string.IsNullOrWhiteSpace(endpoint))
             throw new InvalidOperationException("Email:Acs:Endpoint is required when Provider is Acs.");
 
-        // Managed identity: AZURE_CLIENT_ID selects the user-assigned identity in ACA.
-        var credential = new DefaultAzureCredential();
-        return new EmailClient(new Uri(endpoint), credential);
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("Email:Acs:Endpoint must be an absolute https URI.");
+
+        // Prefer user-assigned MI via AZURE_CLIENT_ID (ACA); fall back to default chain only when unset.
+        var clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
+        TokenCredential credential = string.IsNullOrWhiteSpace(clientId)
+            ? new DefaultAzureCredential()
+            : new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(clientId));
+        return new EmailClient(uri, credential);
     }
 
     public async Task<AcsTransportResult> SendOnceAsync(
@@ -49,6 +57,10 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        // Architect M4 / Security: fail closed — never mint a random Repeatability-Request-ID.
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            return new AcsTransportResult.Failed("missing-idempotency-key", Retryable: false);
 
         var content = new EmailContent(request.Subject)
         {
@@ -60,10 +72,7 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
             recipientAddress: request.RecipientAddress,
             content: content);
 
-        // ACS maps operationId → Repeatability-Request-ID (must be a GUID).
-        var operationId = string.IsNullOrWhiteSpace(request.IdempotencyKey)
-            ? Guid.NewGuid()
-            : ToStableGuid(request.IdempotencyKey);
+        var operationId = ToStableGuid(request.IdempotencyKey);
 
         EmailSendOperation operation;
         try
@@ -77,18 +86,66 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         }
         catch (RequestFailedException ex) when (IsRetryable(ex))
         {
+            _logger.LogWarning(
+                "ACS send start retryable type={ExType} code={Code} status={Status}",
+                ex.GetType().Name,
+                ex.ErrorCode ?? $"http-{ex.Status}",
+                ex.Status);
             return new AcsTransportResult.Failed(ex.ErrorCode ?? $"http-{ex.Status}", Retryable: true);
         }
         catch (RequestFailedException ex)
         {
+            _logger.LogWarning(
+                "ACS send start failed type={ExType} code={Code} status={Status}",
+                ex.GetType().Name,
+                ex.ErrorCode ?? $"http-{ex.Status}",
+                ex.Status);
             return new AcsTransportResult.Failed(ex.ErrorCode ?? $"http-{ex.Status}", Retryable: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "ACS send start failed with non-RequestFailedException");
+            // Legal / Security: log type + code only — never full exception (may contain PII).
+            _logger.LogWarning(
+                "ACS send start failed type={ExType} code={Code}",
+                ex.GetType().Name,
+                "start-failed");
             return new AcsTransportResult.Ambiguous(null, "start-failed");
         }
 
+        return await MapOperationAsync(operation, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AcsTransportResult> GetOperationStatusAsync(
+        string operationId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return new AcsTransportResult.Failed("missing-operation-id", Retryable: false);
+
+        try
+        {
+            // Re-attach to the LRO by id — do not start a new send.
+            var operation = new EmailSendOperation(operationId, _client.Value);
+            return await MapOperationAsync(operation, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RequestFailedException ex) when (IsRetryable(ex))
+        {
+            return new AcsTransportResult.Ambiguous(operationId, ex.ErrorCode ?? "poll-retryable");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                "ACS poll failed type={ExType} code={Code}",
+                ex.GetType().Name,
+                "poll-failed");
+            return new AcsTransportResult.Ambiguous(operationId, "poll-failed");
+        }
+    }
+
+    private async Task<AcsTransportResult> MapOperationAsync(
+        EmailSendOperation operation,
+        CancellationToken cancellationToken)
+    {
         var opId = operation.Id;
         try
         {
@@ -96,7 +153,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         }
         catch (RequestFailedException ex) when (IsRetryable(ex))
         {
-            // We already started — do not re-send; treat as ambiguous.
             return new AcsTransportResult.Ambiguous(opId, ex.ErrorCode ?? "poll-retryable");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -119,7 +175,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
             return new AcsTransportResult.Failed("acs-failed", Retryable: false);
         }
 
-        // Canceled / Running / unknown → ambiguous; never re-send.
         return new AcsTransportResult.Ambiguous(
             opId,
             operation.HasValue ? operation.Value.Status.ToString() : "no-value");

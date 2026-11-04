@@ -76,6 +76,22 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
                   AND privilege_type = 'UPDATE');
             """));
 
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"EmailSendRecords\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"EmailSendRecords\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"EmailSendRecords\";");
+
+        var hasRetain = await ScalarAsync<bool>(app, """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'SubscriptionConstancias'
+                  AND column_name = 'RetainUntil');
+            """);
+        if (hasRetain)
+        {
+            await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"ContentBody\" = \"ContentBody\" WHERE false;");
+            await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"Id\" = \"Id\" WHERE false;");
+        }
+
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementAcceptances\" WHERE false;");
@@ -308,6 +324,8 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("scdu", "GRANT UPDATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has UPDATE on append-only SubscriptionConstanciaDeliveries")]
     [InlineData("scdd", "GRANT DELETE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has DELETE on append-only SubscriptionConstanciaDeliveries")]
     [InlineData("scdt", "GRANT TRUNCATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has TRUNCATE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("esrd", "GRANT DELETE ON \"EmailSendRecords\" TO {0};", "", "has DELETE on append-only EmailSendRecords")]
+    [InlineData("esrt", "GRANT TRUNCATE ON \"EmailSendRecords\" TO {0};", "", "has TRUNCATE on append-only EmailSendRecords")]
     [InlineData("scu", "GRANT UPDATE ON \"SubscriptionConstancias\" TO {0};", "", "has UPDATE on append-only SubscriptionConstancias")]
     [InlineData("oad", "GRANT DELETE ON \"OrderAttentionHistory\" TO {0};", "", "has DELETE on append-only OrderAttentionHistory")]
     [InlineData("maa", "GRANT UPDATE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has UPDATE on append-only MerchantAgreementAcceptances")]

@@ -47,8 +47,10 @@ public sealed class SubscriptionConstanciaConfiguration
             .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
         // Sweep keyset: DueByAt + Id; delivered exclusion is NOT EXISTS on deliveries.
+        // Partial on create-time Pending (column never flips; matches Architect H5 restore).
         entity.HasIndex(e => new { e.DueByAt, e.Id })
-            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+            .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
         entity.HasOne<Store>()
             .WithMany()

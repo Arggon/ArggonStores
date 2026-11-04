@@ -5,7 +5,7 @@ namespace ArggonStores.Infrastructure.Emailing;
 /// <see cref="EmailProvider.Off"/> (no-op). <see cref="EmailProvider.Log"/> is
 /// the local sink; <see cref="EmailProvider.Smtp"/> is the SMTP relay;
 /// <see cref="EmailProvider.Acs"/> is Azure Communication Services Email (prod only).
-/// ACS auth is DefaultAzureCredential + AZURE_CLIENT_ID — no connection string.
+/// ACS auth is ManagedIdentityCredential(AZURE_CLIENT_ID) when set, else DefaultAzureCredential — no connection string.
 /// Secrets (SMTP password/API key) come from env / Key Vault, never from the repo.
 /// </summary>
 public sealed class EmailOptions
@@ -82,9 +82,9 @@ public sealed class EmailOptions
         {
             if (string.IsNullOrWhiteSpace(Acs.Endpoint)
                 || !Uri.TryCreate(Acs.Endpoint, UriKind.Absolute, out var endpoint)
-                || (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+                || endpoint.Scheme != Uri.UriSchemeHttps)
             {
-                failures.Add($"{SectionName}:Acs:Endpoint must be an absolute http(s) URI when Provider is Acs.");
+                failures.Add($"{SectionName}:Acs:Endpoint must be an absolute https URI when Provider is Acs.");
             }
         }
 
@@ -131,7 +131,7 @@ public sealed class AcsEmailOptions
 {
     /// <summary>
     /// Non-secret ACS endpoint (Bicep output / Email__Acs__Endpoint). Auth via
-    /// <c>DefaultAzureCredential</c> + <c>AZURE_CLIENT_ID</c> — never a connection string.
+    /// <c>ManagedIdentityCredential</c>(<c>AZURE_CLIENT_ID</c>) when set — never a connection string.
     /// </summary>
     public string Endpoint { get; set; } = string.Empty;
 }

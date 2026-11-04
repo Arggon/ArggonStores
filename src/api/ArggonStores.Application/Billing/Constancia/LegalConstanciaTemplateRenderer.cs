@@ -12,6 +12,7 @@ namespace ArggonStores.Application.Billing.Constancia;
 /// </summary>
 public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
+    // TODO(#1181): switch to ConstanciaTemplateKeys.Art10TerV1 + EmbedMarker when #1181 lands on dev.
     public const string LegalTemplateKey = "constancia.art10ter.v1";
     public const string EmbeddedResourceName = "ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md";
 
@@ -50,14 +51,20 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         var requested = FormatArt(model.RequestedAtUtc);
         var decided = FormatArt(model.DecidedAtUtc);
 
-        return body
-            .Replace("{{Kind}}", model.Kind, StringComparison.Ordinal)
-            .Replace("{{TramiteId}}", model.TramiteId, StringComparison.Ordinal)
-            .Replace("{{StoreName}}", model.StoreName ?? string.Empty, StringComparison.Ordinal)
-            .Replace("{{RequestedAt}}", requested, StringComparison.Ordinal)
-            .Replace("{{DecidedAt}}", decided, StringComparison.Ordinal)
-            .Replace("{{ChannelLabel}}", model.ChannelLabel ?? string.Empty, StringComparison.Ordinal)
-            .Replace("{{MaskedEmail}}", model.MaskedEmail ?? string.Empty, StringComparison.Ordinal);
+        // Single-pass token map (Reviewer L): values must not re-introduce {{tokens}}.
+        var tokens = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["{{Kind}}"] = model.Kind,
+            ["{{TramiteId}}"] = model.TramiteId,
+            ["{{StoreName}}"] = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(model.StoreName),
+            ["{{RequestedAt}}"] = requested,
+            ["{{DecidedAt}}"] = decided,
+            ["{{ChannelLabel}}"] = model.ChannelLabel ?? string.Empty,
+            ["{{MaskedEmail}}"] = model.MaskedEmail ?? string.Empty,
+        };
+        foreach (var (token, value) in tokens)
+            body = body.Replace(token, value, StringComparison.Ordinal);
+        return body;
     }
 
     internal static string StripFrontMatter(string raw)

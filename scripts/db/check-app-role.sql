@@ -101,6 +101,8 @@ BEGIN
                          ('SubscriptionConstancias', 'TRUNCATE'),
                          ('SubscriptionConstanciaDeliveries', 'UPDATE'), ('SubscriptionConstanciaDeliveries', 'DELETE'),
                          ('SubscriptionConstanciaDeliveries', 'TRUNCATE'),
+                         ('EmailSendRecords', 'DELETE'),
+                         ('EmailSendRecords', 'TRUNCATE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
                          ('FiscalArchiveBillingCharges', 'UPDATE'), ('FiscalArchiveBillingCharges', 'DELETE'),

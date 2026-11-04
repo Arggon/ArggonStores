@@ -44,6 +44,11 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary>RequestedAt + 72h (art. 10 ter SLA).</summary>
     public DateTime DueByAt { get; private set; }
     public string Channel { get; private set; } = ChannelPending;
+    /// <summary>
+    /// Create-time stamp only (always <see cref="DeliveryStatusPending"/>). Never current delivery state —
+    /// readers must use <c>ISubscriptionConstanciaDeliveryRepository.GetDerivedDeliveryStatusAsync</c>
+    /// (latest delivery outcome, or Pending when none). Column kept for #1181 compatibility.
+    /// </summary>
     public string DeliveryStatus { get; private set; } = DeliveryStatusPending;
     /// <summary>Rendered body from the template seam (create-time; no channel row).</summary>
     public string ContentBody { get; private set; } = string.Empty;

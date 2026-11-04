@@ -9,7 +9,7 @@ namespace ArggonStores.Infrastructure.Emailing;
 /// Retries only on 429/5xx for the initial send; never re-sends on an ambiguous result.
 /// Azure SDK types do not cross this adapter.
 /// </summary>
-public sealed class AcsEmailSender : IEmailSender
+public sealed class AcsEmailSender : IEmailSender, IEmailOperationStatusProbe
 {
     private const int MaxAttempts = 3;
     private static readonly TimeSpan[] Backoffs =
@@ -52,6 +52,8 @@ public sealed class AcsEmailSender : IEmailSender
             IdempotencyKey = message.IdempotencyKey,
         };
 
+        var messageType = EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType);
+
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -63,8 +65,9 @@ public sealed class AcsEmailSender : IEmailSender
                     _logger.LogInformation(
                         "ACS email accepted To={To} MessageType={MessageType} OperationIdLen={OpLen}",
                         EmailLogRedaction.MaskEmail(message.To),
-                        EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType),
+                        messageType,
                         ok.OperationId.Length);
+                    EmailMetrics.RecordSucceeded(messageType);
                     return EmailSendResult.Ok(ok.OperationId);
 
                 case AcsTransportResult.Failed fail when fail.Retryable && attempt < MaxAttempts - 1:
@@ -73,7 +76,7 @@ public sealed class AcsEmailSender : IEmailSender
                         attempt + 1,
                         fail.ErrorCode,
                         EmailLogRedaction.MaskEmail(message.To),
-                        EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
+                        messageType);
                     await Task.Delay(Backoffs[attempt], cancellationToken).ConfigureAwait(false);
                     continue;
 
@@ -82,7 +85,8 @@ public sealed class AcsEmailSender : IEmailSender
                         "ACS email failed code={Code} To={To} MessageType={MessageType}",
                         fail.ErrorCode,
                         EmailLogRedaction.MaskEmail(message.To),
-                        EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
+                        messageType);
+                    EmailMetrics.RecordFailed(messageType, fail.ErrorCode);
                     return EmailSendResult.Fail("ACS send failed.");
 
                 case AcsTransportResult.Ambiguous amb:
@@ -90,15 +94,33 @@ public sealed class AcsEmailSender : IEmailSender
                         "ACS email ambiguous reason={Reason} To={To} MessageType={MessageType} OperationIdLen={OpLen}",
                         amb.Reason,
                         EmailLogRedaction.MaskEmail(message.To),
-                        EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType),
+                        messageType,
                         amb.OperationId?.Length ?? 0);
+                    EmailMetrics.RecordUnknown(messageType, amb.Reason);
                     return EmailSendResult.Unknown(amb.OperationId, "ACS send ambiguous.");
 
                 default:
+                    EmailMetrics.RecordUnknown(messageType, "unknown-result");
                     return EmailSendResult.Unknown(error: "ACS send unknown result.");
             }
         }
 
+        EmailMetrics.RecordFailed(messageType, "retries-exhausted");
         return EmailSendResult.Fail("ACS send failed after retries.");
+    }
+
+    public async Task<EmailSendResult> ProbeAsync(string operationId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return EmailSendResult.Fail("missing-operation-id");
+
+        var result = await _transport.GetOperationStatusAsync(operationId, cancellationToken).ConfigureAwait(false);
+        return result switch
+        {
+            AcsTransportResult.Succeeded ok => EmailSendResult.Ok(ok.OperationId),
+            AcsTransportResult.Failed fail => EmailSendResult.Fail(fail.ErrorCode),
+            AcsTransportResult.Ambiguous amb => EmailSendResult.Unknown(amb.OperationId, amb.Reason),
+            _ => EmailSendResult.Unknown(error: "ACS probe unknown result."),
+        };
     }
 }

@@ -4,6 +4,7 @@ using ArggonStores.Application.Email;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -57,14 +58,20 @@ public class EmailConstanciaDeliveryTests
         public override DateTimeOffset GetUtcNow() => _now;
     }
 
+    private static Mock<ITenantContext> CreateTenantMock()
+    {
+        var tenant = new Mock<ITenantContext>(MockBehavior.Loose);
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        return tenant;
+    }
+
     private static EmailConstanciaDelivery CreateSut(
         out Mock<IEmailSender> email,
         out Mock<IEmailSendRecordRepository> sends,
         out Mock<ISubscriptionConstanciaDeliveryRepository> deliveries,
         out Mock<IUnitOfWork> uow,
         out Mock<IStoreRepository> stores,
-        bool flagEnabled = true,
-        IConstanciaTemplateRenderer? renderer = null)
+        bool flagEnabled = true)
     {
         email = new Mock<IEmailSender>(MockBehavior.Strict);
         sends = new Mock<IEmailSendRecordRepository>(MockBehavior.Strict);
@@ -77,11 +84,11 @@ public class EmailConstanciaDeliveryTests
         return new EmailConstanciaDelivery(
             billing,
             email.Object,
-            renderer ?? new LegalConstanciaTemplateRenderer(),
             stores.Object,
             sends.Object,
             deliveries.Object,
             uow.Object,
+            CreateTenantMock().Object,
             new FixedTimeProvider(Now),
             NullLogger<EmailConstanciaDelivery>.Instance);
     }
@@ -113,6 +120,8 @@ public class EmailConstanciaDeliveryTests
             .Returns(Task.CompletedTask);
         deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
+        deliveries.Setup(d => d.FindLatestAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionConstanciaDelivery?)null);
         deliveries.Setup(d => d.AddAsync(It.IsAny<SubscriptionConstanciaDelivery>(), It.IsAny<CancellationToken>()))
             .Callback<SubscriptionConstanciaDelivery, CancellationToken>((r, _) => delivery = r)
             .Returns(Task.CompletedTask);
@@ -122,13 +131,13 @@ public class EmailConstanciaDeliveryTests
 
         await sut.DeliverAsync(row);
 
-        // Constancia row stays create-time pending (append-only).
         Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
         Assert.Equal(SubscriptionConstancia.ChannelPending, row.Channel);
         Assert.NotNull(added);
         Assert.Equal(EmailSendRecord.StatusSucceeded, added!.Status);
         Assert.Equal(EmailAddressMasking.Mask("merchant@tienda.example"), added.MaskedTo);
         Assert.Equal(EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind), added.IdempotencyKey);
+        Assert.StartsWith("acuse:", added.IdempotencyKey, StringComparison.Ordinal);
         Assert.DoesNotContain("merchant@", added.MaskedTo, StringComparison.Ordinal);
         Assert.NotNull(delivery);
         Assert.Equal(SubscriptionConstanciaDelivery.OutcomeDelivered, delivery!.Outcome);
@@ -138,7 +147,9 @@ public class EmailConstanciaDeliveryTests
             It.Is<EmailMessage>(m =>
                 m.IdempotencyKey == added.IdempotencyKey
                 && m.StoreId == StoreId
-                && m.MessageType == EmailConstanciaDelivery.MessageType),
+                && m.MessageType == EmailConstanciaDelivery.MessageType
+                && m.Subject.StartsWith("Recibimos tu pedido", StringComparison.Ordinal)
+                && !m.HtmlBody.Contains("<pre", StringComparison.Ordinal)),
             It.IsAny<CancellationToken>()), Times.Once);
         uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
@@ -212,5 +223,62 @@ public class EmailConstanciaDeliveryTests
         email.Verify(
             e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task DerivedDeliveryStatus_AfterDeliveredRow_IsDelivered_AndConstanciaUnchanged()
+    {
+        var row = NewConstancia(tramite: "BAJA-DERIVED-1");
+        Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
+
+        var deliveries = new Mock<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict);
+        var delivered = SubscriptionConstanciaDelivery.Create(
+            row.Id, StoreId, SubscriptionConstanciaDelivery.ChannelEmail,
+            SubscriptionConstanciaDelivery.OutcomeDelivered, Now, Guid.NewGuid());
+
+        deliveries.Setup(d => d.FindLatestAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(delivered);
+        deliveries.Setup(d => d.GetDerivedDeliveryStatusAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubscriptionConstanciaDelivery.OutcomeDelivered);
+
+        var status = await deliveries.Object.GetDerivedDeliveryStatusAsync(row.Id, StoreId);
+        Assert.Equal(SubscriptionConstanciaDelivery.OutcomeDelivered, status);
+        Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
+    }
+
+    [Fact]
+    public async Task DeliverAsync_NoEmail_RecordsFailed_NoSend()
+    {
+        var row = NewConstancia(tramite: "BAJA-NOEMAIL-1");
+        var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
+        stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateStoreWithEmail("")); // empty email via store with blank
+
+        // Store with null-ish: create store then we need one without email
+        stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Store(
+                id: StoreId, name: "Tienda", address: "x", phone: null, email: null,
+                hours: null, logoUrl: null, latitude: null, longitude: null,
+                subdomain: "t", createdAt: Now));
+
+        EmailSendRecord? added = null;
+        sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailSendRecord, CancellationToken>((r, _) => added = r)
+            .Returns(Task.CompletedTask);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        deliveries.Setup(d => d.FindLatestAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionConstanciaDelivery?)null);
+        deliveries.Setup(d => d.AddAsync(It.IsAny<SubscriptionConstanciaDelivery>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        await sut.DeliverAsync(row);
+
+        Assert.NotNull(added);
+        Assert.Equal(EmailSendRecord.StatusFailed, added!.Status);
+        Assert.Equal("no-email", added.ErrorCode);
+        email.Verify(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

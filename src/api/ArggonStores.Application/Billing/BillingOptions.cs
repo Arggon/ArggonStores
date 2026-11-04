@@ -35,6 +35,12 @@ public sealed class BillingOptions
     /// </summary>
     public bool ConstanciaEmailDeliveryEnabled { get; set; }
 
+    /// <summary>
+    /// Public web origin for deep links in acuse email (e.g. https://app.example.com).
+    /// When empty, Mi suscripción links use a root-relative path only.
+    /// </summary>
+    public string? PublicAppBaseUrl { get; set; }
+
     /// <summary>End-of-trial full-access window (UTC inclusive threshold). Trial only.</summary>
     public int GraceDays { get; set; } = 7;
 

@@ -33,6 +33,15 @@ public static class EmailServiceCollectionExtensions
             };
         });
 
+        // Probe: reuse Acs sender when Provider=Acs; otherwise a no-op that fails closed.
+        services.AddSingleton<IEmailOperationStatusProbe>(sp =>
+        {
+            var sender = sp.GetRequiredService<IEmailSender>();
+            if (sender is IEmailOperationStatusProbe probe)
+                return probe;
+            return new NoOpEmailOperationStatusProbe();
+        });
+
         return services;
     }
 
@@ -53,4 +62,10 @@ public sealed class EmailOptionsValidator : IValidateOptions<EmailOptions>
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
     }
+}
+
+internal sealed class NoOpEmailOperationStatusProbe : IEmailOperationStatusProbe
+{
+    public Task<EmailSendResult> ProbeAsync(string operationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(EmailSendResult.Fail("email-provider-does-not-support-probe"));
 }

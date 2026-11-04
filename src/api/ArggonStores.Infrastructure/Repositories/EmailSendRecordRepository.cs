@@ -21,4 +21,39 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         _db.EmailSendRecords.FirstOrDefaultAsync(
             r => r.StoreId == storeId && r.IdempotencyKey == idempotencyKey,
             cancellationToken);
+
+    public async Task<IReadOnlyList<EmailSendRecord>> ListUnknownForReconcileAsync(
+        string messageType,
+        DateTime notBeforeUtc,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var since = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
+        return await _db.EmailSendRecords
+            .Where(r => r.MessageType == messageType
+                && r.Status == EmailSendRecord.StatusUnknown
+                && r.ProviderMessageId != null
+                && r.CreatedAt >= since)
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<EmailSendRecord>> ListFailedForRetryAsync(
+        string messageType,
+        DateTime notBeforeUtc,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var since = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
+        return await _db.EmailSendRecords
+            .Where(r => r.MessageType == messageType
+                && r.Status == EmailSendRecord.StatusFailed
+                && r.CreatedAt >= since)
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
 }

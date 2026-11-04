@@ -8,22 +8,55 @@ namespace ArggonStores.Infrastructure.Migrations
     /// <inheritdoc />
     /// <summary>
     /// #1005b: EmailSendRecords + append-only SubscriptionConstanciaDeliveries.
-    /// Constancia rows stay SELECT/INSERT (no DeliveredAt / no UPDATE grant).
+    /// Constancia rows stay create-time Pending (no delivery columns / no SentAt).
     /// 72h sweep pending = NOT EXISTS Delivered delivery row.
+    /// Online-safe AK/index on SubscriptionConstancias (lock_timeout + CONCURRENTLY).
     /// </summary>
     public partial class AddConstanciaDeliveriesAndEmailSendRecords1005b : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_SubscriptionConstancias_OverdueSweep",
-                table: "SubscriptionConstancias");
+            // Data/Reviewer M1/M3: bound locks; online-safe index/AK changes on live constancias.
+            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
-            migrationBuilder.AddUniqueConstraint(
-                name: "AK_SubscriptionConstancias_Id_StoreId",
-                table: "SubscriptionConstancias",
-                columns: new[] { "Id", "StoreId" });
+            migrationBuilder.Sql(
+                """DROP INDEX CONCURRENTLY IF EXISTS "IX_SubscriptionConstancias_OverdueSweep";""",
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                """
+                CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "AK_SubscriptionConstancias_Id_StoreId"
+                ON public."SubscriptionConstancias" ("Id", "StoreId");
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conname = 'AK_SubscriptionConstancias_Id_StoreId'
+                          AND conrelid = 'public."SubscriptionConstancias"'::regclass
+                    ) THEN
+                        ALTER TABLE public."SubscriptionConstancias"
+                            ADD CONSTRAINT "AK_SubscriptionConstancias_Id_StoreId"
+                            UNIQUE USING INDEX "AK_SubscriptionConstancias_Id_StoreId";
+                    END IF;
+                END $$;
+                """,
+                suppressTransaction: true);
+
+            // Partial sweep index (create-time Pending; delivered exclusion is NOT EXISTS on deliveries).
+            migrationBuilder.Sql(
+                """
+                CREATE INDEX CONCURRENTLY IF NOT EXISTS "IX_SubscriptionConstancias_OverdueSweep"
+                ON public."SubscriptionConstancias" ("DueByAt", "Id")
+                WHERE "DeliveryStatus" = 'Pending';
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
 
             migrationBuilder.CreateTable(
                 name: "EmailSendRecords",
@@ -90,11 +123,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_SubscriptionConstancias_OverdueSweep",
-                table: "SubscriptionConstancias",
-                columns: new[] { "DueByAt", "Id" });
-
-            migrationBuilder.CreateIndex(
                 name: "UQ_EmailSendRecords_Store_IdempotencyKey",
                 table: "EmailSendRecords",
                 columns: new[] { "StoreId", "IdempotencyKey" },
@@ -122,17 +150,13 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Outcome\" = 'Delivered'");
 
-            // Deliveries append-only (SELECT/INSERT). EmailSendRecords may UPDATE (not append-only).
-            // Constancias: do NOT blanket-REVOKE UPDATE — that would strip #1181 column grants
-            // (RetainUntil/LegalHold/SentAt). Only remove table-level UPDATE if present, then
-            // re-grant any captured column UPDATE privileges (#1181 owns those grants).
+            // Architect M1 / Security P2 / Data M2: never re-grant all columns.
+            // Strip table-level UPDATE if present; then GRANT RetainUntil/LegalHold only when those cols exist (#1181).
+            // Never SentAt. Deliveries SELECT/INSERT. EmailSendRecords column-scoped UPDATE only.
             migrationBuilder.Sql("""
                 DO $$
-                DECLARE
-                    cols text;
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
-                        -- Strip table-level UPDATE only when present; preserve column UPDATE (#1181).
                         IF EXISTS (
                             SELECT 1
                             FROM information_schema.table_privileges
@@ -141,21 +165,19 @@ namespace ArggonStores.Infrastructure.Migrations
                               AND table_name = 'SubscriptionConstancias'
                               AND privilege_type = 'UPDATE'
                         ) THEN
-                            SELECT string_agg(quote_ident(cp.column_name), ', ' ORDER BY cp.column_name)
-                            INTO cols
-                            FROM information_schema.column_privileges cp
-                            WHERE cp.grantee = 'arggon_app'
-                              AND cp.table_schema = 'public'
-                              AND cp.table_name = 'SubscriptionConstancias'
-                              AND cp.privilege_type = 'UPDATE';
-
                             EXECUTE 'REVOKE UPDATE ON TABLE public."SubscriptionConstancias" FROM arggon_app';
+                        END IF;
 
-                            IF cols IS NOT NULL THEN
-                                EXECUTE format(
-                                    'GRANT UPDATE (%s) ON TABLE public."SubscriptionConstancias" TO arggon_app',
-                                    cols);
-                            END IF;
+                        IF EXISTS (
+                            SELECT 1 FROM information_schema.columns
+                            WHERE table_schema = 'public' AND table_name = 'SubscriptionConstancias'
+                              AND column_name = 'RetainUntil'
+                        ) AND EXISTS (
+                            SELECT 1 FROM information_schema.columns
+                            WHERE table_schema = 'public' AND table_name = 'SubscriptionConstancias'
+                              AND column_name = 'LegalHold'
+                        ) THEN
+                            EXECUTE 'GRANT UPDATE ("RetainUntil", "LegalHold") ON TABLE public."SubscriptionConstancias" TO arggon_app';
                         END IF;
 
                         REVOKE DELETE ON TABLE public."SubscriptionConstancias" FROM arggon_app;
@@ -167,7 +189,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."SubscriptionConstanciaDeliveries" FROM arggon_app;
 
                         REVOKE ALL ON TABLE public."EmailSendRecords" FROM PUBLIC;
-                        GRANT SELECT, INSERT, UPDATE ON TABLE public."EmailSendRecords" TO arggon_app;
+                        GRANT SELECT, INSERT ON TABLE public."EmailSendRecords" TO arggon_app;
+                        GRANT UPDATE ("Status", "ProviderMessageId", "ErrorCode", "UpdatedAt")
+                            ON TABLE public."EmailSendRecords" TO arggon_app;
                         REVOKE DELETE ON TABLE public."EmailSendRecords" FROM arggon_app;
                         REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public."EmailSendRecords" FROM arggon_app;
                     END IF;
@@ -175,28 +199,40 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
+
             migrationBuilder.DropTable(
                 name: "SubscriptionConstanciaDeliveries");
 
             migrationBuilder.DropTable(
                 name: "EmailSendRecords");
 
-            migrationBuilder.DropUniqueConstraint(
-                name: "AK_SubscriptionConstancias_Id_StoreId",
-                table: "SubscriptionConstancias");
+            migrationBuilder.Sql(
+                """DROP INDEX CONCURRENTLY IF EXISTS "IX_SubscriptionConstancias_OverdueSweep";""",
+                suppressTransaction: true);
 
-            migrationBuilder.DropIndex(
-                name: "IX_SubscriptionConstancias_OverdueSweep",
-                table: "SubscriptionConstancias");
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."SubscriptionConstancias"
+                    DROP CONSTRAINT IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";
+                """,
+                suppressTransaction: true);
 
-            migrationBuilder.CreateIndex(
-                name: "IX_SubscriptionConstancias_OverdueSweep",
-                table: "SubscriptionConstancias",
-                columns: new[] { "DeliveryStatus", "DueByAt", "Id" },
-                filter: "\"DeliveryStatus\" = 'Pending'");
+            migrationBuilder.Sql(
+                """DROP INDEX CONCURRENTLY IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";""",
+                suppressTransaction: true);
+
+            migrationBuilder.Sql(
+                """
+                CREATE INDEX CONCURRENTLY IF NOT EXISTS "IX_SubscriptionConstancias_OverdueSweep"
+                ON public."SubscriptionConstancias" ("DeliveryStatus", "DueByAt", "Id")
+                WHERE "DeliveryStatus" = 'Pending';
+                """,
+                suppressTransaction: true);
+
+            migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
     }
 }

@@ -2839,7 +2839,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("CancellationRequestId", "StoreId");
 
                     b.HasIndex("DueByAt", "Id")
-                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+                        .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
                     b.HasIndex("StoreSubscriptionId", "StoreId");
 
