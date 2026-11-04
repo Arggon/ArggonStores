@@ -22,6 +22,12 @@ public sealed class SubscriptionCharge : ITenantScoped
     public string Status { get; private set; } = "Pending";
     /// <summary>Late success on Cancelled: fee recorded for refund workflow (Data: NOT NULL DEFAULT false).</summary>
     public bool RefundPending { get; private set; }
+    /// <summary>POS GMV_90 (ARS) for the ART window that informed the band at charge time (#973 PD5).</summary>
+    public decimal? Gmv90Ars { get; private set; }
+    /// <summary>First ART calendar date of the GMV window (inclusive).</summary>
+    public DateOnly? WindowStart { get; private set; }
+    /// <summary>Last ART calendar date of the GMV window (inclusive; yesterday at evaluation).</summary>
+    public DateOnly? WindowEnd { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -58,12 +64,17 @@ public sealed class SubscriptionCharge : ITenantScoped
         decimal amountArs,
         string providerPaymentId,
         DateTime utcNow,
-        bool refundPending = false)
+        bool refundPending = false,
+        decimal? gmv90Ars = null,
+        DateOnly? windowStart = null,
+        DateOnly? windowEnd = null)
     {
         if (amountArs < 0)
             throw new DomainValidationException("AmountArs cannot be negative.");
         if (string.IsNullOrWhiteSpace(providerPaymentId))
             throw new DomainValidationException("ProviderPaymentId is required.");
+        if (gmv90Ars is < 0)
+            throw new DomainValidationException("Gmv90Ars cannot be negative.");
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         return new SubscriptionCharge
         {
@@ -76,6 +87,9 @@ public sealed class SubscriptionCharge : ITenantScoped
             ProviderPaymentId = providerPaymentId.Trim(),
             Status = "Approved",
             RefundPending = refundPending,
+            Gmv90Ars = gmv90Ars,
+            WindowStart = windowStart,
+            WindowEnd = windowEnd,
             CreatedAt = now,
             UpdatedAt = now,
         };
