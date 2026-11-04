@@ -255,8 +255,8 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProce
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.PlaceholderConstanciaTemplateRenderer>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.NoOpConstanciaDelivery>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.LegalConstanciaTemplateRenderer>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.EmailConstanciaDelivery>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();

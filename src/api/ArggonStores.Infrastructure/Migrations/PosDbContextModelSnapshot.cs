@@ -566,6 +566,61 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.EmailSendRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MaskedTo")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_EmailSendRecords_Store_IdempotencyKey");
+
+                    b.ToTable("EmailSendRecords", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailSendRecords_Status", "\"Status\" IN ('Succeeded','Failed','Unknown')");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2731,6 +2786,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -2781,13 +2839,13 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("DeliveryStatus", "DueByAt", "Id")
                         .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
-                        .HasFilter("\"DeliveryStatus\" = 'Pending'");
+                        .HasFilter("\"DeliveryStatus\" IN ('Pending','Unknown')");
 
                     b.ToTable("SubscriptionConstancias", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SubscriptionConstancias_Channel", "\"Channel\" IN ('Pendiente')");
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_Channel", "\"Channel\" IN ('Pendiente','Correo electrónico')");
 
-                            t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending')");
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending','Delivered','Unknown')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
                         });
@@ -3125,6 +3183,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.EmailSendRecord", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>

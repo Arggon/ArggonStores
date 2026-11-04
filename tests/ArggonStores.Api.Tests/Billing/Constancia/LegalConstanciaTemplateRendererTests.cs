@@ -1,0 +1,134 @@
+using ArggonStores.Application.Billing.Constancia;
+using ArggonStores.Domain.Enums;
+
+namespace ArggonStores.Tests.Billing.Constancia;
+
+public class LegalConstanciaTemplateRendererTests
+{
+    private static readonly Guid StoreId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    private readonly LegalConstanciaTemplateRenderer _sut = new();
+
+    private static ConstanciaTemplateModel BaseModel(
+        string kind,
+        bool hasChannel = false,
+        string? channelLabel = null,
+        string? masked = null) =>
+        new()
+        {
+            TramiteId = "BAJA-LEGAL-1",
+            StoreId = StoreId,
+            StoreName = "Tienda Demo",
+            Kind = kind,
+            RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+            DecidedAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
+            KindIsBaja = kind == SubscriptionCancelReasons.Baja,
+            KindIsArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento,
+            HasDeliveryChannel = hasChannel,
+            ChannelLabel = channelLabel,
+            MaskedEmail = masked,
+        };
+
+    [Fact]
+    public void TemplateKey_IsLegalV1()
+    {
+        Assert.Equal(LegalConstanciaTemplateRenderer.LegalTemplateKey, _sut.TemplateKey);
+    }
+
+    [Fact]
+    public void StripFrontMatter_RemovesMaintainerYaml()
+    {
+        var raw = """
+            ---
+            status: provisional
+            counsel_reviewed: false
+            MAINTAINER NOTE
+            ---
+
+            # Constancia de Baja
+            """;
+        var stripped = LegalConstanciaTemplateRenderer.StripFrontMatter(raw);
+        Assert.DoesNotContain("status:", stripped, StringComparison.Ordinal);
+        Assert.DoesNotContain("counsel_reviewed", stripped, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAINTAINER", stripped, StringComparison.Ordinal);
+        Assert.Contains("# Constancia de Baja", stripped, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_StripsFrontMatter_AndDoesNotLeakMaintainerTokens()
+    {
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
+        Assert.DoesNotContain("counsel_reviewed", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAINTAINER", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("status: provisional", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("path_in_repo", text, StringComparison.Ordinal);
+        Assert.Contains("Constancia de Baja", text, StringComparison.Ordinal);
+        Assert.Contains("Ley 24.240 art. 10 ter", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_ReplacesFlatTokens_AndFormatsArtDates()
+    {
+        // 18:30 UTC → 15:30 ART (UTC-3); 18:45 UTC → 15:45 ART.
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
+        Assert.Contains("BAJA-LEGAL-1", text, StringComparison.Ordinal);
+        Assert.Contains("Tienda Demo", text, StringComparison.Ordinal);
+        Assert.Contains("03/11/2026 15:30", text, StringComparison.Ordinal);
+        Assert.Contains("03/11/2026 15:45", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{TramiteId}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{StoreName}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{RequestedAt}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{DecidedAt}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{Kind}}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Baja_IncludesBajaBlock_OmitsArrepentimiento()
+    {
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
+        Assert.Contains("Tu baja quedó registrada", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tu arrepentimiento quedó registrado", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{#if", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{/if}}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Arrepentimiento_IncludesArrepentimientoBlock_OmitsBaja()
+    {
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Arrepentimiento));
+        Assert.Contains("Tu arrepentimiento quedó registrado", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tu baja quedó registrada", text, StringComparison.Ordinal);
+        Assert.Contains("Código Civil y Comercial art. 1110", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WithoutDeliveryChannel_OmitsDeliveryRow()
+    {
+        var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja, hasChannel: false));
+        Assert.DoesNotContain("Medio de entrega de esta constancia", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pendiente de envío", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{ChannelLabel}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{MaskedEmail}}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WithDeliveryChannel_IncludesChannelLabelAndMaskedEmail()
+    {
+        var text = _sut.Render(BaseModel(
+            SubscriptionCancelReasons.Baja,
+            hasChannel: true,
+            channelLabel: "Correo electrónico",
+            masked: "m***@e***.com"));
+        Assert.Contains("Medio de entrega de esta constancia", text, StringComparison.Ordinal);
+        Assert.Contains("Correo electrónico a m***@e***.com", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{ChannelLabel}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{MaskedEmail}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{Channel}}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatArt_UsesArgentinaTimezone()
+    {
+        var utc = DateTime.Parse("2026-06-15T12:00:00Z").ToUniversalTime();
+        Assert.Equal("15/06/2026 09:00", LegalConstanciaTemplateRenderer.FormatArt(utc));
+    }
+}

@@ -19,13 +19,13 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
     public Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
         Guid cancellationRequestId,
         CancellationToken cancellationToken = default) =>
-        _db.SubscriptionConstancias.AsNoTracking()
+        _db.SubscriptionConstancias
             .FirstOrDefaultAsync(c => c.CancellationRequestId == cancellationRequestId, cancellationToken);
 
     public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
         string tramiteId,
         CancellationToken cancellationToken = default) =>
-        _db.SubscriptionConstancias.AsNoTracking()
+        _db.SubscriptionConstancias
             .FirstOrDefaultAsync(c => c.TramiteId == tramiteId, cancellationToken);
 
     public async Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
@@ -37,13 +37,13 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         if (take <= 0)
             return Array.Empty<SubscriptionConstancia>();
 
-        // Platform sweep under RunAsPlatform. Exclude rows that already have an overdue event
-        // for the same tramiteId (ProviderReference).
-        // Delivery PR (L2): also exclude successfully delivered constancias — see interface docs.
+        // Platform sweep under RunAsPlatform. Exclude Delivered; keep Pending + Unknown.
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
+        var pending = SubscriptionConstancia.DeliveryStatusPending;
+        var unknown = SubscriptionConstancia.DeliveryStatusUnknown;
         var query =
             from c in _db.SubscriptionConstancias.AsNoTracking()
-            where c.DeliveryStatus == SubscriptionConstancia.DeliveryStatusPending
+            where (c.DeliveryStatus == pending || c.DeliveryStatus == unknown)
                   && c.DueByAt <= nowUtc
                   && !_db.StoreSubscriptionEvents.Any(e =>
                       e.StoreSubscriptionId == c.StoreSubscriptionId

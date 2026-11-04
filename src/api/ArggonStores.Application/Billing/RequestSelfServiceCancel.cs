@@ -362,9 +362,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
-        // #745 B2: append-only constancia record (placeholder template until Legal copy PR).
-        // Channel stays Pendiente; NoOpConstanciaDelivery until #1005 + counsel.
-        // StoreName matches Legal #1173 {{StoreName}} placeholder.
+        // #745 B2 / #1005b: constancia record + Legal #1173 renderer.
+        // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
         var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
@@ -375,7 +374,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             Kind = kind,
             RequestedAtUtc = now,
             DecidedAtUtc = now,
-            Channel = SubscriptionConstancia.ChannelPending,
+            KindIsBaja = kind == SubscriptionCancelReasons.Baja,
+            KindIsArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento,
+            // Persist without delivery row until EmailConstanciaDelivery succeeds.
+            HasDeliveryChannel = false,
         });
         var constancia = SubscriptionConstancia.Create(
             storeId,
@@ -395,7 +397,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // L4: baja/constancia already committed — delivery failures must not fail the user response.
         try
         {
-            // Seam call only — no-op until delivery wiring (#1005 / counsel).
+            // Delivery is gated by Billing:ConstanciaEmailDeliveryEnabled (default off).
             await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

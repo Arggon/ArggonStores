@@ -3,9 +3,10 @@ namespace ArggonStores.Infrastructure.Emailing;
 /// <summary>
 /// #1005: binds the <c>Email</c> configuration section. Default provider is
 /// <see cref="EmailProvider.Off"/> (no-op). <see cref="EmailProvider.Log"/> is
-/// the local sink; <see cref="EmailProvider.Smtp"/> is the first real provider —
-/// compatible with SendGrid SMTP relay, Amazon SES SMTP, Brevo, Mailpit, etc.
-/// Secrets (password/API key) come from env / Key Vault, never from the repo.
+/// the local sink; <see cref="EmailProvider.Smtp"/> is the SMTP relay;
+/// <see cref="EmailProvider.Acs"/> is Azure Communication Services Email (prod only).
+/// ACS auth is DefaultAzureCredential + AZURE_CLIENT_ID — no connection string.
+/// Secrets (SMTP password/API key) come from env / Key Vault, never from the repo.
 /// </summary>
 public sealed class EmailOptions
 {
@@ -21,6 +22,8 @@ public sealed class EmailOptions
     public string? FromDisplayName { get; set; }
 
     public SmtpEmailOptions Smtp { get; set; } = new();
+
+    public AcsEmailOptions Acs { get; set; } = new();
 
     public IReadOnlyList<string> Validate()
     {
@@ -75,6 +78,16 @@ public sealed class EmailOptions
             }
         }
 
+        if (Provider == EmailProvider.Acs)
+        {
+            if (string.IsNullOrWhiteSpace(Acs.Endpoint)
+                || !Uri.TryCreate(Acs.Endpoint, UriKind.Absolute, out var endpoint)
+                || (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+            {
+                failures.Add($"{SectionName}:Acs:Endpoint must be an absolute http(s) URI when Provider is Acs.");
+            }
+        }
+
         return failures;
     }
 }
@@ -89,6 +102,9 @@ public enum EmailProvider
 
     /// <summary>Information-level log sink for local Development without a relay.</summary>
     Log = 2,
+
+    /// <summary>Azure Communication Services Email (managed identity; prod only).</summary>
+    Acs = 3,
 }
 
 public sealed class SmtpEmailOptions
@@ -109,4 +125,13 @@ public sealed class SmtpEmailOptions
     /// from blocking a request/worker for the 100s System.Net.Mail default.
     /// </summary>
     public int TimeoutSeconds { get; set; } = 30;
+}
+
+public sealed class AcsEmailOptions
+{
+    /// <summary>
+    /// Non-secret ACS endpoint (Bicep output / Email__Acs__Endpoint). Auth via
+    /// <c>DefaultAzureCredential</c> + <c>AZURE_CLIENT_ID</c> — never a connection string.
+    /// </summary>
+    public string Endpoint { get; set; } = string.Empty;
 }

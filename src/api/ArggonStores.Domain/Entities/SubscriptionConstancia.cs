@@ -5,9 +5,9 @@ using ArggonStores.Domain.Tenancy;
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2).
-/// Append-only: created at self-service cancel; delivery channel wiring waits on #1005 + counsel.
-/// Content comes from <c>IConstanciaTemplateRenderer</c> (placeholder seam until Legal copy lands).
+/// Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2 / 1005b).
+/// Created at self-service cancel; delivery marks Channel + DeliveryStatus in place
+/// (CHECK expanded in 1005b). Content comes from <c>IConstanciaTemplateRenderer</c>.
 /// </summary>
 public sealed class SubscriptionConstancia : ITenantScoped
 {
@@ -19,14 +19,16 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public const int ContentMaxLength = 8000;
     public static readonly TimeSpan DeliverySla = TimeSpan.FromHours(72);
 
-    /// <summary>Channel while delivery is not wired (#1005 / counsel).</summary>
+    /// <summary>Channel while delivery is not wired or flag is off.</summary>
     public const string ChannelPending = "Pendiente";
 
-    /// <summary>
-    /// Initial delivery status; no UPDATE path — Delivered arrives as a future append-only event.
-    /// Delivery PR must exclude delivered rows from the overdue sweep (L2 / <c>ListOverduePendingAsync</c>).
-    /// </summary>
+    /// <summary>Email delivery channel label (Legal #1173 ChannelLabel).</summary>
+    public const string ChannelEmail = "Correo electrónico";
+
     public const string DeliveryStatusPending = "Pending";
+    public const string DeliveryStatusDelivered = "Delivered";
+    /// <summary>Ambiguous provider result — do not re-send; overdue sweep still alerts.</summary>
+    public const string DeliveryStatusUnknown = "Unknown";
 
     public const string PlaceholderTemplateKey = "constancia.placeholder.v1";
 
@@ -44,14 +46,14 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public DateTime RequestedAt { get; private set; }
     /// <summary>RequestedAt + 72h (art. 10 ter SLA).</summary>
     public DateTime DueByAt { get; private set; }
-    /// <summary>Always <see cref="ChannelPending"/> until counsel/#1005 wires a real channel.</summary>
     public string Channel { get; private set; } = ChannelPending;
-    /// <summary>Always <see cref="DeliveryStatusPending"/> at insert (append-only).</summary>
     public string DeliveryStatus { get; private set; } = DeliveryStatusPending;
-    /// <summary>Rendered body from the template seam (placeholders until Legal PR).</summary>
+    /// <summary>Rendered body from the template seam.</summary>
     public string ContentBody { get; private set; } = string.Empty;
     public string TemplateKey { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
+    /// <summary>When delivery reached a terminal outcome (Delivered or Unknown).</summary>
+    public DateTime? DeliveredAt { get; private set; }
 
     public static SubscriptionConstancia Create(
         Guid storeId,
@@ -93,5 +95,35 @@ public sealed class SubscriptionConstancia : ITenantScoped
             TemplateKey = templateKey.Trim(),
             CreatedAt = created,
         };
+    }
+
+    /// <summary>Marks a successful email delivery; overdue sweep skips Delivered rows.</summary>
+    public void MarkDelivered(string contentBody, string templateKey, DateTime deliveredAtUtc)
+    {
+        if (DeliveryStatus == DeliveryStatusDelivered)
+            return;
+        if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
+            throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
+        if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Trim().Length > TemplateKeyMaxLength)
+            throw new DomainValidationException($"TemplateKey is required and must be ≤{TemplateKeyMaxLength}.");
+
+        Channel = ChannelEmail;
+        DeliveryStatus = DeliveryStatusDelivered;
+        ContentBody = contentBody;
+        TemplateKey = templateKey.Trim();
+        DeliveredAt = DateTime.SpecifyKind(deliveredAtUtc, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// Ambiguous provider outcome: record Unknown and do not re-send.
+    /// Overdue sweep still sees Unknown as not Delivered (alerts after 72h).
+    /// </summary>
+    public void MarkDeliveryUnknown(DateTime atUtc)
+    {
+        if (DeliveryStatus == DeliveryStatusDelivered)
+            return;
+        Channel = ChannelEmail;
+        DeliveryStatus = DeliveryStatusUnknown;
+        DeliveredAt = DateTime.SpecifyKind(atUtc, DateTimeKind.Utc);
     }
 }
