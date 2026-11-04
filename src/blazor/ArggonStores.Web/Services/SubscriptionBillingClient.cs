@@ -10,6 +10,11 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
 {
     internal const string UnavailableMessage = "Esta acción todavía no está disponible.";
     internal const string GenericFailureMessage = "No se pudo completar el trámite. Probá de nuevo en unos minutos.";
+    // Legal (#1164 follow-up): softer missing-código copy. Arrepentimiento variant noted for Legal re-check.
+    internal const string MissingCodigoBajaMessage =
+        "No pudimos mostrarte el código de trámite. No des por hecha la baja: probá de nuevo en unos minutos.";
+    internal const string MissingCodigoArrepentimientoMessage =
+        "No pudimos mostrarte el código de trámite. No des por hecho el arrepentimiento: probá de nuevo en unos minutos.";
     internal const int NoteMaxLength = 500;
 
     public async Task<PublicBillingCatalogDto> GetPublishedCatalogAsync(CancellationToken ct = default)
