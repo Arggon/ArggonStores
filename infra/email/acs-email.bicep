@@ -38,7 +38,7 @@ param senderUsername string = 'noreply'
 @description('Display name for the sender username.')
 param senderDisplayName string = 'ArggonStores'
 
-@description('Link the domain to the Communication Service. Keep false on the first apply; set true only after Domain/SPF/DKIM/DKIM2 show Verified (runbook step 3).')
+@description('Link the domain to the Communication Service. Keep false on the first apply; set true only after Domain/SPF/DKIM/DKIM2 show Verified (runbook step 3). Once linked, keep true on EVERY re-apply: false unlinks the domain and breaks sending.')
 param linkDomain bool = false
 
 @description('Send ACS Email logs (send, delivery status, engagement) to Log Analytics. Requires logAnalyticsWorkspaceId.')
@@ -154,6 +154,8 @@ resource apiSendAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }
 
+// Alert queries use a rolling count over the rule's 1h window (no bin()), so a
+// spike straddling two hourly bins is not missed (Reviewer low, round 2).
 // --- Observability (H4) ------------------------------------------------------
 // Categories per ACS Email logs docs: EmailSendMailOperational (API requests),
 // EmailStatusUpdateOperational (delivery status incl. Failed/Suppressed),
@@ -186,14 +188,14 @@ var alertsOn = enableAcsEmail && enableDiagnostics && enableAlerts && !empty(log
 var failedQuery = format('''
 ACSEmailStatusUpdateOperational
 | where DeliveryStatus in ("Failed", "Bounced")
-| summarize Failed=count() by bin(TimeGenerated, 1h)
+| summarize Failed=count()
 | where Failed > {0}
 ''', failedDeliveryThreshold)
 
 var suppressedQuery = format('''
 ACSEmailStatusUpdateOperational
 | where DeliveryStatus == "Suppressed"
-| summarize Suppressed=count() by bin(TimeGenerated, 1h)
+| summarize Suppressed=count()
 | where Suppressed > {0}
 ''', suppressedDeliveryThreshold)
 

@@ -39,7 +39,7 @@ Sources:
 `disableLocalAuth: true`: access keys are disabled, so only Entra auth works.
 
 The ACS sender contract (config keys, auth, adapter boundary) is in the
-[runbook](../../docs/runbooks/acs-email-setup.md#acs-sender-contract-for-the-engineers-1005b-app-pr).
+[runbook](../../docs/runbooks/acs-email-setup.md#acs-sender-contract-implemented-by-pr-1180).
 
 CI runs `scripts/ci/bicep-build-email.sh`, a build and lint only, in the `merge-pr-harness` job.
 

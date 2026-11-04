@@ -9,10 +9,11 @@ Every step is **needs Gonzalo OK**. Nothing here has been run. IaC:
 > another provider (e.g. SendGrid, via the existing `IEmailSender` / `Smtp` seam)
 > before 2028-09-30. Tracked in **#1178**.
 
-## ACS sender contract (for the Engineer's #1005b app PR)
+## ACS sender contract (implemented by PR #1180)
 
-The Engineer owns `AcsEmailSender`, the `EmailProvider.Acs` enum value and its
-validation, in a separate app PR (#1005b). This PR only provisions infrastructure.
+The Engineer owns `AcsEmailSender`, the `EmailProvider.Acs` enum value, its validation
+**and the architecture test** (Application must not reference `Azure.Communication.*`)
+in app PR **#1180**. This PR only provisions infrastructure.
 
 | Key | Values | Secret? |
 |---|---|---|
@@ -31,8 +32,14 @@ validation, in a separate app PR (#1005b). This PR only provisions infrastructur
     and ACS outcomes and errors map to `EmailSendResult`.
   - It's selected only through DI on `EmailProvider.Acs`, with config under `Email:Acs:*`.
   - This keeps the #1178 swap to a config change plus a new adapter.
-- **Order matters:** don't set `Email__Provider=Acs` anywhere until #1005b has merged,
-  or the host will fail startup on the unknown enum value.
+- **Gate: `Email__Provider=Acs` must not be set until PR #1180 has merged** with:
+  - (a) a deterministic idempotency key mapped to the ACS operation id
+  - (b) retry only on 429/5xx/transport errors, with bounded backoff and no re-send on an
+    ambiguous result
+  - (c) tenant-scoped send records (`ITenantScoped`, no `IgnoreQueryFilters`, PII masked)
+  - (d) the architecture test
+
+  Without #1180, the host also fails startup on the unknown enum value.
 
 ## Steps
 
@@ -52,7 +59,27 @@ validation, in a separate app PR (#1005b). This PR only provisions infrastructur
      logs there.
    - Turn on `enableAlerts=true` plus `actionGroupId` only after a separate OK. It adds
      failed/bounced and suppression-spike alerts.
-4. **Keys:** `disableLocalAuth: true` means access keys can't be used. Still keep
+4. **Before `enableAlerts=true` (verify table names):** diagnostics must be on and at
+   least one smoke send done (step 5). Then confirm in the live Log Analytics workspace
+   that both tables and the columns the alert queries use exist:
+
+   ```kusto
+   search * | where TimeGenerated > ago(1d) | distinct $table
+   | where $table in ("ACSEmailSendMailOperational", "ACSEmailStatusUpdateOperational")
+
+   ACSEmailStatusUpdateOperational
+   | where TimeGenerated > ago(1d)
+   | summarize count() by DeliveryStatus
+   ```
+
+   If a table or `DeliveryStatus` value doesn't match, fix the query in
+   `acs-email.bicep` before enabling the alerts.
+5. **Personal data:** the ACS log tables hold recipient email addresses. Before
+   `enableDiagnostics=true`, confirm the workspace's retention (target 30 days) and that
+   access is limited to platform admins. See the inventory row in
+   `docs/en/legal/personal-data-inventory.md` and
+   `docs/es-AR/legal/inventario-bases-datos-personales.md`.
+6. **Keys:** `disableLocalAuth: true` means access keys can't be used. Still keep
    Owner/Contributor on this RG limited to the platform admins.
 
 Cost, list price as of 2026-11-04, pay-per-use: $0.00025 per email plus $0.00012 per MB
@@ -86,6 +113,9 @@ Take the exact values from the portal ("Provision domains → Configure") or fro
 2. Re-apply the same parameters with `linkDomain=true`. This only changes parameters;
    don't edit the IaC.
 
+> ⚠️ **Once linked, keep `linkDomain=true` on every later re-apply.** Re-applying with
+> `false` (the example default) unlinks the domain and breaks sending.
+
 ### 4. Sending-limit increase (needs Gonzalo OK; draft only, not submitted)
 
 New resources start with low per-minute and per-hour quotas. As of 2026-11-04, Microsoft
@@ -102,7 +132,7 @@ handles quota requests during the retirement period case by case.
 
 ### 5. App rollout (needs Gonzalo OK)
 
-Only after #1005b has merged: set the contract above on the prod API Container App.
+Only after **PR #1180 has merged** (required step; see the gate above): set the contract above on the prod API Container App.
 Then send a smoke email to a team inbox and check the headers for SPF, DKIM and
 DMARC=pass.
 
@@ -117,5 +147,6 @@ DMARC=pass.
 
 ## Rollback
 
-Set `Email__Provider=Off`, which stops sends without a redeploy. Removing the resources
+Set `Email__Provider=Off`, which stops sends without a redeploy. To switch back to
+`Acs`, the #1180 gate above must still hold. Removing the resources
 is a separate, destructive step that needs Gonzalo's OK.

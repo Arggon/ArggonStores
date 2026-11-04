@@ -4,6 +4,8 @@
 # `az bicep` is on the agent. Never deploys; needs no Azure login.
 set -euo pipefail
 BICEP_VERSION="v0.48.1"
+# Official digest from the GitHub release asset (gh api repos/Azure/bicep/releases/tags/v0.48.1).
+BICEP_SHA256="b09ec25a9d376c1f8e33ede6ed22b587f915ad68488d5db77a6f9541748c7f6e"
 files=(infra/email/acs-email.bicep)
 
 if command -v bicep >/dev/null 2>&1; then
@@ -13,8 +15,14 @@ elif command -v az >/dev/null 2>&1 && az bicep version >/dev/null 2>&1; then
 else
   dir="${AGENT_TEMPDIRECTORY:-${TMPDIR:-/tmp}}/bicep-${BICEP_VERSION}"
   mkdir -p "$dir"
-  if [ ! -x "$dir/bicep" ]; then
-    curl -fsSL -o "$dir/bicep" "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+  if ! echo "${BICEP_SHA256}  $dir/bicep" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL -o "$dir/bicep.tmp" "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+    if ! echo "${BICEP_SHA256}  $dir/bicep.tmp" | sha256sum -c --status; then
+      rm -f "$dir/bicep.tmp"
+      echo "bicep ${BICEP_VERSION} checksum mismatch; refusing to run" >&2
+      exit 1
+    fi
+    mv "$dir/bicep.tmp" "$dir/bicep"
     chmod +x "$dir/bicep"
   fi
   run() { "$dir/bicep" build "$1" --stdout >/dev/null; "$dir/bicep" lint "$1"; }
