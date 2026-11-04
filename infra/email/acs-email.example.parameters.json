@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "enableAcsEmail": { "value": false },
+    "namePrefix": { "value": "arggonstores-prod" },
+    "customDomainName": { "value": "mail.example.com" },
+    "dataLocation": { "value": "Brazil" },
+    "apiPrincipalId": { "value": "" }
+  }
+}
