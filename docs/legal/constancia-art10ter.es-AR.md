@@ -15,19 +15,32 @@ notes: |
   antes de encender Billing:SelfServiceCancelEnabled en producción.
   El texto público debajo del cierre del front matter no debe incluir números
   de issue, TODOs, nombres internos de producto ni nombres de personas del equipo.
-channel_placeholder: |
-  Mientras el envío esté stubbeado, {{Channel}} se renderiza exactamente como:
-    Pendiente de envío
-  Cuando el correo transaccional esté cableado, {{Channel}} se renderiza como:
-    Correo electrónico a {{maskedEmail}}
-  ({{maskedEmail}} = dirección de la cuenta enmascarada, p. ej. m***@ejemplo.com).
+  El renderizador debe parsear y descartar este front matter; ningún token de
+  maintainers (status:, counsel_reviewed, MAINTAINER) debe llegar al consumidor.
+delivery_line: |
+  La fila «Medio de entrega de esta constancia» es CONDICIONAL.
+  Mientras el envío esté stubbeado: OMITIR la fila por completo.
+  El consumidor NUNCA debe ver el texto «Pendiente de envío» en la constancia
+  que recibe (ese valor, si se usa, queda solo en registros internos o previews).
+  Cuando hay canal real (p. ej. correo cableado): incluir la fila y renderizar
+    {{ChannelLabel}} a {{MaskedEmail}}
+  Ejemplo: ChannelLabel = "Correo electrónico", MaskedEmail = "m***@ejemplo.com".
+  Placeholders planos (sin anidamiento): {{ChannelLabel}} y {{MaskedEmail}} son
+  tokens independientes; no embeber un {{…}} dentro del valor de otro.
+kind_blocks: |
+  Usar los bloques {{#if KindIsBaja}} / {{#if KindIsArrepentimiento}} (o el
+  equivalente del motor de plantillas) para el párrafo de efecto. No mezclar
+  ambas redacciones en el mismo envío.
 placeholders:
-  - "{{Kind}} — Baja o Arrepentimiento"
+  - "{{Kind}} — Baja o Arrepentimiento (etiqueta visible)"
+  - "{{KindIsBaja}} / {{KindIsArrepentimiento}} — banderas booleanas para bloques"
   - "{{TramiteId}} — código de identificación del trámite"
   - "{{StoreName}} — nombre de la tienda"
   - "{{RequestedAt}} — dd/MM/yyyy HH:mm, hora Argentina (America/Argentina/Buenos_Aires)"
   - "{{DecidedAt}} — dd/MM/yyyy HH:mm, hora Argentina"
-  - "{{Channel}} — ver channel_placeholder"
+  - "{{HasDeliveryChannel}} — true solo cuando hay canal real; si false, omitir la fila"
+  - "{{ChannelLabel}} — etiqueta plana del canal (p. ej. Correo electrónico); omitir si stub"
+  - "{{MaskedEmail}} — dirección enmascarada; omitir si stub; nunca anidar dentro de otro token"
 ---
 
 # Constancia de {{Kind}}
@@ -43,11 +56,18 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 | Tienda | {{StoreName}} |
 | Pedido registrado | {{RequestedAt}} (hora Argentina) |
 | Trámite efectivizado | {{DecidedAt}} (hora Argentina) |
-| Medio de entrega de esta constancia | {{Channel}} |
+{{#if HasDeliveryChannel}}
+| Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
+{{/if}}
 
 ## Qué quedó registrado
 
-Confirmamos que recibimos tu pedido de **{{Kind}}** y que el trámite quedó iniciado bajo el código **{{TramiteId}}**.
+{{#if KindIsBaja}}
+Tu baja quedó registrada y tiene efecto desde **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
+{{/if}}
+{{#if KindIsArrepentimiento}}
+Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
+{{/if}}
 
 Conservá este código: te identifica ante nosotros si necesitás consultar el estado del trámite.
 
@@ -63,8 +83,8 @@ La solicitud se canaliza por el botón habilitado al efecto, conforme a la **Dis
 
 ## Cómo seguir
 
-Si tenés dudas sobre este trámite, respondé a este mensaje o ingresá a **Mi suscripción** con tu cuenta. Mencioná el código **{{TramiteId}}**.
+Si tenés dudas sobre este trámite, ingresá a **Mi suscripción** con tu cuenta y mencioná el código **{{TramiteId}}**.
 
 —
 Arggon Stores  
-Constancia automática · no responde a este pie
+Constancia automática · este mensaje no admite respuesta
