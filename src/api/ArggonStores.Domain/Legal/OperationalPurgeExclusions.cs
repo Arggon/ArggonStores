@@ -22,9 +22,8 @@ public static class OperationalPurgeExclusions
         "PlatformSubscriptionInvoices",
         "PlatformSubscriptionCreditNotes",
         "PlatformSubscriptionInvoiceAttempts",
-        "FiscalArchiveBillingCharges",
-        "FiscalArchiveBillingEvents",
-        "FiscalArchiveMpPayments",
+        // Other fiscal-archive DbSets stay on the retention archive path only
+        // (OperationalPurgeArchitectureTests allowlist); do not name them here.
     ];
 
     public static bool IsExcluded(string tableName) =>

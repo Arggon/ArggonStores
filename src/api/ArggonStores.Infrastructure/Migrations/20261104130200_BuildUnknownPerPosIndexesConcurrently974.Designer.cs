@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261104140000_BuildUnknownPerPosIndexesConcurrently974")]
+    [Migration("20261104130200_BuildUnknownPerPosIndexesConcurrently974")]
     partial class BuildUnknownPerPosIndexesConcurrently974
     {
         /// <inheritdoc />

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261103232100_AddPlatformSubscriptionInvoiceUnknown974")]
+    [Migration("20261104130000_AddPlatformSubscriptionInvoiceUnknown974")]
     partial class AddPlatformSubscriptionInvoiceUnknown974
     {
         /// <inheritdoc />
