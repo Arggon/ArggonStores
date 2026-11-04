@@ -21,7 +21,8 @@
 -- subscription_constancia_release_legal_hold / subscription_constancia_retention_audit
 -- (#745 B2; EXECUTE withheld from arggon_app until Legal enables release) (pinned
 -- search_path=pg_catalog, public[, pg_temp]; EXECUTE revoked from PUBLIC; owner must be
--- NOLOGIN except bootstrap superusers). mark_authorized helpers: EXECUTE to
+-- NOLOGIN except bootstrap superusers). Superuser DEFINER owners fail outside CI
+-- (session is_superuser=off); CI Testcontainers keep the explicit exemption. mark_authorized helpers: EXECUTE to
 -- arggon_app only. attempts_purge_expired / constancia release: EXECUTE deliberately
 -- withheld from arggon_app until Gonzalo/Legal enable them (flags stay off). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
@@ -271,7 +272,7 @@ BEGIN
     );
 
     -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
-    -- (local Testcontainers) are exempt so check-app-role still passes in CI.
+    -- (local Testcontainers) are exempt from the LOGIN check so CI still passes.
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER helper public.%I owner %I can LOGIN (must be NOLOGIN)', p.proname, mint_owner.rolname)
         FROM pg_proc p
@@ -292,6 +293,31 @@ BEGIN
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
+    );
+
+    -- #1196 Security P3: DEFINER must not be owned by a superuser outside CI.
+    -- Explicit CI exemption: when the session running this check is itself a bootstrap
+    -- superuser (Testcontainers / local), skip. Prod migrator is non-superuser → fails closed.
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER helper public.%I owner %I is a superuser (forbidden outside CI)', p.proname, mint_owner.rolname)
+        FROM pg_proc p
+        JOIN pg_roles mint_owner ON mint_owner.oid = p.proowner
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
+          )
+          AND mint_owner.rolsuper
+          AND current_setting('is_superuser') <> 'on'
     );
 
     -- Fail closed if the allowlisted mint is missing entirely once OperationalPurgeAuthorizations exists.

@@ -619,6 +619,67 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     [Fact]
+    public async Task DefinerOwner_Superuser_Fails_WhenCheckerIsNotSuperuser()
+    {
+        // #1196 Security P3: outside CI (is_superuser=off) a superuser DEFINER owner fails.
+        // CI exemption: when the checker session is a bootstrap superuser, the check is skipped.
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+
+        await ExecAsync(owner, "DROP ROLE IF EXISTS check_1196_nonsuper; CREATE ROLE check_1196_nonsuper NOLOGIN;");
+        try
+        {
+            // Baseline: checker is bootstrap superuser → passes (CI exemption).
+            await ExecAsync(owner, script);
+
+            await ExecAsync(owner, "SET ROLE check_1196_nonsuper;");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("is a superuser (forbidden outside CI)", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, "RESET ROLE;");
+            await ExecAsync(owner, "DROP ROLE IF EXISTS check_1196_nonsuper;");
+        }
+    }
+
+    [Fact]
+    public async Task AppLogin_SeesConstanciaAndAttemptPurgeDefinersOwnedByMint_NotApp()
+    {
+        // #1196: as arggon_app, confirm release/audit/attempt-purge DEFINERs exist, are not
+        // owned by arggon_app, and remain non-executable by the app (flags off).
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<bool>(app, """
+            SELECT bool_and(
+                       pg_get_userbyid(p.proowner) <> 'arggon_app'
+                       AND pg_get_userbyid(p.proowner) = (
+                           SELECT pg_get_userbyid(m.proowner)
+                           FROM pg_proc m
+                           WHERE m.pronamespace = 'public'::regnamespace
+                             AND m.prosecdef
+                             AND m.proname = 'purge_authorization_mint'
+                           LIMIT 1))
+            FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.prosecdef
+              AND p.proname IN (
+                  'subscription_constancia_release_legal_hold',
+                  'subscription_constancia_retention_audit',
+                  'platform_subscription_invoice_attempts_purge_expired',
+                  'platform_subscription_credit_note_attempts_purge_expired');
+            """));
+
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_function_privilege(current_user, 'public.subscription_constancia_release_legal_hold(uuid, text, uuid)', 'EXECUTE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
+    }
+
+    [Fact]
     public async Task MintFunction_Owner_IsNotAppRole_AndNologinUnlessSuperuser()
     {
         // Architect M3: owner must be NOLOGIN in prod; bootstrap superusers exempt in check-app-role.
