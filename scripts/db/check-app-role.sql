@@ -7,8 +7,8 @@
 --   * owns any table, view, sequence or function in the public schema, or the schema itself
 --   * is a member of the role that owns any of those objects
 --   * is a member of azure_pg_admin (Azure Flexible Server)
---   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; run
---     REVOKE CREATE ON SCHEMA public FROM PUBLIC there)
+--   * has CREATE on schema public (PG <= 14 grants it to PUBLIC by default; migrations
+--     REVOKE CREATE ON SCHEMA public FROM PUBLIC — this script also fails if PUBLIC retains CREATE)
 --   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
@@ -532,6 +532,18 @@ BEGIN
         END IF;
     END IF;
 
+    -- Architect H10: PUBLIC must not have CREATE on schema public (PG ≤ 14 default revoked in mig).
+    IF EXISTS (
+        SELECT 1
+        FROM pg_namespace n
+        CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+        WHERE n.nspname = 'public'
+          AND a.grantee = 0
+          AND a.privilege_type = 'CREATE'
+    ) THEN
+        problems := problems || ARRAY['PUBLIC must not have CREATE on schema public'];
+    END IF;
+
     -- #1187: CreatedXactId must be forced by an enabled BEFORE INSERT trigger on both attempt
     -- tables, so arggon_app cannot pre-seed a predicted xid that a later release would trust.
     problems := problems || ARRAY(
@@ -560,6 +572,50 @@ BEGIN
               AND p.proname = 'platform_subscription_attempt_force_created_xact_id'
         )
     );
+
+    -- #745 B2 / Security P3 / Reviewer: RetentionEvents CreatedXactId forced on BEFORE INSERT;
+    -- same guard must also cover BEFORE UPDATE + BEFORE DELETE (append-only).
+    problems := problems || ARRAY(
+        SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
+        FROM unnest(ARRAY['SubscriptionConstanciaRetentionEvents']) AS t(tbl)
+        WHERE EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = t.tbl
+              AND column_name = 'CreatedXactId'
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2   -- BEFORE
+              AND (tg.tgtype & 4) = 4   -- INSERT
+              AND (tg.tgtype & 1) = 1   -- FOR EACH ROW
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
+        )
+    );
+    IF to_regclass('public."SubscriptionConstanciaRetentionEvents"') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_trigger tg
+           JOIN pg_proc p ON p.oid = tg.tgfoid
+           WHERE tg.tgrelid = 'public."SubscriptionConstanciaRetentionEvents"'::regclass
+             AND NOT tg.tgisinternal
+             AND tg.tgenabled IN ('O', 'A')
+             AND (tg.tgtype & 2) = 2    -- BEFORE
+             AND (tg.tgtype & 8) = 8    -- DELETE
+             AND (tg.tgtype & 16) = 16  -- UPDATE
+             AND (tg.tgtype & 1) = 1    -- FOR EACH ROW
+             AND p.pronamespace = 'public'::regnamespace
+             AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
+       ) THEN
+        problems := problems || ARRAY[
+            'SubscriptionConstanciaRetentionEvents append-only BEFORE UPDATE/DELETE trigger missing or disabled'];
+    END IF;
 
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');

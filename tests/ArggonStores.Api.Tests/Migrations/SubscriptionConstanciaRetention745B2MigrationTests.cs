@@ -123,6 +123,55 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             var def = (string)(await cmd.ExecuteScalarAsync())!;
             Assert.Contains("""NEW."CreatedXactId" := pg_current_xact_id()""", def, StringComparison.Ordinal);
         }
+
+        // Security P3 / #1124/#1150: DEFINER owners match migrator-owned mint (or table owner);
+        // NOLOGIN unless bootstrap superuser (check-app-role).
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT bool_and(
+                       pg_get_userbyid(p.proowner) <> 'arggon_app'
+                       AND (NOT r.rolcanlogin OR r.rolsuper))
+            FROM pg_proc p
+            JOIN pg_roles r ON r.oid = p.proowner
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.prosecdef
+              AND p.proname IN (
+                  'subscription_constancia_release_legal_hold',
+                  'subscription_constancia_retention_audit');
+            """,
+            conn))
+        {
+            Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // Architect M4: contract keeps the insert-fill trigger for the rolling deploy window.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM pg_trigger
+            WHERE NOT tgisinternal
+              AND tgname = 'trg_subscription_constancia_retention_insert_fill';
+            """,
+            conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // Architect H10: PUBLIC lacks CREATE; migrator (current_user) still has CREATE.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT NOT EXISTS (
+                       SELECT 1
+                       FROM pg_namespace n
+                       CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+                       WHERE n.nspname = 'public'
+                         AND a.grantee = 0
+                         AND a.privilege_type = 'CREATE')
+                   AND has_schema_privilege(current_user, 'public', 'CREATE');
+            """,
+            conn))
+        {
+            Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
+        }
     }
 
     [Fact]
@@ -562,6 +611,84 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         Assert.False(row.LegalHold);
         await ctx.SaveChangesAsync();
         await tx.CommitAsync();
+    }
+
+    /// <summary>
+    /// Security P3: a ClearHold event committed in an earlier transaction must not satisfy the
+    /// freeze guard in a later transaction — app direct clear is rejected.
+    /// </summary>
+    [Fact]
+    public async Task AppRole_StaleCommittedClearHold_CannotClearInLaterTransaction()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        var actor = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        await EnsureAppLoginAsync();
+
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+
+            await using (var hold = new NpgsqlCommand(
+                """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
+                owner))
+            {
+                hold.Parameters.AddWithValue("id", liveId);
+                Assert.Equal(1, await hold.ExecuteNonQueryAsync());
+            }
+
+            // Committed ClearHold in txn 1 (via DEFINER release).
+            await using (var rel = new NpgsqlCommand(
+                """SELECT public.subscription_constancia_release_legal_hold(@id, 'Litigation', @actor);""",
+                owner))
+            {
+                rel.Parameters.AddWithValue("id", liveId);
+                rel.Parameters.AddWithValue("actor", actor);
+                await rel.ExecuteNonQueryAsync();
+            }
+
+            // Re-hold so a later clear attempt is meaningful.
+            await using (var rehold = new NpgsqlCommand(
+                """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
+                owner))
+            {
+                rehold.Parameters.AddWithValue("id", liveId);
+                Assert.Equal(1, await rehold.ExecuteNonQueryAsync());
+            }
+
+            await using (var cnt = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM "SubscriptionConstanciaRetentionEvents"
+                WHERE "ConstanciaId" = @id AND "Action" = 'ClearHold';
+                """,
+                owner))
+            {
+                cnt.Parameters.AddWithValue("id", liveId);
+                Assert.Equal(1L, (long)(await cnt.ExecuteScalarAsync())!);
+            }
+        }
+
+        // New transaction as arggon_app: stale ClearHold must not unlock the freeze guard.
+        await using var app = await OpenAsAppLoginAsync();
+        await using (var clear = new NpgsqlCommand(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;""",
+            app))
+        {
+            clear.Parameters.AddWithValue("id", liveId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await clear.ExecuteNonQueryAsync());
+            Assert.Contains("ClearHold", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """SELECT "LegalHold" FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+                owner);
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
+        }
     }
 
     private static async Task AssertDeleteBlockedAsync(NpgsqlConnection conn, Guid id)

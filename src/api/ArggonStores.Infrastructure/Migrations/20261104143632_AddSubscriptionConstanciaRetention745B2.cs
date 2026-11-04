@@ -9,7 +9,9 @@ namespace ArggonStores.Infrastructure.Migrations
     /// expand RetainUntil / LegalHold / DecidedAt / EffectiveAt on SubscriptionConstancias.
     /// Batched backfill (DecidedAt/EffectiveAt ≈ RequestedAt — documented approximation);
     /// CHECK RetainUntil &gt;= ART(CreatedAt)+5y NOT VALID→VALIDATE; IS NOT NULL CHECKs VALIDATED here;
-    /// SET NOT NULL + fill-trigger drop deferred to 20261104150000 (same database update as Expand; after #1180 145407 in sort order).
+    /// SET NOT NULL deferred to 20261104150000 (keeps insert-fill for rolling deploy; Architect M4); after #1180 145407 in sort order.
+    /// H10: REVOKE CREATE ON SCHEMA public FROM PUBLIC (idempotent; migrator re-GRANTed CREATE if needed).
+    /// DEFINER functions explicitly OWNER TO existing migrator-owned DEFINER role (#1124/#1150 / Security P3).
     /// column UPDATE grants (RetainUntil + LegalHold; SentAt dropped → #1180);
     /// BEFORE UPDATE freeze: LegalHold true→false requires same-txn ClearHold audit (CreatedXactId = pg_current_xact_id(), not xmin — QA/Architect H8 / Reviewer L-1);
     /// BEFORE DELETE (RetainUntil &lt; ART today AND NOT LegalHold AND StoreId present); BEFORE TRUNCATE raises;
@@ -498,6 +500,54 @@ namespace ArggonStores.Infrastructure.Migrations
                             FROM arggon_app;
                     END IF;
                 END $$;
+
+                -- Security P3 / #1124/#1150: pin DEFINER owner to the existing migrator-owned
+                -- DEFINER role (purge_authorization_mint), falling back to the constancias table owner.
+                -- check-app-role asserts that owner is NOLOGIN (bootstrap superusers exempt).
+                DO $owner$
+                DECLARE
+                    v_owner name;
+                BEGIN
+                    SELECT pg_get_userbyid(p.proowner) INTO v_owner
+                    FROM pg_proc p
+                    WHERE p.pronamespace = 'public'::regnamespace
+                      AND p.prosecdef
+                      AND p.proname = 'purge_authorization_mint'
+                    LIMIT 1;
+
+                    IF v_owner IS NULL THEN
+                        SELECT pg_get_userbyid(c.relowner) INTO v_owner
+                        FROM pg_class c
+                        WHERE c.oid = 'public."SubscriptionConstancias"'::regclass;
+                    END IF;
+
+                    IF v_owner IS NULL THEN
+                        RAISE EXCEPTION 'Could not resolve DEFINER owner role for retention functions';
+                    END IF;
+
+                    EXECUTE format(
+                        'ALTER FUNCTION public.subscription_constancia_retention_audit() OWNER TO %I',
+                        v_owner);
+                    EXECUTE format(
+                        'ALTER FUNCTION public.subscription_constancia_release_legal_hold(uuid, text, uuid) OWNER TO %I',
+                        v_owner);
+                END
+                $owner$;
+                """);
+
+            // Architect H10: idempotent REVOKE CREATE FROM PUBLIC (PG ≤ 14 default).
+            // Re-GRANT CREATE to the migrator when PUBLIC was their only path (d3 D09).
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
+                REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+                DO $h10$
+                BEGIN
+                    IF NOT has_schema_privilege(current_user, 'public', 'CREATE') THEN
+                        EXECUTE format('GRANT CREATE ON SCHEMA public TO %I', current_user);
+                    END IF;
+                END
+                $h10$;
                 """);
 
             // Indexes CONCURRENTLY on existing table.
@@ -539,8 +589,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull";
                 """);
 
-            // SET NOT NULL + drop insert-fill trigger → 20261104150000 (Architect M4; after #1180 145407).
-            // Columns stay nullable with validated IS NOT NULL CHECKs + fill trigger so old app instances survive.
+            // SET NOT NULL → 20261104150000 (Architect M4 keep fill; after #1180 145407).
+            // Columns stay nullable here with validated IS NOT NULL CHECKs + fill trigger so old app instances survive.
         }
 
         /// <inheritdoc />
@@ -626,6 +676,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
+            // H10 Down no-op: REVOKE CREATE ON SCHEMA public FROM PUBLIC is intentionally not restored.
             // Keep SubscriptionConstanciaRetentionEvents + guards (hold history must survive Down).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
