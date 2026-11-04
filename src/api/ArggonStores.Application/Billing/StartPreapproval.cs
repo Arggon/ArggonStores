@@ -99,60 +99,25 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         if (!TryResolveBackUrl(request.ReturnUrl, out var backUrl, out var backUrlError))
             return backUrlError!;
 
-        // Security P2-3: row lock before MP create so concurrent starts cannot orphan preapprovals.
-        return await _unitOfWork.ExecuteInTransactionAsync(
-            ct => CreateUnderLockAsync(storeId, backUrl, ct),
+        // Reviewer L5 / #1165 two-transaction: short lock → MP outside lock → short lock link.
+        var gate = await _unitOfWork.ExecuteInTransactionAsync(
+            ct => AssessStartAsync(storeId, ct),
             cancellationToken);
-    }
+        if (gate.EarlyExit is not null)
+            return gate.EarlyExit;
 
-    private async Task<StartPreapprovalResult> CreateUnderLockAsync(
-        Guid storeId,
-        string? backUrl,
-        CancellationToken cancellationToken)
-    {
-        var sub = await _subscriptions.GetTrackedByStoreIdForUpdateAsync(storeId, cancellationToken);
-        if (sub is null)
-            return new StartPreapprovalResult.NotFound("No hay una suscripción para esta tienda.");
-
-        // Active (or any status) with an existing preapproval → 409 (design §5.2 default).
-        if (!string.IsNullOrEmpty(sub.MpPreapprovalId))
-        {
-            return new StartPreapprovalResult.Conflict(
-                "preapproval_already_linked",
-                "Esta tienda ya tiene un medio de pago de suscripción vinculado.");
-        }
-
-        // Cancelled must re-enter Awaiting/BillingOnly before starting a new preapproval
-        // so gap clocks / access stay coherent (design §8).
-        if (sub.Status == SubscriptionStatus.Cancelled)
-        {
-            sub.EnterAwaitingPaymentMethodBillingOnly(_time.GetUtcNow().UtcDateTime);
-        }
-
-        var plan = await _plans.GetByIdAsync(sub.PlanId, cancellationToken);
-        if (plan is null)
-            return new StartPreapprovalResult.NotFound("No se encontró el plan de la suscripción.");
-
-        if (!string.Equals(plan.Currency, "ARS", StringComparison.Ordinal))
-        {
-            return new StartPreapprovalResult.BadRequest(
-                "plan_currency_unsupported",
-                "Solo se admiten planes en ARS.");
-        }
-
-        var idempotencyKey = $"preapproval:{sub.ExternalReference}";
         PlatformPreapprovalCreateResult created;
         try
         {
             created = await _platformMp.CreatePreapprovalAsync(
                 new PlatformPreapprovalCreateRequest(
-                    ExternalReference: sub.ExternalReference,
-                    AmountArs: plan.AmountArs,
+                    ExternalReference: gate.ExternalReference!,
+                    AmountArs: gate.AmountArs,
                     Currency: "ARS",
-                    Reason: $"ArggonStores — {plan.DisplayName}",
+                    Reason: gate.Reason!,
                     PayerEmail: null,
                     BackUrl: backUrl,
-                    IdempotencyKey: idempotencyKey),
+                    IdempotencyKey: gate.IdempotencyKey!),
                 cancellationToken);
         }
         catch (PlatformMercadoPagoUpstreamException ex) when (ex.RateLimited)
@@ -181,7 +146,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "Mercado Pago no devolvió un enlace de autorización. Probá de nuevo en unos minutos.");
         }
 
-        // Security P3: InitPoint host allowlist before returning to the client.
         if (!MercadoPagoInitPointValidator.IsAllowedInitPoint(created.InitPoint))
         {
             return new StartPreapprovalResult.BadRequest(
@@ -189,10 +153,84 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "Mercado Pago devolvió un enlace de checkout no permitido.");
         }
 
+        return await _unitOfWork.ExecuteInTransactionAsync(
+            ct => LinkCreatedPreapprovalAsync(storeId, created, ct),
+            cancellationToken);
+    }
+
+    private async Task<StartGate> AssessStartAsync(Guid storeId, CancellationToken cancellationToken)
+    {
+        var sub = await _subscriptions.GetTrackedByStoreIdForUpdateAsync(storeId, cancellationToken);
+        if (sub is null)
+        {
+            return StartGate.Exit(new StartPreapprovalResult.NotFound("No hay una suscripción para esta tienda."));
+        }
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var isResubscribe = false;
+        if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
+        {
+            isResubscribe = true;
+            var cleared = sub.ClearMpPreapprovalForResubscribe(now);
+            if (cleared is not null)
+                await _subscriptions.AddEventAsync(cleared, cancellationToken);
+            if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
+                sub.EnterAwaitingPaymentMethodBillingOnly(now);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        if (!string.IsNullOrEmpty(sub.MpPreapprovalId))
+        {
+            return StartGate.Exit(new StartPreapprovalResult.Conflict(
+                "preapproval_already_linked",
+                "Esta tienda ya tiene un medio de pago de suscripción vinculado."));
+        }
+
+        var plan = await _plans.GetByIdAsync(sub.PlanId, cancellationToken);
+        if (plan is null)
+            return StartGate.Exit(new StartPreapprovalResult.NotFound("No se encontró el plan de la suscripción."));
+
+        if (!string.Equals(plan.Currency, "ARS", StringComparison.Ordinal))
+        {
+            return StartGate.Exit(new StartPreapprovalResult.BadRequest(
+                "plan_currency_unsupported",
+                "Solo se admiten planes en ARS."));
+        }
+
+        var idempotencyKey = isResubscribe
+            ? $"preapproval:{sub.ExternalReference}:rs:{now:yyyyMMddHHmmssfff}"
+            : $"preapproval:{sub.ExternalReference}";
+
+        return new StartGate(
+            EarlyExit: null,
+            ExternalReference: sub.ExternalReference,
+            AmountArs: plan.AmountArs,
+            Reason: $"ArggonStores — {plan.DisplayName}",
+            IdempotencyKey: idempotencyKey);
+    }
+
+    private async Task<StartPreapprovalResult> LinkCreatedPreapprovalAsync(
+        Guid storeId,
+        PlatformPreapprovalCreateResult created,
+        CancellationToken cancellationToken)
+    {
+        var sub = await _subscriptions.GetTrackedByStoreIdForUpdateAsync(storeId, cancellationToken);
+        if (sub is null)
+            return new StartPreapprovalResult.NotFound("No hay una suscripción para esta tienda.");
+
+        if (!string.IsNullOrEmpty(sub.MpPreapprovalId)
+            && !string.Equals(sub.MpPreapprovalId, created.PreapprovalId, StringComparison.Ordinal))
+        {
+            return new StartPreapprovalResult.Conflict(
+                "preapproval_already_linked",
+                "Esta tienda ya tiene un medio de pago de suscripción vinculado.");
+        }
+
         var now = _time.GetUtcNow().UtcDateTime;
         try
         {
-            sub.LinkMpPreapproval(created.PreapprovalId, now);
+            if (string.IsNullOrEmpty(sub.MpPreapprovalId))
+                sub.LinkMpPreapproval(created.PreapprovalId, now);
         }
         catch (DomainValidationException ex)
         {
@@ -200,12 +238,22 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-
         return new StartPreapprovalResult.Ok(new StartPreapprovalResponseDto
         {
             InitPoint = created.InitPoint,
             PreapprovalId = created.PreapprovalId,
         });
+    }
+
+    private readonly record struct StartGate(
+        StartPreapprovalResult? EarlyExit,
+        string? ExternalReference,
+        decimal AmountArs,
+        string? Reason,
+        string? IdempotencyKey)
+    {
+        public static StartGate Exit(StartPreapprovalResult result) =>
+            new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
     }
 
     /// <summary>

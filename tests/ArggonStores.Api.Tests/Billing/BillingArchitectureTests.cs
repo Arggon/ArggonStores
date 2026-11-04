@@ -139,8 +139,39 @@ public class BillingArchitectureTests
         Assert.True(File.Exists(port));
         var text = File.ReadAllText(port);
         Assert.Contains("CreatePreapprovalAsync", text, StringComparison.Ordinal);
+        Assert.Contains("UpdatePreapprovalAmountAsync", text, StringComparison.Ordinal);
+        Assert.Contains("CancelPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetAuthorizedPaymentAsync", text, StringComparison.Ordinal);
         Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal); // no token params on port
+    }
+
+    [Fact]
+    public void SaleStoreVolumeSnapshotSource_FiltersByStoreId_AndSumsCompletedInSql()
+    {
+        var path = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Infrastructure", "Billing", "SaleStoreVolumeSnapshotSource.cs");
+        Assert.True(File.Exists(path), path);
+        var text = File.ReadAllText(path);
+        Assert.Contains("s.StoreId == storeId", text, StringComparison.Ordinal);
+        Assert.Contains("SumAsync", text, StringComparison.Ordinal);
+        Assert.Contains("SaleStatus.Completed", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToListAsync", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BandEvaluationProcessor_BindCheckAndIdempotencyBeforeAmountPut()
+    {
+        var path = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "BandEvaluationProcessor.cs");
+        Assert.True(File.Exists(path), path);
+        var text = File.ReadAllText(path);
+        Assert.Contains("TryValidatePreapprovalBind", text, StringComparison.Ordinal);
+        Assert.Contains("AmountPutIdempotencyKey", text, StringComparison.Ordinal);
+        Assert.Contains("MpAmountReconcileExhausted", text, StringComparison.Ordinal);
+        Assert.Contains("SetTestVolumeOverrideArs", text, StringComparison.Ordinal);
+
+        var iface = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "IBandEvaluationProcessor.cs");
+        var ifaceText = File.ReadAllText(iface);
+        Assert.DoesNotContain("volumeOverride", ifaceText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SetTestVolumeOverride", ifaceText, StringComparison.Ordinal);
     }
 }
