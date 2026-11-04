@@ -27,6 +27,22 @@ public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        // Hold a lease so another fixture's last release cannot dispose the shared container under us.
+        // xUnit skips DisposeAsync when InitializeAsync throws, so release on failure here.
+        SharedPostgreSqlContainer.Retain();
+        try
+        {
+            await SeedAsync();
+        }
+        catch
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+            throw;
+        }
+    }
+
+    private async Task SeedAsync()
+    {
         _connectionString = SharedPostgreSqlContainer.GetConnectionString(DatabaseName);
         await using var context = CreateContext();
         await context.Database.EnsureDeletedAsync();
@@ -41,9 +57,16 @@ public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var context = CreateContext();
+            await context.Database.EnsureDeletedAsync();
+        }
+        finally
+        {
+            await SharedPostgreSqlContainer.ReleaseAsync();
+        }
     }
 
     [Fact]
