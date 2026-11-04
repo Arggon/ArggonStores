@@ -18,6 +18,7 @@
 | Azure Container Apps | `*.brazilsouth.azurecontainerapps.io` | Brazil South |
 | Postgres geo-redundant backup | #940 / `prod-deploy-strategy.md` | **Off**. No geo-restore to South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; no PAN/CVV on own infra | Mercado Pago infrastructure |
+| ACS Email logs → Log Analytics (#1005, **not yet deployed**; only if `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Holds **recipient email addresses** + delivery status (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Region = the existing workspace's region (**must be confirmed as Brazil South, or another documented approved region, before enabling**). Retention: workspace retention, target **30 days** (**TODO:** confirm the workspace setting before enabling). Access: platform admins only (Log Analytics Reader on the workspace / RG); no app or Merchant access. ACS itself (Microsoft) becomes a sub-processor (DPA §A.6). |
 
 **TODO (infra):** confirm whether App Insights / Log Analytics or other Azure sinks retain PII outside Brazil South.
 
