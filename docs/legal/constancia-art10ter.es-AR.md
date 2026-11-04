@@ -55,14 +55,9 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 | Código de identificación | **{{TramiteId}}** |
 | Tienda | {{StoreName}} |
 | Pedido registrado | {{RequestedAt}} (hora Argentina) |
-{{#if IsRefundDecided}}
-| Trámite efectivizado | {{EffectiveAt}} (hora Argentina) |
-{{/if}}
-{{#if IsRefundPending}}
-| Trámite efectivizado | Pendiente de resolución |
-{{/if}}
-{{#if HasDeliveryChannel}}
-| Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
+{{#if IsRefundDecided}}| Trámite efectivizado | {{EffectiveAt}} (hora Argentina) |
+{{/if}}{{#if IsRefundPending}}| Trámite efectivizado | Pendiente de resolución |
+{{/if}}{{#if HasDeliveryChannel}}| Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
 {{/if}}
 
 ## Qué quedó registrado

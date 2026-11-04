@@ -247,4 +247,56 @@ public class LegalConstanciaTemplateRendererTests
         Assert.DoesNotContain("Pendiente de resolución (hora Argentina)", text, StringComparison.Ordinal);
     }
 
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Render_DatosDelTramiteTable_StaysContiguous_AllBranches(
+        bool isRefundDecided,
+        bool hasChannel)
+    {
+        // QA low: blank lines from {{#if}} break the markdown table so "Trámite efectivizado"
+        // and "Medio de entrega" render as loose paragraphs with literal pipes.
+        var model = BaseModel(
+            SubscriptionCancelReasons.Arrepentimiento,
+            hasChannel: hasChannel,
+            channelLabel: hasChannel ? "Correo electrónico" : null,
+            masked: hasChannel ? "m***@e***.com" : null,
+            isRefundDecided: isRefundDecided);
+        var text = _sut.Render(model);
+
+        var start = text.IndexOf("## Datos del trámite", StringComparison.Ordinal);
+        var end = text.IndexOf("## Qué quedó registrado", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var section = text[start..end].Replace("\r\n", "\n", StringComparison.Ordinal);
+        var lines = section.Split('\n');
+        var pipeIndices = new List<int>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].StartsWith('|'))
+                pipeIndices.Add(i);
+        }
+
+        Assert.True(pipeIndices.Count >= 4, "header + separator + Pedido + Trámite rows expected");
+        for (var i = 1; i < pipeIndices.Count; i++)
+            Assert.Equal(pipeIndices[i - 1] + 1, pipeIndices[i]);
+
+        Assert.Contains("| Pedido registrado |", text, StringComparison.Ordinal);
+        if (isRefundDecided)
+            Assert.Contains("| Trámite efectivizado | 03/11/2026 15:45 (hora Argentina) |", text, StringComparison.Ordinal);
+        else
+            Assert.Contains("| Trámite efectivizado | Pendiente de resolución |", text, StringComparison.Ordinal);
+
+        if (hasChannel)
+            Assert.Contains("| Medio de entrega de esta constancia | Correo electrónico a m***@e***.com |", text, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain("Medio de entrega de esta constancia", text, StringComparison.Ordinal);
+
+        // Loose pipe paragraphs would appear if a blank line split the table.
+        Assert.DoesNotContain("\n\n| Trámite efectivizado |", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n\n| Medio de entrega", section, StringComparison.Ordinal);
+    }
+
 }

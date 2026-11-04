@@ -92,43 +92,40 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default)
     {
-        // Reviewer M1: do not filter on the newest row's CreatedAt (that never ages out under H8
-        // retry keys). Over-fetch Failed rows, drop no-email, keep newest per base key; the
-        // delivery path anchors the 24h window + attempt cap to the first attempt.
-        // notBeforeUtc reserved for callers; exhaustion is marked terminal (retries-exhausted)
-        // on the delivery path so exhausted keys drop out of this list (QA Low / Security P3).
+        // QA MEDIUM / Reviewer L-1: pick newest row per (StoreId, baseKey) in SQL first, then
+        // drop bases whose newest is retries-exhausted, then LIMIT. Otherwise older Failed
+        // rows of exhausted keys fill the take budget and starve live retries.
+        // notBeforeUtc reserved for callers (window/cap enforced on the delivery path).
         _ = notBeforeUtc;
-        var rows = await _db.EmailSendRecords
-            .Where(r => r.MessageType == messageType
-                && r.Status == EmailSendRecord.StatusFailed
-                && (r.ErrorCode == null
-                    || (r.ErrorCode != "no-email" && r.ErrorCode != "retries-exhausted")))
-            .OrderByDescending(r => r.CreatedAt)
-            .ThenByDescending(r => r.Id)
-            .Take(Math.Max(take * 10, take))
+        if (take <= 0)
+            return Array.Empty<EmailSendRecord>();
+
+        const string noEmail = "no-email";
+        const string retriesExhausted = "retries-exhausted";
+        // regexp_replace strips trailing :retry-n so base keys match AcuseEmailTemplates.BaseKey.
+        return await _db.EmailSendRecords
+            .FromSqlInterpolated($"""
+                SELECT e."Id", e."StoreId", e."IdempotencyKey", e."MessageType", e."MaskedTo",
+                       e."Status", e."ProviderMessageId", e."ErrorCode", e."CreatedAt", e."UpdatedAt"
+                FROM (
+                    SELECT DISTINCT ON ("StoreId", regexp_replace("IdempotencyKey", ':retry-[0-9]+$', ''))
+                           "Id", "StoreId", "IdempotencyKey", "MessageType", "MaskedTo",
+                           "Status", "ProviderMessageId", "ErrorCode", "CreatedAt", "UpdatedAt"
+                    FROM "EmailSendRecords"
+                    WHERE "MessageType" = {messageType}
+                      AND "Status" = {EmailSendRecord.StatusFailed}
+                      AND ("ErrorCode" IS NULL OR "ErrorCode" <> {noEmail})
+                    ORDER BY "StoreId",
+                             regexp_replace("IdempotencyKey", ':retry-[0-9]+$', ''),
+                             "CreatedAt" DESC,
+                             "Id" DESC
+                ) e
+                WHERE e."ErrorCode" IS DISTINCT FROM {retriesExhausted}
+                ORDER BY e."CreatedAt" DESC, e."Id" DESC
+                LIMIT {take}
+                """)
+            .AsNoTracking()
             .ToListAsync(cancellationToken);
-
-        var newestPerBase = new List<EmailSendRecord>(take);
-        // Security P3: dedupe by (StoreId, baseKey), not base key alone.
-        var seen = new HashSet<(Guid StoreId, string Base)>();
-        foreach (var row in rows)
-        {
-            var bas = BaseKey(row.IdempotencyKey);
-            if (!seen.Add((row.StoreId, bas)))
-                continue;
-            newestPerBase.Add(row);
-            if (newestPerBase.Count >= take)
-                break;
-        }
-
-        return newestPerBase;
-    }
-
-    private static string BaseKey(string idempotencyKey)
-    {
-        const string marker = ":retry-";
-        var idx = idempotencyKey.LastIndexOf(marker, StringComparison.Ordinal);
-        return idx < 0 ? idempotencyKey : idempotencyKey[..idx];
     }
 
     public async Task<IReadOnlyList<EmailSendRecord>> ListUnknownWithoutOperationIdAsync(
