@@ -1528,9 +1528,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreatedAt");
 
-                    b.HasIndex("CreditNoteId")
-                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId");
-
                     b.HasIndex("LegalHold")
                         .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_LegalHold");
 

@@ -148,7 +148,7 @@ public class ArcaXmlSanitizerTests
     }
 
     [Fact]
-    public void Domain_RecordFeCompConsultar_MalformedLeavesColumnUnchanged()
+    public void Domain_RecordFeCompConsultar_Malformed_KeepsPreviousXml()
     {
         var now = DateTime.UtcNow;
         var fyEnd = new DateOnly(now.Year, 12, 31);
@@ -162,9 +162,24 @@ public class ArcaXmlSanitizerTests
         inv.MarkUnknown("timeout", now);
         inv.RecordFeCompConsultar("<ok/>", now);
         Assert.Contains("ok", inv.LastConsultResponseXml!, StringComparison.Ordinal);
+        var previous = inv.LastConsultResponseXml;
 
         inv.RecordFeCompConsultar("<!DOCTYPE x [<!ENTITY y SYSTEM 'file:///etc/passwd'>]><x>&y;</x>", now);
-        Assert.Null(inv.LastConsultResponseXml);
+        Assert.Equal(previous, inv.LastConsultResponseXml);
         Assert.NotNull(inv.LastConsultedAt);
+    }
+
+    [Fact]
+    public void SanitizeForStore_ProcessingInstruction_FailsClosed()
+    {
+        Assert.ThrowsAny<XmlException>(() =>
+            ArcaXmlSanitizer.SanitizeForStore("<?xi-include href='file:///etc/passwd'?><root/>"));
+    }
+
+    [Fact]
+    public void SanitizeForStore_EscapedTokenInAttribute_FailsClosed()
+    {
+        Assert.ThrowsAny<XmlException>(() =>
+            ArcaXmlSanitizer.SanitizeForStore("""<root note="&lt;Token&gt;x&lt;/Token&gt;"/>"""));
     }
 }

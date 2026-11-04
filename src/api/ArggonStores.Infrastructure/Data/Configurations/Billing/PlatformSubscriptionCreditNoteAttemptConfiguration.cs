@@ -40,8 +40,6 @@ public sealed class PlatformSubscriptionCreditNoteAttemptConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubCnAtt_CreditNote_AttemptKey");
 
-        entity.HasIndex(a => a.CreditNoteId)
-            .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId");
         entity.HasIndex(a => a.StoreId)
             .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_StoreId");
         entity.HasIndex(a => a.CreatedAt)

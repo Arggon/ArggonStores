@@ -15,6 +15,7 @@ public class UnknownReconcileXmlGuardTests
             NullLogger.Instance,
             "invoice:test");
         Assert.False(result.Unparseable);
+        Assert.False(result.KeptPrevious);
         Assert.Null(result.FailureReason);
         Assert.Contains("FECompConsultarResponse", result.SanitizedXml!, StringComparison.Ordinal);
     }
@@ -27,17 +28,23 @@ public class UnknownReconcileXmlGuardTests
             NullLogger.Instance,
             "invoice:truncated");
         Assert.True(result.Unparseable);
+        Assert.True(result.KeptPrevious);
         Assert.Null(result.SanitizedXml);
         Assert.Equal(PlatformSubscriptionInvoiceAttemptReason.WsfeUnparseable, result.FailureReason);
     }
 
     [Fact]
-    public void SanitizeOrRecordFailure_DtdInput_RecordsSafeFailure()
+    public void SanitizeOrKeepPrevious_DtdInput_KeepsPreviousXml()
     {
         var dtd = """<?xml version="1.0"?><!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]><root>&xxe;</root>""";
-        var result = UnknownReconcileXmlGuard.SanitizeOrRecordFailure(dtd, NullLogger.Instance, "invoice:dtd");
+        var result = UnknownReconcileXmlGuard.SanitizeOrKeepPrevious(
+            dtd,
+            previousXml: "<consultar-ok/>",
+            NullLogger.Instance,
+            "invoice:dtd");
         Assert.True(result.Unparseable);
-        Assert.Null(result.SanitizedXml);
+        Assert.True(result.KeptPrevious);
+        Assert.Equal("<consultar-ok/>", result.SanitizedXml);
         Assert.Equal(PlatformSubscriptionInvoiceAttemptReason.WsfeUnparseable, result.FailureReason);
     }
 

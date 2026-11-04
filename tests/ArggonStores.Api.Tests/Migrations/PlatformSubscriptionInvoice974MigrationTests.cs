@@ -64,7 +64,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
                      "IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil",
                      "AK_PlatformSubscriptionInvoices_Id_StoreId",
                      "AK_PlatformSubscriptionCreditNotes_Id_StoreId",
-                     "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId",
+                     "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId_StoreId",
                      "IX_PlatformSubscriptionCreditNoteAttempts_StoreId",
                      "UQ_PlatformSubCnAtt_CreditNote_AttemptKey",
                      "IX_PlatformSubscriptionCreditNoteAttempts_StoreId_RetainUntil",
@@ -1990,4 +1990,561 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
     }
+
+    [Fact]
+    public async Task Unknown974_Architect_M6a_NonRejectedNullOut_Blocked_InvoiceAndCreditNote()
+    {
+        // Nulling CbteNro while Status stays Requesting (1) must fail even with a same-txn attempt.
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var pay = $"pay-m6a-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "M6a974", "Addr", null, null, null, null, null, null, $"m6a974-{storeId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"m6a-{storeId:N}"[..20],
+            cuit: "20909090901",
+            legalName: "M6a Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 41,
+            automatedRecePointOfSale: 42,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-m6a-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        Guid creditNoteId;
+        using (tenant.RunAs(storeId, "test-974-m6a"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20909090901", "M6a SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 41, 6101, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+
+            inv.MarkAuthorized("CAE-M6A", DateOnly.FromDateTime(now.AddDays(10)), DateOnly.FromDateTime(now), null, null, now);
+            await ctx.SaveChangesAsync();
+
+            var nc = PlatformSubscriptionCreditNote.CreatePending(
+                storeId, inv.Id, issuer.Id, "Homologacion",
+                PlatformSubscriptionCreditNoteReason.Refund, 50m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            nc.AssignNumber(13, 41, 6102, now);
+            ctx.PlatformSubscriptionCreditNotes.Add(nc);
+            await ctx.SaveChangesAsync();
+            creditNoteId = nc.Id;
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        // Credit note still Requesting (Status=1, CbteNro=6102): null without Status=3 must fail.
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var ins = new NpgsqlCommand(
+                """
+                INSERT INTO "PlatformSubscriptionCreditNoteAttempts" (
+                    "Id", "StoreId", "CreditNoteId", "AttemptKey", "AttemptedCbteNro",
+                    "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+                VALUES (
+                    gen_random_uuid(), @store, @cn, 'm6a-cn-1', 6102,
+                    4, 4, @fy, @ret, false, now());
+                """, conn, tx))
+            {
+                ins.Parameters.AddWithValue("store", storeId);
+                ins.Parameters.AddWithValue("cn", creditNoteId);
+                ins.Parameters.AddWithValue("fy", fyEnd);
+                ins.Parameters.AddWithValue("ret", retain);
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            await using (var upd = new NpgsqlCommand(
+                """
+                UPDATE "PlatformSubscriptionCreditNotes"
+                   SET "CbteNro" = NULL
+                 WHERE "Id" = @id;
+                """, conn, (NpgsqlTransaction)tx))
+            {
+                upd.Parameters.AddWithValue("id", creditNoteId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
+                Assert.Equal("23514", ex.SqlState);
+                Assert.Contains("Rejected", ex.Message, StringComparison.OrdinalIgnoreCase);
+            }
+
+            await tx.RollbackAsync();
+        }
+
+        // Invoice Requesting path: create via domain then SQL-null without Status=3.
+        using (tenant.RunAs(storeId, "test-974-m6a-inv"))
+        {
+            ctx.ChangeTracker.Clear();
+            var pay2 = $"pay-m6ai-{storeId:N}"[..28];
+            var charge2 = SubscriptionCharge.CreateApproved(
+                storeId,
+                (await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId)).Id,
+                SubscriptionPlan.SeedIds.B0, 10m, pay2, now);
+            ctx.SubscriptionCharges.Add(charge2);
+            var hook2 = SubscriptionInvoiceHook.CreatePending(
+                storeId, charge2.StoreSubscriptionId, pay2, 10m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook2);
+            await ctx.SaveChangesAsync();
+            var inv2 = PlatformSubscriptionInvoice.CreatePending(
+                storeId, charge2.StoreSubscriptionId, charge2.Id, hook2.Id, pay2, issuer.Id, "Homologacion",
+                "80", "20909090901", "M6a2 SA", "Monotributo", 10m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv2.AssignNumber(11, 41, 6103, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv2);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv2.Id;
+        }
+
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var ins = new NpgsqlCommand(
+                """
+                INSERT INTO "PlatformSubscriptionInvoiceAttempts" (
+                    "Id", "StoreId", "InvoiceId", "AttemptKey", "AttemptedCbteNro",
+                    "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+                VALUES (
+                    gen_random_uuid(), @store, @inv, 'm6a-inv-1', 6103,
+                    4, 4, @fy, @ret, false, now());
+                """, conn, (NpgsqlTransaction)tx))
+            {
+                ins.Parameters.AddWithValue("store", storeId);
+                ins.Parameters.AddWithValue("inv", invoiceId);
+                ins.Parameters.AddWithValue("fy", fyEnd);
+                ins.Parameters.AddWithValue("ret", retain);
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            await using (var upd = new NpgsqlCommand(
+                """
+                UPDATE "PlatformSubscriptionInvoices"
+                   SET "CbteNro" = NULL
+                 WHERE "Id" = @id;
+                """, conn, (NpgsqlTransaction)tx))
+            {
+                upd.Parameters.AddWithValue("id", invoiceId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
+                Assert.Equal("23514", ex.SqlState);
+                Assert.Contains("Rejected", ex.Message, StringComparison.OrdinalIgnoreCase);
+            }
+
+            await tx.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Unknown974_Architect_M6b_OlderAttemptRow_DoesNotSatisfyRelease_InvoiceAndCreditNote()
+    {
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var pay = $"pay-m6b-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "M6b974", "Addr", null, null, null, null, null, null, $"m6b974-{storeId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"m6b-{storeId:N}"[..20],
+            cuit: "20808080801",
+            legalName: "M6b Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 43,
+            automatedRecePointOfSale: 44,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-m6b-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        Guid creditNoteId;
+        using (tenant.RunAs(storeId, "test-974-m6b"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20808080801", "M6b SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 43, 6201, now);
+            inv.MarkUnknown("timeout", now);
+            inv.RecordFeCompConsultar("<not-found/>", now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+
+            // Older matching attempt in a prior committed transaction.
+            ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, invoiceId, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(6201, "consult", 1), 6201,
+                PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased,
+                PlatformSubscriptionInvoiceAttemptReason.NeverReceived,
+                fyEnd, retain, now, consultResponseXml: "<not-found/>"));
+            await ctx.SaveChangesAsync();
+            // Leave invoice Unknown with a committed older attempt — release in a later txn must fail (M6b).
+        }
+
+        // Rebuild clean invoice+CN for CN M6b, and prove invoice older-row rejection via SQL.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        // Invoice still Unknown with older attempt committed — release in new txn must fail.
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var upd = new NpgsqlCommand(
+                """
+                UPDATE "PlatformSubscriptionInvoices"
+                   SET "Status" = 3, "CbteNro" = NULL, "Observations" = 'm6b-old'
+                 WHERE "Id" = @id;
+                """, conn, (NpgsqlTransaction)tx))
+            {
+                upd.Parameters.AddWithValue("id", invoiceId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
+                Assert.Equal("23514", ex.SqlState);
+                Assert.Contains("attempt", ex.Message, StringComparison.OrdinalIgnoreCase);
+            }
+            await tx.RollbackAsync();
+        }
+
+        using (tenant.RunAs(storeId, "test-974-m6b-cn"))
+        {
+            ctx.ChangeTracker.Clear();
+            var pay2 = $"pay-m6bc-{storeId:N}"[..28];
+            var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 80m, pay2, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay2, 80m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay2, issuer.Id, "Homologacion",
+                "80", "20808080801", "M6b CN SA", "Monotributo", 80m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 43, 6202, now);
+            inv.MarkAuthorized("CAE-M6BC", DateOnly.FromDateTime(now.AddDays(10)), DateOnly.FromDateTime(now), null, null, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+
+            var nc = PlatformSubscriptionCreditNote.CreatePending(
+                storeId, inv.Id, issuer.Id, "Homologacion",
+                PlatformSubscriptionCreditNoteReason.Refund, 80m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            nc.AssignNumber(13, 43, 6203, now);
+            nc.MarkUnknown("timeout", now);
+            nc.RecordFeCompConsultar("<not-found/>", now);
+            ctx.PlatformSubscriptionCreditNotes.Add(nc);
+            await ctx.SaveChangesAsync();
+            creditNoteId = nc.Id;
+
+            ctx.PlatformSubscriptionCreditNoteAttempts.Add(PlatformSubscriptionCreditNoteAttempt.Create(
+                storeId, creditNoteId, PlatformSubscriptionCreditNoteAttempt.BuildAttemptKey(6203, "consult", 1), 6203,
+                PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased,
+                PlatformSubscriptionInvoiceAttemptReason.NeverReceived,
+                fyEnd, retain, now, consultResponseXml: "<not-found/>"));
+            await ctx.SaveChangesAsync();
+        }
+
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var upd = new NpgsqlCommand(
+                """
+                UPDATE "PlatformSubscriptionCreditNotes"
+                   SET "Status" = 3, "CbteNro" = NULL, "Observations" = 'm6b-cn-old'
+                 WHERE "Id" = @id;
+                """, conn, (NpgsqlTransaction)tx))
+            {
+                upd.Parameters.AddWithValue("id", creditNoteId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
+                Assert.Equal("23514", ex.SqlState);
+                Assert.Contains("attempt", ex.Message, StringComparison.OrdinalIgnoreCase);
+            }
+            await tx.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Unknown974_Reviewer_L2_ReleaseInsideSavepoint_SucceedsWithCreatedXactId()
+    {
+        // H10/L2: CreatedXactId = pg_current_xact_id() so SAVEPOINT inserts still match.
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var pay = $"pay-l2-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "L2974", "Addr", null, null, null, null, null, null, $"l2974-{storeId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"l2-{storeId:N}"[..20],
+            cuit: "20707070701",
+            legalName: "L2 Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 45,
+            automatedRecePointOfSale: 46,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-l2-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-974-l2"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20707070701", "L2 SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 45, 6301, now);
+            inv.MarkUnknown("timeout", now);
+            inv.RecordFeCompConsultar("<not-found/>", now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var sp = new NpgsqlCommand("SAVEPOINT release_attempt;", conn, (NpgsqlTransaction)tx))
+            await sp.ExecuteNonQueryAsync();
+
+        await using (var ins = new NpgsqlCommand(
+            """
+            INSERT INTO "PlatformSubscriptionInvoiceAttempts" (
+                "Id", "StoreId", "InvoiceId", "AttemptKey", "AttemptedCbteNro",
+                "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+            VALUES (
+                gen_random_uuid(), @store, @inv, 'l2-savepoint-1', 6301,
+                2, 2, @fy, @ret, false, now());
+            """, conn, (NpgsqlTransaction)tx))
+        {
+            ins.Parameters.AddWithValue("store", storeId);
+            ins.Parameters.AddWithValue("inv", invoiceId);
+            ins.Parameters.AddWithValue("fy", fyEnd);
+            ins.Parameters.AddWithValue("ret", retain);
+            await ins.ExecuteNonQueryAsync();
+        }
+
+        await using (var upd = new NpgsqlCommand(
+            """
+            UPDATE "PlatformSubscriptionInvoices"
+               SET "Status" = 3, "CbteNro" = NULL, "Observations" = 'l2-savepoint'
+             WHERE "Id" = @id;
+            """, conn, (NpgsqlTransaction)tx))
+        {
+            upd.Parameters.AddWithValue("id", invoiceId);
+            // Must succeed: CreatedXactId matches top-level xid even inside SAVEPOINT.
+            Assert.Equal(1, await upd.ExecuteNonQueryAsync());
+        }
+
+        await tx.CommitAsync();
+    }
+
+    [Fact]
+    public async Task Unknown974_Reviewer_Le_RequestingNumberFreeze_AndStoreIdMismatch()
+    {
+        var now = DateTime.UtcNow;
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var storeId = Guid.NewGuid();
+        var otherStoreId = Guid.NewGuid();
+        var pay = $"pay-le-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "Le974", "Addr", null, null, null, null, null, null, $"le974-{storeId:N}"[..20], now));
+            seed.Stores.Add(new Store(
+                otherStoreId, "LeOther", "Addr", null, null, null, null, null, null, $"leo974-{otherStoreId:N}"[..20], now));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"le-{storeId:N}"[..20],
+            cuit: "20606060601",
+            legalName: "Le Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 47,
+            automatedRecePointOfSale: 48,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-974-le-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-974-le"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 100m, pay, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, pay, 100m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, pay, issuer.Id, "Homologacion",
+                "80", "20606060601", "Le SA", "Monotributo", 100m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(11, 47, 6401, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "PlatformSubscriptionInvoices" SET "PtoVta" = 99 WHERE "Id" = @id;""",
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal("27000", ex.SqlState);
+            Assert.Contains("immutable", ex.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "PlatformSubscriptionInvoices" SET "CbteNro" = 6402 WHERE "Id" = @id;""",
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", invoiceId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal("27000", ex.SqlState);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO "PlatformSubscriptionInvoiceAttempts" (
+                "Id", "StoreId", "InvoiceId", "AttemptKey", "AttemptedCbteNro",
+                "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+            VALUES (
+                gen_random_uuid(), @other, @inv, 'le-mismatch', 6401,
+                2, 2, @fy, @ret, false, now());
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("other", otherStoreId);
+            cmd.Parameters.AddWithValue("inv", invoiceId);
+            cmd.Parameters.AddWithValue("fy", fyEnd);
+            cmd.Parameters.AddWithValue("ret", retain);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal("23503", ex.SqlState);
+        }
+    }
+
+    [Fact]
+    public async Task Unknown974_Architect_H10_PgCurrentXactIdCast_WorksOnTestImage()
+    {
+        // Prod Azure Flexible Server is PG ≥15; Api.Tests use postgres:16 (same major family).
+        // pg_current_xact_id()::xid and xid8 DEFAULT are PG13+.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using (var ver = new NpgsqlCommand("SHOW server_version_num;", conn))
+        {
+            var v = int.Parse((string)(await ver.ExecuteScalarAsync())!);
+            Assert.True(v >= 150000, $"expected PG≥15, got {v}");
+        }
+
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT pg_current_xact_id()::xid AS top_xid,
+                   pg_typeof(pg_current_xact_id())::text AS xid8_type,
+                   pg_typeof(pg_current_xact_id()::xid)::text AS xid_type;
+            """,
+            conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal("xid8", reader.GetString(1));
+        Assert.Equal("xid", reader.GetString(2));
+    }
+
 }

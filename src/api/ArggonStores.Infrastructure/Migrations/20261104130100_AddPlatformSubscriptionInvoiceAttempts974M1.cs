@@ -125,30 +125,35 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $grant$;
 
-                -- Architect M6 / Reviewer L-b: Requesting(1) or Unknown(5) → Rejected with NULL CbteNro
-                -- requires a same-transaction attempt row whose AttemptedCbteNro equals the released N
-                -- and Outcome is NeverReceivedReleased(2) or RejectedClearR(4). xmin = pg_current_xact_id()::xid.
+                -- Architect M6a: ANY non-NULL→NULL CbteNro requires Status=Rejected(3) + same-txn attempt.
+                -- Architect M6 / Reviewer L-b: AttemptedCbteNro must equal released N; Outcome IN (2,4).
+                -- Reviewer L2 / Architect H10: compare CreatedXactId (= pg_current_xact_id() at INSERT)
+                -- not xmin, so EF savepoints / subtransactions still match the top-level xid.
+                -- Do not split attempt INSERT and release UPDATE across separate top-level transactions.
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_require_release_attempt()
                 RETURNS trigger
                 LANGUAGE plpgsql
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF OLD."Status" IN (1, 5) -- Requesting, Unknown
-                       AND OLD."CbteNro" IS NOT NULL
-                       AND NEW."CbteNro" IS NULL
-                       AND NEW."Status" = 3
-                       AND NOT EXISTS (
+                    IF OLD."CbteNro" IS NOT NULL
+                       AND NEW."CbteNro" IS NULL THEN
+                        IF NEW."Status" IS DISTINCT FROM 3 THEN
+                            RAISE EXCEPTION 'Nulling CbteNro is only allowed when Status becomes Rejected (3).'
+                                USING ERRCODE = '23514';
+                        END IF;
+                        IF NOT EXISTS (
                             SELECT 1
                               FROM public."PlatformSubscriptionInvoiceAttempts" a
                              WHERE a."InvoiceId" = NEW."Id"
                                AND a."StoreId" = NEW."StoreId"
                                AND a."AttemptedCbteNro" = OLD."CbteNro"
                                AND a."Outcome" IN (2, 4) -- NeverReceivedReleased, RejectedClearR
-                               AND a.xmin = (pg_current_xact_id())::xid
+                               AND a."CreatedXactId" = pg_current_xact_id()
                        ) THEN
-                        RAISE EXCEPTION 'Releasing CbteNro requires a same-transaction PlatformSubscriptionInvoiceAttempts audit row (matching AttemptedCbteNro; NeverReceivedReleased or RejectedClearR).'
-                            USING ERRCODE = '23514';
+                            RAISE EXCEPTION 'Releasing CbteNro requires a same-transaction PlatformSubscriptionInvoiceAttempts audit row (matching AttemptedCbteNro; NeverReceivedReleased or RejectedClearR).'
+                                USING ERRCODE = '23514';
+                        END IF;
                     END IF;
                     RETURN NEW;
                 END

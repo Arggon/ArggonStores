@@ -173,10 +173,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        // Reviewer L-c: malformed/truncated ARCA bodies must not crash reconcile — store null, keep consult stamp.
-        LastConsultResponseXml = ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized)
-            ? sanitized
-            : null;
+        // Security P3 / Reviewer L3: malformed/DTD/truncated bodies must not crash reconcile —
+        // keep the previous good LastConsultResponseXml (never overwrite with null).
+        if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
+            LastConsultResponseXml = sanitized;
         UpdatedAt = LastConsultedAt.Value;
     }
 

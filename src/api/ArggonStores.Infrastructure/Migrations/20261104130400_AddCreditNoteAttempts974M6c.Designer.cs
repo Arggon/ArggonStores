@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ArggonStores.Infrastructure.Migrations
 {
     [DbContext(typeof(PosDbContext))]
-    [Migration("20261104144320_AddCreditNoteAttempts974M6c")]
+    [Migration("20261104130400_AddCreditNoteAttempts974M6c")]
     partial class AddCreditNoteAttempts974M6c
     {
         /// <inheritdoc />
@@ -1530,9 +1530,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreatedAt");
-
-                    b.HasIndex("CreditNoteId")
-                        .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId");
 
                     b.HasIndex("LegalHold")
                         .HasDatabaseName("IX_PlatformSubscriptionCreditNoteAttempts_LegalHold");

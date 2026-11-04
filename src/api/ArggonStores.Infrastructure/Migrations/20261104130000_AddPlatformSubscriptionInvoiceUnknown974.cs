@@ -201,7 +201,21 @@ namespace ArggonStores.Infrastructure.Migrations
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF OLD."Status" = 2 THEN -- Authorized
+                    -- Reviewer L-e: once numbered, CbteNro/PtoVta freeze except audited release-to-NULL (→ Rejected).
+                    IF OLD."Status" = 1 THEN -- Requesting
+                        IF OLD."CbteNro" IS NOT NULL THEN
+                            IF NEW."PtoVta" IS DISTINCT FROM OLD."PtoVta"
+                               OR NEW."CbteTipo" IS DISTINCT FROM OLD."CbteTipo" THEN
+                                RAISE EXCEPTION 'Requesting PlatformSubscriptionInvoice PtoVta/CbteTipo are immutable once numbered.'
+                                    USING ERRCODE = '27000';
+                            END IF;
+                            IF NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
+                               AND NOT (NEW."Status" = 3 AND NEW."CbteNro" IS NULL) THEN
+                                RAISE EXCEPTION 'Requesting PlatformSubscriptionInvoice CbteNro may only be released on Rejected.'
+                                    USING ERRCODE = '27000';
+                            END IF;
+                        END IF;
+                    ELSIF OLD."Status" = 2 THEN -- Authorized
                         IF NEW."Status" IS DISTINCT FROM OLD."Status"
                            OR NEW."AmountArs" IS DISTINCT FROM OLD."AmountArs"
                            OR NEW."Cae" IS DISTINCT FROM OLD."Cae"
@@ -320,7 +334,21 @@ namespace ArggonStores.Infrastructure.Migrations
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF OLD."Status" = 2 THEN -- Authorized
+                    -- Reviewer L-e: once numbered, CbteNro/PtoVta freeze except audited release-to-NULL (→ Rejected).
+                    IF OLD."Status" = 1 THEN -- Requesting
+                        IF OLD."CbteNro" IS NOT NULL THEN
+                            IF NEW."PtoVta" IS DISTINCT FROM OLD."PtoVta"
+                               OR NEW."CbteTipo" IS DISTINCT FROM OLD."CbteTipo" THEN
+                                RAISE EXCEPTION 'Requesting PlatformSubscriptionCreditNote PtoVta/CbteTipo are immutable once numbered.'
+                                    USING ERRCODE = '27000';
+                            END IF;
+                            IF NEW."CbteNro" IS DISTINCT FROM OLD."CbteNro"
+                               AND NOT (NEW."Status" = 3 AND NEW."CbteNro" IS NULL) THEN
+                                RAISE EXCEPTION 'Requesting PlatformSubscriptionCreditNote CbteNro may only be released on Rejected.'
+                                    USING ERRCODE = '27000';
+                            END IF;
+                        END IF;
+                    ELSIF OLD."Status" = 2 THEN -- Authorized
                         IF NEW."Status" IS DISTINCT FROM OLD."Status"
                            OR NEW."AmountArs" IS DISTINCT FROM OLD."AmountArs"
                            OR NEW."Cae" IS DISTINCT FROM OLD."Cae"

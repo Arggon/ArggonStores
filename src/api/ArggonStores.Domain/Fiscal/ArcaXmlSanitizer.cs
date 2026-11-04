@@ -106,8 +106,18 @@ public static class ArcaXmlSanitizer
 
     private static void AssertNoResidualSecrets(XmlDocument doc)
     {
+        RejectProcessingInstructions(doc);
         if (ContainsSecretTags(doc.OuterXml) || ContainsSecretInDecodedText(doc))
             throw new XmlException("ARCA XML still contains WSAA Token/Sign after sanitization.");
+    }
+
+    /// <summary>Security P3: processing instructions are unexpected in ARCA bodies — fail closed.</summary>
+    private static void RejectProcessingInstructions(XmlNode node)
+    {
+        if (node.NodeType == XmlNodeType.ProcessingInstruction)
+            throw new XmlException("ARCA XML must not contain processing instructions.");
+        foreach (XmlNode child in node.ChildNodes)
+            RejectProcessingInstructions(child);
     }
 
     private static void RemoveSecrets(XmlNode node)
@@ -158,6 +168,17 @@ public static class ArcaXmlSanitizer
             if (!string.IsNullOrEmpty(node.Value))
                 yield return node.Value;
         }
+
+        // Security P3: also scan attribute values for escaped Token/Sign markup.
+        if (node.Attributes is not null)
+        {
+            foreach (XmlAttribute attr in node.Attributes)
+            {
+                if (!string.IsNullOrEmpty(attr.Value))
+                    yield return attr.Value;
+            }
+        }
+
         foreach (XmlNode child in node.ChildNodes)
         {
             foreach (var t in EnumerateTextLike(child))

@@ -11,6 +11,9 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Reviewer M1 / Architect H9: lock_timeout BEFORE ACCESS EXCLUSIVE on existing CN table.
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
             migrationBuilder.AddUniqueConstraint(
                 name: "AK_PlatformSubscriptionCreditNotes_Id_StoreId",
                 table: "PlatformSubscriptionCreditNotes",
@@ -62,11 +65,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "PlatformSubscriptionCreditNoteAttempts",
                 column: "CreatedAt");
 
-            migrationBuilder.CreateIndex(
-                name: "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId",
-                table: "PlatformSubscriptionCreditNoteAttempts",
-                column: "CreditNoteId");
-
+            // H9: drop redundant IX_CreditNoteId — covered by IX_CreditNoteId_StoreId + UQ AttemptKey.
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId_StoreId",
                 table: "PlatformSubscriptionCreditNoteAttempts",
@@ -93,10 +92,14 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "CreditNoteId", "AttemptKey" },
                 unique: true);
 
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
             migrationBuilder.Sql(
                 """
+                -- Reviewer L2 / Architect H10: top-level xid at INSERT (survives EF savepoints; xmin does not).
+                ALTER TABLE public."PlatformSubscriptionCreditNoteAttempts"
+                  ADD COLUMN "CreatedXactId" xid8 NOT NULL DEFAULT pg_current_xact_id();
+                COMMENT ON COLUMN public."PlatformSubscriptionCreditNoteAttempts"."CreatedXactId" IS
+                  'Top-level pg_current_xact_id() at INSERT. Release trigger matches this, not xmin, so savepoint/subtransaction inserts still satisfy same-txn audit.';
+
                 COMMENT ON TABLE public."PlatformSubscriptionCreditNoteAttempts" IS
                   'Append-only ARCA issue/consult audit for credit notes (#974 M6c). Excluded from 90-day store purge. Long purge only via DEFINER platform_subscription_credit_note_attempts_purge_expired (flags stay off).';
 
@@ -110,28 +113,32 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $grant$;
 
-                -- Architect M6c: credit-note release requires same-txn attempt with matching AttemptedCbteNro.
+                -- Architect M6a: ANY non-NULL→NULL CbteNro requires Status=Rejected(3) + same-txn attempt.
+                -- Reviewer L2 / Architect H10: CreatedXactId = pg_current_xact_id() (not xmin).
                 CREATE OR REPLACE FUNCTION public.platform_subscription_credit_note_require_release_attempt()
                 RETURNS trigger
                 LANGUAGE plpgsql
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF OLD."Status" IN (1, 5) -- Requesting, Unknown
-                       AND OLD."CbteNro" IS NOT NULL
-                       AND NEW."CbteNro" IS NULL
-                       AND NEW."Status" = 3
-                       AND NOT EXISTS (
+                    IF OLD."CbteNro" IS NOT NULL
+                       AND NEW."CbteNro" IS NULL THEN
+                        IF NEW."Status" IS DISTINCT FROM 3 THEN
+                            RAISE EXCEPTION 'Nulling credit-note CbteNro is only allowed when Status becomes Rejected (3).'
+                                USING ERRCODE = '23514';
+                        END IF;
+                        IF NOT EXISTS (
                             SELECT 1
                               FROM public."PlatformSubscriptionCreditNoteAttempts" a
                              WHERE a."CreditNoteId" = NEW."Id"
                                AND a."StoreId" = NEW."StoreId"
                                AND a."AttemptedCbteNro" = OLD."CbteNro"
                                AND a."Outcome" IN (2, 4)
-                               AND a.xmin = (pg_current_xact_id())::xid
+                               AND a."CreatedXactId" = pg_current_xact_id()
                        ) THEN
-                        RAISE EXCEPTION 'Releasing credit-note CbteNro requires a same-transaction PlatformSubscriptionCreditNoteAttempts audit row (matching AttemptedCbteNro; NeverReceivedReleased or RejectedClearR).'
-                            USING ERRCODE = '23514';
+                            RAISE EXCEPTION 'Releasing credit-note CbteNro requires a same-transaction PlatformSubscriptionCreditNoteAttempts audit row (matching AttemptedCbteNro; NeverReceivedReleased or RejectedClearR).'
+                                USING ERRCODE = '23514';
+                        END IF;
                     END IF;
                     RETURN NEW;
                 END
