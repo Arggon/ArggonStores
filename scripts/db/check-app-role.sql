@@ -436,6 +436,27 @@ BEGIN
                 c.col,
                 'UPDATE')
         );
+        -- #1197 Security P3: SentAt was dropped in #1181/#1180. Nested IF so
+        -- has_column_privilege is never called when the column is absent.
+        IF EXISTS (
+            SELECT 1
+            FROM pg_attribute a
+            JOIN pg_class rel ON rel.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = rel.relnamespace
+            WHERE n.nspname = 'public'
+              AND rel.relname = 'SubscriptionConstancias'
+              AND a.attname = 'SentAt'
+              AND NOT a.attisdropped
+              AND a.attnum > 0
+        ) THEN
+            IF has_column_privilege(
+                'arggon_app',
+                'public."SubscriptionConstancias"',
+                'SentAt',
+                'UPDATE') THEN
+                problems := problems || ARRAY['arggon_app must not UPDATE SubscriptionConstancias.SentAt'];
+            END IF;
+        END IF;
         IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE') THEN
             problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.RetainUntil'];
         END IF;
@@ -532,7 +553,8 @@ BEGIN
         END IF;
     END IF;
 
-    -- Architect H10: PUBLIC must not have CREATE on schema public (PG ≤ 14 default revoked in mig).
+    -- Architect H10 / #1197: PUBLIC must not have CREATE on schema public (revoked in #1181 mig).
+    -- Post-deploy read-only confirm on managed Postgres: scripts/db/verify-revoke-create-public.sql
     IF EXISTS (
         SELECT 1
         FROM pg_namespace n
