@@ -101,6 +101,19 @@ No afirmamos cuál de esas opciones es la correcta ante ARCA: eso lo definís vo
 
 ---
 
+
+---
+
+## 7. Pregunta abierta — abogado (retención constancia / #745 B2)
+
+**Audience:** abogado matriculado (counsel). Contador: FYI only (distinct from fiscal archive 10y / brief A1).
+
+**Pregunta:** ¿Las **constancias** de baja / arrepentimiento (Ley 24.240 art. 10 ter) y los pedidos de cancelación asociados deben retenerse **5 años** (hipótesis de trabajo alineada al **CCyC art. 2560**) o **3 años** (**Ley 24.240 art. 50**)? ¿Desde qué hito se computa el plazo (decisión / fin de relación comercial / otro)?
+
+**Contexto provisional de producto** (no es norma): `RetainUntil` tentativo a 5 años; `LegalHold` de tienda bloquea el purge; el purge operativo de tienda **conserva** cancel requests + constancias; las **Notes** POS siguen el purge a **90 días**; las constancias entran en el **export** del comercio. Board: `task-745-b2-constancia-retention-purge` (bloqueado a merge de #1175).
+
+**OK abogado (§7):** ______________________  Fecha: __________  Plazo elegido: 5y / 3y / otro: __________  Hito de cómputo: __________
+
 ## Cierre
 
 Brief completo con preguntas A/B (y contexto comercial en **§C**: claves de reconcilación, bandas B0–B4, liquidación ~10 días, fee MP 4,49%+IVA): `docs/billing/contador-brief-974.md`.  
