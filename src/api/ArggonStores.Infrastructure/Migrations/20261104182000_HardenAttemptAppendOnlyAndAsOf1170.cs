@@ -8,9 +8,12 @@ namespace ArggonStores.Infrastructure.Migrations
     /// Security follow-up on attempt tables at #1181 merge <c>c49328a8</c> / Data L2+L4 from #1170:
     /// (1) BEFORE UPDATE + BEFORE TRUNCATE guards so attempts are append-only outside DEFINER purge;
     /// (2) purge DEFINER rejects <c>p_as_of</c> after ART today. Flags stay off.
-    /// LegalHold is insert-only (Create takes legalHold); post-insert flip needs a new DEFINER
-    /// (out of scope — see migrate-before-deploy). Must apply after #1196 ownership pin so
-    /// CREATE OR REPLACE keeps the mint owner. Optional Token/Sign XML CHECK skipped — see PR body.
+    /// LegalHold is insert-only (Create takes legalHold). BEFORE UPDATE also blocks DEFINER
+    /// callers, so a future post-insert hold needs a trigger exemption (or non-UPDATE design),
+    /// not only a new DEFINER — see migrate-before-deploy. Must apply after #1196 ownership pin;
+    /// CREATE OR REPLACE by a non-member of the mint owner is refused (fails safely). User
+    /// triggers skip under session_replication_role=replica (bootstrap/tests only). Optional
+    /// Token/Sign XML CHECK skipped — see PR body.
     /// </summary>
     public partial class HardenAttemptAppendOnlyAndAsOf1170 : Migration
     {

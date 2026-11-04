@@ -339,7 +339,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
 
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        await ExecAsync(owner, script);
+        await ExecCheckAppRoleAsync(owner, script);
 
         var tableOwner = await ScalarAsync<string>(owner, "SELECT pg_get_userbyid(relowner)::text FROM pg_class WHERE relname = 'Stores';");
         var elevated = login + "_owner";
@@ -417,7 +417,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN IN ROLE arggon_app;");
         try
         {
-            await ExecAsync(owner, script);
+            await ExecCheckAppRoleAsync(owner, script);
             await ExecAsync(owner, string.Format(setup, login));
             var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
             Assert.Contains(expected, ex.MessageText);
@@ -619,6 +619,217 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     [Fact]
+    public async Task DefinerOwner_Superuser_Fails_OutsideCi_AndSuperuserSessionRefusedWithoutCi()
+    {
+        // #1196: arggon.check_ci=1 is the only exemption. Superuser session without it fails loudly.
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+
+        await ExecAsync(owner, "DROP ROLE IF EXISTS check_1196_nonsuper; CREATE ROLE check_1196_nonsuper NOLOGIN;");
+        try
+        {
+            await DisableCheckAppRoleCiAsync(owner);
+            var refuse = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("refuse to run as superuser outside CI", refuse.MessageText, StringComparison.Ordinal);
+
+            await ExecCheckAppRoleAsync(owner, script);
+
+            await DisableCheckAppRoleCiAsync(owner);
+            await ExecAsync(owner, "SET ROLE check_1196_nonsuper;");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("is a superuser (forbidden outside CI)", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, "RESET ROLE;");
+            await EnableCheckAppRoleCiAsync(owner);
+            await ExecAsync(owner, "DROP ROLE IF EXISTS check_1196_nonsuper;");
+        }
+    }
+
+    [Fact]
+    public async Task OwnerPinPreflight_Fails_WhenAttemptGrantsLackSelectOrUpdate()
+    {
+        // #1196 QA MEDIUM: DELETE alone is not enough (purge needs SELECT + UPDATE + DELETE).
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+
+        const string pinSql =
+            """
+            DO $owner$
+            DECLARE
+                v_owner name;
+                v_owner_oid oid;
+                v_ok boolean;
+                v_mint regprocedure;
+            BEGIN
+                v_mint := to_regprocedure(
+                    'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)');
+                IF v_mint IS NULL OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_mint) THEN
+                    RAISE EXCEPTION
+                        '#1196: purge_authorization_mint DEFINER owner is missing; refusing silent fallback'
+                        USING ERRCODE = 'P0001';
+                END IF;
+                SELECT pg_get_userbyid(p.proowner), p.proowner
+                  INTO v_owner, v_owner_oid
+                FROM pg_proc p
+                WHERE p.oid = v_mint;
+
+                IF to_regclass('public."PlatformSubscriptionInvoiceAttempts"') IS NOT NULL THEN
+                    SELECT (c.relowner = v_owner_oid)
+                        OR (
+                            has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT')
+                            AND has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'UPDATE')
+                            AND has_table_privilege(v_owner, 'public."PlatformSubscriptionInvoiceAttempts"', 'DELETE')
+                        )
+                      INTO v_ok
+                    FROM pg_class c
+                    WHERE c.oid = 'public."PlatformSubscriptionInvoiceAttempts"'::regclass;
+
+                    IF NOT COALESCE(v_ok, false) THEN
+                        RAISE EXCEPTION
+                            '#1196: DEFINER owner % lacks SELECT/UPDATE/DELETE on PlatformSubscriptionInvoiceAttempts (would 42501 at runtime)',
+                            v_owner
+                            USING ERRCODE = '42501';
+                    END IF;
+                END IF;
+            END
+            $owner$;
+            """;
+
+        await using var tx = await owner.BeginTransactionAsync();
+        try
+        {
+            await ExecAsync(owner,
+                """
+                DROP ROLE IF EXISTS qa1196_grant_only;
+                CREATE ROLE qa1196_grant_only NOLOGIN;
+                GRANT DELETE ON TABLE public."PlatformSubscriptionInvoiceAttempts" TO qa1196_grant_only;
+                GRANT DELETE ON TABLE public."PlatformSubscriptionCreditNoteAttempts" TO qa1196_grant_only;
+                ALTER FUNCTION public.purge_authorization_mint(uuid, text, text, text, bigint, text, text, uuid)
+                    OWNER TO qa1196_grant_only;
+                """);
+
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, pinSql));
+            Assert.Equal("42501", ex.SqlState);
+            Assert.Contains("SELECT/UPDATE/DELETE", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await tx.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task OwnerPinPreflight_Fails_WhenMintMissing_AndIgnoresDecoyOverload()
+    {
+        // #1196 QA LOW: exact signature; decoy overload must not be chosen.
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+
+        await using var tx = await owner.BeginTransactionAsync();
+        try
+        {
+            await ExecAsync(owner,
+                """
+                CREATE OR REPLACE FUNCTION public.purge_authorization_mint(p_decoy int)
+                RETURNS int
+                LANGUAGE plpgsql
+                SECURITY DEFINER
+                SET search_path = pg_catalog, public
+                AS $fn$ BEGIN RETURN p_decoy; END $fn$;
+                DROP ROLE IF EXISTS qa1196_decoy_owner;
+                CREATE ROLE qa1196_decoy_owner NOLOGIN;
+                ALTER FUNCTION public.purge_authorization_mint(int) OWNER TO qa1196_decoy_owner;
+                """);
+
+            // Real mint still present → pin uses signature, not the decoy owner.
+            await ExecAsync(owner,
+                """
+                DO $owner$
+                DECLARE
+                    v_owner name;
+                    v_owner_oid oid;
+                    v_mint regprocedure;
+                BEGIN
+                    v_mint := to_regprocedure(
+                        'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)');
+                    IF v_mint IS NULL OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_mint) THEN
+                        RAISE EXCEPTION 'missing' USING ERRCODE = 'P0001';
+                    END IF;
+                    SELECT pg_get_userbyid(p.proowner), p.proowner INTO v_owner, v_owner_oid
+                    FROM pg_proc p WHERE p.oid = v_mint;
+                    IF v_owner = 'qa1196_decoy_owner' THEN
+                        RAISE EXCEPTION 'decoy owner selected';
+                    END IF;
+                END
+                $owner$;
+                """);
+
+            await ExecAsync(owner,
+                """
+                DROP FUNCTION public.purge_authorization_mint(uuid, text, text, text, bigint, text, text, uuid);
+                """);
+
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner,
+                """
+                DO $owner$
+                DECLARE
+                    v_mint regprocedure;
+                BEGIN
+                    v_mint := to_regprocedure(
+                        'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)');
+                    IF v_mint IS NULL OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_mint) THEN
+                        RAISE EXCEPTION
+                            '#1196: purge_authorization_mint DEFINER owner is missing; refusing silent fallback'
+                            USING ERRCODE = 'P0001';
+                    END IF;
+                END
+                $owner$;
+                """));
+            Assert.Equal("P0001", ex.SqlState);
+            Assert.Contains("missing", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await tx.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AppLogin_SeesConstanciaAndAttemptPurgeDefinersOwnedByMint_NotApp()
+    {
+        // #1196: as arggon_app, confirm release/audit/attempt-purge DEFINERs exist, are not
+        // owned by arggon_app, and remain non-executable by the app (flags off).
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<bool>(app, """
+            SELECT bool_and(
+                       pg_get_userbyid(p.proowner) <> 'arggon_app'
+                       AND pg_get_userbyid(p.proowner) = pg_get_userbyid(
+                           (SELECT proowner FROM pg_proc
+                            WHERE oid = to_regprocedure(
+                                'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'))))
+            FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.prosecdef
+              AND p.proname IN (
+                  'subscription_constancia_release_legal_hold',
+                  'subscription_constancia_retention_audit',
+                  'platform_subscription_invoice_attempts_purge_expired',
+                  'platform_subscription_credit_note_attempts_purge_expired');
+            """));
+
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_function_privilege(current_user, 'public.subscription_constancia_release_legal_hold(uuid, text, uuid)', 'EXECUTE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
+    }
+
+    [Fact]
     public async Task MintFunction_Owner_IsNotAppRole_AndNologinUnlessSuperuser()
     {
         // Architect M3: owner must be NOLOGIN in prod; bootstrap superusers exempt in check-app-role.
@@ -629,9 +840,8 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
               AND (NOT r.rolcanlogin OR r.rolsuper)
             FROM pg_proc p
             JOIN pg_roles r ON r.oid = p.proowner
-            WHERE p.pronamespace = 'public'::regnamespace
-              AND p.proname = 'purge_authorization_mint'
-              AND p.prosecdef;
+            WHERE p.oid = to_regprocedure(
+                'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)');
             """));
     }
 
@@ -754,6 +964,19 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync();
         return connection;
+    }
+
+    /// <summary>#1196: CI exemption for check-app-role when the session is a bootstrap superuser.</summary>
+    private static async Task EnableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
+        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '1', false);");
+
+    private static async Task DisableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
+        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '', false);");
+
+    private static async Task ExecCheckAppRoleAsync(NpgsqlConnection connection, string script)
+    {
+        await EnableCheckAppRoleCiAsync(connection);
+        await ExecAsync(connection, script);
     }
 
     private static async Task ExecAsync(NpgsqlConnection connection, string sql)
