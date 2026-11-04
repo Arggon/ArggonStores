@@ -45,6 +45,9 @@ in app PR **#1180**. This PR only provisions infrastructure.
 
 ### 1. Deploy the Bicep, phase 1 (needs Gonzalo OK)
 
+**Step 1 deploy pack (prepared, NOT run, needs Gonzalo OK):** exact commands, parameter
+values, DNS records and cost estimate are in [`acs-email-deploy-pack.md`](./acs-email-deploy-pack.md).
+
 1. **Access:** grant the operator **time-bound (PIM/JIT) User Access Administrator**
    scoped to the target RG. It's needed to create the custom role and its assignment.
    Don't use standing Owner.
