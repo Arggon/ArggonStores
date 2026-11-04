@@ -16,6 +16,7 @@ public static class EmailServiceCollectionExtensions
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailProviderEnvironmentValidator>();
+        services.AddSingleton<IValidateOptions<EmailOptions>, ConstanciaEmailDeliveryProviderValidator>();
         services.AddOptions<EmailOptions>().ValidateOnStart();
 
         services.AddSingleton<ISmtpClientFactory, SystemNetSmtpClientFactory>();

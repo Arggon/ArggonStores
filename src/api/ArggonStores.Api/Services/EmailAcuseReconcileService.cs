@@ -72,7 +72,10 @@ public sealed class EmailAcuseReconcileService : BackgroundService
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {
-            _logger.LogError(ex, "Acuse reconcile sweep failed");
+            _logger.LogError(
+                "Acuse reconcile sweep failed exceptionType={ExceptionType} exceptionCode={ExceptionCode}",
+                ex.GetType().FullName,
+                (ex.Data["SqlState"] ?? ex.HResult).ToString());
         }
     }
 }

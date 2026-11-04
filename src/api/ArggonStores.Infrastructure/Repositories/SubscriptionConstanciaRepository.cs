@@ -43,12 +43,14 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         // Unknown (and Failed) deliveries still appear until a Delivered row exists.
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
         var delivered = SubscriptionConstanciaDelivery.OutcomeDelivered;
+        var constanciaMsg = SubscriptionConstanciaDelivery.MessageTypeConstancia;
         var query =
             from c in _db.SubscriptionConstancias.AsNoTracking()
             where c.DueByAt <= nowUtc
                   && !_db.SubscriptionConstanciaDeliveries.Any(d =>
                       d.ConstanciaId == c.Id
                       && d.StoreId == c.StoreId
+                      && d.MessageType == constanciaMsg
                       && d.Outcome == delivered)
                   && !_db.StoreSubscriptionEvents.Any(e =>
                       e.StoreSubscriptionId == c.StoreSubscriptionId

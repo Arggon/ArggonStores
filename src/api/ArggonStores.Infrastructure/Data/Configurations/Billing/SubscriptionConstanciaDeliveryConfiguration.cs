@@ -17,11 +17,15 @@ public sealed class SubscriptionConstanciaDeliveryConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstanciaDeliveries_Outcome",
                 $"\"Outcome\" IN ('{SubscriptionConstanciaDelivery.OutcomeDelivered}','{SubscriptionConstanciaDelivery.OutcomeUnknown}','{SubscriptionConstanciaDelivery.OutcomeFailed}')");
+            t.HasCheckConstraint(
+                "CK_SubscriptionConstanciaDeliveries_MessageType",
+                $"\"MessageType\" IN ('{SubscriptionConstanciaDelivery.MessageTypeAcuse}','{SubscriptionConstanciaDelivery.MessageTypeConstancia}')");
         });
         entity.HasKey(e => e.Id);
 
         entity.Property(e => e.Channel).IsRequired().HasMaxLength(SubscriptionConstanciaDelivery.ChannelMaxLength);
         entity.Property(e => e.Outcome).IsRequired().HasMaxLength(SubscriptionConstanciaDelivery.OutcomeMaxLength);
+        entity.Property(e => e.MessageType).IsRequired().HasMaxLength(SubscriptionConstanciaDelivery.MessageTypeMaxLength);
         entity.Property(e => e.OccurredAt).IsRequired();
 
         entity.HasOne<SubscriptionConstancia>()
@@ -42,8 +46,8 @@ public sealed class SubscriptionConstanciaDeliveryConfiguration
             .HasForeignKey(e => e.EmailSendRecordId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Sweep exclusion: at most one Delivered per constancia (NOT EXISTS support).
-        entity.HasIndex(e => new { e.ConstanciaId, e.StoreId })
+        // At most one Delivered per (constancia, store, message type) — acuse ≠ constancia.
+        entity.HasIndex(e => new { e.ConstanciaId, e.StoreId, e.MessageType })
             .IsUnique()
             .HasFilter("\"Outcome\" = 'Delivered'")
             .HasDatabaseName("UQ_SubscriptionConstanciaDeliveries_Delivered");

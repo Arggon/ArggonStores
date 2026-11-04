@@ -9,7 +9,7 @@ namespace ArggonStores.Application.Billing.Constancia;
 
 /// <summary>
 /// Reviewer M1 / Legal item 3: within 24h, re-poll Unknown ACS operations (no re-send)
-/// and retry Failed / no-email acuse sends under the same idempotency key.
+/// and retry Failed / no-email acuse sends under a new idempotency key (Architect H8).
 /// </summary>
 public interface IEmailAcuseReconcileTracker
 {
@@ -83,7 +83,9 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                     var constancia = await FindConstanciaForKeyAsync(record.IdempotencyKey, cancellationToken)
                         .ConfigureAwait(false);
                     if (constancia is not null
-                        && !await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken)
+                        && !await _deliveries.HasDeliveredAsync(
+                                constancia.Id, constancia.StoreId,
+                                SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
                             .ConfigureAwait(false))
                     {
                         var row = SubscriptionConstanciaDelivery.Create(
@@ -92,9 +94,9 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                             SubscriptionConstanciaDelivery.ChannelEmail,
                             SubscriptionConstanciaDelivery.OutcomeDelivered,
                             now,
+                            SubscriptionConstanciaDelivery.MessageTypeAcuse,
                             record.Id);
-                        await _deliveries.AddAsync(row, cancellationToken).ConfigureAwait(false);
-                        await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                        await _deliveries.TryAddAsync(row, cancellationToken).ConfigureAwait(false);
                     }
 
                     touched++;
@@ -102,12 +104,25 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                 }
                 else if (!probe.Ambiguous && !string.IsNullOrWhiteSpace(probe.Error))
                 {
-                    // Terminal ACS failure on the prior operation — mark Failed for retry path.
                     record.ApplyOutcome(EmailSendRecord.StatusFailed, now, record.ProviderMessageId, "acs-failed");
                     await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     touched++;
                 }
-                // Still ambiguous: leave Unknown; do not re-send.
+            }
+        }
+
+        // Reviewer N2 / optional QA: Unknown with no operation id → mark Failed so retry path picks them up.
+        var stranded = await _sends.ListUnknownWithoutOperationIdAsync(
+            EmailConstanciaDelivery.MessageType, notBefore, take: 100, cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var record in stranded)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using (_tenant.RunAs(record.StoreId, "email-acuse-24h-reconcile-store"))
+            {
+                record.ApplyOutcome(EmailSendRecord.StatusFailed, now, null, "start-failed");
+                await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                touched++;
             }
         }
 
@@ -115,20 +130,32 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             EmailConstanciaDelivery.MessageType, notBefore, take: 100, cancellationToken)
             .ConfigureAwait(false);
 
+        var retriedTramites = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in failed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var constancia = await FindConstanciaForKeyAsync(record.IdempotencyKey, cancellationToken)
-                .ConfigureAwait(false);
-            if (constancia is null)
+            if (!AcuseEmailTemplates.TryParseTramiteId(record.IdempotencyKey, out var tramiteKey))
                 continue;
-            if (await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken)
-                    .ConfigureAwait(false))
-                continue;
+            if (!retriedTramites.Add(tramiteKey))
+                continue; // one retry attempt per tramite per sweep
 
-            // DeliverAsync re-enters with same idempotency key (ACS Repeatability-Request-ID).
-            await _delivery.DeliverAsync(constancia, cancellationToken).ConfigureAwait(false);
-            touched++;
+            // Reviewer L-n1: Failed-retry under RunAs(store), matching Unknown loop / ADR-0008.
+            using (_tenant.RunAs(record.StoreId, "email-acuse-24h-retry-store"))
+            {
+                var constancia = await FindConstanciaForKeyAsync(record.IdempotencyKey, cancellationToken)
+                    .ConfigureAwait(false);
+                if (constancia is null)
+                    continue;
+                if (await _deliveries.HasDeliveredAsync(
+                        constancia.Id, constancia.StoreId,
+                        SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
+                        .ConfigureAwait(false))
+                    continue;
+
+                // DeliverAsync derives a new …:retry-{n} key (Architect H8).
+                await _delivery.DeliverAsync(constancia, cancellationToken).ConfigureAwait(false);
+                touched++;
+            }
         }
 
         if (touched > 0)
@@ -145,11 +172,8 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
         string idempotencyKey,
         CancellationToken cancellationToken)
     {
-        // acuse:{tramiteId}:{kind}
-        var parts = idempotencyKey.Split(':', 3, StringSplitOptions.TrimEntries);
-        if (parts.Length < 2)
+        if (!AcuseEmailTemplates.TryParseTramiteId(idempotencyKey, out var tramiteId))
             return null;
-        var tramiteId = parts[1];
         return await _constancias.FindByTramiteIdAsync(tramiteId, cancellationToken).ConfigureAwait(false);
     }
 }

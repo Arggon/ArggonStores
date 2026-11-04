@@ -79,7 +79,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             var current = await _constancias.FindByTramiteIdAsync(row.TramiteId, ct);
                             if (current is null
                                 || current.DueByAt > now
-                                || await _deliveries.HasDeliveredAsync(current.Id, current.StoreId, ct))
+                                || await _deliveries.HasDeliveredAsync(current.Id, current.StoreId, SubscriptionConstanciaDelivery.MessageTypeConstancia, ct))
                                 return false;
 
                             var already = await _subscriptions.HasEventWithReasonAsync(

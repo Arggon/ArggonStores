@@ -2868,6 +2868,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid?>("EmailSendRecordId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2885,7 +2890,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreId");
 
-                    b.HasIndex("ConstanciaId", "StoreId")
+                    b.HasIndex("ConstanciaId", "StoreId", "MessageType")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstanciaDeliveries_Delivered")
                         .HasFilter("\"Outcome\" = 'Delivered'");
@@ -2898,6 +2903,8 @@ namespace ArggonStores.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_MessageType", "\"MessageType\" IN ('Acuse','Constancia')");
                         });
                 });
 

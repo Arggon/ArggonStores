@@ -74,9 +74,10 @@ public sealed class AcsEmailSender : IEmailSender, IEmailOperationStatusProbe
                     _logger.LogWarning(
                         "ACS email retryable failure attempt={Attempt} code={Code} To={To} MessageType={MessageType}",
                         attempt + 1,
-                        fail.ErrorCode,
+                        EmailMetrics.BoundErrorCode(fail.ErrorCode),
                         EmailLogRedaction.MaskEmail(message.To),
                         messageType);
+                    EmailMetrics.RecordRetried(messageType, fail.ErrorCode);
                     await Task.Delay(Backoffs[attempt], cancellationToken).ConfigureAwait(false);
                     continue;
 

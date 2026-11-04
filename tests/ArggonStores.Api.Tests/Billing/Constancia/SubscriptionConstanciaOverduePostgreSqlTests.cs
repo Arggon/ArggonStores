@@ -215,10 +215,12 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
 
             seed.SubscriptionConstanciaDeliveries.Add(SubscriptionConstanciaDelivery.Create(
                 deliveredRow.Id, storeD, SubscriptionConstanciaDelivery.ChannelEmail,
-                SubscriptionConstanciaDelivery.OutcomeDelivered, now.AddHours(-1)));
+                SubscriptionConstanciaDelivery.OutcomeDelivered, now.AddHours(-1),
+                SubscriptionConstanciaDelivery.MessageTypeConstancia));
             seed.SubscriptionConstanciaDeliveries.Add(SubscriptionConstanciaDelivery.Create(
                 unknownRow.Id, storeU, SubscriptionConstanciaDelivery.ChannelEmail,
-                SubscriptionConstanciaDelivery.OutcomeUnknown, now.AddHours(-1)));
+                SubscriptionConstanciaDelivery.OutcomeUnknown, now.AddHours(-1),
+                SubscriptionConstanciaDelivery.MessageTypeConstancia));
             await seed.SaveChangesAsync();
         }
 
@@ -235,6 +237,60 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
         Assert.Single(listed);
         Assert.Equal(unknownRow.Id, listed[0].Id);
         Assert.DoesNotContain(listed, r => r.Id == deliveredRow.Id);
+    }
+
+    [Fact]
+    public async Task ListOverduePending_DeliveredAcuse_DoesNotHideOverdueConstancia()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+
+        var now = DateTime.Parse("2026-11-04T18:00:00Z").ToUniversalTime();
+        var storeId = Guid.Parse("f1005b00-0000-4000-8000-00000000000c");
+
+        SubscriptionConstancia row;
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(storeId, "AcuseOnly", "1 A", null, null, null, null, null, null, "c1005b-a", now));
+            await seed.SaveChangesAsync();
+
+            var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
+            sub.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
+            sub.CancelByBaja(now.AddHours(-80));
+            seed.StoreSubscriptions.Add(sub);
+            await seed.SaveChangesAsync();
+
+            var req = SubscriptionCancellationRequest.Create(
+                storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-ACUSE-ONLY", now.AddHours(-80), null, null, null);
+            seed.SubscriptionCancellationRequests.Add(req);
+            await seed.SaveChangesAsync();
+
+            row = SubscriptionConstancia.Create(
+                storeId, sub.Id, req.Id, SubscriptionCancelReasons.Baja, req.TramiteId,
+                requestedAtUtc: req.RequestedAt, contentBody: "placeholder-a", templateKey: "placeholder/v1",
+                createdAtUtc: req.RequestedAt);
+            seed.SubscriptionConstancias.Add(row);
+            await seed.SaveChangesAsync();
+
+            // Legal 1: Delivered acuse must NOT satisfy the 72h Constancia sweep.
+            seed.SubscriptionConstanciaDeliveries.Add(SubscriptionConstanciaDelivery.Create(
+                row.Id, storeId, SubscriptionConstanciaDelivery.ChannelEmail,
+                SubscriptionConstanciaDelivery.OutcomeDelivered, now.AddHours(-1),
+                SubscriptionConstanciaDelivery.MessageTypeAcuse));
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        var constanciaRepo = new SubscriptionConstanciaRepository(ctx);
+
+        List<SubscriptionConstancia> listed;
+        using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
+        {
+            listed = (await constanciaRepo.ListOverduePendingAsync(now, afterId: null, take: 100)).ToList();
+        }
+
+        Assert.Contains(listed, r => r.Id == row.Id);
     }
 
     private async Task EnsurePlanAsync()

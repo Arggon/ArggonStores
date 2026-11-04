@@ -101,7 +101,8 @@ public class SubscriptionConstanciaTests
         var at = requested.AddHours(1);
         var delivery = SubscriptionConstanciaDelivery.Create(
             row.Id, row.StoreId, SubscriptionConstanciaDelivery.ChannelEmail,
-            SubscriptionConstanciaDelivery.OutcomeDelivered, at, emailSendRecordId: Guid.NewGuid());
+            SubscriptionConstanciaDelivery.OutcomeDelivered, at,
+            SubscriptionConstanciaDelivery.MessageTypeAcuse, emailSendRecordId: Guid.NewGuid());
 
         Assert.Equal(SubscriptionConstanciaDelivery.OutcomeDelivered, delivery.Outcome);
         Assert.Equal(SubscriptionConstanciaDelivery.ChannelEmail, delivery.Channel);
@@ -118,7 +119,8 @@ public class SubscriptionConstanciaTests
         var at = DateTime.Parse("2026-11-03T15:30:00Z").ToUniversalTime();
         var delivery = SubscriptionConstanciaDelivery.Create(
             Guid.NewGuid(), StoreId, SubscriptionConstanciaDelivery.ChannelEmail,
-            SubscriptionConstanciaDelivery.OutcomeUnknown, at);
+            SubscriptionConstanciaDelivery.OutcomeUnknown, at,
+            SubscriptionConstanciaDelivery.MessageTypeAcuse);
 
         Assert.Equal(SubscriptionConstanciaDelivery.OutcomeUnknown, delivery.Outcome);
         Assert.Null(delivery.EmailSendRecordId);

@@ -165,6 +165,8 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
         Assert.Contains("PaymentTransaction", filtered);
         Assert.Contains("SubscriptionCancellationRequest", filtered);
         Assert.Contains("SubscriptionConstancia", filtered);
+        Assert.Contains("SubscriptionConstanciaDelivery", filtered);
+        Assert.Contains("EmailSendRecord", filtered);
         Assert.Contains("PlatformSubscriptionInvoice", filtered);
         Assert.Contains("PlatformSubscriptionCreditNote", filtered);
 
@@ -178,6 +180,34 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
         {
             var et = ctx.Model.GetEntityTypes().Single(e => e.ClrType.Name == exempt);
             Assert.False(et.GetDeclaredQueryFilters().Any(), $"{exempt} must not have a tenant HasQueryFilter");
+        }
+    }
+
+
+    [Fact]
+    public async Task EmailSendRecords_AsStoreA_HideStoreB()
+    {
+        // Architect H4
+        var tenant = NewTenant();
+        await using var ctx = _fixture.CreateContext(tenant);
+        var now = DateTime.UtcNow;
+
+        using (tenant.RunAsPlatform("seed-email-h4"))
+        {
+            ctx.EmailSendRecords.Add(EmailSendRecord.Create(
+                StoreAId, "acuse:tramite-a:baja", "acuse-cancelacion", "a***@x.com",
+                EmailSendRecord.StatusSucceeded, now, "op-a"));
+            ctx.EmailSendRecords.Add(EmailSendRecord.Create(
+                StoreBId, "acuse:tramite-b:baja", "acuse-cancelacion", "b***@x.com",
+                EmailSendRecord.StatusSucceeded, now, "op-b"));
+            await ctx.SaveChangesAsync();
+        }
+
+        using (tenant.RunAs(StoreAId, "read-email-a"))
+        {
+            Assert.Equal(1, await ctx.EmailSendRecords.CountAsync());
+            Assert.Equal(StoreAId, (await ctx.EmailSendRecords.SingleAsync()).StoreId);
+            Assert.Empty(await ctx.EmailSendRecords.Where(r => r.StoreId == StoreBId).ToListAsync());
         }
     }
 

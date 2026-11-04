@@ -12,9 +12,12 @@ namespace ArggonStores.Application.Billing.Constancia;
 /// B1 cancel acuse email delivery (#1005b / Legal).
 /// Click path sends the acuse only (Disp. 954 art. 5) — not the art. 10 ter constancia.
 /// Gated by <see cref="BillingOptions.ConstanciaEmailDeliveryEnabled"/> (default off).
-/// Idempotent per <c>acuse:{tramiteId}:{kind}</c>; Unknown is reconciled by probe (no re-send);
-/// Failed / no-email retries within 24h under the same key.
-/// Delivery outcomes are append-only <see cref="SubscriptionConstanciaDelivery"/> rows.
+/// Idempotent per <c>acuse:{tramiteId}:{kind}</c>; Failed retries use a new
+/// <c>…:retry-{n}</c> key (Architect H8). Unknown with an operation id is reconciled by probe
+/// (no re-send); Unknown without one is treated as Failed for retry (Reviewer N2).
+/// Delivery outcomes are append-only <see cref="SubscriptionConstanciaDelivery"/> rows
+/// with <see cref="SubscriptionConstanciaDelivery.MessageTypeAcuse"/>.
+/// Art. 10 ter constancia email stays blocked by <see cref="ConstanciaArt10TerEmailGate"/>.
 /// </summary>
 public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 {
@@ -63,7 +66,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         if (!_billing.ConstanciaEmailDeliveryEnabled)
             return;
 
-        // Tenant-scoped writes: elevate to the constancia's store for the delivery unit of work.
         using (_tenant.RunAs(constancia.StoreId, "constancia-acuse-email-deliver"))
         {
             await DeliverCoreAsync(constancia, cancellationToken).ConfigureAwait(false);
@@ -72,14 +74,18 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
     private async Task DeliverCoreAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken)
     {
-        if (await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken)
+        if (await _deliveries.HasDeliveredAsync(
+                constancia.Id, constancia.StoreId, SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
                 .ConfigureAwait(false))
             return;
 
         var store = await _stores.GetByIdAsync(constancia.StoreId, cancellationToken).ConfigureAwait(false);
         var to = store?.Email?.Trim();
         var now = _time.GetUtcNow().UtcDateTime;
-        var idempotencyKey = IdempotencyKeyFor(constancia.TramiteId, constancia.Kind);
+        var baseKey = IdempotencyKeyFor(constancia.TramiteId, constancia.Kind);
+
+        var latest = await _sendRecords.FindLatestForKeyPrefixAsync(
+            constancia.StoreId, baseKey, cancellationToken).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(to) || !to.Contains('@', StringComparison.Ordinal))
         {
@@ -89,12 +95,29 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 constancia.Id,
                 constancia.Kind);
 
-            // Legal item 3: record Failed so the 24h retry sweep can pick it up if email appears.
+            var attempt = NextAttemptAfter(latest);
+            var key = AcuseEmailTemplates.IdempotencyKeyFor(constancia.TramiteId, constancia.Kind, attempt);
+            var existingForKey = attempt == 0 ? latest : null;
+            if (attempt > 0)
+            {
+                existingForKey = await _sendRecords.FindByIdempotencyKeyAsync(
+                    constancia.StoreId, key, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (latest is { Status: EmailSendRecord.StatusFailed }
+                && now - latest.CreatedAt > RetryWindow)
+            {
+                _logger.LogError(
+                    "Acuse email retry window elapsed (no-email) store={StoreId} constanciaId={ConstanciaId}",
+                    constancia.StoreId,
+                    constancia.Id);
+                return;
+            }
+
             var failedId = await PersistSendAsync(
-                existing: await _sendRecords.FindByIdempotencyKeyAsync(
-                    constancia.StoreId, idempotencyKey, cancellationToken).ConfigureAwait(false),
+                existingForKey,
                 constancia.StoreId,
-                idempotencyKey,
+                key,
                 maskedTo: "(no-email)",
                 EmailSendRecord.StatusFailed,
                 now,
@@ -111,27 +134,24 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-        var existing = await _sendRecords.FindByIdempotencyKeyAsync(
-            constancia.StoreId, idempotencyKey, cancellationToken).ConfigureAwait(false);
-
-        if (existing is { Status: EmailSendRecord.StatusSucceeded })
+        if (latest is { Status: EmailSendRecord.StatusSucceeded })
         {
             await TryAddDeliveryAsync(
                 constancia,
                 SubscriptionConstanciaDelivery.OutcomeDelivered,
-                existing.Id,
+                latest.Id,
                 now,
                 cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        if (existing is { Status: EmailSendRecord.StatusUnknown })
+        if (latest is { Status: EmailSendRecord.StatusUnknown }
+            && !string.IsNullOrWhiteSpace(latest.ProviderMessageId))
         {
-            // Do not re-send — Reviewer M1 reconcile polls the operation id instead.
             await TryAddDeliveryAsync(
                 constancia,
                 SubscriptionConstanciaDelivery.OutcomeUnknown,
-                existing.Id,
+                latest.Id,
                 now,
                 cancellationToken).ConfigureAwait(false);
             _logger.LogError(
@@ -142,17 +162,34 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-        // Failed within window: allow retry with the same idempotency key (ACS Repeatability-Request-ID).
-        if (existing is { Status: EmailSendRecord.StatusFailed }
-            && now - existing.CreatedAt > RetryWindow)
+        // Failed, or Unknown without operation id (start-failed): new idempotency key (H8 / N2).
+        var retryAttempt = 0;
+        if (latest is not null)
         {
-            _logger.LogError(
-                "Acuse email retry window elapsed store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
-                constancia.StoreId,
-                constancia.Id,
-                constancia.Kind);
-            return;
+            if (now - latest.CreatedAt > RetryWindow)
+            {
+                _logger.LogError(
+                    "Acuse email retry window elapsed store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+                    constancia.StoreId,
+                    constancia.Id,
+                    constancia.Kind);
+                return;
+            }
+
+            if (latest.Status is EmailSendRecord.StatusFailed
+                || (latest.Status == EmailSendRecord.StatusUnknown
+                    && string.IsNullOrWhiteSpace(latest.ProviderMessageId)))
+            {
+                retryAttempt = NextAttemptAfter(latest);
+            }
         }
+
+        var idempotencyKey = AcuseEmailTemplates.IdempotencyKeyFor(
+            constancia.TramiteId, constancia.Kind, retryAttempt);
+        var existing = retryAttempt == 0
+            ? latest
+            : await _sendRecords.FindByIdempotencyKeyAsync(
+                constancia.StoreId, idempotencyKey, cancellationToken).ConfigureAwait(false);
 
         var masked = EmailAddressMasking.Mask(to);
         var storeName = store?.Name ?? string.Empty;
@@ -237,7 +274,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             EmailSendRecord.StatusFailed,
             now,
             result.ProviderMessageId,
-            errorCode: "send-failed",
+            errorCode: string.IsNullOrWhiteSpace(result.Error) ? "send-failed" : result.Error!,
             cancellationToken).ConfigureAwait(false);
         await TryAddDeliveryAsync(
             constancia,
@@ -246,10 +283,18 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             now,
             cancellationToken).ConfigureAwait(false);
         _logger.LogError(
-            "Acuse email failed store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+            "Acuse email failed store={StoreId} constanciaId={ConstanciaId} kind={Kind} code={Code}",
             constancia.StoreId,
             constancia.Id,
-            constancia.Kind);
+            constancia.Kind,
+            EmailMetrics.BoundErrorCode(result.Error));
+    }
+
+    private static int NextAttemptAfter(EmailSendRecord? latest)
+    {
+        if (latest is null)
+            return 0;
+        return AcuseEmailTemplates.ParseRetryAttempt(latest.IdempotencyKey) + 1;
     }
 
     private async Task TryAddDeliveryAsync(
@@ -260,11 +305,13 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         CancellationToken cancellationToken)
     {
         if (outcome == SubscriptionConstanciaDelivery.OutcomeDelivered
-            && await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken)
+            && await _deliveries.HasDeliveredAsync(
+                    constancia.Id, constancia.StoreId, SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
                 .ConfigureAwait(false))
             return;
 
-        var latest = await _deliveries.FindLatestAsync(constancia.Id, constancia.StoreId, cancellationToken)
+        var latest = await _deliveries.FindLatestAsync(
+                constancia.Id, constancia.StoreId, SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
             .ConfigureAwait(false);
         if (latest is not null && latest.Outcome == outcome && latest.EmailSendRecordId == emailSendRecordId)
             return;
@@ -275,15 +322,13 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             SubscriptionConstanciaDelivery.ChannelEmail,
             outcome,
             occurredAtUtc,
+            SubscriptionConstanciaDelivery.MessageTypeAcuse,
             emailSendRecordId);
-        try
+
+        // Architect H2: SQLSTATE 23505 handled in Infrastructure TryAddAsync.
+        var inserted = await _deliveries.TryAddAsync(row, cancellationToken).ConfigureAwait(false);
+        if (!inserted)
         {
-            await _deliveries.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (IsUniqueViolation(ex))
-        {
-            // Concurrent Delivered insert — treat as success (Data L / Reviewer).
             _logger.LogInformation(
                 "Acuse delivery unique conflict ignored constanciaId={ConstanciaId} store={StoreId}",
                 constancia.Id,
@@ -324,25 +369,5 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return row.Id;
-    }
-
-    private static bool IsUniqueViolation(Exception ex)
-    {
-        for (var e = ex; e is not null; e = e.InnerException!)
-        {
-            var typeName = e.GetType().FullName ?? e.GetType().Name;
-            if (typeName.Contains("PostgresException", StringComparison.Ordinal)
-                && e.Data.Contains("SqlState")
-                && string.Equals(e.Data["SqlState"]?.ToString(), "23505", StringComparison.Ordinal))
-                return true;
-            // Npgsql exposes SqlState as a property — reflect without taking a package ref in Application.
-            var prop = e.GetType().GetProperty("SqlState");
-            if (prop?.GetValue(e) is string state && state == "23505")
-                return true;
-            if (e.Message.Contains("23505", StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
     }
 }
