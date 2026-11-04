@@ -255,6 +255,9 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProce
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.PlaceholderConstanciaTemplateRenderer>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.NoOpConstanciaDelivery>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
@@ -514,6 +517,15 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifec
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
     initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
     period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+// #745 B2: art. 10 ter constancia 72h overdue tracker (audit + metric; no external send).
+var constanciaJobSection = builder.Configuration.GetSection("Billing:ConstanciaJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.ConstanciaOverdueService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.ConstanciaOverdueService>>(),
+    initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
+    period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
     sp.GetRequiredService<IServiceScopeFactory>(),

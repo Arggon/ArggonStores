@@ -104,6 +104,8 @@ BEGIN
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'UPDATE'), ('SubscriptionCancellationRequests', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'TRUNCATE'),
+                         ('SubscriptionConstancias', 'UPDATE'), ('SubscriptionConstancias', 'DELETE'),
+                         ('SubscriptionConstancias', 'TRUNCATE'),
                          ('MerchantAgreementAcceptances', 'UPDATE'), ('MerchantAgreementAcceptances', 'DELETE'),
                          ('MerchantAgreementDocuments', 'UPDATE'), ('MerchantAgreementDocuments', 'DELETE'),
                          ('FiscalArchiveBillingCharges', 'UPDATE'), ('FiscalArchiveBillingCharges', 'DELETE'),

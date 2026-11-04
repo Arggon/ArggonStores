@@ -1,4 +1,5 @@
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Constancia;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -16,6 +17,7 @@ public sealed class BillingSandboxSelfServiceCancel
     private readonly BillingSandboxHarness _harness;
     private readonly HarnessStoreSubscriptionRepository _subscriptions;
     private readonly HarnessCancellationRequestRepository _cancelRequests;
+    private readonly HarnessConstanciaRepository _constancias;
     private readonly HarnessBillingLedger _ledger;
     private readonly RequestSelfServiceCancelHandler _handler;
     private readonly List<Guid> _invalidated = new();
@@ -32,10 +34,15 @@ public sealed class BillingSandboxSelfServiceCancel
         options.SelfServiceCancelEnabled = true;
 
         var cache = new HarnessAccessCache(_invalidated);
+        _constancias = new HarnessConstanciaRepository();
         _handler = new RequestSelfServiceCancelHandler(
             Options.Create(options),
             _subscriptions,
             _cancelRequests,
+            _constancias,
+            new HarnessStoreRepository(),
+            new PlaceholderConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
             _ledger,
             harness.PlatformMp,
             cache,
@@ -45,6 +52,7 @@ public sealed class BillingSandboxSelfServiceCancel
     }
 
     public IReadOnlyList<SubscriptionCancellationRequest> RequestLog => _cancelRequests.Items;
+    public IReadOnlyList<SubscriptionConstancia> Constancias => _constancias.Items;
     public IReadOnlyList<SubscriptionCharge> Charges => _ledger.Charges;
     public IReadOnlyList<Guid> InvalidatedStoreIds => _invalidated;
     public IReadOnlyList<StoreSubscriptionEvent> Events => _subscriptions.Events;
@@ -163,7 +171,17 @@ public sealed class BillingSandboxSelfServiceCancel
             Guid storeSubscriptionId,
             string reason,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Events.Any(e => e.StoreSubscriptionId == storeSubscriptionId && e.Reason == reason));
+            HasEventWithReasonAsync(storeSubscriptionId, reason, providerReference: null, cancellationToken);
+
+        public Task<bool> HasEventWithReasonAsync(
+            Guid storeSubscriptionId,
+            string reason,
+            string? providerReference,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Events.Any(e =>
+                e.StoreSubscriptionId == storeSubscriptionId
+                && e.Reason == reason
+                && (providerReference is null || e.ProviderReference == providerReference)));
 
         public Task<Guid?> FindStoreIdByMpPreapprovalIdAsync(
             string mpPreapprovalId,
@@ -193,6 +211,60 @@ public sealed class BillingSandboxSelfServiceCancel
                     .Where(r => r.StoreId == storeId && r.Kind == kind)
                     .OrderByDescending(r => r.RequestedAt)
                     .FirstOrDefault());
+    }
+
+
+
+    private sealed class HarnessStoreRepository : IStoreRepository
+    {
+        public Task AddAsync(Store entity, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Update(Store entity) { }
+        public void Remove(Store entity) { }
+        public Task<Store?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Store?>(null);
+        public Task<List<Store>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<Store>());
+        public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<Store?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Store?>(null);
+        public Task<bool> ExistsAnyAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+    }
+
+    private sealed class HarnessConstanciaRepository : ISubscriptionConstanciaRepository
+    {
+        public List<SubscriptionConstancia> Items { get; } = new();
+
+        public Task AddAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken = default)
+        {
+            Items.Add(constancia);
+            return Task.CompletedTask;
+        }
+
+        public Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
+            Guid cancellationRequestId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(c => c.CancellationRequestId == cancellationRequestId));
+
+        public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
+            string tramiteId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(c => c.TramiteId == tramiteId));
+
+        public Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
+            DateTime nowUtc,
+            Guid? afterId,
+            int take,
+            CancellationToken cancellationToken = default)
+        {
+            var q = Items.Where(c =>
+                c.DeliveryStatus == SubscriptionConstancia.DeliveryStatusPending
+                && c.DueByAt <= nowUtc);
+            if (afterId is { } after)
+                q = q.Where(c => c.Id > after);
+            return Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(
+                q.OrderBy(c => c.Id).Take(take).ToList());
+        }
     }
 
     private sealed class HarnessBillingLedger : ISubscriptionBillingLedger

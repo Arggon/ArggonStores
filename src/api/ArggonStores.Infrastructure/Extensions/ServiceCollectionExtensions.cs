@@ -171,6 +171,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISubscriptionPlanRepository, SubscriptionPlanRepository>();
         services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
         services.AddScoped<ISubscriptionCancellationRequestRepository, SubscriptionCancellationRequestRepository>();
+        services.AddScoped<ISubscriptionConstanciaRepository, SubscriptionConstanciaRepository>();
         services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
         // Unit of Work
