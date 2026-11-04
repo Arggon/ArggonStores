@@ -54,7 +54,7 @@ path needs).
 **Deploy requirement:** the identity that runs EF migrations (the Azure migrator / bundle
 principal) must be a **member of that mint-owner role** (or be the owner). Otherwise
 `ALTER FUNCTION … OWNER TO` in #1196 fails, and a grant-only mint owner without full
-SELECT/UPDATE+DELETE on attempt tables is rejected at migration time (would 42501 at purge
+SELECT/UPDATE/DELETE on attempt tables is rejected at migration time (would 42501 at purge
 runtime). Confirm with:
 
 ```sql
