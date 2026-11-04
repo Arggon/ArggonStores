@@ -72,8 +72,22 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', 'ContentBody', 'UPDATE');"""));
+        foreach (var col in new[]
+                 {
+                     "Id", "StoreId", "StoreSubscriptionId", "CancellationRequestId",
+                     "Kind", "TramiteId", "RequestedAt", "DueByAt", "Channel", "DeliveryStatus",
+                     "TemplateKey", "CreatedAt", "DecidedAt", "EffectiveAt"
+                 })
+        {
+            Assert.False(
+                await ScalarAsync<bool>(app,
+                    $"""SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', '{col}', 'UPDATE');"""),
+                col);
+        }
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_function_privilege(current_user, 'public.subscription_constancia_release_legal_hold(uuid, text, uuid)', 'EXECUTE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaRetentionEvents"', 'INSERT');"""));
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");

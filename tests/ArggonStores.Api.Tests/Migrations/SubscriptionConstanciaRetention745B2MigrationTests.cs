@@ -7,11 +7,13 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>
-/// Cheap DB-level coverage for #745 B2 retention triggers / CHECK / DEFINER (Architect M1/M3, QA 2–3).
+/// DB coverage for #745 B2 retention: ART DELETE, ClearHold same-txn, DEFINER audit, app-role (Architect M3/M5).
 /// </summary>
 public class SubscriptionConstanciaRetention745B2MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaRetention745B2MigrationTests>>
 {
+    private const string AppPassword = "app-745-retention";
+
     private readonly PostgreSqlDatabaseFixture<SubscriptionConstanciaRetention745B2MigrationTests> _fixture;
 
     public SubscriptionConstanciaRetention745B2MigrationTests(
@@ -51,18 +53,35 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             var def = (string?)await cmd.ExecuteScalarAsync();
             Assert.NotNull(def);
             Assert.Contains("5 years", def, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("America/Argentina/Buenos_Aires", def, StringComparison.Ordinal);
         }
 
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT COUNT(*) FROM pg_proc p
             WHERE p.pronamespace = 'public'::regnamespace
-              AND p.proname = 'subscription_constancia_release_legal_hold'
+              AND p.proname IN (
+                  'subscription_constancia_release_legal_hold',
+                  'subscription_constancia_retention_audit')
               AND p.prosecdef;
             """,
             conn))
         {
-            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+            Assert.Equal(2L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT pg_get_functiondef(p.oid)
+            FROM pg_proc p
+            WHERE p.proname = 'subscription_constancia_retention_delete_guard';
+            """,
+            conn))
+        {
+            var def = (string)(await cmd.ExecuteScalarAsync())!;
+            Assert.Contains("America/Argentina/Buenos_Aires", def, StringComparison.Ordinal);
+            Assert.Contains("StoreId", def, StringComparison.Ordinal);
+            Assert.DoesNotContain("CURRENT_DATE", def, StringComparison.Ordinal);
         }
     }
 
@@ -71,55 +90,16 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
     {
         await _fixture.ResetDatabaseAsync();
         await EnsurePlanAsync();
-
-        var now = DateTime.Parse("2026-11-04T15:00:00Z").ToUniversalTime();
-        var storeId = Guid.Parse("745b2000-0000-4000-8000-000000000001");
-
-        Guid liveId;
-        Guid expiredId;
-        await using (var seed = _fixture.CreateContext())
-        {
-            seed.Stores.Add(new Store(
-                storeId, "Ret745", "Addr", null, null, null, null, null, null, "ret745-1", now));
-            await seed.SaveChangesAsync();
-
-            var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
-            sub.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
-            sub.CancelByBaja(now);
-            seed.StoreSubscriptions.Add(sub);
-            await seed.SaveChangesAsync();
-
-            var reqLive = SubscriptionCancellationRequest.Create(
-                storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-745-LIVE", now, null, null, null);
-            var reqExp = SubscriptionCancellationRequest.Create(
-                storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-745-EXP", now, null, null, null);
-            seed.SubscriptionCancellationRequests.AddRange(reqLive, reqExp);
-            await seed.SaveChangesAsync();
-
-            var live = SubscriptionConstancia.Create(
-                storeId, sub.Id, reqLive.Id, SubscriptionCancelReasons.Baja, reqLive.TramiteId,
-                requestedAtUtc: now,
-                contentBody: "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey + "\ntramiteId=LIVE",
-                templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
-                createdAtUtc: now);
-            var expired = SubscriptionConstancia.Create(
-                storeId, sub.Id, reqExp.Id, SubscriptionCancelReasons.Baja, reqExp.TramiteId,
-                requestedAtUtc: now.AddYears(-6),
-                contentBody: "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey + "\ntramiteId=EXP",
-                templateKey: SubscriptionConstancia.PlaceholderTemplateKey,
-                createdAtUtc: now.AddYears(-6));
-            seed.SubscriptionConstancias.AddRange(live, expired);
-            await seed.SaveChangesAsync();
-            liveId = live.Id;
-            expiredId = expired.Id;
-        }
+        var (storeId, liveId, expiredId, boundaryId) = await SeedConstanciasAsync();
 
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-        // Force expired row's RetainUntil into the past (domain stamped +5y from CreatedAt which is still future-relative to "today" if CreatedAt is -6y: -6+5=-1y → past). Verify.
         await using (var cmd = new NpgsqlCommand(
-            """SELECT "RetainUntil" <= CURRENT_DATE FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+            """
+            SELECT "RetainUntil" < ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)
+            FROM "SubscriptionConstancias" WHERE "Id" = @id;
+            """,
             conn))
         {
             cmd.Parameters.AddWithValue("id", expiredId);
@@ -127,47 +107,299 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
 
         // Future RetainUntil → DELETE blocked.
-        await using (var cmd = new NpgsqlCommand(
-            """DELETE FROM "SubscriptionConstancias" WHERE "Id" = @id;""", conn))
-        {
-            cmd.Parameters.AddWithValue("id", liveId);
-            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
-            Assert.Contains("DELETE blocked", ex.MessageText, StringComparison.OrdinalIgnoreCase);
-        }
+        await AssertDeleteBlockedAsync(conn, liveId);
 
-        // TRUNCATE always blocked.
+        // Boundary: RetainUntil == ART today → blocked (strict <).
+        await using (var cmd = new NpgsqlCommand(
+            """
+            UPDATE "SubscriptionConstancias"
+               SET "RetainUntil" = ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)
+             WHERE "Id" = @id;
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", boundaryId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+        await AssertDeleteBlockedAsync(conn, boundaryId);
+
         await using (var cmd = new NpgsqlCommand("""TRUNCATE "SubscriptionConstancias";""", conn))
         {
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
             Assert.Contains("TRUNCATE", ex.MessageText, StringComparison.OrdinalIgnoreCase);
         }
 
-        // CHECK +5y on INSERT: RetainUntil = ART(CreatedAt) only.
+        await AssertFiveYearCheckAsync(conn, liveId);
+
+        // Set hold (owner) audits with non-null Reason/Actor; plain clear blocked even with GUC.
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", conn))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
         await using (var cmd = new NpgsqlCommand(
             """
-            INSERT INTO "SubscriptionConstancias" (
-                "Id", "StoreId", "StoreSubscriptionId", "CancellationRequestId",
-                "Kind", "TramiteId", "RequestedAt", "DueByAt", "Channel", "DeliveryStatus",
-                "ContentBody", "TemplateKey", "CreatedAt", "DecidedAt", "EffectiveAt",
-                "RetainUntil", "LegalHold")
-            SELECT
-                gen_random_uuid(), c."StoreId", c."StoreSubscriptionId", gen_random_uuid(),
-                c."Kind", 'TRAMITE-745-CHK', c."RequestedAt", c."DueByAt", c."Channel", c."DeliveryStatus",
-                c."ContentBody", c."TemplateKey", c."CreatedAt", c."DecidedAt", c."EffectiveAt",
-                ((c."CreatedAt" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), FALSE
-            FROM "SubscriptionConstancias" c WHERE c."Id" = @id;
+            SELECT "Reason", "Actor" FROM "SubscriptionConstanciaRetentionEvents"
+            WHERE "ConstanciaId" = @id AND "Action" = 'SetHold';
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            Assert.True(await r.ReadAsync());
+            Assert.False(r.IsDBNull(0));
+            Assert.False(r.IsDBNull(1));
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SET LOCAL app.constancia_allow_legal_hold_release = '1';
+            UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;
             """,
             conn))
         {
             cmd.Parameters.AddWithValue("id", liveId);
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
-            // FK on CancellationRequestId may fire first; use a real cancel id below if so.
-            Assert.True(
-                ex.SqlState is "23514" or "23503",
-                $"expected check or fk, got {ex.SqlState}: {ex.MessageText}");
+            Assert.Contains("ClearHold", ex.MessageText, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Proper CHECK test with a real cancel row and RetainUntil below +5y floor.
+        var actor = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        await using (var cmd = new NpgsqlCommand(
+            """SELECT public.subscription_constancia_release_legal_hold(@id, 'Litigation', @actor);""", conn))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            cmd.Parameters.AddWithValue("actor", actor);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FILTER (WHERE "Action" = 'SetHold'),
+                   COUNT(*) FILTER (WHERE "Action" = 'ClearHold' AND "Reason" = 'Litigation' AND "Actor" = @actor)
+            FROM "SubscriptionConstanciaRetentionEvents"
+            WHERE "ConstanciaId" = @id;
+            """,
+            conn))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            cmd.Parameters.AddWithValue("actor", actor);
+            await using var r = await cmd.ExecuteReaderAsync();
+            Assert.True(await r.ReadAsync());
+            Assert.Equal(1L, r.GetInt64(0));
+            Assert.Equal(1L, r.GetInt64(1));
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """DELETE FROM "SubscriptionConstancias" WHERE "Id" = @id;""", conn))
+        {
+            cmd.Parameters.AddWithValue("id", expiredId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        _ = storeId;
+    }
+
+    [Fact]
+    public async Task AppRole_SetHoldAndExtend_WritesAudit_AndGucClearFails()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        await EnsureAppLoginAsync();
+
+        await using var app = await OpenAsAppLoginAsync();
+
+        // M5: SetHold as app succeeds and writes audit via DEFINER trigger.
+        await using (var cmd = new NpgsqlCommand(
+            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM "SubscriptionConstanciaRetentionEvents"
+            WHERE "ConstanciaId" = @id AND "Action" = 'SetHold' AND "Reason" IS NOT NULL AND "Actor" IS NOT NULL;
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // Extend RetainUntil as app.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            UPDATE "SubscriptionConstancias"
+               SET "RetainUntil" = "RetainUntil" + 10
+             WHERE "Id" = @id;
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM "SubscriptionConstanciaRetentionEvents"
+            WHERE "ConstanciaId" = @id AND "Action" = 'ExtendRetainUntil';
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        // M3 / QA High (legalhold-guc-bypass.txt): app SET LOCAL GUC + direct clear must fail;
+        // hold stays true and no ClearHold audit row is written.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SET LOCAL app.constancia_allow_legal_hold_release = '1';
+            UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Contains("ClearHold", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("app.constancia_allow_legal_hold_release", ex.MessageText, StringComparison.Ordinal);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """SELECT "LegalHold" FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM "SubscriptionConstanciaRetentionEvents"
+            WHERE "ConstanciaId" = @id AND "Action" = 'ClearHold';
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO "SubscriptionConstanciaRetentionEvents" (
+                "Id", "ConstanciaId", "StoreId", "Action", "Reason", "Actor",
+                "PrevRetainUntil", "NewRetainUntil", "At")
+            SELECT gen_random_uuid(), c."Id", c."StoreId", 'ClearHold', 'Litigation',
+                   'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid, NULL, NULL, clock_timestamp()
+            FROM "SubscriptionConstancias" c WHERE c."Id" = @id;
+            """,
+            app))
+        {
+            cmd.Parameters.AddWithValue("id", liveId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
+        }
+
+        // H7: frozen columns denied.
+        foreach (var col in new[]
+                 {
+                     "StoreId", "TramiteId", "Kind", "ContentBody", "DecidedAt", "EffectiveAt", "TemplateKey", "CreatedAt"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""SELECT has_column_privilege(current_user, 'public."SubscriptionConstancias"', '{col}', 'UPDATE');""",
+                app);
+            Assert.False(await cmd.ExecuteScalarAsync() is true);
+        }
+    }
+
+    /// <summary>
+    /// Regression for QA #1181 r2 High / evidence/legalhold-guc-bypass.txt (Architect M3):
+    /// <c>arggon_app</c> SET LOCAL GUC + UPDATE LegalHold=FALSE must raise; no ClearHold event.
+    /// </summary>
+    [Fact]
+    public async Task AppRole_QaLegalHoldGucBypass_IsRejected_NoClearHoldEvent()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await EnsurePlanAsync();
+        var (_, liveId, _, _) = await SeedConstanciasAsync();
+        await EnsureAppLoginAsync();
+
+        // Owner sets the hold so the row is held before the app probe.
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            await using var set = new NpgsqlCommand(
+                """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
+                owner);
+            set.Parameters.AddWithValue("id", liveId);
+            Assert.Equal(1, await set.ExecuteNonQueryAsync());
+        }
+
+        await using var app = await OpenAsAppLoginAsync();
+        await using (var tx = await app.BeginTransactionAsync())
+        {
+            // Exact QA probe shape: SET LOCAL GUC then direct clear as arggon_app login.
+            await using (var guc = new NpgsqlCommand(
+                """SET LOCAL app.constancia_allow_legal_hold_release = '1';""",
+                app))
+            {
+                guc.Transaction = (NpgsqlTransaction)tx;
+                await guc.ExecuteNonQueryAsync();
+            }
+
+            await using (var clear = new NpgsqlCommand(
+                """UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;""",
+                app))
+            {
+                clear.Transaction = (NpgsqlTransaction)tx;
+                clear.Parameters.AddWithValue("id", liveId);
+                var ex = await Assert.ThrowsAsync<PostgresException>(async () => await clear.ExecuteNonQueryAsync());
+                Assert.Contains("ClearHold", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+            }
+
+            await tx.RollbackAsync();
+        }
+
+        await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await owner.OpenAsync();
+            await using (var cmd = new NpgsqlCommand(
+                """SELECT "LegalHold" FROM "SubscriptionConstancias" WHERE "Id" = @id;""",
+                owner))
+            {
+                cmd.Parameters.AddWithValue("id", liveId);
+                Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
+            }
+
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM "SubscriptionConstanciaRetentionEvents"
+                WHERE "ConstanciaId" = @id AND "Action" = 'ClearHold';
+                """,
+                owner))
+            {
+                cmd.Parameters.AddWithValue("id", liveId);
+                Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+            }
+        }
+    }
+
+    private static async Task AssertDeleteBlockedAsync(NpgsqlConnection conn, Guid id)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """DELETE FROM "SubscriptionConstancias" WHERE "Id" = @id;""", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+        Assert.Contains("DELETE blocked", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task AssertFiveYearCheckAsync(NpgsqlConnection conn, Guid liveId)
+    {
         var chkCancelId = Guid.NewGuid();
         await using (var cmd = new NpgsqlCommand(
             """
@@ -208,53 +440,49 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
             Assert.Equal("23514", ex.SqlState);
         }
+    }
 
-        // LegalHold set audits; plain clear blocked; DEFINER clears + audits.
-        await using (var cmd = new NpgsqlCommand(
-            """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", conn))
-        {
-            cmd.Parameters.AddWithValue("id", liveId);
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-        }
+    private async Task<(Guid StoreId, Guid LiveId, Guid ExpiredId, Guid BoundaryId)> SeedConstanciasAsync()
+    {
+        var now = DateTime.Parse("2026-11-04T15:00:00Z").ToUniversalTime();
+        var storeId = Guid.Parse("745b2000-0000-4000-8000-000000000001");
 
-        await using (var cmd = new NpgsqlCommand(
-            """UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;""", conn))
-        {
-            cmd.Parameters.AddWithValue("id", liveId);
-            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
-            Assert.Contains("release_legal_hold", ex.MessageText, StringComparison.OrdinalIgnoreCase);
-        }
+        await using var seed = _fixture.CreateContext();
+        seed.Stores.Add(new Store(
+            storeId, "Ret745", "Addr", null, null, null, null, null, null, "ret745-1", now));
+        await seed.SaveChangesAsync();
 
-        await using (var cmd = new NpgsqlCommand(
-            """SELECT public.subscription_constancia_release_legal_hold(@id, 'qa-clear', NULL);""", conn))
-        {
-            cmd.Parameters.AddWithValue("id", liveId);
-            await cmd.ExecuteNonQueryAsync();
-        }
+        var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-20), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-19), now.AddDays(-19), now.AddDays(-19).AddMonths(1));
+        sub.CancelByBaja(now);
+        seed.StoreSubscriptions.Add(sub);
+        await seed.SaveChangesAsync();
 
-        await using (var cmd = new NpgsqlCommand(
-            """
-            SELECT COUNT(*) FILTER (WHERE "Action" = 'SetHold'),
-                   COUNT(*) FILTER (WHERE "Action" = 'ClearHold' AND "Reason" = 'qa-clear')
-            FROM "SubscriptionConstanciaRetentionEvents"
-            WHERE "ConstanciaId" = @id;
-            """,
-            conn))
-        {
-            cmd.Parameters.AddWithValue("id", liveId);
-            await using var r = await cmd.ExecuteReaderAsync();
-            Assert.True(await r.ReadAsync());
-            Assert.Equal(1L, r.GetInt64(0));
-            Assert.Equal(1L, r.GetInt64(1));
-        }
+        var reqLive = SubscriptionCancellationRequest.Create(
+            storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-745-LIVE", now, null, null, null);
+        var reqExp = SubscriptionCancellationRequest.Create(
+            storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-745-EXP", now, null, null, null);
+        var reqBound = SubscriptionCancellationRequest.Create(
+            storeId, sub.Id, SubscriptionCancelReasons.Baja, "TRAMITE-745-BND", now, null, null, null);
+        seed.SubscriptionCancellationRequests.AddRange(reqLive, reqExp, reqBound);
+        await seed.SaveChangesAsync();
 
-        // Expired + no hold → DELETE allowed.
-        await using (var cmd = new NpgsqlCommand(
-            """DELETE FROM "SubscriptionConstancias" WHERE "Id" = @id;""", conn))
-        {
-            cmd.Parameters.AddWithValue("id", expiredId);
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-        }
+        var body = ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Placeholder) + "\ntramiteId=X";
+        var live = SubscriptionConstancia.Create(
+            storeId, sub.Id, reqLive.Id, SubscriptionCancelReasons.Baja, reqLive.TramiteId,
+            requestedAtUtc: now, contentBody: body, templateKey: ConstanciaTemplateKeys.Placeholder,
+            createdAtUtc: now);
+        var expired = SubscriptionConstancia.Create(
+            storeId, sub.Id, reqExp.Id, SubscriptionCancelReasons.Baja, reqExp.TramiteId,
+            requestedAtUtc: now.AddYears(-6), contentBody: body, templateKey: ConstanciaTemplateKeys.Placeholder,
+            createdAtUtc: now.AddYears(-6));
+        var boundary = SubscriptionConstancia.Create(
+            storeId, sub.Id, reqBound.Id, SubscriptionCancelReasons.Baja, reqBound.TramiteId,
+            requestedAtUtc: now.AddYears(-6), contentBody: body, templateKey: ConstanciaTemplateKeys.Placeholder,
+            createdAtUtc: now.AddYears(-6));
+        seed.SubscriptionConstancias.AddRange(live, expired, boundary);
+        await seed.SaveChangesAsync();
+        return (storeId, live.Id, expired.Id, boundary.Id);
     }
 
     private async Task EnsurePlanAsync()
@@ -273,4 +501,41 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             DateTime.UtcNow));
         await context.SaveChangesAsync();
     }
+
+    private async Task EnsureAppLoginAsync()
+    {
+        var login = AppLoginName();
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            $"""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{login}') THEN
+                    CREATE ROLE {login} LOGIN PASSWORD '{AppPassword}' IN ROLE arggon_app;
+                END IF;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END
+            $$;
+            """,
+            owner);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<NpgsqlConnection> OpenAsAppLoginAsync()
+    {
+        var login = AppLoginName();
+        var builder = new NpgsqlConnectionStringBuilder(_fixture.ConnectionString)
+        {
+            Username = login,
+            Password = AppPassword,
+            Pooling = false
+        };
+        var connection = new NpgsqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        return connection;
+    }
+
+    private string AppLoginName() =>
+        "app_" + _fixture.DatabaseName[..Math.Min(20, _fixture.DatabaseName.Length)];
 }

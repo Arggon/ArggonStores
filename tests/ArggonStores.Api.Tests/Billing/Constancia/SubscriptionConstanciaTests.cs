@@ -155,16 +155,17 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
-    public void Create_AcceptsArt10TerV1TemplateKey_WithEmbedMarker()
+    public void Create_AcceptsArt10TerV1TemplateKey_WithoutEmbedMarker()
     {
+        // Reviewer N3 / #1180: Legal art10ter.v1 body has no templateKey= marker.
         var created = DateTime.UtcNow;
         var key = ConstanciaTemplateKeys.Art10TerV1;
-        var body = ConstanciaTemplateKeys.EmbedMarker(key) + "\ntramiteId=T-ART";
+        var body = "Constancia de baja — art. 10 ter\nTrámite T-ART\nSin marcador de máquina.";
         var row = SubscriptionConstancia.Create(
             StoreId, SubId, CancelId, SubscriptionCancelReasons.Arrepentimiento, "T-ART",
             created, body, key, created);
         Assert.Equal(key, row.TemplateKey);
-        Assert.Contains(ConstanciaTemplateKeys.EmbedMarker(key), row.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("templateKey=", row.ContentBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -181,31 +182,27 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
-    public void Create_RejectsAllowedKey_WhenEmbedMarkerMissing()
+    public void Create_AcceptsAllowedKey_WhenEmbedMarkerMissing()
     {
         var now = DateTime.UtcNow;
         var key = ConstanciaTemplateKeys.Art10TerV1;
-        // Key appears as bare text, not the exact EmbedMarker format.
-        var body = "key=" + key + "\ntramiteId=T-BARE";
-        var ex = Assert.Throws<DomainValidationException>(() =>
-            SubscriptionConstancia.Create(
-                StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "T-BARE", now,
-                body, key, now));
-        Assert.Contains("template key missing", ex.Message, StringComparison.OrdinalIgnoreCase);
+        var body = "Legal prose without machine marker for " + key;
+        var row = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "T-BARE", now,
+            body, key, now);
+        Assert.Equal(key, row.TemplateKey);
     }
 
     [Fact]
-    public void ConstanciaTemplateKeys_Allowed_ContainsBothKeys_AndEmbedMarkerFormat()
+    public void ConstanciaTemplateKeys_Allowed_ContainsBothKeys_EmbedMarkerOptionalForPlaceholder()
     {
         Assert.Contains(ConstanciaTemplateKeys.Placeholder, ConstanciaTemplateKeys.Allowed);
         Assert.Contains(ConstanciaTemplateKeys.Art10TerV1, ConstanciaTemplateKeys.Allowed);
         Assert.Equal(2, ConstanciaTemplateKeys.Allowed.Count);
+        // EmbedMarker remains for the placeholder renderer only — not a Create() requirement.
         Assert.Equal(
             "templateKey=" + ConstanciaTemplateKeys.Placeholder,
             ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Placeholder));
-        Assert.Equal(
-            "templateKey=constancia.art10ter.v1",
-            ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Art10TerV1));
     }
 
     [Fact]
@@ -270,5 +267,19 @@ public class SubscriptionConstanciaTests
         var longName = new string('A', 200);
         var sanitized = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(longName);
         Assert.Equal(PlaceholderConstanciaTemplateRenderer.StoreNameRenderMaxLength, sanitized.Length);
+    }
+
+    [Fact]
+    public void StoreNameSanitizer_StripsLineAndParagraphSeparators()
+    {
+        var forged = "Shop\u2028decidedAtUtc=2000-01-01\u2029channel=forged";
+        var sanitized = ArggonStores.Domain.Billing.StoreNameSanitizer.ForDocument(forged);
+        Assert.DoesNotContain('\u2028', sanitized);
+        Assert.DoesNotContain('\u2029', sanitized);
+        Assert.Equal("ShopdecidedAtUtc=2000-01-01channel=forged", sanitized);
+
+        var body = RenderBody(SubscriptionCancelReasons.Baja, DateTime.UtcNow, storeName: forged);
+        Assert.Contains("storeName=ShopdecidedAtUtc=2000-01-01channel=forged", body);
+        Assert.Equal(1, body.Split('\n').Count(l => l.StartsWith("decidedAtUtc=", StringComparison.Ordinal)));
     }
 }

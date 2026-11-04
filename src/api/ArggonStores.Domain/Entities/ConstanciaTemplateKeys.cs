@@ -1,11 +1,9 @@
-using System.Collections.Generic;
-
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
 /// Allowlisted Ley 24.240 art. 10 ter constancia template keys (#745 B2 / #1180 coordination).
-/// Renderer and domain validator share <see cref="EmbedMarker"/> so ContentBody must carry
-/// an allowed key in that exact format.
+/// Validation trusts the stored <c>TemplateKey</c> column against <see cref="Allowed"/>;
+/// Legal art10ter.v1 copy does not embed a machine marker in the body.
 /// </summary>
 public static class ConstanciaTemplateKeys
 {
@@ -19,8 +17,8 @@ public static class ConstanciaTemplateKeys
         new HashSet<string>(StringComparer.Ordinal) { Placeholder, Art10TerV1 };
 
     /// <summary>
-    /// Exact body embedding format checked by <see cref="SubscriptionConstancia.EnsureTemplateRenderedBody"/>
-    /// and emitted by template renderers (e.g. <c>templateKey=constancia.placeholder.v1</c>).
+    /// Optional machine marker used only by the placeholder renderer (<c>templateKey=…</c>).
+    /// Not required in ContentBody — Legal art10ter.v1 has no marker (Reviewer N3 / #1180).
     /// </summary>
     public static string EmbedMarker(string key) => "templateKey=" + key;
 }

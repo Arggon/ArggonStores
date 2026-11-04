@@ -8,16 +8,15 @@ namespace ArggonStores.Infrastructure.Migrations
     /// #745 B2 constancia retention/purge (task-745-b2-constancia-retention-purge):
     /// expand RetainUntil / LegalHold / DecidedAt / EffectiveAt on SubscriptionConstancias.
     /// Batched backfill (DecidedAt/EffectiveAt ≈ RequestedAt — documented approximation);
-    /// CHECK RetainUntil &gt;= ART(CreatedAt)+5y NOT VALID→VALIDATE; IS NOT NULL via #827 recipe
-    /// (temp INSERT fill trigger + CHECK NOT VALID→VALIDATE→SET NOT NULL);
-    /// column UPDATE grants (RetainUntil, LegalHold only — SentAt dropped; delivery → #1180);
-    /// BEFORE UPDATE freeze (identity + ContentBody + monotonic RetainUntil + set-once DecidedAt/EffectiveAt
-    /// + LegalHold clear blocked unless DEFINER GUC); BEFORE DELETE (RetainUntil &lt;= today AND NOT LegalHold);
-    /// BEFORE TRUNCATE always raises; append-only SubscriptionConstanciaRetentionEvents audit
-    /// (set hold / extend RetainUntil via trigger; clear via DEFINER release);
-    /// DEFINER subscription_constancia_release_legal_hold (pinned search_path, REVOKE from PUBLIC+arggon_app);
-    /// CONCURRENTLY indexes. lock_timeout 5s on every transactional step; reversible Down.
-    /// Long-retention purge path deferred to a follow-up. Timestamps after open #1170 (130000–130300).
+    /// CHECK RetainUntil &gt;= ART(CreatedAt)+5y NOT VALID→VALIDATE; IS NOT NULL CHECKs VALIDATED here;
+    /// SET NOT NULL + fill-trigger drop deferred to 20261104150000 (post-app-deploy / after #1180 145407).
+    /// column UPDATE grants (RetainUntil + LegalHold; SentAt dropped → #1180);
+    /// BEFORE UPDATE freeze: LegalHold true→false requires same-txn ClearHold audit row (no session GUC);
+    /// BEFORE DELETE (RetainUntil &lt; ART today AND NOT LegalHold AND StoreId present); BEFORE TRUNCATE raises;
+    /// append-only SubscriptionConstanciaRetentionEvents (Reason+Actor NOT NULL; StoreId index; no FK — audit outlives purge);
+    /// audit AFTER trigger SECURITY DEFINER; DEFINER release (controlled reason code + required actor);
+    /// CONCURRENTLY indexes; lock_timeout 5s; Down refuses while any LegalHold=true and keeps audit table.
+    /// Long-retention store-scoped purge deferred to task-745-b2-constancia-retention-purge-2.
     /// </summary>
     public partial class AddSubscriptionConstanciaRetention745B2 : Migration
     {
@@ -75,22 +74,29 @@ namespace ArggonStores.Infrastructure.Migrations
             // Append-only audit of LegalHold / RetainUntil changes (StoreLegalHoldEvents pattern).
             migrationBuilder.Sql(
                 """
+                -- No FK to SubscriptionConstancias: audit must outlive purged rows (Reviewer L-b).
                 CREATE TABLE IF NOT EXISTS public."SubscriptionConstanciaRetentionEvents" (
                     "Id" uuid NOT NULL,
                     "ConstanciaId" uuid NOT NULL,
                     "StoreId" uuid NOT NULL,
                     "Action" character varying(32) NOT NULL,
-                    "Reason" character varying(128) NULL,
-                    "Actor" uuid NULL,
+                    "Reason" character varying(64) NOT NULL,
+                    "Actor" uuid NOT NULL,
                     "PrevRetainUntil" date NULL,
                     "NewRetainUntil" date NULL,
                     "At" timestamp with time zone NOT NULL,
                     CONSTRAINT "PK_SubscriptionConstanciaRetentionEvents" PRIMARY KEY ("Id"),
                     CONSTRAINT "CK_SubscriptionConstanciaRetentionEvents_Action"
-                        CHECK ("Action" IN ('SetHold', 'ClearHold', 'ExtendRetainUntil'))
+                        CHECK ("Action" IN ('SetHold', 'ClearHold', 'ExtendRetainUntil')),
+                    CONSTRAINT "CK_SubscriptionConstanciaRetentionEvents_Reason"
+                        CHECK ("Reason" IN (
+                            'Litigation', 'RegulatoryRequest', 'InternalInvestigation', 'ContadorHold',
+                            'SetHold', 'ExtendRetainUntil'))
                 );
                 CREATE INDEX IF NOT EXISTS "IX_SubscriptionConstanciaRetentionEvents_ConstanciaId_At"
                     ON public."SubscriptionConstanciaRetentionEvents" ("ConstanciaId", "At");
+                CREATE INDEX IF NOT EXISTS "IX_SubscriptionConstanciaRetentionEvents_StoreId"
+                    ON public."SubscriptionConstanciaRetentionEvents" ("StoreId");
                 """);
 
             migrationBuilder.Sql(
@@ -280,10 +286,17 @@ namespace ArggonStores.Infrastructure.Migrations
                             USING ERRCODE = 'integrity_constraint_violation';
                     END IF;
 
-                    -- LegalHold clear only via DEFINER release (sets app.constancia_allow_legal_hold_release).
+                    -- LegalHold clear only when a ClearHold audit row was inserted in this transaction
+                    -- (DEFINER release inserts it before UPDATE; app has no INSERT on RetentionEvents).
                     IF OLD."LegalHold" IS TRUE AND NEW."LegalHold" IS NOT TRUE THEN
-                        IF current_setting('app.constancia_allow_legal_hold_release', true) IS DISTINCT FROM '1' THEN
-                            RAISE EXCEPTION 'SubscriptionConstancias.LegalHold clear requires subscription_constancia_release_legal_hold.'
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM public."SubscriptionConstanciaRetentionEvents" e
+                            WHERE e."ConstanciaId" = NEW."Id"
+                              AND e."Action" = 'ClearHold'
+                              AND e.xmin = pg_current_xact_id()::xid
+                        ) THEN
+                            RAISE EXCEPTION 'SubscriptionConstancias.LegalHold clear requires subscription_constancia_release_legal_hold (same-txn ClearHold audit).'
                                 USING ERRCODE = 'integrity_constraint_violation';
                         END IF;
                     END IF;
@@ -305,8 +318,13 @@ namespace ArggonStores.Infrastructure.Migrations
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
-                    IF NOT (OLD."RetainUntil" <= CURRENT_DATE AND OLD."LegalHold" IS FALSE) THEN
-                        RAISE EXCEPTION 'SubscriptionConstancias DELETE blocked: RetainUntil must be <= today and LegalHold false.'
+                    -- Store-scoped row (ADR-0008); expire strictly before ART today (Reviewer L-d / Legal ART).
+                    IF OLD."StoreId" IS NULL
+                       OR NOT (
+                            OLD."RetainUntil" < ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)
+                            AND OLD."LegalHold" IS FALSE
+                       ) THEN
+                        RAISE EXCEPTION 'SubscriptionConstancias DELETE blocked: RetainUntil must be < ART today, LegalHold false, StoreId present.'
                             USING ERRCODE = 'integrity_constraint_violation';
                     END IF;
                     RETURN OLD;
@@ -338,9 +356,12 @@ namespace ArggonStores.Infrastructure.Migrations
                     FOR EACH STATEMENT
                     EXECUTE FUNCTION public.subscription_constancia_retention_block_truncate();
 
+                -- SECURITY DEFINER so arggon_app UPDATEs of LegalHold/RetainUntil can write audit
+                -- despite INSERT revoke on RetentionEvents (Architect M5 / Reviewer N1).
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_audit()
                 RETURNS trigger
                 LANGUAGE plpgsql
+                SECURITY DEFINER
                 SET search_path = pg_catalog, public
                 AS $fn$
                 BEGIN
@@ -349,7 +370,8 @@ namespace ArggonStores.Infrastructure.Migrations
                             "Id", "ConstanciaId", "StoreId", "Action", "Reason", "Actor",
                             "PrevRetainUntil", "NewRetainUntil", "At")
                         VALUES (
-                            gen_random_uuid(), NEW."Id", NEW."StoreId", 'SetHold', NULL, NULL,
+                            gen_random_uuid(), NEW."Id", NEW."StoreId", 'SetHold', 'SetHold',
+                            '00000000-0000-0000-0000-000000000001'::uuid,
                             NULL, NULL, clock_timestamp());
                     END IF;
 
@@ -358,13 +380,16 @@ namespace ArggonStores.Infrastructure.Migrations
                             "Id", "ConstanciaId", "StoreId", "Action", "Reason", "Actor",
                             "PrevRetainUntil", "NewRetainUntil", "At")
                         VALUES (
-                            gen_random_uuid(), NEW."Id", NEW."StoreId", 'ExtendRetainUntil', NULL, NULL,
+                            gen_random_uuid(), NEW."Id", NEW."StoreId", 'ExtendRetainUntil', 'ExtendRetainUntil',
+                            '00000000-0000-0000-0000-000000000001'::uuid,
                             OLD."RetainUntil", NEW."RetainUntil", clock_timestamp());
                     END IF;
 
                     RETURN NEW;
                 END
                 $fn$;
+
+                REVOKE ALL ON FUNCTION public.subscription_constancia_retention_audit() FROM PUBLIC;
 
                 DROP TRIGGER IF EXISTS trg_subscription_constancia_retention_audit
                     ON public."SubscriptionConstancias";
@@ -381,7 +406,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_release_legal_hold(
                     p_id uuid,
                     p_reason text,
-                    p_actor uuid DEFAULT NULL
+                    p_actor uuid
                 )
                 RETURNS void
                 LANGUAGE plpgsql
@@ -394,35 +419,44 @@ namespace ArggonStores.Infrastructure.Migrations
                     v_reason text;
                 BEGIN
                     v_reason := nullif(btrim(COALESCE(p_reason, '')), '');
-                    IF p_id IS NULL OR v_reason IS NULL THEN
-                        RAISE EXCEPTION 'Constancia id and non-empty reason are required.'
+                    IF p_id IS NULL OR v_reason IS NULL OR p_actor IS NULL THEN
+                        RAISE EXCEPTION 'Constancia id, controlled reason code, and actor are required.'
                             USING ERRCODE = '22023';
                     END IF;
-                    IF char_length(v_reason) > 128 THEN
-                        RAISE EXCEPTION 'Clear reason must be at most 128 characters.'
+                    IF v_reason NOT IN (
+                        'Litigation', 'RegulatoryRequest', 'InternalInvestigation', 'ContadorHold'
+                    ) THEN
+                        RAISE EXCEPTION 'Clear reason must be a controlled LegalHoldReasonCode name.'
                             USING ERRCODE = '22023';
                     END IF;
 
-                    PERFORM set_config('app.constancia_allow_legal_hold_release', '1', true);
-
-                    UPDATE public."SubscriptionConstancias" c
-                       SET "LegalHold" = FALSE
-                     WHERE c."Id" = p_id
-                       AND c."LegalHold" IS TRUE
-                    RETURNING c."StoreId" INTO v_store;
-
-                    GET DIAGNOSTICS v_updated = ROW_COUNT;
-                    IF v_updated <> 1 THEN
+                    SELECT c."StoreId" INTO v_store
+                    FROM public."SubscriptionConstancias" c
+                    WHERE c."Id" = p_id AND c."LegalHold" IS TRUE
+                    FOR UPDATE;
+                    IF v_store IS NULL THEN
                         RAISE EXCEPTION 'Constancia legal-hold release refused (missing or not on hold).'
                             USING ERRCODE = 'P0002';
                     END IF;
 
+                    -- Insert ClearHold first so the freeze trigger sees same-txn audit (no session GUC).
                     INSERT INTO public."SubscriptionConstanciaRetentionEvents" (
                         "Id", "ConstanciaId", "StoreId", "Action", "Reason", "Actor",
                         "PrevRetainUntil", "NewRetainUntil", "At")
                     VALUES (
                         gen_random_uuid(), p_id, v_store, 'ClearHold', v_reason, p_actor,
                         NULL, NULL, clock_timestamp());
+
+                    UPDATE public."SubscriptionConstancias" c
+                       SET "LegalHold" = FALSE
+                     WHERE c."Id" = p_id
+                       AND c."LegalHold" IS TRUE;
+
+                    GET DIAGNOSTICS v_updated = ROW_COUNT;
+                    IF v_updated <> 1 THEN
+                        RAISE EXCEPTION 'Constancia legal-hold release refused (concurrent clear).'
+                            USING ERRCODE = 'P0002';
+                    END IF;
                 END
                 $fn$;
 
@@ -495,33 +529,28 @@ namespace ArggonStores.Infrastructure.Migrations
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull";
                 """);
 
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            migrationBuilder.Sql(
-                """
-                ALTER TABLE public."SubscriptionConstancias"
-                    ALTER COLUMN "DecidedAt" SET NOT NULL,
-                    ALTER COLUMN "EffectiveAt" SET NOT NULL,
-                    ALTER COLUMN "RetainUntil" SET NOT NULL;
-                """);
-
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            migrationBuilder.Sql(
-                """
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_DecidedAt_NotNull";
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_EffectiveAt_NotNull";
-                ALTER TABLE public."SubscriptionConstancias"
-                    DROP CONSTRAINT IF EXISTS "CK_SubscriptionConstancias_RetainUntil_NotNull";
-                DROP TRIGGER IF EXISTS trg_subscription_constancia_retention_insert_fill
-                    ON public."SubscriptionConstancias";
-                DROP FUNCTION IF EXISTS public.subscription_constancia_retention_insert_fill();
-                """);
+            // SET NOT NULL + drop insert-fill trigger → 20261104150000 (Architect M4; after #1180 145407).
+            // Columns stay nullable with validated IS NOT NULL CHECKs + fill trigger so old app instances survive.
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
+                DO $guard$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1 FROM public."SubscriptionConstancias" WHERE "LegalHold" IS TRUE
+                    ) THEN
+                        RAISE EXCEPTION 'Down refused: SubscriptionConstancias rows still on LegalHold (Architect H5).'
+                            USING ERRCODE = 'P0001';
+                    END IF;
+                END
+                $guard$;
+                """);
+
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
             migrationBuilder.Sql(
                 """
@@ -587,18 +616,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            migrationBuilder.Sql(
-                """
-                DROP TRIGGER IF EXISTS "trg_SubscriptionConstanciaRetentionEvents_block_truncate"
-                    ON public."SubscriptionConstanciaRetentionEvents";
-                DROP TRIGGER IF EXISTS "trg_SubscriptionConstanciaRetentionEvents_append_only"
-                    ON public."SubscriptionConstanciaRetentionEvents";
-                DROP FUNCTION IF EXISTS public."SubscriptionConstanciaRetentionEvents_block_truncate"();
-                DROP FUNCTION IF EXISTS public."SubscriptionConstanciaRetentionEvents_guard"();
-                DROP TABLE IF EXISTS public."SubscriptionConstanciaRetentionEvents";
-                """);
-
+            // Keep SubscriptionConstanciaRetentionEvents + guards (hold history must survive Down).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """

@@ -101,9 +101,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
             throw new DomainValidationException($"TemplateKey '{key}' is not an allowlisted constancia template.");
         if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
             throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
-        // Exact EmbedMarker format — shared with renderers so #1180 Legal copy stays consistent.
-        if (!contentBody.Contains(ConstanciaTemplateKeys.EmbedMarker(key), StringComparison.Ordinal))
-            throw new DomainValidationException("ContentBody must be rendered from the controlled template (template key missing).");
+        // Provenance is the allowlisted TemplateKey column (Reviewer N3). Legal art10ter.v1 body has no EmbedMarker.
     }
 
     public static SubscriptionConstancia Create(

@@ -20,8 +20,10 @@ public class OperationalPurgeExclusionsTests
     {
         Assert.Contains("SubscriptionConstancias", OperationalPurgeExclusions.LegalEvidenceTables);
         Assert.Contains("SubscriptionCancellationRequests", OperationalPurgeExclusions.LegalEvidenceTables);
+        Assert.Contains("SubscriptionConstanciaRetentionEvents", OperationalPurgeExclusions.LegalEvidenceTables);
         Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionConstancias"));
         Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionCancellationRequests"));
+        Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionConstanciaRetentionEvents"));
         // Architecture: do not string-match FiscalArchive* here — archive tables use a separate allowlist.
         Assert.DoesNotContain(
             OperationalPurgeExclusions.LegalEvidenceTables,

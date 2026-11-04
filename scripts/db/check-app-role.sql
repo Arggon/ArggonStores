@@ -165,7 +165,8 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'subscription_constancia_release_legal_hold'
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
     );
 
@@ -181,7 +182,8 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'subscription_constancia_release_legal_hold'
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -208,7 +210,8 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'subscription_constancia_release_legal_hold'
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -245,7 +248,8 @@ BEGIN
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
               'platform_subscription_credit_note_mark_authorized',
-              'subscription_constancia_release_legal_hold'
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -390,6 +394,20 @@ BEGIN
             'public.subscription_constancia_release_legal_hold(uuid, text, uuid)',
             'EXECUTE') THEN
             problems := problems || ARRAY['arggon_app must not EXECUTE subscription_constancia_release_legal_hold yet'];
+        END IF;
+        -- Architect M5: retention audit trigger function must be SECURITY DEFINER
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'subscription_constancia_retention_audit'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.subscription_constancia_retention_audit is missing'];
+        END IF;
+        IF to_regclass('public."SubscriptionConstanciaRetentionEvents"') IS NOT NULL THEN
+            IF has_table_privilege('arggon_app', 'public."SubscriptionConstanciaRetentionEvents"', 'INSERT') THEN
+                problems := problems || ARRAY['arggon_app must not INSERT SubscriptionConstanciaRetentionEvents'];
+            END IF;
         END IF;
     END IF;
 

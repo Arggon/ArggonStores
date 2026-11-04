@@ -16,6 +16,7 @@ public static class OperationalPurgeExclusions
         "MerchantAgreementDocuments",
         "SubscriptionConstancias",
         "SubscriptionCancellationRequests",
+        "SubscriptionConstanciaRetentionEvents",
     ];
 
     public static bool IsExcluded(string tableName) =>
