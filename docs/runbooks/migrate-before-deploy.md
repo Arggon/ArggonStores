@@ -68,8 +68,10 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 ```
 
 After migrate, run `scripts/db/check-app-role.sql` as a **non-superuser**. A pass **only
-counts** from a non-superuser session. **Never** set `arggon.check_ci` in prod (CI /
-Testcontainers only). A superuser session without that GUC fails loudly on purpose.
+counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
+Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
+exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
+fails loudly on purpose.
 
 ## Attempt tables append-only + ART as-of (#1170 / #1202)
 
