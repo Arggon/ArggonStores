@@ -339,7 +339,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        await ExecAsync(owner, script);
+        await ExecCheckAppRoleAsync(owner, script);
         try
         {
             await ExecAsync(owner, "GRANT CREATE ON SCHEMA public TO PUBLIC;");
@@ -360,7 +360,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        await ExecAsync(owner, script);
+        await ExecCheckAppRoleAsync(owner, script);
         try
         {
             await ExecAsync(owner, """
