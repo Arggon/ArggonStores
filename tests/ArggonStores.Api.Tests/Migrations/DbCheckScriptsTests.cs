@@ -15,7 +15,7 @@ namespace ArggonStores.Tests.Migrations;
 /// raises and psql exits 3. psql is run WITHOUT <c>-v ON_ERROR_STOP=1</c>, so these also prove each
 /// script sets <c>ON_ERROR_STOP</c> itself.
 /// </summary>
-public class DbCheckScriptsTests
+public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
 {
     private const string LastBeforeD1 = "20261016184042_AddSaleCustomer";
 
