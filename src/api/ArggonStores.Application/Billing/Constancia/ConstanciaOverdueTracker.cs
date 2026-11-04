@@ -18,6 +18,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 
     private readonly BillingOptions _billing;
     private readonly ISubscriptionConstanciaRepository _constancias;
+    private readonly ISubscriptionConstanciaDeliveryRepository _deliveries;
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ITenantContext _tenant;
@@ -27,6 +28,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
     public ConstanciaOverdueTracker(
         IOptions<BillingOptions> billing,
         ISubscriptionConstanciaRepository constancias,
+        ISubscriptionConstanciaDeliveryRepository deliveries,
         IStoreSubscriptionRepository subscriptions,
         IUnitOfWork unitOfWork,
         ITenantContext tenant,
@@ -35,6 +37,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
     {
         _billing = billing.Value;
         _constancias = constancias;
+        _deliveries = deliveries;
         _subscriptions = subscriptions;
         _unitOfWork = unitOfWork;
         _tenant = tenant;
@@ -75,10 +78,8 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             // Re-check under store tenant: still pending and no prior overdue event.
                             var current = await _constancias.FindByTramiteIdAsync(row.TramiteId, ct);
                             if (current is null
-                                || current.DeliveryStatus is not (
-                                    SubscriptionConstancia.DeliveryStatusPending
-                                    or SubscriptionConstancia.DeliveryStatusUnknown)
-                                || current.DueByAt > now)
+                                || current.DueByAt > now
+                                || await _deliveries.HasDeliveredAsync(current.Id, current.StoreId, ct))
                                 return false;
 
                             var already = await _subscriptions.HasEventWithReasonAsync(

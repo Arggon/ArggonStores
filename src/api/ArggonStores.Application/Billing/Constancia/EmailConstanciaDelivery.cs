@@ -11,6 +11,8 @@ namespace ArggonStores.Application.Billing.Constancia;
 /// B1 cancel acuse + B2 constancia email delivery (#1005b).
 /// Gated by <see cref="BillingOptions.ConstanciaEmailDeliveryEnabled"/> (default off).
 /// Idempotent per <c>constancia-acuse:{tramiteId}:{kind}</c>; never re-sends on Unknown.
+/// Delivery outcomes are append-only rows on <see cref="SubscriptionConstanciaDelivery"/> —
+/// the constancia itself stays SELECT/INSERT only.
 /// </summary>
 public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 {
@@ -22,7 +24,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     private readonly IConstanciaTemplateRenderer _renderer;
     private readonly IStoreRepository _stores;
     private readonly IEmailSendRecordRepository _sendRecords;
-    private readonly ISubscriptionConstanciaRepository _constancias;
+    private readonly ISubscriptionConstanciaDeliveryRepository _deliveries;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _time;
     private readonly ILogger<EmailConstanciaDelivery> _logger;
@@ -33,7 +35,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         IConstanciaTemplateRenderer renderer,
         IStoreRepository stores,
         IEmailSendRecordRepository sendRecords,
-        ISubscriptionConstanciaRepository constancias,
+        ISubscriptionConstanciaDeliveryRepository deliveries,
         IUnitOfWork unitOfWork,
         TimeProvider time,
         ILogger<EmailConstanciaDelivery> logger)
@@ -43,7 +45,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         _renderer = renderer;
         _stores = stores;
         _sendRecords = sendRecords;
-        _constancias = constancias;
+        _deliveries = deliveries;
         _unitOfWork = unitOfWork;
         _time = time;
         _logger = logger;
@@ -58,7 +60,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         if (!_billing.ConstanciaEmailDeliveryEnabled)
             return;
 
-        if (constancia.DeliveryStatus == SubscriptionConstancia.DeliveryStatusDelivered)
+        if (await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken))
             return;
 
         var store = await _stores.GetByIdAsync(constancia.StoreId, cancellationToken);
@@ -79,13 +81,21 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         if (existing is { Status: EmailSendRecord.StatusSucceeded })
         {
-            // Prior success — ensure constancia is Delivered (idempotent replay).
-            await MarkConstanciaDeliveredAsync(constancia, to, store!.Name, cancellationToken);
+            await EnsureDeliveryAsync(
+                constancia,
+                SubscriptionConstanciaDelivery.OutcomeDelivered,
+                existing.Id,
+                cancellationToken);
             return;
         }
 
         if (existing is { Status: EmailSendRecord.StatusUnknown })
         {
+            await EnsureDeliveryAsync(
+                constancia,
+                SubscriptionConstanciaDelivery.OutcomeUnknown,
+                existing.Id,
+                cancellationToken);
             _logger.LogError(
                 "Constancia email not re-sent: prior Unknown outcome store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
                 constancia.StoreId,
@@ -137,7 +147,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         if (result.Succeeded)
         {
-            await PersistSendAsync(
+            var recordId = await PersistSendAsync(
                 existing,
                 constancia.StoreId,
                 idempotencyKey,
@@ -147,18 +157,18 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 result.ProviderMessageId,
                 errorCode: null,
                 cancellationToken);
-
-            // Re-load tracked entity for update (delivery runs after commit).
-            var tracked = await _constancias.FindByTramiteIdAsync(constancia.TramiteId, cancellationToken)
-                ?? constancia;
-            tracked.MarkDelivered(body, _renderer.TemplateKey, now);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await AddDeliveryAsync(
+                constancia,
+                SubscriptionConstanciaDelivery.OutcomeDelivered,
+                recordId,
+                now,
+                cancellationToken);
             return;
         }
 
         if (result.Ambiguous)
         {
-            await PersistSendAsync(
+            var recordId = await PersistSendAsync(
                 existing,
                 constancia.StoreId,
                 idempotencyKey,
@@ -168,11 +178,12 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 result.ProviderMessageId,
                 errorCode: "ambiguous",
                 cancellationToken);
-
-            var tracked = await _constancias.FindByTramiteIdAsync(constancia.TramiteId, cancellationToken)
-                ?? constancia;
-            tracked.MarkDeliveryUnknown(now);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await AddDeliveryAsync(
+                constancia,
+                SubscriptionConstanciaDelivery.OutcomeUnknown,
+                recordId,
+                now,
+                cancellationToken);
 
             _logger.LogError(
                 "Constancia email AMBIGUOUS — will not re-send store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
@@ -182,7 +193,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-        await PersistSendAsync(
+        var failedId = await PersistSendAsync(
             existing,
             constancia.StoreId,
             idempotencyKey,
@@ -192,6 +203,12 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             result.ProviderMessageId,
             errorCode: "send-failed",
             cancellationToken);
+        await AddDeliveryAsync(
+            constancia,
+            SubscriptionConstanciaDelivery.OutcomeFailed,
+            failedId,
+            now,
+            cancellationToken);
 
         _logger.LogError(
             "Constancia email failed store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
@@ -200,37 +217,47 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             constancia.Kind);
     }
 
-    private async Task MarkConstanciaDeliveredAsync(
+    private async Task EnsureDeliveryAsync(
         SubscriptionConstancia constancia,
-        string to,
-        string storeName,
+        string outcome,
+        Guid emailSendRecordId,
         CancellationToken cancellationToken)
     {
-        if (constancia.DeliveryStatus == SubscriptionConstancia.DeliveryStatusDelivered)
+        if (outcome == SubscriptionConstanciaDelivery.OutcomeDelivered
+            && await _deliveries.HasDeliveredAsync(constancia.Id, constancia.StoreId, cancellationToken))
             return;
 
-        var masked = EmailAddressMasking.Mask(to);
-        var body = _renderer.Render(new ConstanciaTemplateModel
-        {
-            TramiteId = constancia.TramiteId,
-            StoreId = constancia.StoreId,
-            StoreName = storeName,
-            Kind = constancia.Kind,
-            RequestedAtUtc = constancia.RequestedAt,
-            DecidedAtUtc = constancia.RequestedAt,
-            KindIsBaja = constancia.Kind == SubscriptionCancelReasons.Baja,
-            KindIsArrepentimiento = constancia.Kind == SubscriptionCancelReasons.Arrepentimiento,
-            HasDeliveryChannel = true,
-            ChannelLabel = ChannelLabelEmail,
-            MaskedEmail = masked,
-        });
-        var tracked = await _constancias.FindByTramiteIdAsync(constancia.TramiteId, cancellationToken)
-            ?? constancia;
-        tracked.MarkDelivered(body, _renderer.TemplateKey, _time.GetUtcNow().UtcDateTime);
+        var latest = await _deliveries.FindLatestAsync(constancia.Id, constancia.StoreId, cancellationToken);
+        if (latest is not null && latest.Outcome == outcome)
+            return;
+
+        await AddDeliveryAsync(
+            constancia,
+            outcome,
+            emailSendRecordId,
+            _time.GetUtcNow().UtcDateTime,
+            cancellationToken);
+    }
+
+    private async Task AddDeliveryAsync(
+        SubscriptionConstancia constancia,
+        string outcome,
+        Guid? emailSendRecordId,
+        DateTime occurredAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var row = SubscriptionConstanciaDelivery.Create(
+            constancia.Id,
+            constancia.StoreId,
+            SubscriptionConstanciaDelivery.ChannelEmail,
+            outcome,
+            occurredAtUtc,
+            emailSendRecordId);
+        await _deliveries.AddAsync(row, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task PersistSendAsync(
+    private async Task<Guid> PersistSendAsync(
         EmailSendRecord? existing,
         Guid storeId,
         string idempotencyKey,
@@ -241,9 +268,10 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         string? errorCode,
         CancellationToken cancellationToken)
     {
+        EmailSendRecord row;
         if (existing is null)
         {
-            var row = EmailSendRecord.Create(
+            row = EmailSendRecord.Create(
                 storeId,
                 idempotencyKey,
                 MessageType,
@@ -257,8 +285,10 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         else
         {
             existing.ApplyOutcome(status, now, providerMessageId, errorCode);
+            row = existing;
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return row.Id;
     }
 }

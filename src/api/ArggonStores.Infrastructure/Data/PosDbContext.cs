@@ -98,6 +98,7 @@ public class PosDbContext : DbContext
     public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
     public DbSet<SubscriptionCancellationRequest> SubscriptionCancellationRequests => Set<SubscriptionCancellationRequest>();
     public DbSet<SubscriptionConstancia> SubscriptionConstancias => Set<SubscriptionConstancia>();
+    public DbSet<SubscriptionConstanciaDelivery> SubscriptionConstanciaDeliveries => Set<SubscriptionConstanciaDelivery>();
     public DbSet<EmailSendRecord> EmailSendRecords => Set<EmailSendRecord>();
     public DbSet<PlatformFiscalIssuer> PlatformFiscalIssuers => Set<PlatformFiscalIssuer>();
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
@@ -1509,6 +1510,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionCancellationRequestConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionConstanciaConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionConstanciaDeliveryConfiguration());
         modelBuilder.ApplyConfiguration(new EmailSendRecordConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformFiscalIssuerConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());

@@ -15,9 +15,8 @@ public interface ISubscriptionConstanciaRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Platform sweep: Pending or Unknown constancias past <paramref name="nowUtc"/> that have
-    /// not yet received a <c>constancia-overdue-72h</c> subscription event. Keyset by Id.
-    /// Successfully <see cref="SubscriptionConstancia.DeliveryStatusDelivered"/> rows are excluded.
+    /// Overdue constancias with no Delivered delivery row yet (Pending create-time status;
+    /// Unknown deliveries still count as pending for the 72h sweep).
     /// </summary>
     Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
         DateTime nowUtc,

@@ -55,6 +55,11 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstancias\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstancias\";");
 
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionConstanciaDeliveries\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstanciaDeliveries\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstanciaDeliveries\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstanciaDeliveries\";");
+
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementAcceptances\" WHERE false;");
@@ -284,6 +289,10 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("trn", "GRANT TRUNCATE ON \"Stores\" TO {0};", "", "has TRUNCATE on Stores")]
     [InlineData("all", "GRANT ALL ON \"Stores\" TO {0};", "", "has TRUNCATE on Stores")]
     [InlineData("oah", "GRANT UPDATE ON \"OrderAttentionHistory\" TO {0};", "", "has UPDATE on append-only OrderAttentionHistory")]
+    [InlineData("scdu", "GRANT UPDATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has UPDATE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("scdd", "GRANT DELETE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has DELETE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("scdt", "GRANT TRUNCATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has TRUNCATE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("scu", "GRANT UPDATE ON \"SubscriptionConstancias\" TO {0};", "", "has UPDATE on append-only SubscriptionConstancias")]
     [InlineData("oad", "GRANT DELETE ON \"OrderAttentionHistory\" TO {0};", "", "has DELETE on append-only OrderAttentionHistory")]
     [InlineData("maa", "GRANT UPDATE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has UPDATE on append-only MerchantAgreementAcceptances")]
     [InlineData("mad", "GRANT DELETE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has DELETE on append-only MerchantAgreementAcceptances")]

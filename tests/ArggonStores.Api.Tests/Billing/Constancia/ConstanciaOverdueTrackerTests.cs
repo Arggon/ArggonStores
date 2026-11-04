@@ -46,6 +46,10 @@ public class ConstanciaOverdueTrackerTests
             .Setup(r => r.FindByTramiteIdAsync("BAJA-OVERDUE-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(row);
 
+        var deliveries = new Mock<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
         var events = new List<StoreSubscriptionEvent>();
         var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
         var cancelled = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
@@ -74,6 +78,7 @@ public class ConstanciaOverdueTrackerTests
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
             constancias.Object,
+            deliveries.Object,
             subs.Object,
             uow.Object,
             tenant,
@@ -101,6 +106,7 @@ public class ConstanciaOverdueTrackerTests
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = false }),
             constancias.Object,
+            Mock.Of<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionRepository>(MockBehavior.Strict),
             Mock.Of<IUnitOfWork>(MockBehavior.Strict),
             new FakeTenant(),
@@ -126,6 +132,7 @@ public class ConstanciaOverdueTrackerTests
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
             constancias.Object,
+            Mock.Of<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict),
             subs.Object,
             Mock.Of<IUnitOfWork>(MockBehavior.Strict),
             new FakeTenant(),

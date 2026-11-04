@@ -15,14 +15,18 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Kind",
                 $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
+            // Append-only: channel/status stay at create-time Pending/Pendiente forever.
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Channel",
-                $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}','{SubscriptionConstancia.ChannelEmail}')");
+                $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}')");
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_DeliveryStatus",
-                $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}','{SubscriptionConstancia.DeliveryStatusDelivered}','{SubscriptionConstancia.DeliveryStatusUnknown}')");
+                $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}')");
         });
         entity.HasKey(e => e.Id);
+        // AK for composite FKs from delivery rows (tenant-scoped).
+        entity.HasAlternateKey(e => new { e.Id, e.StoreId })
+            .HasName("AK_SubscriptionConstancias_Id_StoreId");
 
         entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionConstancia.KindMaxLength);
         entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionConstancia.TramiteIdMaxLength);
@@ -33,7 +37,6 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RequestedAt).IsRequired();
         entity.Property(e => e.DueByAt).IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
-        entity.Property(e => e.DeliveredAt);
 
         entity.HasIndex(e => e.CancellationRequestId)
             .IsUnique()
@@ -43,10 +46,8 @@ public sealed class SubscriptionConstanciaConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
-        // Partial: Pending + Unknown still need the 72h sweep; Delivered is excluded.
-        entity.HasIndex(e => new { e.DeliveryStatus, e.DueByAt, e.Id })
-            .HasFilter(
-                $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}','{SubscriptionConstancia.DeliveryStatusUnknown}')")
+        // Sweep keyset: DueByAt + Id; delivered exclusion is NOT EXISTS on deliveries.
+        entity.HasIndex(e => new { e.DueByAt, e.Id })
             .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
 
         entity.HasOne<Store>()

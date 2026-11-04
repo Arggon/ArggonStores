@@ -81,7 +81,7 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
-    public void MarkDelivered_SetsChannelEmailAndDelivered_AndIsIdempotent()
+    public void Delivery_Create_Delivered_SetsOutcomeAndChannel()
     {
         var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
         var renderer = new PlaceholderConstanciaTemplateRenderer();
@@ -93,49 +93,34 @@ public class SubscriptionConstanciaTests
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = requested,
             DecidedAtUtc = requested,
-            HasDeliveryChannel = true,
-            ChannelLabel = SubscriptionConstancia.ChannelEmail,
-            MaskedEmail = "t***@e***.com",
         });
         var row = SubscriptionConstancia.Create(
             StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-DELIVERED-1",
             requested, body, renderer.TemplateKey, requested);
 
-        var deliveredAt = requested.AddHours(1);
-        row.MarkDelivered(body + "\nupdated", LegalConstanciaTemplateRenderer.LegalTemplateKey, deliveredAt);
-        Assert.Equal(SubscriptionConstancia.ChannelEmail, row.Channel);
-        Assert.Equal(SubscriptionConstancia.DeliveryStatusDelivered, row.DeliveryStatus);
-        Assert.Equal(deliveredAt, row.DeliveredAt);
-        Assert.Equal(LegalConstanciaTemplateRenderer.LegalTemplateKey, row.TemplateKey);
+        var at = requested.AddHours(1);
+        var delivery = SubscriptionConstanciaDelivery.Create(
+            row.Id, row.StoreId, SubscriptionConstanciaDelivery.ChannelEmail,
+            SubscriptionConstanciaDelivery.OutcomeDelivered, at, emailSendRecordId: Guid.NewGuid());
 
-        // Idempotent: second call does not throw or change DeliveredAt.
-        row.MarkDelivered("ignored", "ignored", deliveredAt.AddHours(1));
-        Assert.Equal(deliveredAt, row.DeliveredAt);
-        Assert.Equal(LegalConstanciaTemplateRenderer.LegalTemplateKey, row.TemplateKey);
+        Assert.Equal(SubscriptionConstanciaDelivery.OutcomeDelivered, delivery.Outcome);
+        Assert.Equal(SubscriptionConstanciaDelivery.ChannelEmail, delivery.Channel);
+        Assert.Equal(at, delivery.OccurredAt);
+        Assert.Equal(row.Id, delivery.ConstanciaId);
+        // Constancia itself stays pending forever.
+        Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
+        Assert.Equal(SubscriptionConstancia.ChannelPending, row.Channel);
     }
 
     [Fact]
-    public void MarkDeliveryUnknown_SetsUnknown_AndDoesNotBecomeDelivered()
+    public void Delivery_Create_Unknown_IsValidOutcome()
     {
-        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
-        var renderer = new PlaceholderConstanciaTemplateRenderer();
-        var body = renderer.Render(new ConstanciaTemplateModel
-        {
-            TramiteId = "BAJA-UNK-1",
-            StoreName = "Test Store",
-            StoreId = StoreId,
-            Kind = SubscriptionCancelReasons.Baja,
-            RequestedAtUtc = requested,
-            DecidedAtUtc = requested,
-        });
-        var row = SubscriptionConstancia.Create(
-            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-UNK-1",
-            requested, body, renderer.TemplateKey, requested);
+        var at = DateTime.Parse("2026-11-03T15:30:00Z").ToUniversalTime();
+        var delivery = SubscriptionConstanciaDelivery.Create(
+            Guid.NewGuid(), StoreId, SubscriptionConstanciaDelivery.ChannelEmail,
+            SubscriptionConstanciaDelivery.OutcomeUnknown, at);
 
-        var at = requested.AddMinutes(30);
-        row.MarkDeliveryUnknown(at);
-        Assert.Equal(SubscriptionConstancia.DeliveryStatusUnknown, row.DeliveryStatus);
-        Assert.Equal(SubscriptionConstancia.ChannelEmail, row.Channel);
-        Assert.Equal(at, row.DeliveredAt);
+        Assert.Equal(SubscriptionConstanciaDelivery.OutcomeUnknown, delivery.Outcome);
+        Assert.Null(delivery.EmailSendRecordId);
     }
 }

@@ -20,12 +20,14 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         Guid cancellationRequestId,
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstancias
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.CancellationRequestId == cancellationRequestId, cancellationToken);
 
     public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
         string tramiteId,
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstancias
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.TramiteId == tramiteId, cancellationToken);
 
     public async Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
@@ -37,14 +39,17 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         if (take <= 0)
             return Array.Empty<SubscriptionConstancia>();
 
-        // Platform sweep under RunAsPlatform. Exclude Delivered; keep Pending + Unknown.
+        // Platform sweep under RunAsPlatform. Pending = no Delivered delivery row.
+        // Unknown (and Failed) deliveries still appear until a Delivered row exists.
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
-        var pending = SubscriptionConstancia.DeliveryStatusPending;
-        var unknown = SubscriptionConstancia.DeliveryStatusUnknown;
+        var delivered = SubscriptionConstanciaDelivery.OutcomeDelivered;
         var query =
             from c in _db.SubscriptionConstancias.AsNoTracking()
-            where (c.DeliveryStatus == pending || c.DeliveryStatus == unknown)
-                  && c.DueByAt <= nowUtc
+            where c.DueByAt <= nowUtc
+                  && !_db.SubscriptionConstanciaDeliveries.Any(d =>
+                      d.ConstanciaId == c.Id
+                      && d.StoreId == c.StoreId
+                      && d.Outcome == delivered)
                   && !_db.StoreSubscriptionEvents.Any(e =>
                       e.StoreSubscriptionId == c.StoreSubscriptionId
                       && e.Reason == overdueReason

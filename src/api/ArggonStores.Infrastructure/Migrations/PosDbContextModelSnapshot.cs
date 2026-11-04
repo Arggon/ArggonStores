@@ -2786,9 +2786,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("DeliveredAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -2823,6 +2820,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_SubscriptionConstancias_Id_StoreId");
+
                     b.HasIndex("CancellationRequestId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
@@ -2835,19 +2835,68 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CancellationRequestId", "StoreId");
 
-                    b.HasIndex("StoreSubscriptionId", "StoreId");
+                    b.HasIndex("DueByAt", "Id")
+                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
 
-                    b.HasIndex("DeliveryStatus", "DueByAt", "Id")
-                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
-                        .HasFilter("\"DeliveryStatus\" IN ('Pending','Unknown')");
+                    b.HasIndex("StoreSubscriptionId", "StoreId");
 
                     b.ToTable("SubscriptionConstancias", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SubscriptionConstancias_Channel", "\"Channel\" IN ('Pendiente','Correo electrónico')");
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_Channel", "\"Channel\" IN ('Pendiente')");
 
-                            t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending','Delivered','Unknown')");
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_DeliveryStatus", "\"DeliveryStatus\" IN ('Pending')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstanciaDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ConstanciaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("EmailSendRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailSendRecordId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("ConstanciaId", "StoreId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionConstanciaDeliveries_Delivered")
+                        .HasFilter("\"Outcome\" = 'Delivered'");
+
+                    b.HasIndex("ConstanciaId", "StoreId", "OccurredAt")
+                        .HasDatabaseName("IX_SubscriptionConstanciaDeliveries_Constancia_OccurredAt");
+
+                    b.ToTable("SubscriptionConstanciaDeliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
                         });
                 });
 
@@ -3630,6 +3679,27 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
                         .HasForeignKey("StoreSubscriptionId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstanciaDelivery", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.EmailSendRecord", null)
+                        .WithMany()
+                        .HasForeignKey("EmailSendRecordId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionConstancia", null)
+                        .WithMany()
+                        .HasForeignKey("ConstanciaId", "StoreId")
                         .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
