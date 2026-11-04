@@ -14,10 +14,12 @@
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
 -- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
 -- purge_state_mark_export_completed, purge_state_ensure_pending,
--- purge_state_transition, platform_subscription_invoice_mark_authorized, and
--- platform_subscription_credit_note_mark_authorized (pinned
--- search_path=pg_catalog, public; EXECUTE revoked from PUBLIC; EXECUTE granted only to
--- arggon_app; owner must be NOLOGIN except bootstrap superusers). Raw INSERT on
+-- purge_state_transition, platform_subscription_invoice_mark_authorized,
+-- platform_subscription_credit_note_mark_authorized, and
+-- subscription_constancia_release_legal_hold (#745 B2; EXECUTE withheld from arggon_app
+-- until Legal enables it) (pinned search_path=pg_catalog, public; EXECUTE revoked from
+-- PUBLIC; most helpers GRANT EXECUTE only to arggon_app; owner must be NOLOGIN except
+-- bootstrap superusers). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
 -- is SELECT-only for the app (no INSERT/UPDATE; episode/status/export writes via DEFINER).
 -- #974: invoice/NC CAE/QR column UPDATE revoked; authorize via DEFINER; Authorized-row freeze
@@ -162,7 +164,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'subscription_constancia_release_legal_hold'
           )
     );
 
@@ -177,7 +180,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'subscription_constancia_release_legal_hold'
           )
           AND NOT (
               p.proconfig IS NOT NULL
@@ -203,7 +207,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'subscription_constancia_release_legal_hold'
           )
           AND has_function_privilege('public', p.oid, 'EXECUTE')
     );
@@ -239,7 +244,8 @@ BEGIN
               'purge_state_ensure_pending',
               'purge_state_transition',
               'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized'
+              'platform_subscription_credit_note_mark_authorized',
+              'subscription_constancia_release_legal_hold'
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
@@ -339,9 +345,19 @@ BEGIN
         END IF;
     END IF;
 
-    -- #745 B2 retention: SubscriptionConstancias allows UPDATE only on RetainUntil/LegalHold/SentAt.
+    -- #745 B2 retention: no table-level UPDATE; column UPDATE only on RetainUntil/LegalHold.
     IF to_regclass('public."SubscriptionConstancias"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+        IF EXISTS (
+            SELECT 1
+            FROM information_schema.table_privileges
+            WHERE grantee = 'arggon_app'
+              AND table_schema = 'public'
+              AND table_name = 'SubscriptionConstancias'
+              AND privilege_type = 'UPDATE'
+        ) THEN
+            problems := problems || ARRAY['arggon_app must not have table-level UPDATE on SubscriptionConstancias'];
+        END IF;
         problems := problems || ARRAY(
             SELECT format('arggon_app must not UPDATE SubscriptionConstancias.%s', c.col)
             FROM unnest(ARRAY[
@@ -355,15 +371,25 @@ BEGIN
                 c.col,
                 'UPDATE')
         );
-        -- Soft columns must remain updatable for retention extension / hold / delivery.
         IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'RetainUntil', 'UPDATE') THEN
             problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.RetainUntil'];
         END IF;
         IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE') THEN
             problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.LegalHold'];
         END IF;
-        IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'SentAt', 'UPDATE') THEN
-            problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.SentAt'];
+        -- Release DEFINER must exist and stay unexecutable by arggon_app until Legal enables it.
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'subscription_constancia_release_legal_hold'
+              AND p.prosecdef
+        ) THEN
+            problems := problems || ARRAY['SECURITY DEFINER helper public.subscription_constancia_release_legal_hold is missing'];
+        ELSIF has_function_privilege(
+            'arggon_app',
+            'public.subscription_constancia_release_legal_hold(uuid, text, uuid)',
+            'EXECUTE') THEN
+            problems := problems || ARRAY['arggon_app must not EXECUTE subscription_constancia_release_legal_hold yet'];
         END IF;
     END IF;
 

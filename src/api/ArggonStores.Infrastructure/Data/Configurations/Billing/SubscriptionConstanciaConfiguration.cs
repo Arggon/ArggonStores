@@ -21,11 +21,11 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_DeliveryStatus",
                 $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}')");
-            // Legal + Data: RetainUntil on/after ART calendar date of CreatedAt.
+            // Legal + Data / Architect H2 / QA: RetainUntil on/after ART(CreatedAt)+5y.
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_RetainUntil_GeCreatedArt",
                 """
-                "RetainUntil" >= (("CreatedAt" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)
+                "RetainUntil" >= ((("CreatedAt" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + INTERVAL '5 years')::date)
                 """);
         });
         entity.HasKey(e => e.Id);
@@ -41,7 +41,6 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.CreatedAt).IsRequired();
         entity.Property(e => e.DecidedAt).IsRequired();
         entity.Property(e => e.EffectiveAt).IsRequired();
-        entity.Property(e => e.SentAt);
         entity.Property(e => e.RetainUntil).IsRequired();
         entity.Property(e => e.LegalHold).IsRequired();
 

@@ -11,13 +11,13 @@ public class SubscriptionConstanciaTests
     private static readonly Guid SubId = Guid.Parse("11111111-2222-3333-4444-555555555555");
     private static readonly Guid CancelId = Guid.Parse("99999999-8888-7777-6666-555555555555");
 
-    private static string RenderBody(string kind, DateTime requested, string tramiteId = "BAJA-TEST-1")
+    private static string RenderBody(string kind, DateTime requested, string tramiteId = "BAJA-TEST-1", string storeName = "Test Store")
     {
         var renderer = new PlaceholderConstanciaTemplateRenderer();
         return renderer.Render(new ConstanciaTemplateModel
         {
             TramiteId = tramiteId,
-            StoreName = "Test Store",
+            StoreName = storeName,
             StoreId = StoreId,
             Kind = kind,
             RequestedAtUtc = requested,
@@ -54,7 +54,6 @@ public class SubscriptionConstanciaTests
         Assert.Equal(renderer.TemplateKey, row.TemplateKey);
         Assert.Equal(requested, row.DecidedAt);
         Assert.Equal(requested, row.EffectiveAt);
-        Assert.Null(row.SentAt);
         Assert.False(row.LegalHold);
         Assert.Equal(SubscriptionConstancia.ComputeDefaultRetainUntil(requested), row.RetainUntil);
         Assert.Contains("templateKey=", body);
@@ -90,8 +89,25 @@ public class SubscriptionConstanciaTests
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
         Assert.True(row.RetainUntil > baseline);
 
-        row.ExtendRetainUntil(new DateOnly(2030, 1, 1)); // earlier — no-op
+        // Equal is a no-op; earlier throws (matches DB trigger — QA #2).
+        row.ExtendRetainUntil(row.RetainUntil);
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
+        Assert.Throws<DomainValidationException>(() => row.ExtendRetainUntil(new DateOnly(2030, 1, 1)));
+        Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
+    }
+
+    [Fact]
+    public void ExtendRetainUntil_EarlierDate_Throws()
+    {
+        var created = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var body = RenderBody(SubscriptionCancelReasons.Baja, created);
+        var row = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-EARLIER",
+            created, body, SubscriptionConstancia.PlaceholderTemplateKey, created);
+
+        var ex = Assert.Throws<DomainValidationException>(() =>
+            row.ExtendRetainUntil(row.RetainUntil.AddDays(-1)));
+        Assert.Contains("only move later", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -112,31 +128,17 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
-    public void MarkSent_IsSetOnce()
+    public void Create_AllowsNoteSubstringThatAppearsInTemplateOutput()
     {
+        // Security P2: Note="Baja" must not block create — guard is structural (no Note on model).
         var created = DateTime.UtcNow;
         var body = RenderBody(SubscriptionCancelReasons.Baja, created);
+        Assert.Contains("kind=Baja", body, StringComparison.Ordinal);
+
         var row = SubscriptionConstancia.Create(
-            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-SENT",
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-NOTE-OK",
             created, body, SubscriptionConstancia.PlaceholderTemplateKey, created);
-
-        var sent = created.AddMinutes(5);
-        row.MarkSent(sent);
-        Assert.Equal(DateTime.SpecifyKind(sent, DateTimeKind.Utc), row.SentAt);
-        Assert.Throws<DomainValidationException>(() => row.MarkSent(sent.AddMinutes(1)));
-    }
-
-    [Fact]
-    public void Create_RejectsContentBodyContainingCancellationNote()
-    {
-        var created = DateTime.UtcNow;
-        var note = "please cancel my plan ASAP-unique";
-        var body = RenderBody(SubscriptionCancelReasons.Baja, created) + "\n" + note;
-        Assert.Throws<DomainValidationException>(() =>
-            SubscriptionConstancia.Create(
-                StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-NOTE",
-                created, body, SubscriptionConstancia.PlaceholderTemplateKey, created,
-                forbiddenFreeText: note));
+        Assert.Equal(SubscriptionCancelReasons.Baja, row.Kind);
     }
 
     [Fact]
@@ -174,8 +176,32 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void PlaceholderRenderer_DoesNotInterpolateNote_EvenIfPresentOnRequest()
     {
-        // Defense: renderer model has no Note field; Create rejects Note in body when provided.
+        // Defense: renderer model has no Note field (structural no-free-text guarantee).
         var props = typeof(ConstanciaTemplateModel).GetProperties().Select(p => p.Name).ToHashSet();
         Assert.DoesNotContain("Note", props);
+        Assert.DoesNotContain("FreeText", props);
+    }
+
+    [Fact]
+    public void PlaceholderRenderer_SanitizesStoreName_NewlinesAndControls()
+    {
+        var forged = "Shop\ndecidedAtUtc=2000-01-01\r\nchannel=forged\u0000X";
+        var sanitized = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(forged);
+        Assert.True(sanitized.All(c => c is not ('\n' or '\r' or '\0') && !char.IsControl(c)));
+        Assert.Equal("ShopdecidedAtUtc=2000-01-01channel=forgedX", sanitized);
+
+        var body = RenderBody(SubscriptionCancelReasons.Baja, DateTime.UtcNow, storeName: forged);
+        Assert.Contains("storeName=ShopdecidedAtUtc=2000-01-01channel=forgedX", body);
+        Assert.DoesNotContain("\ndecidedAtUtc=2000-01-01", body);
+        // Body still has exactly one decidedAtUtc= line from the template itself.
+        Assert.Equal(1, body.Split('\n').Count(l => l.StartsWith("decidedAtUtc=", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void PlaceholderRenderer_CapsStoreNameLength()
+    {
+        var longName = new string('A', 200);
+        var sanitized = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(longName);
+        Assert.Equal(PlaceholderConstanciaTemplateRenderer.StoreNameRenderMaxLength, sanitized.Length);
     }
 }

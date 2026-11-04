@@ -389,8 +389,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             templateKey: _constanciaTemplate.TemplateKey,
             createdAtUtc: now,
             decidedAtUtc: now,
-            effectiveAtUtc: now,
-            forbiddenFreeText: note);
+            effectiveAtUtc: now);
         await _constancias.AddAsync(constancia, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

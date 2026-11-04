@@ -2759,9 +2759,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateOnly>("RetainUntil")
                         .HasColumnType("date");
 
-                    b.Property<DateTime?>("SentAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 
@@ -2811,7 +2808,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
 
-                            t.HasCheckConstraint("CK_SubscriptionConstancias_RetainUntil_GeCreatedArt", "\"RetainUntil\" >= ((\"CreatedAt\" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)");
+                            t.HasCheckConstraint("CK_SubscriptionConstancias_RetainUntil_GeCreatedArt", "\"RetainUntil\" >= (((\"CreatedAt\" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + INTERVAL '5 years')::date)");
                         });
                 });
 

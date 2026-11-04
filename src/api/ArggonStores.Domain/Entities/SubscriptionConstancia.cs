@@ -10,7 +10,8 @@ namespace ArggonStores.Domain.Entities;
 /// Content comes from <c>IConstanciaTemplateRenderer</c> only (no Manager free-text / Note).
 /// Retention (#745 B2 retention-purge): RetainUntil = ART(CreatedAt)+5y, may only move later
 /// (GREATEST with fiscal FYE+10y); LegalHold blocks destruction; excluded from 90-day purge.
-/// Narrow UPDATE: RetainUntil (monotonic), LegalHold, SentAt (set-once). Identity/ContentBody frozen.
+/// Narrow UPDATE: RetainUntil (monotonic), LegalHold. Delivery lives in #1180 SubscriptionConstanciaDeliveries.
+/// Identity/ContentBody frozen. LegalHold clear only via DEFINER release (DB-enforced).
 /// </summary>
 public sealed class SubscriptionConstancia : ITenantScoped
 {
@@ -31,7 +32,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public const string ChannelPending = "Pendiente";
 
     /// <summary>
-    /// Initial delivery status; no status flip in-place — Delivered arrives via SentAt / future event.
+    /// Initial delivery status; delivery facts live in #1180 SubscriptionConstanciaDeliveries (not mutated here).
     /// Delivery PR must exclude delivered rows from the overdue sweep (L2 / <c>ListOverduePendingAsync</c>).
     /// </summary>
     public const string DeliveryStatusPending = "Pending";
@@ -68,9 +69,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public DateTime DecidedAt { get; private set; }
     /// <summary>When the decision took effect (sync path: same as <see cref="DecidedAt"/>).</summary>
     public DateTime EffectiveAt { get; private set; }
-    /// <summary>When the constancia was delivered; null until #1005 wires a real channel.</summary>
-    public DateTime? SentAt { get; private set; }
-
     /// <summary>
     /// Keep until this ART calendar date (inclusive intent). Stamped at insert as ART(CreatedAt)+5y;
     /// may only move later (fiscal FYE+10y GREATEST). Honored by fail-closed long-retention purge.
@@ -91,13 +89,12 @@ public sealed class SubscriptionConstancia : ITenantScoped
         ArtCalendarDate(createdAtUtc).AddYears(DefaultRetainYears);
 
     /// <summary>
-    /// ContentBody must come from an allowlisted template renderer. Optional
-    /// <paramref name="forbiddenFreeText"/> (e.g. cancellation Note) must not appear in the body.
+    /// ContentBody must come from an allowlisted template renderer.
+    /// Note free-text is excluded structurally: <c>ConstanciaTemplateModel</c> has no Note member.
     /// </summary>
     public static void EnsureTemplateRenderedBody(
         string contentBody,
-        string templateKey,
-        string? forbiddenFreeText = null)
+        string templateKey)
     {
         if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Trim().Length > TemplateKeyMaxLength)
             throw new DomainValidationException($"TemplateKey is required and must be ≤{TemplateKeyMaxLength}.");
@@ -109,10 +106,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
         // Placeholder seam embeds the key; future Legal renderer must keep TemplateKey visible or update this guard.
         if (!contentBody.Contains(key, StringComparison.Ordinal))
             throw new DomainValidationException("ContentBody must be rendered from the controlled template (template key missing).");
-        if (!string.IsNullOrEmpty(forbiddenFreeText)
-            && forbiddenFreeText.Trim().Length > 0
-            && contentBody.Contains(forbiddenFreeText.Trim(), StringComparison.Ordinal))
-            throw new DomainValidationException("ContentBody must not contain Manager free-text (cancellation Note).");
     }
 
     public static SubscriptionConstancia Create(
@@ -126,8 +119,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
         string templateKey,
         DateTime createdAtUtc,
         DateTime? decidedAtUtc = null,
-        DateTime? effectiveAtUtc = null,
-        string? forbiddenFreeText = null)
+        DateTime? effectiveAtUtc = null)
     {
         if (storeId == Guid.Empty || storeSubscriptionId == Guid.Empty || cancellationRequestId == Guid.Empty)
             throw new DomainValidationException("StoreId, StoreSubscriptionId and CancellationRequestId are required.");
@@ -136,7 +128,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
         if (string.IsNullOrWhiteSpace(tramiteId) || tramiteId.Trim().Length > TramiteIdMaxLength)
             throw new DomainValidationException($"TramiteId is required and must be ≤{TramiteIdMaxLength}.");
 
-        EnsureTemplateRenderedBody(contentBody, templateKey, forbiddenFreeText);
+        EnsureTemplateRenderedBody(contentBody, templateKey);
 
         var requested = DateTime.SpecifyKind(requestedAtUtc, DateTimeKind.Utc);
         var created = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
@@ -164,23 +156,26 @@ public sealed class SubscriptionConstancia : ITenantScoped
             CreatedAt = created,
             DecidedAt = decided,
             EffectiveAt = effective,
-            SentAt = null,
             RetainUntil = retainUntil,
             LegalHold = false,
         };
     }
 
-    /// <summary>Monotonic: RetainUntil = GREATEST(current, candidate). Never moves earlier.</summary>
+    /// <summary>Monotonic: RetainUntil may only stay or move later. Earlier candidates throw (matches DB trigger).</summary>
     public void ExtendRetainUntil(DateOnly candidate)
     {
+        if (candidate < RetainUntil)
+            throw new DomainValidationException("RetainUntil may only move later.");
         if (candidate > RetainUntil)
             RetainUntil = candidate;
     }
 
-    /// <summary>When a fiscal document links: RetainUntil = GREATEST(current, FYE + 10y).</summary>
+    /// <summary>When a fiscal document links: RetainUntil = GREATEST(current, FYE + 10y). Earlier FYE is a no-op.</summary>
     public void ExtendRetainUntilForFiscalYearEnd(DateOnly fiscalYearEnd)
     {
-        ExtendRetainUntil(FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, FiscalArchiveRetainYears));
+        var candidate = FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, FiscalArchiveRetainYears);
+        if (candidate > RetainUntil)
+            ExtendRetainUntil(candidate);
     }
 
     public void SetLegalHold()
@@ -188,18 +183,14 @@ public sealed class SubscriptionConstancia : ITenantScoped
         LegalHold = true;
     }
 
+    /// <summary>
+    /// In-memory clear only. Persistence must go through
+    /// <c>subscription_constancia_release_legal_hold</c> (DEFINER); the freeze trigger blocks direct true→false.
+    /// </summary>
     public void ClearLegalHold()
     {
         if (!LegalHold)
             throw new DomainValidationException("LegalHold is not set.");
         LegalHold = false;
-    }
-
-    /// <summary>Set-once delivery timestamp (#1005). Frozen after first set.</summary>
-    public void MarkSent(DateTime sentAtUtc)
-    {
-        if (SentAt is not null)
-            throw new DomainValidationException("SentAt is already set and cannot change.");
-        SentAt = DateTime.SpecifyKind(sentAtUtc, DateTimeKind.Utc);
     }
 }
