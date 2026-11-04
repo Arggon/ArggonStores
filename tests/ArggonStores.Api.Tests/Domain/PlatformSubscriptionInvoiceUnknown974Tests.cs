@@ -80,14 +80,14 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
         var inv = NewInvoice(now, fyEnd, retain);
         inv.AssignNumber(11, 1, 42, now);
         inv.MarkUnknown("timeout", now);
-        inv.RecordFeCompConsultar("<consultar ok/>", now);
+        inv.RecordFeCompConsultar("<consultar-ok/>", now);
         inv.MarkAuthorized(
             "CAE-OK", DateOnly.FromDateTime(now.AddDays(5)), DateOnly.FromDateTime(now),
             "{}", "https://qr", now, arcaResponseXml: "<a/>");
 
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, inv.Status);
         Assert.Equal(42L, inv.CbteNro);
-        Assert.Equal("<consultar ok/>", inv.LastConsultResponseXml);
+        Assert.Contains("consultar-ok", inv.LastConsultResponseXml!, StringComparison.Ordinal);
         Assert.NotNull(inv.LastConsultedAt);
     }
 
@@ -98,7 +98,7 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
         var inv = NewInvoice(now, fyEnd, retain);
         inv.AssignNumber(11, 1, 99, now);
         inv.MarkUnknown("timeout", now);
-        inv.RecordFeCompConsultar("<consultar not-found/>", now);
+        inv.RecordFeCompConsultar("<consultar-not-found/>", now);
         inv.MarkRejected("never-received", "arca never saw it", now);
 
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, inv.Status);
@@ -130,7 +130,7 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
             nc.MarkRejected("x", "y", now));
         Assert.Contains("FECompConsultar", ex.Message, StringComparison.OrdinalIgnoreCase);
 
-        nc.RecordFeCompConsultar("<nc consult/>", now);
+        nc.RecordFeCompConsultar("<nc-consult/>", now);
         nc.MarkRejected("never", "release", now);
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, nc.Status);
         Assert.Null(nc.CbteNro);
@@ -142,21 +142,37 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
         var now = DateTime.UtcNow;
         var storeId = Guid.NewGuid();
         var invoiceId = Guid.NewGuid();
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var key = PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(42, "consult", 1);
         var attempt = PlatformSubscriptionInvoiceAttempt.Create(
-            storeId, invoiceId, 42,
+            storeId, invoiceId, key, 42,
             PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased,
-            now, notes: "reissue");
+            PlatformSubscriptionInvoiceAttemptReason.NeverReceived,
+            fyEnd, retain, now,
+            consultResponseXml: "<root><Token>SECRET</Token><ok/></root>");
         Assert.Equal(42L, attempt.AttemptedCbteNro);
+        Assert.Equal(key, attempt.AttemptKey);
         Assert.Equal(PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased, attempt.Outcome);
+        Assert.Equal(PlatformSubscriptionInvoiceAttemptReason.NeverReceived, attempt.ReasonCode);
+        Assert.DoesNotContain("SECRET", attempt.ConsultResponseXml!, StringComparison.Ordinal);
+        Assert.Contains("ok", attempt.ConsultResponseXml!, StringComparison.Ordinal);
 
         Assert.Throws<DomainValidationException>(() =>
             PlatformSubscriptionInvoiceAttempt.Create(
-                Guid.Empty, invoiceId, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
+                Guid.Empty, invoiceId, key, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed,
+                PlatformSubscriptionInvoiceAttemptReason.ConsultFailed, fyEnd, retain, now));
         Assert.Throws<DomainValidationException>(() =>
             PlatformSubscriptionInvoiceAttempt.Create(
-                storeId, Guid.Empty, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
+                storeId, Guid.Empty, key, 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed,
+                PlatformSubscriptionInvoiceAttemptReason.ConsultFailed, fyEnd, retain, now));
         Assert.Throws<DomainValidationException>(() =>
             PlatformSubscriptionInvoiceAttempt.Create(
-                storeId, invoiceId, 0, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed, now));
+                storeId, invoiceId, key, 0, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed,
+                PlatformSubscriptionInvoiceAttemptReason.ConsultFailed, fyEnd, retain, now));
+        Assert.Throws<DomainValidationException>(() =>
+            PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, invoiceId, " ", 1, PlatformSubscriptionInvoiceAttemptOutcome.ConsultFailed,
+                PlatformSubscriptionInvoiceAttemptReason.ConsultFailed, fyEnd, retain, now));
     }
 }

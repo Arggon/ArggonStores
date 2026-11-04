@@ -252,9 +252,11 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT');"""));
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'INSERT');"""));
-        await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionInvoiceAttempts\" SET \"Notes\" = \"Notes\" WHERE false;");
+        await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionInvoiceAttempts\" SET \"ReasonCode\" = \"ReasonCode\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoiceAttempts\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoiceAttempts\";");
+        Assert.False(await ScalarAsync<bool>(app,
+            "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_attempts_purge_expired(date,integer)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,

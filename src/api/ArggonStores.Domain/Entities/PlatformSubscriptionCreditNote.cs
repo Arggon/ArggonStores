@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
@@ -135,7 +136,7 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        LastConsultResponseXml = consultResponseXml;
+        LastConsultResponseXml = ArcaXmlSanitizer.SanitizeForStore(consultResponseXml);
         UpdatedAt = LastConsultedAt.Value;
     }
 
@@ -187,8 +188,8 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         QrJson = qrJson;
         QrUrl = qrUrl;
         PdfBlobUri = pdfBlobUri;
-        ArcaRequestXml = arcaRequestXml;
-        ArcaResponseXml = arcaResponseXml;
+        ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml);
+        ArcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(arcaResponseXml);
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);

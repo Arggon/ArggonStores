@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
@@ -172,7 +173,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        LastConsultResponseXml = consultResponseXml;
+        LastConsultResponseXml = ArcaXmlSanitizer.SanitizeForStore(consultResponseXml);
         UpdatedAt = LastConsultedAt.Value;
     }
 
@@ -247,8 +248,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         QrJson = qrJson;
         QrUrl = qrUrl;
         PdfBlobUri = pdfBlobUri;
-        ArcaRequestXml = arcaRequestXml;
-        ArcaResponseXml = arcaResponseXml;
+        ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml);
+        ArcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(arcaResponseXml);
         ArcaResultCode = arcaResultCode;
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
@@ -258,7 +259,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     {
         if (Status == PlatformSubscriptionInvoiceStatus.Authorized)
             throw new DomainValidationException("Cannot change ARCA payloads after Authorized.");
-        ArcaRequestXml = arcaRequestXml;
+        ArcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(arcaRequestXml);
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 }

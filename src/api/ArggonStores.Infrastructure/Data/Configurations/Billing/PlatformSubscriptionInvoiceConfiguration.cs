@@ -27,6 +27,9 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
                 "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
         });
         entity.HasKey(i => i.Id);
+        // Parent key for composite FKs that pin child StoreId (#974 M3 / #1036 class).
+        entity.HasAlternateKey(i => new { i.Id, i.StoreId })
+            .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
 
         entity.Property(i => i.AuthorizedPaymentId).IsRequired().HasMaxLength(128);

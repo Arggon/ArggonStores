@@ -23,13 +23,24 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
             tbl.HasCheckConstraint(
                 "CK_PlatformSubInvAtt_ConsultXmlMax",
                 "octet_length(COALESCE(\"ConsultResponseXml\", '')) <= 1048576");
+            tbl.HasCheckConstraint(
+                "CK_PlatformSubInvAtt_RetainUntilOnOrAfterFye",
+                "\"RetainUntil\" >= \"FiscalYearEnd\"");
         });
         entity.HasKey(a => a.Id);
+        entity.Property(a => a.AttemptKey).IsRequired().HasMaxLength(PlatformSubscriptionInvoiceAttempt.AttemptKeyMaxLength);
         entity.Property(a => a.Outcome).HasConversion<int>();
+        entity.Property(a => a.ReasonCode).HasConversion<int>();
         entity.Property(a => a.ArcaRequestXml).HasColumnType("text");
         entity.Property(a => a.ArcaResponseXml).HasColumnType("text");
         entity.Property(a => a.ConsultResponseXml).HasColumnType("text");
-        entity.Property(a => a.Notes).HasMaxLength(2048);
+        entity.Property(a => a.LegalHold).IsRequired().HasDefaultValue(false);
+
+        // M2: unique per invoice — writers use ON CONFLICT DO NOTHING (not 23505 catch).
+        // Separate from #1168 MP X-Idempotency-Key.
+        entity.HasIndex(a => new { a.InvoiceId, a.AttemptKey })
+            .IsUnique()
+            .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
 
         entity.HasIndex(a => a.InvoiceId)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
@@ -37,10 +48,16 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
         entity.HasIndex(a => a.CreatedAt)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_CreatedAt");
+        entity.HasIndex(a => new { a.StoreId, a.RetainUntil })
+            .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil");
+        entity.HasIndex(a => a.LegalHold)
+            .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
 
+        // M3: composite FK pins attempt StoreId to the parent invoice's StoreId.
         entity.HasOne<PlatformSubscriptionInvoice>()
             .WithMany()
-            .HasForeignKey(a => a.InvoiceId)
+            .HasForeignKey(a => new { a.InvoiceId, a.StoreId })
+            .HasPrincipalKey(i => new { i.Id, i.StoreId })
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 

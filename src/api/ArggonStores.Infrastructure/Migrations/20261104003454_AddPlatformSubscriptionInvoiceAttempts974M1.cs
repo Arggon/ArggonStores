@@ -6,8 +6,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ArggonStores.Infrastructure.Migrations
 {
     /// <summary>
-    /// #974 Gonzalo M1 — append-only PlatformSubscriptionInvoiceAttempts (issue/consult audit).
-    /// SELECT/INSERT only for arggon_app; XML size CHECKs + sanitization COMMENT.
+    /// #974 Gonzalo M1 / Architect M2–M5 / Legal S1–S2 — append-only PlatformSubscriptionInvoiceAttempts.
+    /// AttemptKey unique per invoice (not #1168 MP key); composite FK (InvoiceId, StoreId);
+    /// RetainUntil/LegalHold + DEFINER purge (flags stay off); ReasonCode replaces free-text Notes;
+    /// release of CbteNro requires a matching attempt audit row in-txn; XML 1 MiB CHECKs.
+    /// Forward-only once attempts are written in prod (Down drops the table).
     /// </summary>
     public partial class AddPlatformSubscriptionInvoiceAttempts974M1 : Migration
     {
@@ -16,6 +19,13 @@ namespace ArggonStores.Infrastructure.Migrations
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
+            // M3: alternate key for composite FK from attempts.
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "AK_PlatformSubscriptionInvoices_Id_StoreId" UNIQUE ("Id", "StoreId");
+                """);
+
             migrationBuilder.CreateTable(
                 name: "PlatformSubscriptionInvoiceAttempts",
                 columns: table => new
@@ -23,12 +33,16 @@ namespace ArggonStores.Infrastructure.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     StoreId = table.Column<Guid>(type: "uuid", nullable: false),
                     InvoiceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AttemptKey = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     AttemptedCbteNro = table.Column<long>(type: "bigint", nullable: false),
                     Outcome = table.Column<int>(type: "integer", nullable: false),
+                    ReasonCode = table.Column<int>(type: "integer", nullable: false),
                     ArcaRequestXml = table.Column<string>(type: "text", nullable: true),
                     ArcaResponseXml = table.Column<string>(type: "text", nullable: true),
                     ConsultResponseXml = table.Column<string>(type: "text", nullable: true),
-                    Notes = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: true),
+                    FiscalYearEnd = table.Column<DateOnly>(type: "date", nullable: false),
+                    RetainUntil = table.Column<DateOnly>(type: "date", nullable: false),
+                    LegalHold = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                     CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -38,11 +52,12 @@ namespace ArggonStores.Infrastructure.Migrations
                     table.CheckConstraint("CK_PlatformSubInvAtt_ConsultXmlMax", "octet_length(COALESCE(\"ConsultResponseXml\", '')) <= 1048576");
                     table.CheckConstraint("CK_PlatformSubInvAtt_ReqXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
                     table.CheckConstraint("CK_PlatformSubInvAtt_RespXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+                    table.CheckConstraint("CK_PlatformSubInvAtt_RetainUntilOnOrAfterFye", "\"RetainUntil\" >= \"FiscalYearEnd\"");
                     table.ForeignKey(
-                        name: "FK_PlatformSubscriptionInvoiceAttempts_PlatformSubscriptionInv~",
-                        column: x => x.InvoiceId,
+                        name: "FK_PlatformSubscriptionInvoiceAttempts_Invoices_Id_StoreId",
+                        columns: x => new { x.InvoiceId, x.StoreId },
                         principalTable: "PlatformSubscriptionInvoices",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "Id", "StoreId" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_PlatformSubscriptionInvoiceAttempts_Stores_StoreId",
@@ -63,22 +78,128 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "InvoiceId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_PlatformSubscriptionInvoiceAttempts_LegalHold",
+                table: "PlatformSubscriptionInvoiceAttempts",
+                column: "LegalHold");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_PlatformSubscriptionInvoiceAttempts_StoreId",
                 table: "PlatformSubscriptionInvoiceAttempts",
                 column: "StoreId");
 
+            migrationBuilder.CreateIndex(
+                name: "IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil",
+                table: "PlatformSubscriptionInvoiceAttempts",
+                columns: new[] { "StoreId", "RetainUntil" });
+
+            migrationBuilder.CreateIndex(
+                name: "UQ_PlatformSubInvAtt_Invoice_AttemptKey",
+                table: "PlatformSubscriptionInvoiceAttempts",
+                columns: new[] { "InvoiceId", "AttemptKey" },
+                unique: true);
+
             migrationBuilder.Sql(
                 """
                 COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."ArcaRequestXml" IS
-                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DTD off (XXE-safe); never log full XML; never expose to tenant APIs.';
+                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DtdProcessing.Prohibit / XmlResolver=null (XXE-safe); never log full XML; never expose to tenant APIs.';
                 COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."ArcaResponseXml" IS
-                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DTD off (XXE-safe); never log full XML; never expose to tenant APIs.';
+                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DtdProcessing.Prohibit / XmlResolver=null (XXE-safe); never log full XML; never expose to tenant APIs.';
                 COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."ConsultResponseXml" IS
-                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DTD off (XXE-safe); never log full XML; never expose to tenant APIs.';
+                  'MUST be sanitized before store: strip WSAA Token/Sign; parse with DtdProcessing.Prohibit / XmlResolver=null (XXE-safe); never log full XML; never expose to tenant APIs.';
+                COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."AttemptKey" IS
+                  'Stable idempotency key unique per InvoiceId. Separate from #1168 MP X-Idempotency-Key. Writers INSERT … ON CONFLICT DO NOTHING (never catch 23505).';
+                COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."ReasonCode" IS
+                  'Controlled enum (PlatformSubscriptionInvoiceAttemptReason). No free-text PII/XML.';
+                COMMENT ON COLUMN public."PlatformSubscriptionInvoiceAttempts"."RetainUntil" IS
+                  'FYE+10y (CCyC 328 / Ley 11.683 art. 56 / Dec. 1397/79 art. 48). Never-reached attempts stay with Rejected invoice for numbering audit.';
+                COMMENT ON TABLE public."PlatformSubscriptionInvoiceAttempts" IS
+                  'Append-only ARCA issue/consult audit. Excluded from 90-day store purge. Long purge only via DEFINER platform_subscription_invoice_attempts_purge_expired (flags stay off).';
 
                 REVOKE ALL ON TABLE public."PlatformSubscriptionInvoiceAttempts" FROM PUBLIC;
                 GRANT SELECT, INSERT ON TABLE public."PlatformSubscriptionInvoiceAttempts" TO arggon_app;
                 REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public."PlatformSubscriptionInvoiceAttempts" FROM arggon_app;
+
+                -- Reviewer low: releasing CbteNro (Unknown/Requesting → Rejected with NULL) requires an
+                -- attempt audit row with NeverReceivedReleased(2) or RejectedClearR(4) in the same txn.
+                CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_require_release_attempt()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = pg_catalog, public
+                AS $fn$
+                BEGIN
+                    IF OLD."Status" = 5 -- Unknown
+                       AND OLD."CbteNro" IS NOT NULL
+                       AND NEW."CbteNro" IS NULL
+                       AND NEW."Status" = 3
+                       AND NOT EXISTS (
+                            SELECT 1
+                              FROM public."PlatformSubscriptionInvoiceAttempts" a
+                             WHERE a."InvoiceId" = NEW."Id"
+                               AND a."StoreId" = NEW."StoreId"
+                               AND a."Outcome" IN (2, 4) -- NeverReceivedReleased, RejectedClearR
+                       ) THEN
+                        RAISE EXCEPTION 'Releasing CbteNro requires a PlatformSubscriptionInvoiceAttempts audit row (NeverReceivedReleased or RejectedClearR) in the same transaction.'
+                            USING ERRCODE = '23514';
+                    END IF;
+                    RETURN NEW;
+                END
+                $fn$;
+
+                DROP TRIGGER IF EXISTS trg_platform_subscription_invoice_require_release_attempt
+                    ON public."PlatformSubscriptionInvoices";
+                CREATE TRIGGER trg_platform_subscription_invoice_require_release_attempt
+                    BEFORE UPDATE OF "CbteNro", "Status"
+                    ON public."PlatformSubscriptionInvoices"
+                    FOR EACH ROW
+                    EXECUTE FUNCTION public.platform_subscription_invoice_require_release_attempt();
+
+                -- M5: fail-closed DEFINER purge for expired attempts (LegalHold blocks; flags stay off in prod).
+                CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_attempts_purge_expired(
+                    p_as_of date,
+                    p_limit int DEFAULT 5000
+                )
+                RETURNS bigint
+                LANGUAGE plpgsql
+                SECURITY DEFINER
+                SET search_path = pg_catalog, public
+                AS $fn$
+                DECLARE
+                    v_deleted bigint;
+                BEGIN
+                    IF p_as_of IS NULL THEN
+                        RAISE EXCEPTION 'p_as_of is required' USING ERRCODE = '22004';
+                    END IF;
+                    IF p_limit IS NULL OR p_limit < 1 OR p_limit > 50000 THEN
+                        RAISE EXCEPTION 'p_limit out of range' USING ERRCODE = '22023';
+                    END IF;
+
+                    WITH doomed AS (
+                        SELECT a."Id"
+                          FROM public."PlatformSubscriptionInvoiceAttempts" a
+                         WHERE a."LegalHold" = false
+                           AND a."RetainUntil" < p_as_of
+                         ORDER BY a."RetainUntil", a."Id"
+                         LIMIT p_limit
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    DELETE FROM public."PlatformSubscriptionInvoiceAttempts" a
+                     USING doomed d
+                     WHERE a."Id" = d."Id";
+
+                    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+                    RETURN v_deleted;
+                END
+                $fn$;
+
+                REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(date, int) FROM PUBLIC;
+                -- Flags stay off: withhold EXECUTE from arggon_app until Gonzalo enables long-retention purge.
+                DO $revoke$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
+                        EXECUTE 'REVOKE ALL ON FUNCTION public.platform_subscription_invoice_attempts_purge_expired(date, int) FROM arggon_app';
+                    END IF;
+                END
+                $revoke$;
                 """);
         }
 
@@ -86,8 +207,20 @@ namespace ArggonStores.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
+                DROP TRIGGER IF EXISTS trg_platform_subscription_invoice_require_release_attempt
+                    ON public."PlatformSubscriptionInvoices";
+                DROP FUNCTION IF EXISTS public.platform_subscription_invoice_require_release_attempt();
+                                DROP FUNCTION IF EXISTS public.platform_subscription_invoice_attempts_purge_expired(date, int);
+                """);
             migrationBuilder.DropTable(
                 name: "PlatformSubscriptionInvoiceAttempts");
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  DROP CONSTRAINT IF EXISTS "AK_PlatformSubscriptionInvoices_Id_StoreId";
+                """);
         }
     }
 }

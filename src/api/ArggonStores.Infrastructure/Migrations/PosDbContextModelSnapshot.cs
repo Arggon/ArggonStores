@@ -1618,6 +1618,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
+
                     b.HasIndex("AuthorizedPaymentId")
                         .IsUnique()
                         .HasDatabaseName("UQ_PlatformSubscriptionInvoices_AuthorizedPaymentId");
@@ -1669,6 +1672,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("ArcaResponseXml")
                         .HasColumnType("text");
 
+                    b.Property<string>("AttemptKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<long>("AttemptedCbteNro")
                         .HasColumnType("bigint");
 
@@ -1678,15 +1686,25 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly>("FiscalYearEnd")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Notes")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("Outcome")
                         .HasColumnType("integer");
+
+                    b.Property<int>("ReasonCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("RetainUntil")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
@@ -1699,8 +1717,20 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("InvoiceId")
                         .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
 
+                    b.HasIndex("LegalHold")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
+
                     b.HasIndex("StoreId")
                         .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
+
+                    b.HasIndex("StoreId", "RetainUntil")
+                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil");
+
+                    b.HasIndex("InvoiceId", "AttemptKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
+
+                    b.HasIndex("InvoiceId", "StoreId");
 
                     b.ToTable("PlatformSubscriptionInvoiceAttempts", null, t =>
                         {
@@ -1711,6 +1741,8 @@ namespace ArggonStores.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_PlatformSubInvAtt_ReqXmlMax", "octet_length(COALESCE(\"ArcaRequestXml\", '')) <= 1048576");
 
                             t.HasCheckConstraint("CK_PlatformSubInvAtt_RespXmlMax", "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
+
+                            t.HasCheckConstraint("CK_PlatformSubInvAtt_RetainUntilOnOrAfterFye", "\"RetainUntil\" >= \"FiscalYearEnd\"");
                         });
                 });
 
@@ -3290,7 +3322,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 {
                     b.HasOne("ArggonStores.Domain.Entities.PlatformSubscriptionInvoice", null)
                         .WithMany()
-                        .HasForeignKey("InvoiceId")
+                        .HasForeignKey("InvoiceId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

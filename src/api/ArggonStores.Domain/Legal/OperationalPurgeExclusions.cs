@@ -5,6 +5,8 @@ namespace ArggonStores.Domain.Legal;
 /// Acceptance evidence is kept until 5 years after the commercial relationship ends
 /// (Legal provisional / CCyC art. 2560; lawyer to confirm), then destroyed under an
 /// audited process — not by the operational purge job.
+/// Fiscal invoice/NC/attempt rows are also excluded: app role has no DELETE/TRUNCATE;
+/// long retention uses DEFINER purge only when Gonzalo enables the flags (stay off).
 /// </summary>
 public static class OperationalPurgeExclusions
 {
@@ -14,6 +16,18 @@ public static class OperationalPurgeExclusions
         "MerchantAgreementDocuments",
     ];
 
+    /// <summary>#974 / #1162 fiscal archive — never touched by the 90-day store purge.</summary>
+    public static readonly IReadOnlyList<string> FiscalArchiveTables =
+    [
+        "PlatformSubscriptionInvoices",
+        "PlatformSubscriptionCreditNotes",
+        "PlatformSubscriptionInvoiceAttempts",
+        "FiscalArchiveBillingCharges",
+        "FiscalArchiveBillingEvents",
+        "FiscalArchiveMpPayments",
+    ];
+
     public static bool IsExcluded(string tableName) =>
-        LegalEvidenceTables.Contains(tableName, StringComparer.Ordinal);
+        LegalEvidenceTables.Contains(tableName, StringComparer.Ordinal)
+        || FiscalArchiveTables.Contains(tableName, StringComparer.Ordinal);
 }

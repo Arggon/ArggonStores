@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     ///   - Recalc remaining-balance excludes Rejected only (Unknown NCs still count against the cap)
     ///   - Column UPDATE grants omit identity FKs/Ids; consult columns granted (asserted in check-app-role)
     /// Gonzalo M1: never-received releases CbteNro (treat like R); attempt audit table; block issue while Unknown on POS.
-    /// Expand-only; lock_timeout 5s; reversible Down. FOR UPDATE on parent already on #1162; concurrency test covers it.
+    /// CHECKs added NOT VALID (#827); VALIDATE + OneUnknownPerPos CONCURRENTLY in follow-up migrations. Expand-only; lock_timeout 5s; reversible Down.
     /// </summary>
     public partial class AddPlatformSubscriptionInvoiceUnknown974 : Migration
     {
@@ -50,56 +50,40 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubInv_NumberedRequireCbteNro",
-                table: "PlatformSubscriptionInvoices",
-                sql: "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubInv_UnknownRequiresCbteNro",
-                table: "PlatformSubscriptionInvoices",
-                sql: "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubCN_NumberedRequireCbteNro",
-                table: "PlatformSubscriptionCreditNotes",
-                sql: "\"Status\" NOT IN (1, 2, 5) OR \"CbteNro\" IS NOT NULL");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubCN_UnknownRequiresCbteNro",
-                table: "PlatformSubscriptionCreditNotes",
-                sql: "\"Status\" <> 5 OR \"CbteNro\" IS NOT NULL");
-
-            // Security P2: DB size caps on retained ARCA / consult XML (1 MiB).
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubInv_LastConsultXmlMax",
-                table: "PlatformSubscriptionInvoices",
-                sql: $"octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= {XmlMaxOctets}");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubInv_ArcaRequestXmlMax",
-                table: "PlatformSubscriptionInvoices",
-                sql: $"octet_length(COALESCE(\"ArcaRequestXml\", '')) <= {XmlMaxOctets}");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubInv_ArcaResponseXmlMax",
-                table: "PlatformSubscriptionInvoices",
-                sql: $"octet_length(COALESCE(\"ArcaResponseXml\", '')) <= {XmlMaxOctets}");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubCN_LastConsultXmlMax",
-                table: "PlatformSubscriptionCreditNotes",
-                sql: $"octet_length(COALESCE(\"LastConsultResponseXml\", '')) <= {XmlMaxOctets}");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubCN_ArcaRequestXmlMax",
-                table: "PlatformSubscriptionCreditNotes",
-                sql: $"octet_length(COALESCE(\"ArcaRequestXml\", '')) <= {XmlMaxOctets}");
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_PlatformSubCN_ArcaResponseXmlMax",
-                table: "PlatformSubscriptionCreditNotes",
-                sql: $"octet_length(COALESCE(\"ArcaResponseXml\", '')) <= {XmlMaxOctets}");
+            // M1 / #827: add CHECKs NOT VALID (brief lock); VALIDATE in ValidatePlatformSubscriptionInvoiceUnknownChecks974.
+            migrationBuilder.Sql(
+                $"""
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "CK_PlatformSubInv_NumberedRequireCbteNro"
+                  CHECK ("Status" NOT IN (1, 2, 5) OR "CbteNro" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "CK_PlatformSubInv_UnknownRequiresCbteNro"
+                  CHECK ("Status" <> 5 OR "CbteNro" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionCreditNotes"
+                  ADD CONSTRAINT "CK_PlatformSubCN_NumberedRequireCbteNro"
+                  CHECK ("Status" NOT IN (1, 2, 5) OR "CbteNro" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionCreditNotes"
+                  ADD CONSTRAINT "CK_PlatformSubCN_UnknownRequiresCbteNro"
+                  CHECK ("Status" <> 5 OR "CbteNro" IS NOT NULL) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "CK_PlatformSubInv_LastConsultXmlMax"
+                  CHECK (octet_length(COALESCE("LastConsultResponseXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "CK_PlatformSubInv_ArcaRequestXmlMax"
+                  CHECK (octet_length(COALESCE("ArcaRequestXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionInvoices"
+                  ADD CONSTRAINT "CK_PlatformSubInv_ArcaResponseXmlMax"
+                  CHECK (octet_length(COALESCE("ArcaResponseXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionCreditNotes"
+                  ADD CONSTRAINT "CK_PlatformSubCN_LastConsultXmlMax"
+                  CHECK (octet_length(COALESCE("LastConsultResponseXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionCreditNotes"
+                  ADD CONSTRAINT "CK_PlatformSubCN_ArcaRequestXmlMax"
+                  CHECK (octet_length(COALESCE("ArcaRequestXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                ALTER TABLE public."PlatformSubscriptionCreditNotes"
+                  ADD CONSTRAINT "CK_PlatformSubCN_ArcaResponseXmlMax"
+                  CHECK (octet_length(COALESCE("ArcaResponseXml", '')) <= {XmlMaxOctets}) NOT VALID;
+                """);
 
             migrationBuilder.Sql(
                 """
@@ -436,13 +420,7 @@ namespace ArggonStores.Infrastructure.Migrations
             // Gonzalo M1: at most one Unknown per ARCA series; block Requesting while Unknown exists.
             migrationBuilder.Sql(
                 """
-                CREATE UNIQUE INDEX IF NOT EXISTS "UQ_PlatformSubInv_OneUnknownPerPos"
-                    ON public."PlatformSubscriptionInvoices" ("IssuerId", "Environment", "PtoVta", "CbteTipo")
-                    WHERE "Status" = 5;
-
-                CREATE UNIQUE INDEX IF NOT EXISTS "UQ_PlatformSubCN_OneUnknownPerPos"
-                    ON public."PlatformSubscriptionCreditNotes" ("IssuerId", "Environment", "PtoVta", "CbteTipo")
-                    WHERE "Status" = 5;
+                -- UQ_PlatformSub*_OneUnknownPerPos built CONCURRENTLY in BuildUnknownPerPosIndexesConcurrently974 (H1).
 
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_block_issue_while_unknown()
                 RETURNS trigger
@@ -528,8 +506,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     ON public."PlatformSubscriptionCreditNotes";
                 DROP FUNCTION IF EXISTS public.platform_subscription_invoice_block_issue_while_unknown();
                 DROP FUNCTION IF EXISTS public.platform_subscription_credit_note_block_issue_while_unknown();
-                DROP INDEX IF EXISTS public."UQ_PlatformSubInv_OneUnknownPerPos";
-                DROP INDEX IF EXISTS public."UQ_PlatformSubCN_OneUnknownPerPos";
                 """);
 
             // Restore Authorized-only freeze (pre-Unknown) without consult-column freeze.
@@ -680,17 +656,19 @@ namespace ArggonStores.Infrastructure.Migrations
                 $fn$;
                 """);
 
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubInv_ArcaResponseXmlMax", table: "PlatformSubscriptionInvoices");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubInv_ArcaRequestXmlMax", table: "PlatformSubscriptionInvoices");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubInv_LastConsultXmlMax", table: "PlatformSubscriptionInvoices");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubCN_ArcaResponseXmlMax", table: "PlatformSubscriptionCreditNotes");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubCN_ArcaRequestXmlMax", table: "PlatformSubscriptionCreditNotes");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubCN_LastConsultXmlMax", table: "PlatformSubscriptionCreditNotes");
-
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubInv_NumberedRequireCbteNro", table: "PlatformSubscriptionInvoices");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubInv_UnknownRequiresCbteNro", table: "PlatformSubscriptionInvoices");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubCN_NumberedRequireCbteNro", table: "PlatformSubscriptionCreditNotes");
-            migrationBuilder.DropCheckConstraint(name: "CK_PlatformSubCN_UnknownRequiresCbteNro", table: "PlatformSubscriptionCreditNotes");
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE public."PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubInv_ArcaResponseXmlMax";
+                ALTER TABLE public."PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubInv_ArcaRequestXmlMax";
+                ALTER TABLE public."PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubInv_LastConsultXmlMax";
+                ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_ArcaResponseXmlMax";
+                ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_ArcaRequestXmlMax";
+                ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_LastConsultXmlMax";
+                ALTER TABLE public."PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubInv_NumberedRequireCbteNro";
+                ALTER TABLE public."PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubInv_UnknownRequiresCbteNro";
+                ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_NumberedRequireCbteNro";
+                ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_UnknownRequiresCbteNro";
+                """);
 
             // Restore pre-Unknown column grants (incl. identity cols; without consult cols).
             migrationBuilder.Sql(
