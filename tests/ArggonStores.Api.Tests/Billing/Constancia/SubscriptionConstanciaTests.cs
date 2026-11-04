@@ -62,6 +62,36 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
+    public void Create_AlwaysStampsDecidedAtEffectiveAtRetainUntil_NeverNull()
+    {
+        // #1195 precondition: app always sets the NOT NULL retention columns, so the DB
+        // insert-fill trigger from #1181 can be dropped after the rolling deploy completes.
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var created = DateTime.Parse("2026-11-04T02:30:00Z").ToUniversalTime();
+        var decided = DateTime.Parse("2026-11-03T16:00:00Z").ToUniversalTime();
+        var effective = DateTime.Parse("2026-11-03T16:05:00Z").ToUniversalTime();
+        var body = RenderBody(SubscriptionCancelReasons.Baja, requested);
+
+        var withDefaults = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-FILL-1",
+            requested, body, SubscriptionConstancia.PlaceholderTemplateKey, created);
+        Assert.Equal(requested, withDefaults.DecidedAt);
+        Assert.Equal(requested, withDefaults.EffectiveAt);
+        Assert.Equal(SubscriptionConstancia.ComputeDefaultRetainUntil(created), withDefaults.RetainUntil);
+        Assert.NotEqual(default, withDefaults.DecidedAt);
+        Assert.NotEqual(default, withDefaults.EffectiveAt);
+        Assert.NotEqual(default, withDefaults.RetainUntil);
+
+        var withExplicit = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-FILL-2",
+            requested, body, SubscriptionConstancia.PlaceholderTemplateKey, created,
+            decidedAtUtc: decided, effectiveAtUtc: effective);
+        Assert.Equal(decided, withExplicit.DecidedAt);
+        Assert.Equal(effective, withExplicit.EffectiveAt);
+        Assert.Equal(SubscriptionConstancia.ComputeDefaultRetainUntil(created), withExplicit.RetainUntil);
+    }
+
+    [Fact]
     public void Create_RetainUntil_UsesArtCalendarDate_Plus5Years()
     {
         // 2026-11-04 02:30 UTC = 2026-11-03 23:30 ART → ART date 2026-11-03 + 5y
