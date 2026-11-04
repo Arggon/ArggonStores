@@ -1890,7 +1890,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
             cmd.Parameters.AddWithValue("store", storeId);
             var result = await cmd.ExecuteScalarAsync();
             Assert.NotNull(result);
-            Assert.True((int)result! >= 0, fn + " returned negative");
+            Assert.True(Convert.ToInt64(result) >= 0L, fn + " returned negative");
         }
     }
 
