@@ -63,6 +63,7 @@ public class LegalConstanciaTemplateRendererTests
         Assert.DoesNotContain("path_in_repo", text, StringComparison.Ordinal);
         Assert.Contains("Constancia de Baja", text, StringComparison.Ordinal);
         Assert.Contains("Ley 24.240 art. 10 ter", text, StringComparison.Ordinal);
+        Assert.Contains("templateKey=constancia.art10ter.v1", text, StringComparison.Ordinal);
     }
 
     [Fact]

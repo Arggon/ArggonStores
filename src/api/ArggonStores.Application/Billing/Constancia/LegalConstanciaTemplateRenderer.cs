@@ -64,6 +64,13 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         };
         foreach (var (token, value) in tokens)
             body = body.Replace(token, value, StringComparison.Ordinal);
+
+        // Exact EmbedMarker format expected by #1181 EnsureTemplateRenderedBody
+        // (ConstanciaTemplateKeys.EmbedMarker(key) => "templateKey=" + key).
+        // TODO(#1181): switch to ConstanciaTemplateKeys.EmbedMarker(Art10TerV1) after #1181 on dev.
+        const string embedMarker = "templateKey=" + LegalTemplateKey;
+        if (!body.Contains(embedMarker, StringComparison.Ordinal))
+            body = embedMarker + Environment.NewLine + body;
         return body;
     }
 
