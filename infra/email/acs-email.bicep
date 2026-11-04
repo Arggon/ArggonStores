@@ -7,10 +7,10 @@
 // DefaultAzureCredential (AZURE_CLIENT_ID for a user-assigned identity). No
 // connection string or access key is emitted or stored anywhere.
 //
-// WARNING: Microsoft lists ACS Email as RETIRING on 2028-09-30 and recommends not
-// onboarding new solutions (learn.microsoft.com/azure/communication-services/
-// acs-retirement-and-breaking-changes-guide). Keep callers on IEmailSender so the
-// provider can be swapped.
+// WARNING: ACS Email RETIRES after 2028-09-30 (learn.microsoft.com/azure/
+// communication-services/acs-retirement-and-breaking-changes-guide). Gonzalo chose
+// ACS on 2026-11-04; migration to another provider is tracked in #1178 and must land
+// before 2028-09-30. Keep callers on IEmailSender so the swap is config + adapter.
 
 @description('Master switch. false (default) = deploy creates no resources.')
 param enableAcsEmail bool = false
@@ -38,9 +38,30 @@ param senderUsername string = 'noreply'
 @description('Display name for the sender username.')
 param senderDisplayName string = 'ArggonStores'
 
+@description('Link the domain to the Communication Service. Keep false on the first apply; set true only after Domain/SPF/DKIM/DKIM2 show Verified (runbook step 3).')
+param linkDomain bool = false
+
+@description('Send ACS Email logs (send, delivery status, engagement) to Log Analytics. Requires logAnalyticsWorkspaceId.')
+param enableDiagnostics bool = false
+
+@description('Existing Log Analytics workspace resource id (same one App Insights uses).')
+param logAnalyticsWorkspaceId string = ''
+
+@description('Enable send-failure / suppression-spike alerts. Requires enableDiagnostics and actionGroupId. Apply only after Gonzalo OK.')
+param enableAlerts bool = false
+
+@description('Action group resource id for alert notifications (same convention as infra/monitoring).')
+param actionGroupId string = ''
+
+@description('Alert when failed (Failed/Bounced) deliveries in 1h exceed this count.')
+param failedDeliveryThreshold int = 5
+
+@description('Alert when suppressed deliveries in 1h exceed this count.')
+param suppressedDeliveryThreshold int = 10
+
 param tags object = {}
 
-resource emailService 'Microsoft.Communication/emailServices@2023-04-01' = if (enableAcsEmail) {
+resource emailService 'Microsoft.Communication/emailServices@2025-05-01' = if (enableAcsEmail) {
   name: '${namePrefix}-email'
   location: 'global'
   tags: tags
@@ -50,7 +71,7 @@ resource emailService 'Microsoft.Communication/emailServices@2023-04-01' = if (e
 }
 
 // Customer-managed custom domain only (no Azure-managed *.azurecomm.net domain).
-resource domain 'Microsoft.Communication/emailServices/domains@2023-04-01' = if (enableAcsEmail) {
+resource domain 'Microsoft.Communication/emailServices/domains@2025-05-01' = if (enableAcsEmail) {
   parent: emailService
   name: customDomainName
   location: 'global'
@@ -61,7 +82,7 @@ resource domain 'Microsoft.Communication/emailServices/domains@2023-04-01' = if 
   }
 }
 
-resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2023-04-01' = if (enableAcsEmail) {
+resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2025-05-01' = if (enableAcsEmail) {
   parent: domain
   name: senderUsername
   properties: {
@@ -70,24 +91,37 @@ resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2
   }
 }
 
-resource communicationService 'Microsoft.Communication/communicationServices@2023-04-01' = if (enableAcsEmail) {
+resource communicationService 'Microsoft.Communication/communicationServices@2025-05-01' = if (enableAcsEmail) {
   name: '${namePrefix}-acs'
   location: 'global'
   tags: tags
   properties: {
     dataLocation: dataLocation
-    // Linking fails until the domain is Verified; first apply with an unverified
-    // domain may need a second apply after DNS verification (see runbook step 4).
-    linkedDomains: [
+    // Security: no access-key auth; the API uses Entra (managed identity) only.
+    disableLocalAuth: true
+    // Linking fails until the domain is Verified: two-phase apply via linkDomain
+    // (false first, true after runbook step 3). No hand-editing.
+    linkedDomains: linkDomain ? [
       domain.id
-    ]
+    ] : []
   }
 }
 
 // Least privilege: no built-in role is narrower than Contributor for ACS email
 // send with Entra auth. Microsoft documents a custom role with exactly these two
-// actions (managed-identity email sample). Scoped to this ACS resource only.
-var sendRoleName = guid(resourceGroup().id, 'acs-email-sender')
+// actions (managed-identity email sample). The assignment is scoped to this ACS
+// resource only.
+// NOTE (Security): CommunicationServices/Write is control-plane — it also lets the
+// identity modify the ACS resource itself (e.g. linkedDomains). ACS has no send-only
+// dataAction today; revisit and drop Write if Microsoft ships one.
+// assignableScopes is the resource group, not the ACS resource: the role definition
+// is created in the same deployment as the resource, and a definition scoped to a
+// not-yet-existing resource id is not supported reliably. Consequence: anyone with
+// User Access Administrator on the RG could assign this role to other principals
+// in the RG; the name/description make its purpose explicit.
+// namePrefix in the seed so a second deployment (e.g. staging) in the same RG
+// does not collide with/overwrite this definition.
+var sendRoleName = guid(resourceGroup().id, namePrefix, 'acs-email-sender')
 resource emailSenderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (enableAcsEmail) {
   name: sendRoleName
   properties: {
@@ -117,6 +151,115 @@ resource apiSendAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' 
     roleDefinitionId: emailSenderRole.id
     principalId: apiPrincipalId
     principalType: 'ServicePrincipal'
+  }
+}
+
+// --- Observability (H4) ------------------------------------------------------
+// Categories per ACS Email logs docs: EmailSendMailOperational (API requests),
+// EmailStatusUpdateOperational (delivery status incl. Failed/Suppressed),
+// EmailUserEngagementOperational (empty while engagement tracking is Disabled).
+resource emailDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (enableAcsEmail && enableDiagnostics && !empty(logAnalyticsWorkspaceId)) {
+  name: 'acs-email-to-law'
+  scope: communicationService
+  properties: {
+    workspaceId: logAnalyticsWorkspaceId
+    logAnalyticsDestinationType: 'Dedicated'
+    logs: [
+      {
+        category: 'EmailSendMailOperational'
+        enabled: true
+      }
+      {
+        category: 'EmailStatusUpdateOperational'
+        enabled: true
+      }
+      {
+        category: 'EmailUserEngagementOperational'
+        enabled: true
+      }
+    ]
+  }
+}
+
+var alertsOn = enableAcsEmail && enableDiagnostics && enableAlerts && !empty(logAnalyticsWorkspaceId) && !empty(actionGroupId)
+
+var failedQuery = format('''
+ACSEmailStatusUpdateOperational
+| where DeliveryStatus in ("Failed", "Bounced")
+| summarize Failed=count() by bin(TimeGenerated, 1h)
+| where Failed > {0}
+''', failedDeliveryThreshold)
+
+var suppressedQuery = format('''
+ACSEmailStatusUpdateOperational
+| where DeliveryStatus == "Suppressed"
+| summarize Suppressed=count() by bin(TimeGenerated, 1h)
+| where Suppressed > {0}
+''', suppressedDeliveryThreshold)
+
+resource failedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (alertsOn) {
+  name: '${namePrefix}-acs-email-failed'
+  location: resourceGroup().location
+  tags: tags
+  properties: {
+    displayName: 'ACS Email delivery failures (#1005)'
+    description: 'Failed/Bounced deliveries > ${failedDeliveryThreshold} in 1h. No PII in the query output.'
+    severity: 2
+    enabled: true
+    autoMitigate: true
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    scopes: [ logAnalyticsWorkspaceId ]
+    criteria: {
+      allOf: [
+        {
+          query: failedQuery
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [ actionGroupId ]
+    }
+  }
+}
+
+resource suppressedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (alertsOn) {
+  name: '${namePrefix}-acs-email-suppressed'
+  location: resourceGroup().location
+  tags: tags
+  properties: {
+    displayName: 'ACS Email suppression spike (#1005)'
+    description: 'Suppressed deliveries > ${suppressedDeliveryThreshold} in 1h (suppression list / reputation).'
+    severity: 3
+    enabled: true
+    autoMitigate: true
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    scopes: [ logAnalyticsWorkspaceId ]
+    criteria: {
+      allOf: [
+        {
+          query: suppressedQuery
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [ actionGroupId ]
+    }
   }
 }
 
