@@ -33,7 +33,7 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
     /// <summary>Cap below Store.Name MaxLength(200) so a forged newline payload cannot bloat the body.</summary>
     public const int StoreNameRenderMaxLength = 120;
 
-    public string TemplateKey => Domain.Entities.SubscriptionConstancia.PlaceholderTemplateKey;
+    public string TemplateKey => Domain.Entities.ConstanciaTemplateKeys.Placeholder;
 
     public string Render(ConstanciaTemplateModel model)
     {
@@ -42,7 +42,7 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
         // Keys align with Legal #1173: {{Kind}} {{Channel}} {{TramiteId}} {{StoreName}} {{RequestedAt}} {{DecidedAt}}
         return string.Join(
             '\n',
-            "templateKey=" + TemplateKey,
+            Domain.Entities.ConstanciaTemplateKeys.EmbedMarker(TemplateKey),
             "tramiteId=" + model.TramiteId,
             "storeId=" + model.StoreId.ToString("D"),
             "storeName=" + SanitizeStoreName(model.StoreName),

@@ -37,10 +37,8 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// </summary>
     public const string DeliveryStatusPending = "Pending";
 
-    public const string PlaceholderTemplateKey = "constancia.placeholder.v1";
-
-    private static readonly HashSet<string> AllowedTemplateKeys =
-        new(StringComparer.Ordinal) { PlaceholderTemplateKey };
+    /// <summary>Alias for <see cref="ConstanciaTemplateKeys.Placeholder"/> (call sites / tests).</summary>
+    public const string PlaceholderTemplateKey = ConstanciaTemplateKeys.Placeholder;
 
     private SubscriptionConstancia()
     {
@@ -99,12 +97,12 @@ public sealed class SubscriptionConstancia : ITenantScoped
         if (string.IsNullOrWhiteSpace(templateKey) || templateKey.Trim().Length > TemplateKeyMaxLength)
             throw new DomainValidationException($"TemplateKey is required and must be ≤{TemplateKeyMaxLength}.");
         var key = templateKey.Trim();
-        if (!AllowedTemplateKeys.Contains(key))
+        if (!ConstanciaTemplateKeys.Allowed.Contains(key))
             throw new DomainValidationException($"TemplateKey '{key}' is not an allowlisted constancia template.");
         if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
             throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
-        // Placeholder seam embeds the key; future Legal renderer must keep TemplateKey visible or update this guard.
-        if (!contentBody.Contains(key, StringComparison.Ordinal))
+        // Exact EmbedMarker format — shared with renderers so #1180 Legal copy stays consistent.
+        if (!contentBody.Contains(ConstanciaTemplateKeys.EmbedMarker(key), StringComparison.Ordinal))
             throw new DomainValidationException("ContentBody must be rendered from the controlled template (template key missing).");
     }
 

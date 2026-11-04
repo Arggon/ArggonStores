@@ -142,13 +142,80 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
+    public void Create_AcceptsPlaceholderTemplateKey_WithEmbedMarker()
+    {
+        var created = DateTime.UtcNow;
+        var key = ConstanciaTemplateKeys.Placeholder;
+        var body = ConstanciaTemplateKeys.EmbedMarker(key) + "\ntramiteId=T-PH";
+        var row = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "T-PH",
+            created, body, key, created);
+        Assert.Equal(key, row.TemplateKey);
+        Assert.Contains(ConstanciaTemplateKeys.EmbedMarker(key), row.ContentBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Create_AcceptsArt10TerV1TemplateKey_WithEmbedMarker()
+    {
+        var created = DateTime.UtcNow;
+        var key = ConstanciaTemplateKeys.Art10TerV1;
+        var body = ConstanciaTemplateKeys.EmbedMarker(key) + "\ntramiteId=T-ART";
+        var row = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Arrepentimiento, "T-ART",
+            created, body, key, created);
+        Assert.Equal(key, row.TemplateKey);
+        Assert.Contains(ConstanciaTemplateKeys.EmbedMarker(key), row.ContentBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Create_RejectsUnknownTemplateKey()
+    {
+        var now = DateTime.UtcNow;
+        var unknown = "constancia.forged.v9";
+        var ex = Assert.Throws<DomainValidationException>(() =>
+            SubscriptionConstancia.Create(
+                StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "T-UNK", now,
+                ConstanciaTemplateKeys.EmbedMarker(unknown) + "\ntramiteId=T-UNK",
+                unknown, now));
+        Assert.Contains("allowlisted", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Create_RejectsAllowedKey_WhenEmbedMarkerMissing()
+    {
+        var now = DateTime.UtcNow;
+        var key = ConstanciaTemplateKeys.Art10TerV1;
+        // Key appears as bare text, not the exact EmbedMarker format.
+        var body = "key=" + key + "\ntramiteId=T-BARE";
+        var ex = Assert.Throws<DomainValidationException>(() =>
+            SubscriptionConstancia.Create(
+                StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "T-BARE", now,
+                body, key, now));
+        Assert.Contains("template key missing", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ConstanciaTemplateKeys_Allowed_ContainsBothKeys_AndEmbedMarkerFormat()
+    {
+        Assert.Contains(ConstanciaTemplateKeys.Placeholder, ConstanciaTemplateKeys.Allowed);
+        Assert.Contains(ConstanciaTemplateKeys.Art10TerV1, ConstanciaTemplateKeys.Allowed);
+        Assert.Equal(2, ConstanciaTemplateKeys.Allowed.Count);
+        Assert.Equal(
+            "templateKey=" + ConstanciaTemplateKeys.Placeholder,
+            ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Placeholder));
+        Assert.Equal(
+            "templateKey=constancia.art10ter.v1",
+            ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Art10TerV1));
+    }
+
+    [Fact]
     public void Create_RejectsUnknownKind()
     {
         var now = DateTime.UtcNow;
         Assert.Throws<DomainValidationException>(() =>
             SubscriptionConstancia.Create(
                 StoreId, SubId, CancelId, "Admin", "T-1", now,
-                "templateKey=" + SubscriptionConstancia.PlaceholderTemplateKey,
+                ConstanciaTemplateKeys.EmbedMarker(SubscriptionConstancia.PlaceholderTemplateKey),
                 SubscriptionConstancia.PlaceholderTemplateKey, now));
     }
 
