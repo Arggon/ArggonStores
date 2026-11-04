@@ -121,8 +121,10 @@ public sealed class BillingSandboxHarness
         if (string.IsNullOrEmpty(sub.MpPreapprovalId))
             throw new InvalidOperationException("Active fixture needs MpPreapprovalId.");
         var applied = sub.ApplyPendingBandPlan(pendingPlanId, UtcNow);
+        var key = BandGmvMath.AmountPutIdempotencyKey(
+            sub.StoreId, sub.MpPreapprovalId, serverAmountArs, pendingPlanId);
         var updated = await PlatformMp.UpdatePreapprovalAmountAsync(
-            sub.MpPreapprovalId, serverAmountArs, ct);
+            sub.MpPreapprovalId, serverAmountArs, key, ct);
         return (applied, updated);
     }
 
@@ -153,8 +155,10 @@ public sealed class BillingSandboxHarness
         {
             try
             {
+                var key = BandGmvMath.AmountPutIdempotencyKey(
+                    sub.StoreId, sub.MpPreapprovalId!, committedPlanAmountArs, sub.PlanId);
                 await PlatformMp.UpdatePreapprovalAmountAsync(
-                    sub.MpPreapprovalId, committedPlanAmountArs, ct);
+                    sub.MpPreapprovalId!, committedPlanAmountArs, key, ct);
                 return true;
             }
             catch (Exception ex)

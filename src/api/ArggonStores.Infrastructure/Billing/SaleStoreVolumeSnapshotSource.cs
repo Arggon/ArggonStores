@@ -6,10 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ArggonStores.Infrastructure.Billing;
 
 /// <summary>
-/// Slice 5 / PD5 GMV from POS sales only (StoreId-scoped). Call under <c>RunAs(storeId)</c>.
-/// §2.1: Completed included; Voided excluded (never overcharge). Ecommerce paid orders and
-/// ecommerce partial refunds are out of D2 — tracked as a follow-up issue.
-/// §2.2: 90-day rolling sum → 30-day equivalent via <see cref="BandGmvMath"/>.
+/// POS Completed sales SUM in SQL under tenant RunAs (Data M1).
+/// ART 90-day window ending yesterday; UTC half-open filter (index-friendly).
 /// </summary>
 public sealed class SaleStoreVolumeSnapshotSource : IStoreVolumeSnapshotSource
 {
@@ -25,37 +23,40 @@ public sealed class SaleStoreVolumeSnapshotSource : IStoreVolumeSnapshotSource
     {
         if (asOfUtc.Kind != DateTimeKind.Utc)
             asOfUtc = DateTime.SpecifyKind(asOfUtc.ToUniversalTime(), DateTimeKind.Utc);
-        if (windowDays <= 0)
-            windowDays = 90;
 
-        var periodEnd = asOfUtc;
-        var periodStart = asOfUtc.AddDays(-windowDays);
+        var window = BandGmvMath.ResolveArtWindow(asOfUtc, windowDays);
 
-        // Pull Completed and Voided so NetPosSaleContribution can prove voids never add (and
-        // cannot overcharge). PendingSync ignored.
-        var sales = await _db.Sales.AsNoTracking()
-            .Where(s =>
-                s.StoreId == storeId
-                && (s.Status == SaleStatus.Completed || s.Status == SaleStatus.Voided)
-                && s.CreatedAt >= periodStart
-                && s.CreatedAt < periodEnd)
-            .Select(s => new { s.Status, s.Total })
-            .ToListAsync(cancellationToken);
+        // Data M1: aggregate in SQL — Completed only (Voided always 0).
+        var gmv90 = await _db.Sales
+            .AsNoTracking()
+            .Where(s => s.StoreId == storeId
+                        && s.Status == SaleStatus.Completed
+                        && s.CreatedAt >= window.StartUtc
+                        && s.CreatedAt < window.EndUtc)
+            .SumAsync(s => (decimal?)s.Total, cancellationToken) ?? 0m;
 
-        var net = sales.Sum(s => BandGmvMath.NetPosSaleContribution(s.Status, s.Total));
-
-        DateTime? storeCreated = await _db.Stores.AsNoTracking()
+        var storeCreated = await _db.Stores
+            .AsNoTracking()
             .Where(s => s.Id == storeId)
             .Select(s => (DateTime?)s.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var historyDays = BandGmvMath.ResolveHistoryDays(
-            asOfUtc, periodStart, storeCreated, windowDays);
+        var historyDays = storeCreated is { } created
+            ? BandGmvMath.ResolveArtHistoryDays(created, asOfUtc)
+            : 0;
+        // Divisor for §2.2 annualization: min(window, available history), at least 1 when any sales.
+        var divisorDays = historyDays > 0
+            ? Math.Min(historyDays, windowDays)
+            : (gmv90 > 0 ? 1 : windowDays);
+        var gmv30 = BandGmvMath.To30DayEquivalent(gmv90, windowDays, divisorDays);
 
-        if (net == 0m && sales.Count == 0)
-            return new StoreVolumeSnapshot(0m, periodStart, periodEnd, 0);
-
-        var gmv30 = BandGmvMath.To30DayEquivalent(net, windowDays, historyDays);
-        return new StoreVolumeSnapshot(gmv30, periodStart, periodEnd, historyDays);
+        return new StoreVolumeSnapshot(
+            Gmv90Ars: decimal.Round(gmv90, 2, MidpointRounding.AwayFromZero),
+            Gmv30DayEquivalentArs: gmv30,
+            PeriodStartUtc: window.StartUtc,
+            PeriodEndUtc: window.EndUtc,
+            WindowStart: window.WindowStart,
+            WindowEnd: window.WindowEnd,
+            DaysCovered: historyDays);
     }
 }

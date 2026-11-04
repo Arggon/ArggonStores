@@ -40,8 +40,11 @@ public sealed class StoreSubscription : ITenantScoped
     public DateTime? CancelledAt { get; private set; }
     public string? CancelReason { get; private set; }
     public decimal? VolumeSnapshotArs { get; private set; }
+    public decimal? Gmv90Ars { get; private set; }
     public DateTime? VolumePeriodStart { get; private set; }
     public DateTime? VolumePeriodEnd { get; private set; }
+    public DateOnly? VolumeWindowStart { get; private set; }
+    public DateOnly? VolumeWindowEnd { get; private set; }
     public Guid? SuggestedPlanId { get; private set; }
     public Guid? PendingPlanId { get; private set; }
     public DateTime? BandNoticeSentAt { get; private set; }
@@ -369,8 +372,11 @@ public sealed class StoreSubscription : ITenantScoped
     /// </summary>
     public StoreSubscriptionEvent? RecordVolumeSnapshot(
         decimal volumeArs,
+        decimal gmv90Ars,
         DateTime periodStartUtc,
         DateTime periodEndUtc,
+        DateOnly windowStart,
+        DateOnly windowEnd,
         Guid? suggestedPlanId,
         DateTime nowUtc)
     {
@@ -379,14 +385,22 @@ public sealed class StoreSubscription : ITenantScoped
         EnsureUtc(periodEndUtc);
         if (volumeArs < 0)
             throw new DomainValidationException("VolumeSnapshotArs cannot be negative.");
+        if (gmv90Ars < 0)
+            throw new DomainValidationException("Gmv90Ars cannot be negative.");
 
         var changed = VolumeSnapshotArs != volumeArs
+            || Gmv90Ars != gmv90Ars
             || VolumePeriodStart != periodStartUtc
             || VolumePeriodEnd != periodEndUtc
+            || VolumeWindowStart != windowStart
+            || VolumeWindowEnd != windowEnd
             || SuggestedPlanId != suggestedPlanId;
         VolumeSnapshotArs = volumeArs;
+        Gmv90Ars = gmv90Ars;
         VolumePeriodStart = periodStartUtc;
         VolumePeriodEnd = periodEndUtc;
+        VolumeWindowStart = windowStart;
+        VolumeWindowEnd = windowEnd;
         SuggestedPlanId = suggestedPlanId;
         Touch(nowUtc);
         if (!changed)
@@ -398,7 +412,7 @@ public sealed class StoreSubscription : ITenantScoped
             Status,
             StoreSubscriptionEvent.Reasons.VolumeSnapshotChanged,
             nowUtc,
-            payloadDigest: $"volume={volumeArs:F2};suggested={suggestedPlanId}");
+            payloadDigest: $"volume={volumeArs:F2};gmv90={gmv90Ars:F2};suggested={suggestedPlanId};win={windowStart:yyyy-MM-dd}..{windowEnd:yyyy-MM-dd}");
     }
 
     /// <summary>

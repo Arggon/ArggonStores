@@ -10,6 +10,5 @@ public interface IBandEvaluationProcessor
     Task ProcessStoreAsync(
         Guid storeId,
         DateTime nowUtc,
-        decimal? volumeOverrideArs = null,
         CancellationToken cancellationToken = default);
 }

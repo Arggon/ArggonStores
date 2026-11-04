@@ -27,6 +27,7 @@ public interface IPlatformMercadoPagoClient
     Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
         string preapprovalId,
         decimal amountArs,
+        string idempotencyKey,
         CancellationToken cancellationToken = default);
 
     /// <summary>

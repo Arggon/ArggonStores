@@ -2428,6 +2428,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime?>("GraceStartedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("MpCardIdLast4")
                         .HasMaxLength(4)
                         .HasColumnType("character varying(4)");
@@ -2478,6 +2481,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<decimal?>("VolumeSnapshotArs")
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly?>("VolumeWindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("VolumeWindowStart")
+                        .HasColumnType("date");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -2644,6 +2653,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
@@ -2669,6 +2681,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("WindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("WindowStart")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 

@@ -232,7 +232,7 @@ public class BillingSandboxHarnessTests
         h.AdvanceDays(15);
 
         h.PlatformMp.FailNextAmountUpdates = 1;
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(async () =>
             await h.ApplyDueBandUpgradeAsync(sub, SubscriptionPlan.SeedIds.B1, b1Amount));
         Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PlanId);
         // MP still on B0 after failed PUT.

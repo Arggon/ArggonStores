@@ -11,12 +11,6 @@ public sealed record PlatformPreapprovalCreateRequest(
     /// <summary>Stable MP <c>X-Idempotency-Key</c> value, e.g. <c>preapproval:{external_reference}</c>.</summary>
     string IdempotencyKey);
 
-/// <summary>Server-side amount PUT. Amount always comes from the plan row, never the client.</summary>
-public sealed record PlatformPreapprovalAmountUpdateRequest(
-    string PreapprovalId,
-    decimal AmountArs,
-    string Currency);
-
 public sealed record PlatformPreapprovalCreateResult(
     string PreapprovalId,
     string InitPoint,

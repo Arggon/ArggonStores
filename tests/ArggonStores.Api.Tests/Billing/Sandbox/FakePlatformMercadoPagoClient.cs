@@ -25,7 +25,10 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int FailNextAmountUpdates { get; set; }
 
     /// <summary>Recorded PUT amounts for R4 / Slice 5 assertions (preapprovalId, amountArs).</summary>
-    public List<(string PreapprovalId, decimal AmountArs)> AmountUpdates { get; } = new();
+    public List<(string PreapprovalId, decimal AmountArs, string IdempotencyKey)> AmountUpdates { get; } = new();
+    public List<string> AmountIdempotencyKeys { get; } = new();
+    /// <summary>When set, next Update throws this (then clears). Prefer typed MP exceptions for retry tests.</summary>
+    public Exception? NextAmountUpdateFault { get; set; }
     public int CancelPreapprovalCalls { get; private set; }
 
     /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
@@ -90,6 +93,7 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
         string preapprovalId,
         decimal amountArs,
+        string idempotencyKey,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -97,17 +101,31 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
         if (amountArs <= 0)
             throw new ArgumentException("Amount must be positive.", nameof(amountArs));
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+            throw new ArgumentException("Idempotency key is required.", nameof(idempotencyKey));
 
         lock (_gate)
         {
+            if (NextAmountUpdateFault is { } typed)
+            {
+                NextAmountUpdateFault = null;
+                UpdatePreapprovalAmountCalls++;
+                AmountIdempotencyKeys.Add(idempotencyKey.Trim());
+                throw typed;
+            }
             if (FailNextAmountUpdates > 0)
             {
                 FailNextAmountUpdates--;
                 UpdatePreapprovalAmountCalls++;
-                throw new InvalidOperationException("Simulated MP amount update failure.");
+                AmountIdempotencyKeys.Add(idempotencyKey.Trim());
+                throw new PlatformMercadoPagoUpstreamException(
+                    "Simulated MP amount update failure.",
+                    statusCode: 503,
+                    rateLimited: false);
             }
             UpdatePreapprovalAmountCalls++;
-            AmountUpdates.Add((preapprovalId.Trim(), amountArs));
+            AmountIdempotencyKeys.Add(idempotencyKey.Trim());
+            AmountUpdates.Add((preapprovalId.Trim(), amountArs, idempotencyKey.Trim()));
             if (!_preapprovals.TryGetValue(preapprovalId.Trim(), out var snap))
                 throw new InvalidOperationException($"Unknown preapproval '{preapprovalId}'.");
             var updated = new PlatformPreapprovalSnapshot

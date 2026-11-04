@@ -118,7 +118,10 @@ public sealed class ApplySubscriptionPayment : IApplySubscriptionPayment
             payment.TransactionAmount,
             payment.Id,
             nowUtc,
-            refundPending: false);
+            refundPending: false,
+            gmv90Ars: subscription.Gmv90Ars,
+            windowStart: subscription.VolumeWindowStart,
+            windowEnd: subscription.VolumeWindowEnd);
         await _ledger.AddChargeAsync(charge, cancellationToken);
 
         var periodStart = nowUtc;
@@ -264,7 +267,10 @@ public sealed class ApplySubscriptionPayment : IApplySubscriptionPayment
                 payment.TransactionAmount,
                 payment.Id,
                 nowUtc,
-                refundPending: true),
+                refundPending: true,
+                gmv90Ars: subscription.Gmv90Ars,
+                windowStart: subscription.VolumeWindowStart,
+                windowEnd: subscription.VolumeWindowEnd),
             cancellationToken);
         await _subscriptions.AddEventAsync(
             StoreSubscriptionEvent.Create(

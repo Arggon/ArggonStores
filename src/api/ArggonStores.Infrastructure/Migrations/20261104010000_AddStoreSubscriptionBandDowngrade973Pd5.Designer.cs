@@ -2431,6 +2431,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime?>("GraceStartedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("MpCardIdLast4")
                         .HasMaxLength(4)
                         .HasColumnType("character varying(4)");
@@ -2482,6 +2485,12 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal?>("VolumeSnapshotArs")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<DateOnly?>("VolumeWindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("VolumeWindowStart")
+                        .HasColumnType("date");
+
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -2489,6 +2498,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_StoreSubscriptions_Id_StoreId");
 
                     b.HasIndex("ExternalReference")
                         .IsUnique()
@@ -2568,6 +2580,65 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("StoreSubscriptionEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("HandledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("HandlingDeadlineAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("MpPreapprovalId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TramiteId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TramiteId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionCancellationRequests_TramiteId");
+
+                    b.HasIndex("StoreSubscriptionId", "StoreId");
+
+                    b.HasIndex("StoreId", "Kind", "RequestedAt")
+                        .HasDatabaseName("IX_SubscriptionCancellationRequests_Store_Kind_RequestedAt");
+
+                    b.ToTable("SubscriptionCancellationRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionCancellationRequests_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCharge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2584,6 +2655,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<decimal?>("Gmv90Ars")
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
@@ -2610,6 +2684,12 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("WindowEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("WindowStart")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 
@@ -3338,6 +3418,22 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
                         .HasForeignKey("StoreSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionCancellationRequest", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("StoreSubscriptionId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

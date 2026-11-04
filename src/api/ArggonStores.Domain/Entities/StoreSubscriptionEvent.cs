@@ -46,6 +46,9 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string BandCancelled = "band-cancelled";
         public const string MpAmountUpdated = "mp-amount-update";
         public const string MpAmountReconciled = "mp-amount-reconciled";
+        public const string MpAmountReconcileExhausted = "mp-amount-reconcile-exhausted";
+        public const string BandB4Clamped = "band-b4-clamped";
+        public const string BandEnterpriseThreshold = "band-enterprise-threshold";
         public const string ResubscribeStarted = "resubscribe-started";
         public const string MerchantBaja = "merchant-baja";
         public const string MerchantArrepentimiento = "merchant-arrepentimiento";

@@ -180,12 +180,15 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public async Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(
         string preapprovalId,
         decimal amountArs,
+        string idempotencyKey,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(preapprovalId))
             throw new ArgumentException("Preapproval id is required.", nameof(preapprovalId));
         if (amountArs <= 0)
             throw new ArgumentException("Platform MP preapproval amount must be positive.", nameof(amountArs));
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+            throw new ArgumentException("Idempotency key is required for amount PUT.", nameof(idempotencyKey));
 
         var id = preapprovalId.Trim();
         var token = RequireAccessToken();
@@ -198,7 +201,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 TransactionAmount = amountArs,
             },
         };
-        var opts = new RequestOptions { AccessToken = token };
+        // Architect M1: stable X-Idempotency-Key per intended amount.
+        var opts = BuildCreateRequestOptions(token, idempotencyKey);
 
         try
         {
