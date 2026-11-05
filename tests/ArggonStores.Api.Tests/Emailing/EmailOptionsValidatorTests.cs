@@ -225,4 +225,51 @@ public class EmailOptionsValidatorTests
         Assert.True(result.Failed);
         Assert.Contains(result.Failures!, f => f.Contains("FromAddress", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Validate_Acs_WithEndpoint_Succeeds()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Acs,
+            FromAddress = "noreply@arggon.example",
+            Acs = new AcsEmailOptions { Endpoint = "https://example.communication.azure.com/" },
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_Acs_WithoutEndpoint_Fails()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Acs,
+            FromAddress = "noreply@arggon.example",
+            Acs = new AcsEmailOptions { Endpoint = "" },
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.Contains("Acs:Endpoint", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_Acs_WithoutFrom_Fails()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Acs,
+            FromAddress = "",
+            Acs = new AcsEmailOptions { Endpoint = "https://example.communication.azure.com/" },
+        };
+
+        var result = _validator.Validate(Options.DefaultName, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.Contains("FromAddress", StringComparison.Ordinal));
+    }
 }

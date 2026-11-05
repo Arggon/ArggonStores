@@ -123,6 +123,11 @@ BEGIN
                          ('SubscriptionCancellationRequests', 'TRUNCATE'),
                          ('SubscriptionConstancias', 'DELETE'),
                          ('SubscriptionConstancias', 'TRUNCATE'),
+                         ('SubscriptionConstanciaDeliveries', 'UPDATE'), ('SubscriptionConstanciaDeliveries', 'DELETE'),
+                         ('SubscriptionConstanciaDeliveries', 'TRUNCATE'),
+                         ('EmailSendRecords', 'UPDATE'),
+                         ('EmailSendRecords', 'DELETE'),
+                         ('EmailSendRecords', 'TRUNCATE'),
                          ('SubscriptionConstanciaRetentionEvents', 'UPDATE'),
                          ('SubscriptionConstanciaRetentionEvents', 'DELETE'),
                          ('SubscriptionConstanciaRetentionEvents', 'TRUNCATE'),
@@ -153,6 +158,36 @@ BEGIN
               AND has_table_privilege(r.oid, to_regclass(format('public.%I', x.rel)), x.priv)
         );
     END LOOP;
+
+
+    -- #1005b / Architect M2 / Data L1 / Reviewer L-n2: EmailSendRecords column-scoped UPDATE only.
+    -- has_table_privilege UPDATE is false for column-only grants; also deny identity columns.
+    -- (Do not alias pg_roles as r — that collides with the FOR r loop variable above.)
+    problems := problems || ARRAY(
+        SELECT format('%I has table-level UPDATE on EmailSendRecords', 'arggon_app')
+        WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
+          AND has_table_privilege('arggon_app', 'public."EmailSendRecords"', 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on EmailSendRecords.%s (must be denied)', x.col)
+        FROM (VALUES ('Id'), ('StoreId'), ('IdempotencyKey'), ('MaskedTo'), ('MessageType'), ('CreatedAt')) AS x(col)
+        WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
+          AND has_column_privilege('arggon_app', 'public."EmailSendRecords"', x.col, 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app missing UPDATE on EmailSendRecords.%s', x.col)
+        FROM (VALUES ('Status'), ('ProviderMessageId'), ('ErrorCode'), ('UpdatedAt')) AS x(col)
+        WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
+          AND NOT has_column_privilege('arggon_app', 'public."EmailSendRecords"', x.col, 'UPDATE')
+    );
+    -- Deliveries: no table-level UPDATE; deny every column UPDATE.
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionConstanciaDeliveries.%s', c.column_name)
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public'
+          AND c.table_name = 'SubscriptionConstanciaDeliveries'
+          AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+    );
 
     -- Default privileges: the migrator (owner of __EFMigrationsHistory) must grant arggon_app
     -- on future tables and sequences in public, and tables must get SELECT and INSERT only.

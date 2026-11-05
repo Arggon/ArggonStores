@@ -33,6 +33,6 @@ public sealed class LoggingEmailSender(
             htmlBytes,
             textBytes);
 
-        return Task.FromResult(EmailSendResult.Ok(providerMessageId: "log"));
+        return Task.FromResult(EmailSendResult.Fail("provider-log"));
     }
 }

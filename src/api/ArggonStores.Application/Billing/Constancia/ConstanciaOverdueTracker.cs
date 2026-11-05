@@ -9,9 +9,6 @@ namespace ArggonStores.Application.Billing.Constancia;
 
 public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 {
-    // L2: when delivery lands, ListOverduePendingAsync must exclude delivered constancias
-    // (today DeliveryStatus is always Pending — see ISubscriptionConstanciaRepository).
-
     public const string PlatformSweepReason = "constancia-overdue-72h-sweep";
     public const string MeterName = "ArggonStores.Billing.Constancia";
 
@@ -21,6 +18,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 
     private readonly BillingOptions _billing;
     private readonly ISubscriptionConstanciaRepository _constancias;
+    private readonly ISubscriptionConstanciaDeliveryRepository _deliveries;
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ITenantContext _tenant;
@@ -30,6 +28,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
     public ConstanciaOverdueTracker(
         IOptions<BillingOptions> billing,
         ISubscriptionConstanciaRepository constancias,
+        ISubscriptionConstanciaDeliveryRepository deliveries,
         IStoreSubscriptionRepository subscriptions,
         IUnitOfWork unitOfWork,
         ITenantContext tenant,
@@ -38,6 +37,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
     {
         _billing = billing.Value;
         _constancias = constancias;
+        _deliveries = deliveries;
         _subscriptions = subscriptions;
         _unitOfWork = unitOfWork;
         _tenant = tenant;
@@ -78,8 +78,8 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             // Re-check under store tenant: still pending and no prior overdue event.
                             var current = await _constancias.FindByTramiteIdAsync(row.TramiteId, ct);
                             if (current is null
-                                || current.DeliveryStatus != SubscriptionConstancia.DeliveryStatusPending
-                                || current.DueByAt > now)
+                                || current.DueByAt > now
+                                || await _deliveries.HasDeliveredAsync(current.Id, current.StoreId, SubscriptionConstanciaDelivery.MessageTypeConstancia, ct))
                                 return false;
 
                             var already = await _subscriptions.HasEventWithReasonAsync(
@@ -89,6 +89,13 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                                 ct);
                             if (already)
                                 return false;
+
+                            // QA L1: production caller for derived delivery status (create-time column stays Pending).
+                            var derivedStatus = await _deliveries.GetDerivedDeliveryStatusAsync(
+                                current.Id,
+                                current.StoreId,
+                                ct,
+                                SubscriptionConstanciaDelivery.MessageTypeConstancia);
 
                             // Not a status transition (L1): mirror trial-reminder from==to current.
                             var sub = await _subscriptions.GetByStoreIdAsync(current.StoreId, ct);
@@ -101,7 +108,7 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                                 reason: StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h,
                                 utcNow: now,
                                 providerReference: current.TramiteId,
-                                payloadDigest: $"dueBy={current.DueByAt:O};channel={current.Channel}");
+                                payloadDigest: $"dueBy={current.DueByAt:O};channel={current.Channel};derived={derivedStatus}");
                             await _subscriptions.AddEventAsync(evt, ct);
                             await _unitOfWork.SaveChangesAsync(ct);
                             return true;

@@ -5,12 +5,11 @@ using ArggonStores.Domain.Tenancy;
 namespace ArggonStores.Domain.Entities;
 
 /// <summary>
-/// Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2).
-/// Created at self-service cancel; delivery channel wiring waits on #1005 + counsel.
+/// Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2 / 1005b).
 /// Content comes from <c>IConstanciaTemplateRenderer</c> only (no Manager free-text / Note).
 /// Retention (#745 B2 retention-purge): RetainUntil = ART(CreatedAt)+5y, may only move later
 /// (GREATEST with fiscal FYE+10y); LegalHold blocks destruction; excluded from 90-day purge.
-/// Narrow UPDATE: RetainUntil (monotonic), LegalHold. Delivery lives in #1180 SubscriptionConstanciaDeliveries.
+/// Narrow UPDATE: RetainUntil (monotonic), LegalHold. Delivery lives in SubscriptionConstanciaDeliveries.
 /// Identity/ContentBody frozen. LegalHold clear only via DEFINER release (DB-enforced).
 /// </summary>
 public sealed class SubscriptionConstancia : ITenantScoped
@@ -28,12 +27,15 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary>Argentina civil calendar for RetainUntil stamp (Legal + Data agreement).</summary>
     public const string ArtTimeZoneId = "America/Argentina/Buenos_Aires";
 
-    /// <summary>Channel while delivery is not wired (#1005 / counsel).</summary>
+    /// <summary>Channel stamped at create; stays Pendiente (append-only row).</summary>
     public const string ChannelPending = "Pendiente";
 
+    /// <summary>Email delivery channel label (Legal #1173 ChannelLabel / delivery rows).</summary>
+    public const string ChannelEmail = "Correo electrónico";
+
     /// <summary>
-    /// Initial delivery status; delivery facts live in #1180 SubscriptionConstanciaDeliveries (not mutated here).
-    /// Delivery PR must exclude delivered rows from the overdue sweep (L2 / <c>ListOverduePendingAsync</c>).
+    /// Initial delivery status; delivery facts live in SubscriptionConstanciaDeliveries (not mutated here).
+    /// Overdue sweep excludes Delivered Constancia message-type rows (L2 / <c>ListOverduePendingAsync</c>).
     /// </summary>
     public const string DeliveryStatusPending = "Pending";
 
@@ -54,9 +56,12 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public DateTime RequestedAt { get; private set; }
     /// <summary>RequestedAt + 72h (art. 10 ter SLA).</summary>
     public DateTime DueByAt { get; private set; }
-    /// <summary>Always <see cref="ChannelPending"/> until counsel/#1005 wires a real channel.</summary>
     public string Channel { get; private set; } = ChannelPending;
-    /// <summary>Always <see cref="DeliveryStatusPending"/> at insert (status not flipped in-place).</summary>
+    /// <summary>
+    /// Create-time stamp only (always <see cref="DeliveryStatusPending"/>). Never current delivery state —
+    /// readers must use <c>ISubscriptionConstanciaDeliveryRepository.GetDerivedDeliveryStatusAsync</c>
+    /// (latest delivery outcome, or Pending when none).
+    /// </summary>
     public string DeliveryStatus { get; private set; } = DeliveryStatusPending;
     /// <summary>Rendered body from the controlled template only — never Manager Note free text.</summary>
     public string ContentBody { get; private set; } = string.Empty;

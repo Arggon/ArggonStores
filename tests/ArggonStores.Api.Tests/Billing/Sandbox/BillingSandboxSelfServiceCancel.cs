@@ -257,9 +257,8 @@ public sealed class BillingSandboxSelfServiceCancel
             int take,
             CancellationToken cancellationToken = default)
         {
-            var q = Items.Where(c =>
-                c.DeliveryStatus == SubscriptionConstancia.DeliveryStatusPending
-                && c.DueByAt <= nowUtc);
+            // Pending = no Delivered delivery row; sandbox has none, so DueByAt alone.
+            var q = Items.Where(c => c.DueByAt <= nowUtc);
             if (afterId is { } after)
                 q = q.Where(c => c.Id > after);
             return Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(

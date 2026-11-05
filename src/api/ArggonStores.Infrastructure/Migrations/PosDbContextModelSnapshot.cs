@@ -566,6 +566,61 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.EmailSendRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MaskedTo")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_EmailSendRecords_Store_IdempotencyKey");
+
+                    b.ToTable("EmailSendRecords", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailSendRecords_Status", "\"Status\" IN ('Succeeded','Failed','Unknown')");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2986,6 +3041,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "StoreId")
+                        .HasName("AK_SubscriptionConstancias_Id_StoreId");
+
                     b.HasIndex("CancellationRequestId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
@@ -3005,7 +3063,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreSubscriptionId", "StoreId");
 
-                    b.HasIndex("DeliveryStatus", "DueByAt", "Id")
+                    b.HasIndex("DueByAt", "Id")
                         .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
                         .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
@@ -3018,6 +3076,63 @@ namespace ArggonStores.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SubscriptionConstancias_Kind", "\"Kind\" IN ('Baja','Arrepentimiento')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstancias_RetainUntil_GeCreatedArt", "\"RetainUntil\" >= (((\"CreatedAt\" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + INTERVAL '5 years')::date)");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstanciaDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ConstanciaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("EmailSendRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailSendRecordId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("ConstanciaId", "StoreId", "MessageType")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionConstanciaDeliveries_Delivered")
+                        .HasFilter("\"Outcome\" = 'Delivered'");
+
+                    b.HasIndex("ConstanciaId", "StoreId", "OccurredAt")
+                        .HasDatabaseName("IX_SubscriptionConstanciaDeliveries_Constancia_OccurredAt");
+
+                    b.ToTable("SubscriptionConstanciaDeliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_MessageType", "\"MessageType\" IN ('Acuse','Constancia')");
                         });
                 });
 
@@ -3353,6 +3468,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.EmailSendRecord", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>
@@ -3823,6 +3947,27 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
                         .HasForeignKey("StoreSubscriptionId", "StoreId")
+                        .HasPrincipalKey("Id", "StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstanciaDelivery", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.EmailSendRecord", null)
+                        .WithMany()
+                        .HasForeignKey("EmailSendRecordId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionConstancia", null)
+                        .WithMany()
+                        .HasForeignKey("ConstanciaId", "StoreId")
                         .HasPrincipalKey("Id", "StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

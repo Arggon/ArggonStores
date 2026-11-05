@@ -11,7 +11,7 @@ namespace ArggonStores.Tests.Emailing;
 public class NoOpEmailSenderTests
 {
     [Fact]
-    public async Task SendAsync_ReturnsSuccess_WithoutThrowing()
+    public async Task SendAsync_ReturnsFail_ProviderOff_NotDelivered()
     {
         var sender = new NoOpEmailSender(NullLogger<NoOpEmailSender>.Instance);
 
@@ -23,9 +23,9 @@ public class NoOpEmailSenderTests
             TextBody = "Reminder",
         });
 
-        Assert.True(result.Succeeded);
-        Assert.Equal("noop", result.ProviderMessageId);
-        Assert.Null(result.Error);
+        Assert.False(result.Succeeded);
+        Assert.Equal("provider-off", result.Error);
+        Assert.Null(result.ProviderMessageId);
     }
 
     [Fact]

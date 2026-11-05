@@ -26,6 +26,21 @@ public sealed class BillingOptions
     /// </summary>
     public bool SelfServiceCancelEnabled { get; set; }
 
+    /// <summary>
+    /// When false (default), constancia delivery stays no-op (B2 placeholder path).
+    /// When true, <c>EmailConstanciaDelivery</c> sends the #1173 acuse/constancia email
+    /// via <c>IEmailSender</c> within the cancel request (Disp. 954 art. 5 / 24h SLA).
+    /// Independent of <see cref="SelfServiceCancelEnabled"/> so CI can test delivery
+    /// without enabling the public buttons.
+    /// </summary>
+    public bool ConstanciaEmailDeliveryEnabled { get; set; }
+
+    /// <summary>
+    /// Public web origin for deep links in acuse email (e.g. https://app.example.com).
+    /// When empty, Mi suscripción links use a root-relative path only.
+    /// </summary>
+    public string? PublicAppBaseUrl { get; set; }
+
     /// <summary>End-of-trial full-access window (UTC inclusive threshold). Trial only.</summary>
     public int GraceDays { get; set; } = 7;
 

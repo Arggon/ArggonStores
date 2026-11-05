@@ -341,12 +341,17 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (statusEvent is not null)
             await _subscriptions.AddEventAsync(statusEvent, cancellationToken);
 
+        IReadOnlyList<SubscriptionCharge> approvedCharges = Array.Empty<SubscriptionCharge>();
         if (kind == SubscriptionCancelReasons.Arrepentimiento)
         {
-            var charges = await _ledger.ListApprovedChargesForSubscriptionAsync(sub.Id, cancellationToken);
-            foreach (var charge in charges)
+            approvedCharges = await _ledger.ListApprovedChargesForSubscriptionAsync(sub.Id, cancellationToken);
+            foreach (var charge in approvedCharges)
                 charge.MarkRefundPending(now);
         }
+
+        // Legal: IsRefundDecided from refund status only (always true for baja; false while any
+        // approved charge remains RefundPending). Never from stored DecidedAt/EffectiveAt.
+        var isRefundDecided = ConstanciaArt10TerEmailGate.IsRefundDecided(kind, approvedCharges);
 
         var tramiteId = NewTramiteId(kind, now);
         // Note is stored plain text; intentionally never passed to the logger.
@@ -362,11 +367,17 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
-        // #745 B2: append-only constancia record (placeholder template until Legal copy PR).
-        // Channel stays Pendiente; NoOpConstanciaDelivery until #1005 + counsel.
-        // StoreName matches Legal #1173 {{StoreName}} placeholder.
+        // #745 B2 / #1005b: constancia record + Legal #1173 renderer.
+        // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
+        // When undecided, omit DecidedAt/EffectiveAt from the template (Create still fills
+        // RequestedAt under #1181 NOT NULL; IsReady blocks constancia email until refund settles).
+        var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
+        DateTime? decidedForTemplate = isRefundDecided ? now : null;
+        DateTime? effectiveForTemplate = isRefundDecided ? now : null;
+        DateTime? decidedForRow = isRefundDecided ? now : null;
+        DateTime? effectiveForRow = isRefundDecided ? now : null;
         var content = _constanciaTemplate.Render(new ConstanciaTemplateModel
         {
             TramiteId = tramiteId,
@@ -374,8 +385,13 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             StoreName = storeName,
             Kind = kind,
             RequestedAtUtc = now,
-            DecidedAtUtc = now,
-            Channel = SubscriptionConstancia.ChannelPending,
+            DecidedAtUtc = decidedForTemplate,
+            EffectiveAtUtc = effectiveForTemplate,
+            KindIsBaja = kind == SubscriptionCancelReasons.Baja,
+            KindIsArrepentimiento = isArrepentimiento,
+            IsRefundDecided = isRefundDecided,
+            // Persist without delivery row until EmailConstanciaDelivery succeeds.
+            HasDeliveryChannel = false,
         });
         // Legal: ContentBody is template-only — never interpolate Manager Note free text.
         var constancia = SubscriptionConstancia.Create(
@@ -388,8 +404,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             contentBody: content,
             templateKey: _constanciaTemplate.TemplateKey,
             createdAtUtc: now,
-            decidedAtUtc: now,
-            effectiveAtUtc: now);
+            decidedAtUtc: decidedForRow,
+            effectiveAtUtc: effectiveForRow);
         await _constancias.AddAsync(constancia, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -398,7 +414,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // L4: baja/constancia already committed — delivery failures must not fail the user response.
         try
         {
-            // Seam call only — no-op until delivery wiring (#1005 / counsel).
+            // Delivery is gated by Billing:ConstanciaEmailDeliveryEnabled (default off).
             await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

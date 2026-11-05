@@ -89,6 +89,62 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaRetentionEvents"', 'INSERT');"""));
 
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionConstanciaDeliveries\";") >= 0);
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstanciaDeliveries\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstanciaDeliveries\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstanciaDeliveries\";");
+        // #1005b / Architect M2: deliveries are SELECT/INSERT only; constancias have no table-level UPDATE
+        // (#1181 may add column UPDATE on retention cols — leave that to Data; do not assert columns here).
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'INSERT');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app, """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.table_privileges
+                WHERE grantee = 'arggon_app'
+                  AND table_schema = 'public'
+                  AND table_name = 'SubscriptionConstancias'
+                  AND privilege_type = 'UPDATE');
+            """));
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"EmailSendRecords\";") >= 0);
+        await AssertDeniedAsync(app, "DELETE FROM \"EmailSendRecords\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"EmailSendRecords\";");
+        // Architect M2 / Data L1 / Reviewer L-n2 / Security P3: column-scoped UPDATE; no table-level UPDATE.
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."EmailSendRecords"', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."EmailSendRecords"', 'Status', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."EmailSendRecords"', 'ProviderMessageId', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."EmailSendRecords"', 'ErrorCode', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."EmailSendRecords"', 'UpdatedAt', 'UPDATE');"""));
+        foreach (var col in new[] { "Id", "StoreId", "IdempotencyKey", "MaskedTo", "MessageType", "CreatedAt" })
+        {
+            Assert.False(await ScalarAsync<bool>(app,
+                $"""SELECT has_column_privilege(current_user, 'public."EmailSendRecords"', '{col}', 'UPDATE');"""));
+        }
+        await AssertDeniedAsync(app, "UPDATE \"EmailSendRecords\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+
+        // Deliveries: SELECT/INSERT only — deny UPDATE on every column (Architect M2).
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app, """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns c
+                WHERE c.table_schema = 'public' AND c.table_name = 'SubscriptionConstanciaDeliveries'
+                  AND has_column_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', c.column_name, 'UPDATE'));
+            """));
+
+        // #1180 grants nothing on SubscriptionConstancias UPDATE — #1181 owns column grants.
+        // Still assert no table-level UPDATE (already above) and deny StoreId UPDATE.
+        await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"StoreId\" = \"StoreId\" WHERE false;");
+
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"MerchantAgreementAcceptances\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"MerchantAgreementAcceptances\" WHERE false;");
@@ -444,6 +500,13 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("trn", "GRANT TRUNCATE ON \"Stores\" TO {0};", "", "has TRUNCATE on Stores")]
     [InlineData("all", "GRANT ALL ON \"Stores\" TO {0};", "", "has TRUNCATE on Stores")]
     [InlineData("oah", "GRANT UPDATE ON \"OrderAttentionHistory\" TO {0};", "", "has UPDATE on append-only OrderAttentionHistory")]
+    [InlineData("scdu", "GRANT UPDATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has UPDATE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("scdd", "GRANT DELETE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has DELETE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("scdt", "GRANT TRUNCATE ON \"SubscriptionConstanciaDeliveries\" TO {0};", "", "has TRUNCATE on append-only SubscriptionConstanciaDeliveries")]
+    [InlineData("esru", "GRANT UPDATE ON \"EmailSendRecords\" TO {0};", "", "has UPDATE on append-only EmailSendRecords")]
+    [InlineData("esrd", "GRANT DELETE ON \"EmailSendRecords\" TO {0};", "", "has DELETE on append-only EmailSendRecords")]
+    [InlineData("esrt", "GRANT TRUNCATE ON \"EmailSendRecords\" TO {0};", "", "has TRUNCATE on append-only EmailSendRecords")]
+    [InlineData("scu", "GRANT UPDATE ON TABLE public.\"SubscriptionConstancias\" TO arggon_app;", "REVOKE UPDATE ON TABLE public.\"SubscriptionConstancias\" FROM arggon_app; GRANT UPDATE (\"RetainUntil\", \"LegalHold\") ON TABLE public.\"SubscriptionConstancias\" TO arggon_app;", "must not have table-level UPDATE on SubscriptionConstancias")]
     [InlineData("oad", "GRANT DELETE ON \"OrderAttentionHistory\" TO {0};", "", "has DELETE on append-only OrderAttentionHistory")]
     [InlineData("maa", "GRANT UPDATE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has UPDATE on append-only MerchantAgreementAcceptances")]
     [InlineData("mad", "GRANT DELETE ON \"MerchantAgreementAcceptances\" TO {0};", "", "has DELETE on append-only MerchantAgreementAcceptances")]

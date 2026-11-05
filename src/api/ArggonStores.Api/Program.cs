@@ -255,9 +255,10 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProce
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.PlaceholderConstanciaTemplateRenderer>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.NoOpConstanciaDelivery>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.LegalConstanciaTemplateRenderer>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.EmailConstanciaDelivery>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IEmailAcuseReconcileTracker, ArggonStores.Application.Billing.Constancia.EmailAcuseReconcileTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
@@ -527,6 +528,9 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
     initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
     period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),

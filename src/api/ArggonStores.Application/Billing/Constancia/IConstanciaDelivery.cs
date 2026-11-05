@@ -3,8 +3,7 @@ using ArggonStores.Domain.Entities;
 namespace ArggonStores.Application.Billing.Constancia;
 
 /// <summary>
-/// Delivery port for art. 10 ter constancia (#745 B2). Real channel waits on Gonzalo's #1005
-/// decision and counsel confirmation of form (email-to-account is the SaaS candidate).
+/// Delivery port for art. 10 ter constancia / B1 acuse (#745 / #1005b).
 /// </summary>
 public interface IConstanciaDelivery
 {

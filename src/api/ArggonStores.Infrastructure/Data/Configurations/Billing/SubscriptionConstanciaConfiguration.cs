@@ -15,6 +15,7 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Kind",
                 $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
+            // Append-only: channel/status stay at create-time Pending/Pendiente forever.
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Channel",
                 $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}')");
@@ -29,6 +30,9 @@ public sealed class SubscriptionConstanciaConfiguration
                 """);
         });
         entity.HasKey(e => e.Id);
+        // AK for composite FKs from delivery rows (tenant-scoped).
+        entity.HasAlternateKey(e => new { e.Id, e.StoreId })
+            .HasName("AK_SubscriptionConstancias_Id_StoreId");
 
         entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionConstancia.KindMaxLength);
         entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionConstancia.TramiteIdMaxLength);
@@ -52,10 +56,11 @@ public sealed class SubscriptionConstanciaConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
 
-        // Data #1175 M1: partial so future Delivered/Sent rows do not bloat the sweep index.
-        entity.HasIndex(e => new { e.DeliveryStatus, e.DueByAt, e.Id })
-            .HasFilter($"\"DeliveryStatus\" = '{SubscriptionConstancia.DeliveryStatusPending}'")
-            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+        // Sweep keyset: DueByAt + Id; delivered exclusion is NOT EXISTS on deliveries.
+        // Partial on create-time Pending (column never flips; matches Architect H5 restore).
+        entity.HasIndex(e => new { e.DueByAt, e.Id })
+            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+            .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
         entity.HasIndex(e => new { e.StoreId, e.RetainUntil })
             .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
@@ -77,7 +82,6 @@ public sealed class SubscriptionConstanciaConfiguration
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 
-        // Data #1175 M2: pin Constancia.StoreId to CancellationRequest.StoreId.
         entity.HasOne<SubscriptionCancellationRequest>()
             .WithMany()
             .HasForeignKey(e => new { e.CancellationRequestId, e.StoreId })

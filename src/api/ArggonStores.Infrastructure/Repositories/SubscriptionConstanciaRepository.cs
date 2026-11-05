@@ -19,13 +19,15 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
     public Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
         Guid cancellationRequestId,
         CancellationToken cancellationToken = default) =>
-        _db.SubscriptionConstancias.AsNoTracking()
+        _db.SubscriptionConstancias
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.CancellationRequestId == cancellationRequestId, cancellationToken);
 
     public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
         string tramiteId,
         CancellationToken cancellationToken = default) =>
-        _db.SubscriptionConstancias.AsNoTracking()
+        _db.SubscriptionConstancias
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.TramiteId == tramiteId, cancellationToken);
 
     public async Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
@@ -37,14 +39,19 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         if (take <= 0)
             return Array.Empty<SubscriptionConstancia>();
 
-        // Platform sweep under RunAsPlatform. Exclude rows that already have an overdue event
-        // for the same tramiteId (ProviderReference).
-        // Delivery PR (L2): also exclude successfully delivered constancias — see interface docs.
+        // Platform sweep under RunAsPlatform. Pending = no Delivered delivery row.
+        // Unknown (and Failed) deliveries still appear until a Delivered row exists.
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
+        var delivered = SubscriptionConstanciaDelivery.OutcomeDelivered;
+        var constanciaMsg = SubscriptionConstanciaDelivery.MessageTypeConstancia;
         var query =
             from c in _db.SubscriptionConstancias.AsNoTracking()
-            where c.DeliveryStatus == SubscriptionConstancia.DeliveryStatusPending
-                  && c.DueByAt <= nowUtc
+            where c.DueByAt <= nowUtc
+                  && !_db.SubscriptionConstanciaDeliveries.Any(d =>
+                      d.ConstanciaId == c.Id
+                      && d.StoreId == c.StoreId
+                      && d.MessageType == constanciaMsg
+                      && d.Outcome == delivered)
                   && !_db.StoreSubscriptionEvents.Any(e =>
                       e.StoreSubscriptionId == c.StoreSubscriptionId
                       && e.Reason == overdueReason
