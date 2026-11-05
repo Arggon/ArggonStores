@@ -70,7 +70,8 @@ public sealed class BillingOptions
     /// platform MP refunds, records the attempt, and appends a decided constancia version.
     /// Independent of <see cref="SelfServiceCancelEnabled"/> so CI can exercise the path
     /// without enabling the public buttons. Stays off in production until Legal B3 PASS
-    /// and sandbox evidence (#1210).
+    /// and sandbox evidence (#1210). Requires <see cref="ConstanciaViewEnabled"/> when on
+    /// (startup validate — decided constancia must have a delivery channel).
     /// </summary>
     public bool ArrepentimientoAutoRefundEnabled { get; set; }
 
@@ -79,6 +80,19 @@ public sealed class BillingOptions
     /// for alerting (#1210). Default 72 (same SLA class as art. 10 ter delivery).
     /// </summary>
     public int ArrepentimientoRefundDeadlineHours { get; set; } = 72;
+
+    /// <summary>
+    /// Max MP Failed outcomes for one attempt before the worker stops retrying and emits an ops alert
+    /// (Finance N2). Default 12 (~1h of 5-min sweeps). Overdue alert still covers Failed.
+    /// </summary>
+    public int ArrepentimientoRefundMaxFailures { get; set; } = 12;
+
+    /// <summary>
+    /// Second latch for live (non-sandbox) MP refunds (#1220 / Security P2). Default false.
+    /// Even with <see cref="ArrepentimientoAutoRefundEnabled"/> on, production refunds require this
+    /// true <b>or</b> <c>PlatformMercadoPago:UseSandbox=true</c>. Stays off until sandbox E2E + Legal PASS.
+    /// </summary>
+    public bool ArrepentimientoLiveRefundsEnabled { get; set; }
 
     /// <summary>
     /// Public web origin for deep links in acuse email (e.g. https://app.example.com).

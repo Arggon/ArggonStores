@@ -12,6 +12,7 @@ namespace ArggonStores.Application.Billing;
 /// <summary>
 /// #1210: settle <c>RefundPending</c> arrepentimiento charges via platform MP refunds,
 /// then append a decided constancia version (never mutate ContentBody) and mark Mi suscripción delivered.
+/// Decided version waits until <b>all</b> RefundPending charges for the subscription have settled (Legal #1218).
 /// </summary>
 public interface IArrepentimientoRefundTracker
 {
@@ -28,6 +29,7 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
     private static readonly Counter<long> FailedCounter = Meter.CreateCounter<long>("billing.arrep_refund.failed");
     private static readonly Counter<long> UnknownCounter = Meter.CreateCounter<long>("billing.arrep_refund.unknown");
     private static readonly Counter<long> OverdueCounter = Meter.CreateCounter<long>("billing.arrep_refund.overdue");
+    private static readonly Counter<long> RetryCapCounter = Meter.CreateCounter<long>("billing.arrep_refund.retry_cap");
 
     private readonly BillingOptions _billing;
     private readonly ISubscriptionChargeRefundAttemptRepository _attempts;
@@ -129,15 +131,31 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 charge.AmountArs,
                 now,
                 cancellationRequestId: pendingConstancia?.CancellationRequestId);
-            await _attempts.AddAsync(attempt, cancellationToken).ConfigureAwait(false);
-            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            // Data #1218: concurrent sweep → 23505 on IdempotencyKey; reload winner.
+            attempt = await _attempts.AddOrGetByIdempotencyKeyAsync(attempt, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (attempt.Status == SubscriptionChargeRefundAttemptStatus.Succeeded)
         {
-            // Charge still RefundPending but attempt succeeded — finish local settle.
             if (charge.RefundPending)
                 await CompleteLocalSettleAsync(charge, attempt, now, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        var maxFailures = _billing.ArrepentimientoRefundMaxFailures <= 0
+            ? 12
+            : _billing.ArrepentimientoRefundMaxFailures;
+        if (attempt.Status == SubscriptionChargeRefundAttemptStatus.Failed
+            && attempt.FailureCount >= maxFailures)
+        {
+            RetryCapCounter.Add(1);
+            _logger.LogWarning(
+                "Arrepentimiento refund retry cap reached attempt={AttemptId} store={StoreId} failures={Failures} max={Max} — ops alert, not re-POSTing",
+                attempt.Id,
+                attempt.StoreId,
+                attempt.FailureCount,
+                maxFailures);
             return false;
         }
 
@@ -190,12 +208,27 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
         CancellationToken cancellationToken)
     {
         charge.ClearRefundPending(now);
+        charge.MarkNcPending(now);
+
+        var stillPending = await _attempts
+            .HasOtherRefundPendingAsync(charge.StoreSubscriptionId, charge.Id, cancellationToken)
+            .ConfigureAwait(false);
+        if (stillPending)
+        {
+            _logger.LogInformation(
+                "Arrepentimiento charge {ChargeId} settled; waiting for remaining RefundPending on subscription {SubscriptionId} before decided constancia",
+                charge.Id,
+                charge.StoreSubscriptionId);
+            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         var prior = await _constancias
             .FindLatestArrepentimientoForSubscriptionAsync(charge.StoreSubscriptionId, cancellationToken)
             .ConfigureAwait(false);
         if (prior is null)
         {
+            // Keep behaviour: clear pending + warning (Legal #1218 item 4 — tested).
             _logger.LogWarning(
                 "Arrepentimiento refund succeeded but no prior constancia for subscription {SubscriptionId}",
                 charge.StoreSubscriptionId);
@@ -280,10 +313,11 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 after = row.Id;
                 OverdueCounter.Add(1);
                 _logger.LogWarning(
-                    "Arrepentimiento refund overdue attempt={AttemptId} store={StoreId} status={Status} ageHours>={Hours}",
+                    "Arrepentimiento refund overdue attempt={AttemptId} store={StoreId} status={Status} failures={Failures} ageHours>={Hours}",
                     row.Id,
                     row.StoreId,
                     row.Status,
+                    row.FailureCount,
                     hours);
             }
             if (batch.Count < DefaultBatchSize)

@@ -2925,6 +2925,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal?>("Gmv90Ars")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<bool>("NcPending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
@@ -2970,6 +2975,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreSubscriptionId");
 
+                    b.HasIndex("Id")
+                        .HasDatabaseName("IX_SubscriptionCharges_RefundPendingApproved")
+                        .HasFilter("\"RefundPending\" = TRUE AND \"Status\" = 'Approved'");
+
                     b.ToTable("SubscriptionCharges", (string)null);
                 });
 
@@ -2992,6 +3001,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("ErrorCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<int>("FailureCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
@@ -3041,11 +3055,13 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("Status", "CreatedAt", "Id")
                         .HasDatabaseName("IX_SubChargeRefundAtt_OverdueSweep")
-                        .HasFilter("\"Status\" IN (0, 1, 4)");
+                        .HasFilter("\"Status\" IN (0, 1, 3, 4)");
 
                     b.ToTable("SubscriptionChargeRefundAttempts", null, t =>
                         {
                             t.HasCheckConstraint("CK_SubChargeRefundAtt_AmountPos", "\"AmountArs\" > 0");
+
+                            t.HasCheckConstraint("CK_SubChargeRefundAtt_FailureCountNonNeg", "\"FailureCount\" >= 0");
 
                             t.HasCheckConstraint("CK_SubChargeRefundAtt_Status", "\"Status\" IN (0, 1, 2, 3, 4)");
                         });

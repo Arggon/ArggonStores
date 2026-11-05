@@ -34,6 +34,8 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public DateTime? RequestedAt { get; private set; }
     public DateTime? SettledAt { get; private set; }
+    /// <summary>How many times MP returned Failed for this attempt (Finance N2 retry cap).</summary>
+    public int FailureCount { get; private set; }
 
     public static string BuildIdempotencyKey(Guid chargeId) =>
         "arrep-refund:" + chargeId.ToString("N");
@@ -118,6 +120,7 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         Status = SubscriptionChargeRefundAttemptStatus.Failed;
         ErrorCode = SanitizeError(errorCode);
+        FailureCount++;
         SettledAt = now;
         UpdatedAt = now;
     }

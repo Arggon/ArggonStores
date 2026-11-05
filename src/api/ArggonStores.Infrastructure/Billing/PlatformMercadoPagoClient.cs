@@ -380,6 +380,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         if (amountArs is <= 0)
             throw new ArgumentException("Refund amount must be positive when provided.", nameof(amountArs));
 
+        // #1220 / Security P2: live refunds need an explicit second latch (or sandbox).
+        if (!_options.UseSandbox && !_options.AllowLiveArrepentimientoRefunds)
+        {
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.Failed,
+                ErrorCode = "live-refunds-disabled",
+                RequestedAmountArs = amountArs,
+            };
+        }
+
         var token = RequireAccessToken();
         var paymentIdToRefund = await ResolveRefundablePaymentIdAsync(providerPaymentId.Trim(), cancellationToken)
             .ConfigureAwait(false);
@@ -389,17 +400,59 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             {
                 Outcome = PlatformRefundOutcome.Failed,
                 ErrorCode = "payment-not-found",
+                RequestedAmountArs = amountArs,
+            };
+        }
+
+        var chargeAmount = amountArs!.Value;
+        var existing = await SumExistingRefundsAsync(paymentIdToRefund.Value, token, cancellationToken)
+            .ConfigureAwait(false);
+        var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(chargeAmount, existing.TotalArs);
+        if (classified == PlatformRefundOutcome.AlreadyRefunded)
+        {
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.AlreadyRefunded,
+                RefundId = existing.LatestRefundId ?? "existing-refund",
+                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                RefundedTotalArs = existing.TotalArs,
+                RequestedAmountArs = chargeAmount,
+            };
+        }
+
+        if (classified == PlatformRefundOutcome.Failed)
+        {
+            // Finance N3 / Legal: partial prior refund is not success.
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.Failed,
+                RefundId = existing.LatestRefundId,
+                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ErrorCode = "partial-prior-refund",
+                RefundedTotalArs = existing.TotalArs,
+                RequestedAmountArs = chargeAmount,
+            };
+        }
+
+        // Finance N1: clamp to remaining refundable amount.
+        var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, existing.TotalArs);
+        if (remaining <= 0m)
+        {
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.AlreadyRefunded,
+                RefundId = existing.LatestRefundId ?? "existing-refund",
+                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                RefundedTotalArs = existing.TotalArs,
+                RequestedAmountArs = chargeAmount,
             };
         }
 
         var opts = BuildCreateRequestOptions(token, idempotencyKey);
         try
         {
-            var refund = amountArs is { } amt
-                ? await _paymentClient.RefundAsync(paymentIdToRefund.Value, amt, opts, cancellationToken)
-                    .ConfigureAwait(false)
-                : await _paymentClient.RefundAsync(paymentIdToRefund.Value, opts, cancellationToken)
-                    .ConfigureAwait(false);
+            var refund = await _paymentClient.RefundAsync(paymentIdToRefund.Value, remaining, opts, cancellationToken)
+                .ConfigureAwait(false);
 
             var status = refund.Status ?? "";
             var refundId = refund.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -411,6 +464,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     Outcome = PlatformRefundOutcome.Succeeded,
                     RefundId = refundId,
                     PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    RefundedTotalArs = existing.TotalArs + remaining,
+                    RequestedAmountArs = remaining,
                 };
             }
 
@@ -421,6 +476,7 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 RefundId = refundId,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ErrorCode = "refund-status-" + TruncateCode(status),
+                RequestedAmountArs = remaining,
             };
         }
         catch (MercadoPagoApiException ex) when (IsRateLimited(ex) || IsServerError(ex))
@@ -434,23 +490,41 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 Outcome = PlatformRefundOutcome.Unknown,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ErrorCode = IsRateLimited(ex) ? "mp-rate-limited" : "mp-server-error",
+                RequestedAmountArs = remaining,
             };
         }
         catch (MercadoPagoApiException ex)
         {
             var code = StatusOf(ex);
-            // Idempotent already-refunded / conflict — treat as settled when list shows a refund.
+            // Idempotent already-refunded / conflict — only Succeeded when total covers the charge.
             if (code is 400 or 409)
             {
-                var existing = await TryFindExistingRefundAsync(paymentIdToRefund.Value, token, cancellationToken)
+                var afterConflict = await SumExistingRefundsAsync(paymentIdToRefund.Value, token, cancellationToken)
                     .ConfigureAwait(false);
-                if (existing is not null)
+                var afterClass = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
+                    chargeAmount, afterConflict.TotalArs);
+                if (afterClass == PlatformRefundOutcome.AlreadyRefunded)
                 {
                     return new PlatformRefundResult
                     {
                         Outcome = PlatformRefundOutcome.AlreadyRefunded,
-                        RefundId = existing,
+                        RefundId = afterConflict.LatestRefundId ?? "existing-refund",
                         PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        RefundedTotalArs = afterConflict.TotalArs,
+                        RequestedAmountArs = chargeAmount,
+                    };
+                }
+
+                if (afterClass == PlatformRefundOutcome.Failed)
+                {
+                    return new PlatformRefundResult
+                    {
+                        Outcome = PlatformRefundOutcome.Failed,
+                        RefundId = afterConflict.LatestRefundId,
+                        PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ErrorCode = "partial-prior-refund",
+                        RefundedTotalArs = afterConflict.TotalArs,
+                        RequestedAmountArs = chargeAmount,
                     };
                 }
             }
@@ -464,6 +538,7 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 Outcome = PlatformRefundOutcome.Failed,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ErrorCode = "mp-reject-" + code,
+                RequestedAmountArs = remaining,
             };
         }
     }
@@ -496,7 +571,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return null;
     }
 
-    private async Task<string?> TryFindExistingRefundAsync(
+    private readonly record struct ExistingRefundSum(decimal TotalArs, string? LatestRefundId);
+
+    private async Task<ExistingRefundSum> SumExistingRefundsAsync(
         long paymentId,
         string accessToken,
         CancellationToken cancellationToken)
@@ -507,12 +584,25 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 paymentId,
                 new RequestOptions { AccessToken = accessToken },
                 cancellationToken).ConfigureAwait(false);
-            var first = list?.FirstOrDefault();
-            return first?.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (list is null)
+                return default;
+
+            decimal total = 0m;
+            string? latestId = null;
+            var any = false;
+            foreach (var r in list)
+            {
+                any = true;
+                if (r.Amount is { } amt && amt > 0)
+                    total += amt;
+                latestId ??= r.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return any ? new ExistingRefundSum(total, latestId) : default;
         }
         catch (MercadoPagoApiException)
         {
-            return null;
+            return default;
         }
     }
 

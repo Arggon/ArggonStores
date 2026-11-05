@@ -3,6 +3,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
@@ -16,6 +17,27 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
     {
         _db.SubscriptionChargeRefundAttempts.Add(attempt);
         return Task.CompletedTask;
+    }
+
+    public async Task<SubscriptionChargeRefundAttempt> AddOrGetByIdempotencyKeyAsync(
+        SubscriptionChargeRefundAttempt attempt,
+        CancellationToken cancellationToken = default)
+    {
+        _db.SubscriptionChargeRefundAttempts.Add(attempt);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return attempt;
+        }
+        catch (DbUpdateException ex) when (ex.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            _db.Entry(attempt).State = EntityState.Detached;
+            var existing = await FindByIdempotencyKeyAsync(attempt.IdempotencyKey, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is null)
+                throw;
+            return existing;
+        }
     }
 
     public Task<SubscriptionChargeRefundAttempt?> FindByChargeIdAsync(
@@ -60,10 +82,12 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
         if (take <= 0)
             return Array.Empty<SubscriptionChargeRefundAttempt>();
 
+        // Include Failed so permanent MP rejections still alert (Legal #1218 item 3).
         var open = new[]
         {
             SubscriptionChargeRefundAttemptStatus.Pending,
             SubscriptionChargeRefundAttemptStatus.Requested,
+            SubscriptionChargeRefundAttemptStatus.Failed,
             SubscriptionChargeRefundAttemptStatus.Unknown,
         };
         var q = _db.SubscriptionChargeRefundAttempts.AsQueryable()
@@ -77,4 +101,15 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }
+
+    public Task<bool> HasOtherRefundPendingAsync(
+        Guid storeSubscriptionId,
+        Guid excludeChargeId,
+        CancellationToken cancellationToken = default) =>
+        _db.SubscriptionCharges.AnyAsync(
+            c => c.StoreSubscriptionId == storeSubscriptionId
+                 && c.Id != excludeChargeId
+                 && c.RefundPending
+                 && c.Status == "Approved",
+            cancellationToken);
 }

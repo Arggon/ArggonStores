@@ -6,6 +6,13 @@ public interface ISubscriptionChargeRefundAttemptRepository
 {
     Task AddAsync(SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Insert attempt. Returns the persisted row. On unique violation (SQLSTATE 23505),
+    /// detaches the insert and reloads by <see cref="SubscriptionChargeRefundAttempt.IdempotencyKey"/>.
+    /// </summary>
+    Task<SubscriptionChargeRefundAttempt> AddOrGetByIdempotencyKeyAsync(
+        SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
+
     Task<SubscriptionChargeRefundAttempt?> FindByChargeIdAsync(
         Guid subscriptionChargeId,
         CancellationToken cancellationToken = default);
@@ -23,10 +30,22 @@ public interface ISubscriptionChargeRefundAttemptRepository
         int take,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Attempts still unsettled past <paramref name="deadlineUtc"/> (Pending/Requested/Unknown).</summary>
+    /// <summary>
+    /// Attempts still unsettled past <paramref name="deadlineUtc"/>
+    /// (Pending/Requested/Unknown/Failed — Legal #1218: Failed must alert).
+    /// </summary>
     Task<IReadOnlyList<SubscriptionChargeRefundAttempt>> ListOverdueAsync(
         DateTime deadlineUtc,
         Guid? afterId,
         int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// True when another Approved charge on the same subscription is still RefundPending
+    /// (Legal #1218: decided constancia only after all targeted charges settle).
+    /// </summary>
+    Task<bool> HasOtherRefundPendingAsync(
+        Guid storeSubscriptionId,
+        Guid excludeChargeId,
         CancellationToken cancellationToken = default);
 }

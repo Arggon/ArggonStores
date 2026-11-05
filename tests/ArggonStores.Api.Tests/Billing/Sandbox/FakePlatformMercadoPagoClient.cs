@@ -38,6 +38,8 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public PlatformRefundOutcome NextRefundOutcome { get; set; } = PlatformRefundOutcome.Succeeded;
     public int FailNextRefunds { get; set; }
     public string? NextRefundId { get; set; }
+    /// <summary>Seeded prior refund totals by payment id (Finance N3 / Legal partial).</summary>
+    public Dictionary<string, decimal> PriorRefundedTotalByPaymentId { get; } = new(StringComparer.Ordinal);
 
     /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
     public Exception? CancelPreapprovalFault { get; set; }
@@ -217,6 +219,41 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             if (_refundsByKey.TryGetValue(idempotencyKey.Trim(), out var prior))
                 return Task.FromResult(prior);
 
+            var paymentId = providerPaymentId.Trim();
+            var chargeAmount = amountArs ?? 0m;
+            PriorRefundedTotalByPaymentId.TryGetValue(paymentId, out var priorTotal);
+            var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(chargeAmount, priorTotal);
+            if (classified == PlatformRefundOutcome.AlreadyRefunded)
+            {
+                var already = new PlatformRefundResult
+                {
+                    Outcome = PlatformRefundOutcome.AlreadyRefunded,
+                    RefundId = NextRefundId ?? $"ref-prior-{RefundPaymentCalls}",
+                    PaymentId = paymentId,
+                    RefundedTotalArs = priorTotal,
+                    RequestedAmountArs = chargeAmount,
+                };
+                _refundsByKey[idempotencyKey.Trim()] = already;
+                return Task.FromResult(already);
+            }
+
+            if (classified == PlatformRefundOutcome.Failed
+                || NextRefundOutcome == PlatformRefundOutcome.AlreadyRefunded && priorTotal > 0
+                    && priorTotal + PlatformRefundAmountGuard.AmountToleranceArs < chargeAmount)
+            {
+                var partial = new PlatformRefundResult
+                {
+                    Outcome = PlatformRefundOutcome.Failed,
+                    RefundId = NextRefundId,
+                    PaymentId = paymentId,
+                    ErrorCode = "partial-prior-refund",
+                    RefundedTotalArs = priorTotal,
+                    RequestedAmountArs = chargeAmount,
+                };
+                _refundsByKey[idempotencyKey.Trim()] = partial;
+                return Task.FromResult(partial);
+            }
+
             PlatformRefundOutcome outcome;
             if (FailNextRefunds > 0)
             {
@@ -230,17 +267,24 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 outcome = NextRefundOutcome;
             }
 
+            var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, priorTotal);
             var result = new PlatformRefundResult
             {
                 Outcome = outcome,
                 RefundId = outcome is PlatformRefundOutcome.Succeeded or PlatformRefundOutcome.AlreadyRefunded
                     ? (NextRefundId ?? $"ref-sandbox-{RefundPaymentCalls}")
                     : null,
-                PaymentId = providerPaymentId.Trim(),
+                PaymentId = paymentId,
                 ErrorCode = outcome is PlatformRefundOutcome.Failed or PlatformRefundOutcome.Unknown
                     ? "fake-" + outcome.ToString().ToLowerInvariant()
                     : null,
+                RefundedTotalArs = outcome is PlatformRefundOutcome.Succeeded
+                    ? priorTotal + remaining
+                    : priorTotal,
+                RequestedAmountArs = remaining > 0 ? remaining : chargeAmount,
             };
+            if (outcome == PlatformRefundOutcome.Succeeded && remaining > 0)
+                PriorRefundedTotalByPaymentId[paymentId] = priorTotal + remaining;
             _refundsByKey[idempotencyKey.Trim()] = result;
             return Task.FromResult(result);
         }

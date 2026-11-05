@@ -193,6 +193,68 @@ namespace ArggonStores.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+
+            // Restore pre-#1210 freeze body (no Version) BEFORE dropping the Version column
+            // so a rollback never leaves a trigger that references a missing column (Data #1218).
+            migrationBuilder.Sql(
+                """
+                CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_freeze()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                SET search_path = pg_catalog, public
+                AS $fn$
+                BEGIN
+                    IF NEW."Id" IS DISTINCT FROM OLD."Id"
+                       OR NEW."StoreId" IS DISTINCT FROM OLD."StoreId"
+                       OR NEW."StoreSubscriptionId" IS DISTINCT FROM OLD."StoreSubscriptionId"
+                       OR NEW."CancellationRequestId" IS DISTINCT FROM OLD."CancellationRequestId"
+                       OR NEW."Kind" IS DISTINCT FROM OLD."Kind"
+                       OR NEW."TramiteId" IS DISTINCT FROM OLD."TramiteId"
+                       OR NEW."RequestedAt" IS DISTINCT FROM OLD."RequestedAt"
+                       OR NEW."DueByAt" IS DISTINCT FROM OLD."DueByAt"
+                       OR NEW."Channel" IS DISTINCT FROM OLD."Channel"
+                       OR NEW."DeliveryStatus" IS DISTINCT FROM OLD."DeliveryStatus"
+                       OR NEW."ContentBody" IS DISTINCT FROM OLD."ContentBody"
+                       OR NEW."TemplateKey" IS DISTINCT FROM OLD."TemplateKey"
+                       OR NEW."CreatedAt" IS DISTINCT FROM OLD."CreatedAt"
+                    THEN
+                        RAISE EXCEPTION 'SubscriptionConstancias identity/content columns are immutable.'
+                            USING ERRCODE = 'integrity_constraint_violation';
+                    END IF;
+
+                    IF NEW."RetainUntil" < OLD."RetainUntil" THEN
+                        RAISE EXCEPTION 'SubscriptionConstancias.RetainUntil may only move later.'
+                            USING ERRCODE = 'integrity_constraint_violation';
+                    END IF;
+
+                    IF OLD."DecidedAt" IS NOT NULL AND NEW."DecidedAt" IS DISTINCT FROM OLD."DecidedAt" THEN
+                        RAISE EXCEPTION 'SubscriptionConstancias.DecidedAt is frozen once set.'
+                            USING ERRCODE = 'integrity_constraint_violation';
+                    END IF;
+                    IF OLD."EffectiveAt" IS NOT NULL AND NEW."EffectiveAt" IS DISTINCT FROM OLD."EffectiveAt" THEN
+                        RAISE EXCEPTION 'SubscriptionConstancias.EffectiveAt is frozen once set.'
+                            USING ERRCODE = 'integrity_constraint_violation';
+                    END IF;
+
+                    IF OLD."LegalHold" IS TRUE AND NEW."LegalHold" IS NOT TRUE THEN
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM public."SubscriptionConstanciaRetentionEvents" e
+                            WHERE e."ConstanciaId" = NEW."Id"
+                              AND e."Action" = 'ClearHold'
+                              AND e."CreatedXactId" = pg_current_xact_id()
+                        ) THEN
+                            RAISE EXCEPTION 'SubscriptionConstancias.LegalHold clear requires subscription_constancia_release_legal_hold (same-txn ClearHold audit).'
+                                USING ERRCODE = 'integrity_constraint_violation';
+                        END IF;
+                    END IF;
+
+                    RETURN NEW;
+                END
+                $fn$;
+                """);
+
             migrationBuilder.Sql("""DROP INDEX IF EXISTS "UQ_SubChargeRefundAtt_Charge_Succeeded";""");
             migrationBuilder.DropTable(
                 name: "SubscriptionChargeRefundAttempts");
