@@ -65,7 +65,8 @@ public static class AcuseEmailComposer
         return StripFrontMatter(reader.ReadToEnd());
     }
 
-    /// <summary>Minimal markdown→HTML for the acuse body (headings, bold, tables, links, paragraphs).</summary>
+    /// <summary>Minimal markdown→HTML for the acuse/constancia body (headings, bold, tables, links, paragraphs).
+    /// Link hrefs are restricted to absolute http/https (Security #1215 P2).</summary>
     public static string MarkdownLiteToHtml(string md)
     {
         var lines = md.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
@@ -149,11 +150,40 @@ public static class AcuseEmailComposer
     private static string Inline(string text)
     {
         // Escape first, then re-introduce safe tags for bold/links.
+        // Link hrefs are allowlisted to http/https only (Security #1215 P2 stored XSS).
         var encoded = WebUtility.HtmlEncode(text);
         encoded = Link.Replace(encoded, m =>
-            $"<a href=\"{m.Groups[2].Value}\">{m.Groups[1].Value}</a>");
+        {
+            var label = m.Groups[1].Value;
+            var hrefEncoded = m.Groups[2].Value;
+            // Decode entities so javascript&#58; / mixed-case schemes are still caught.
+            var href = WebUtility.HtmlDecode(hrefEncoded);
+            if (!IsSafeHttpOrHttpsHref(href))
+                return label; // plain text — no actionable href
+            return $"<a href=\"{WebUtility.HtmlEncode(href.Trim())}\">{label}</a>";
+        });
         // Bold markers were encoded as ** still (asterisks aren't special in HtmlEncode).
         encoded = Bold.Replace(encoded, m => $"<strong>{m.Groups[1].Value}</strong>");
         return encoded;
+    }
+
+    /// <summary>
+    /// Absolute http/https only. Rejects javascript:/data:/vbscript:/relative/scheme-relative
+    /// and entity-encoded lookalikes after <see cref="WebUtility.HtmlDecode"/>.
+    /// </summary>
+    internal static bool IsSafeHttpOrHttpsHref(string? href)
+    {
+        if (string.IsNullOrWhiteSpace(href))
+            return false;
+
+        var trimmed = href.Trim();
+        if (trimmed.Any(static ch => char.IsControl(ch) || char.IsWhiteSpace(ch)))
+            return false;
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+            return false;
+
+        return uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
     }
 }
