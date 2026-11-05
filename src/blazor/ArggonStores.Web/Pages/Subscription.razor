@@ -3,6 +3,7 @@
 @inject ISubscriptionBillingClient Billing
 @inject IStoreAccessState StoreAccess
 @inject NavigationManager Navigation
+@inject IJSRuntime Js
 @using ArggonStores.Shared.Formatting
 @using ArggonStores.Web.Helpers
 @using System.Globalization
@@ -113,12 +114,23 @@
             </section>
         }
     }
+
+    @if (!_loading && _constanciaViewEnabled && _view == "status")
+    {
+        @RenderConstancias()
+    }
 </div>
 
 @code {
     private StoreSubscriptionDto? _sub;
     private bool _loading = true;
     private bool _selfServiceCancelEnabled;
+    private bool _constanciaViewEnabled;
+    private IReadOnlyList<SubscriptionConstanciaSummaryDto> _constancias = Array.Empty<SubscriptionConstanciaSummaryDto>();
+    private SubscriptionConstanciaDetailDto? _selectedConstancia;
+    private bool _constanciaBusy;
+    private string? _constanciaError;
+    private IJSObjectReference? _downloadModule;
     private string _view = "status";
     private string? _banner;
     private string? _actionError;
@@ -147,16 +159,30 @@
             {
                 var catalog = await Billing.GetPublishedCatalogAsync();
                 _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
+                _constanciaViewEnabled = catalog.ConstanciaViewEnabled;
             }
             catch
             {
                 _selfServiceCancelEnabled = false;
+                _constanciaViewEnabled = false;
             }
             if (!_selfServiceCancelEnabled && _view is "baja" or "baja-ok" or "arrepentimiento" or "arrep-ok" or "arrep-closed")
                 _view = "status";
 
             _sub = await Billing.GetStoreSubscriptionAsync();
             _banner = BuildReminderBanner(_sub);
+
+            if (_constanciaViewEnabled && _view == "status")
+            {
+                try
+                {
+                    _constancias = await Billing.ListConstanciasAsync();
+                }
+                catch
+                {
+                    _constancias = Array.Empty<SubscriptionConstanciaSummaryDto>();
+                }
+            }
         }
         finally
         {
@@ -187,6 +213,134 @@
         }
         _view = raw;
     }
+
+
+    private RenderFragment RenderConstancias() => __builder =>
+    {
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0" aria-labelledby="constancias-h" data-testid="constancias-section">
+            <div class="min-w-0">
+                <h2 id="constancias-h" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Tus constancias</h2>
+                <p class="mt-1 text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Acá podés ver y descargar las constancias de tus trámites de baja o arrepentimiento.
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_constanciaError))
+            {
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_constanciaError</p>
+            }
+
+            @if (_constancias.Count == 0)
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="constancias-empty">
+                    Todavía no hay constancias para tu tienda.
+                </p>
+            }
+            else
+            {
+                <ul class="space-y-3 min-w-0" data-testid="constancias-list">
+                    @foreach (var row in _constancias)
+                    {
+                        <li class="rounded-xl border border-outline-variant/30 p-4 space-y-2 min-w-0">
+                            <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                                <div class="min-w-0">
+                                    <p class="font-semibold [overflow-wrap:anywhere]">@KindLabel(row.Kind)</p>
+                                    <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">Código: @row.TramiteId</p>
+                                    <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Pedido el @FormatDate(row.RequestedAt)</p>
+                                </div>
+                                <div class="flex flex-wrap gap-2 shrink-0">
+                                    <button type="button"
+                                            class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl border border-outline-variant/40 font-medium"
+                                            disabled="@_constanciaBusy"
+                                            @onclick="() => OpenConstanciaAsync(row.Id)">
+                                        Ver
+                                    </button>
+                                    <button type="button"
+                                            class="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-xl bg-primary text-on-primary font-medium"
+                                            disabled="@_constanciaBusy"
+                                            @onclick="() => DownloadConstanciaAsync(row)">
+                                        <span class="material-symbols-outlined text-[1.1rem]" aria-hidden="true">download</span>
+                                        Descargar
+                                    </button>
+                                </div>
+                            </div>
+                            @if (_selectedConstancia?.Id == row.Id)
+                            {
+                                <pre class="mt-2 whitespace-pre-wrap text-sm bg-surface-container p-3 rounded-lg overflow-x-auto [overflow-wrap:anywhere]" data-testid="constancia-body">@_selectedConstancia.ContentBody</pre>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    };
+
+    private static string KindLabel(string kind) => kind switch
+    {
+        "Baja" => "Baja",
+        "Arrepentimiento" => "Arrepentimiento",
+        _ => kind
+    };
+
+    private async Task OpenConstanciaAsync(Guid id)
+    {
+        if (_constanciaBusy) return;
+        _constanciaBusy = true;
+        _constanciaError = null;
+        try
+        {
+            var detail = await Billing.GetConstanciaAsync(id);
+            if (detail is null)
+            {
+                _constanciaError = "No se pudo abrir la constancia. Probá de nuevo en unos minutos.";
+                _selectedConstancia = null;
+                return;
+            }
+            _selectedConstancia = detail;
+        }
+        catch
+        {
+            _constanciaError = "No se pudo abrir la constancia. Probá de nuevo en unos minutos.";
+            _selectedConstancia = null;
+        }
+        finally
+        {
+            _constanciaBusy = false;
+        }
+    }
+
+    private async Task DownloadConstanciaAsync(SubscriptionConstanciaSummaryDto row)
+    {
+        if (_constanciaBusy) return;
+        _constanciaBusy = true;
+        _constanciaError = null;
+        try
+        {
+            var downloaded = await Billing.DownloadConstanciaAsync(row.Id);
+            if (downloaded is null)
+            {
+                _constanciaError = "No se pudo descargar la constancia. Probá de nuevo en unos minutos.";
+                return;
+            }
+            var (bytes, _, contentType) = downloaded.Value;
+            var safe = string.Concat(row.TramiteId.Select(ch => ch is '/' or '\\' or ':' ? '-' : ch));
+            if (string.IsNullOrWhiteSpace(safe))
+                safe = row.Id.ToString("N");
+            var fileName = $"constancia-{safe}.txt";
+            _downloadModule ??= await Js.InvokeAsync<IJSObjectReference>("import", "./js/data-export.js");
+            var base64 = Convert.ToBase64String(bytes);
+            await _downloadModule.InvokeVoidAsync("downloadBase64", base64, fileName, contentType);
+        }
+        catch
+        {
+            _constanciaError = "No se pudo descargar la constancia. Probá de nuevo en unos minutos.";
+        }
+        finally
+        {
+            _constanciaBusy = false;
+        }
+    }
+
 
     private static string? BuildReminderBanner(StoreSubscriptionDto? sub)
     {

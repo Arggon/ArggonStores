@@ -65,7 +65,31 @@ public sealed record PublicBillingCatalogDto
     public bool SubscriptionsEnabled { get; init; }
     /// <summary>When false, UI must hide baja/arrepentimiento controls (#745 A / #973).</summary>
     public bool SelfServiceCancelEnabled { get; init; }
+    /// <summary>When false, UI must hide constancia list/download (#1207).</summary>
+    public bool ConstanciaViewEnabled { get; init; }
     public IReadOnlyList<SubscriptionPlanDto> Plans { get; init; } = Array.Empty<SubscriptionPlanDto>();
+}
+
+/// <summary>Store-scoped constancia list row for Mi suscripción (#1207). No ContentBody.</summary>
+public sealed record SubscriptionConstanciaSummaryDto
+{
+    public Guid Id { get; init; }
+    public string Kind { get; init; } = "";
+    public string TramiteId { get; init; } = "";
+    public DateTime RequestedAt { get; init; }
+    public DateTime CreatedAt { get; init; }
+}
+
+/// <summary>Store-scoped constancia detail including frozen ContentBody (#1207).</summary>
+public sealed record SubscriptionConstanciaDetailDto
+{
+    public Guid Id { get; init; }
+    public string Kind { get; init; } = "";
+    public string TramiteId { get; init; } = "";
+    public DateTime RequestedAt { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public string ContentBody { get; init; } = "";
+    public string TemplateKey { get; init; } = "";
 }
 
 /// <summary>

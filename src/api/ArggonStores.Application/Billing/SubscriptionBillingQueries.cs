@@ -37,6 +37,7 @@ public sealed class SubscriptionBillingQueries : ISubscriptionBillingQueries
         {
             SubscriptionsEnabled = _billing.SubscriptionsEnabled,
             SelfServiceCancelEnabled = _billing.SelfServiceCancelEnabled,
+            ConstanciaViewEnabled = _billing.ConstanciaViewEnabled,
             Plans = published.Select(ToPlanDto).ToList(),
         };
     }

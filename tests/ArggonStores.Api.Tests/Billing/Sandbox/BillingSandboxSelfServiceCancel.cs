@@ -43,6 +43,7 @@ public sealed class BillingSandboxSelfServiceCancel
             new HarnessStoreRepository(),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             _ledger,
             harness.PlatformMp,
             cache,
@@ -250,6 +251,21 @@ public sealed class BillingSandboxSelfServiceCancel
             string tramiteId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(c => c.TramiteId == tramiteId));
+
+        public Task<IReadOnlyList<SubscriptionConstancia>> ListByStoreIdAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(
+                Items.Where(c => c.StoreId == storeId)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .ThenByDescending(c => c.Id)
+                    .ToList());
+
+        public Task<SubscriptionConstancia?> FindByIdForStoreAsync(
+            Guid id,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(c => c.Id == id && c.StoreId == storeId));
 
         public Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
             DateTime nowUtc,

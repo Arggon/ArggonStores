@@ -3128,7 +3128,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.ToTable("SubscriptionConstanciaDeliveries", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico')");
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico','Mi suscripción')");
 
                             t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
 
