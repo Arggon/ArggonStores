@@ -11,7 +11,7 @@
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Detalles de la tienda</h1>
-            <p class="text-on-surface-variant">Editá los datos generales de tu tienda, incluido el mensaje del pie de página de la tienda en línea.</p>
+            <p class="text-on-surface-variant">@(CanMutateCatalog ? "Editá los datos generales de tu tienda, incluido el mensaje del pie de página de la tienda en línea." : "Datos generales de tu tienda, incluido el mensaje del pie de página de la tienda en línea.")</p>
         </div>
     </div>
 
@@ -33,16 +33,16 @@
     {
         <Card Hover="false">
             <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input Label="Nombre de la tienda"
+                <Input Disabled="@(!CanMutateCatalog)" Label="Nombre de la tienda"
                        Required="true"
                        Value="@name"
                        ValueChanged="OnNameChanged"
                        Error="@GetFieldError(nameof(name))" />
-                <Input Label="Dirección (opcional)"
+                <Input Disabled="@(!CanMutateCatalog)" Label="Dirección (opcional)"
                        Value="@address"
                        ValueChanged="OnAddressChanged"
                        Error="@GetFieldError(nameof(address))" />
-                <Input Label="Subdominio"
+                <Input Disabled="@(!CanMutateCatalog)" Label="Subdominio"
                        Required="true"
                        Value="@subdomain"
                        ValueChanged="OnSubdomainChanged"
@@ -53,8 +53,9 @@
                     <textarea id="store-footer-message"
                               rows="3"
                               maxlength="500"
-                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full resize-y @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
+                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full resize-y @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "") disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed"
                               value="@footerMessage"
+                              disabled="@(!CanMutateCatalog)"
                               @oninput="OnFooterMessageChanged">@footerMessage</textarea>
                     <div class="flex items-center justify-between gap-2">
                         @if (GetFieldError(nameof(footerMessage)) is { } footerError)
@@ -77,13 +78,13 @@
                     la factura electrónica (CAE) o el controlador fiscal se emiten por separado.
                 </p>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Input Label="CUIT (11 dígitos)"
+                    <Input Disabled="@(!CanMutateCatalog)" Label="CUIT (11 dígitos)"
                            Value="@cuit"
                            ValueChanged="OnCuitChanged"
                            Error="@GetFieldError(nameof(cuit))"
                            id="store-cuit"
                            inputmode="numeric" />
-                    <Input Label="Razón social"
+                    <Input Disabled="@(!CanMutateCatalog)" Label="Razón social"
                            Value="@legalName"
                            ValueChanged="OnLegalNameChanged"
                            Error="@GetFieldError(nameof(legalName))"
@@ -91,8 +92,9 @@
                     <div class="flex flex-col gap-1">
                         <label for="store-iva-condition" class="text-sm text-on-surface-variant">Condición frente al IVA</label>
                         <select id="store-iva-condition"
-                                class="rounded-xl bg-surface-container-low px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                                class="rounded-xl bg-surface-container-low px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed"
                                 value="@ivaCondition"
+                                disabled="@(!CanMutateCatalog)"
                                 @onchange="OnIvaConditionChanged">
                             <option value="">Sin especificar</option>
                             @foreach (var (value, label) in IvaConditions.All)
@@ -101,12 +103,12 @@
                             }
                         </select>
                     </div>
-                    <Input Label="Ingresos Brutos (n.º o condición)"
+                    <Input Disabled="@(!CanMutateCatalog)" Label="Ingresos Brutos (n.º o condición)"
                            Value="@grossIncomeNumber"
                            ValueChanged="OnGrossIncomeChanged"
                            Error="@GetFieldError(nameof(grossIncomeNumber))"
                            id="store-gross-income" />
-                    <Input Label="Inicio de actividades"
+                    <Input Disabled="@(!CanMutateCatalog)" Label="Inicio de actividades"
                            Type="date"
                            Value="@activityStartDate"
                            ValueChanged="OnActivityStartChanged"
@@ -124,11 +126,20 @@
                 <p class="px-6 pb-4 text-sm text-error">@formError</p>
             }
 
-            <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
-                <Button Variant="primary" Loading="@saving" OnClick="Save">
-                    <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
-                </Button>
-            </div>
+            @if (CanMutateCatalog)
+            {
+                <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
+                    <Button Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-details-save">
+                        <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
+                    </Button>
+                </div>
+            }
+            else
+            {
+                <p class="px-6 py-4 border-t border-outline-variant/20 text-sm text-on-surface-variant" data-testid="store-details-readonly-note">
+                    Solo lectura: no podés guardar cambios mientras la tienda esté restringida. Para reactivar la edición, regularizá el pago.
+                </p>
+            }
         </Card>
     }
 </div>

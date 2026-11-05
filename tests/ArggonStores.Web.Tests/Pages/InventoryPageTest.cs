@@ -201,10 +201,13 @@ public class InventoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("button[title=\"Editar producto\"]"));
         Assert.Empty(cut.FindAll("tbody td[tabindex=\"0\"]"));
 
-        // ...while the read view keeps the values visible.
+        // ...while the read view keeps the values visible and the copy stops
+        // telling the manager to edit (S2b follow-up).
         Assert.Contains("$2,50", cut.Markup);
         Assert.Contains("data-testid=\"inventory-price-readonly\"", cut.Markup);
         Assert.Contains("data-testid=\"inventory-stock-readonly\"", cut.Markup);
+        Assert.Contains("Tus productos y stock", cut.Markup);
+        Assert.DoesNotContain("Administrá tus productos y stock", cut.Markup);
     }
 
     [Fact]
@@ -413,6 +416,39 @@ public class InventoryPageTest : BunitContext
         _productClientService.Verify(s => s.AddStoreProductAsync(_storeId, createdId, It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Contains("Producto creado", cut.Markup);
+    }
+
+    // 973 S2b follow-up: the restock deep-link (?productId=) must not open the
+    // stock editor in a read-only store — no silent half-opened editor.
+    // 973 S2b follow-up: the invalid-tax chip tooltip must not tell a read-only
+    // manager to open an editor that is gone.
+    [Fact]
+    public void T_ui_s2b_ReadOnly_TaxWarningTooltipDoesNotInviteEditing()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        // Stored percent outside 0..100 -> TaxRateSemantics flags it as invalid.
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 1000m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Contains("No se puede corregir mientras la tienda esté en solo lectura.", cut.Markup);
+        Assert.DoesNotContain("Editá el producto para corregirla.", cut.Markup);
+    }
+
+    [Fact]
+    public void T_ui_s2b_ReadOnly_TargetProductDeepLinkOpensNoStockEditor()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+        NavigateTo($"/inventory/products?productId={product.Id}");
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
+        _productService.Verify(s => s.GetProductAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

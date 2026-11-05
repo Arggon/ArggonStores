@@ -4,6 +4,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Web.Components.Inventory;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Logging;
+using static ArggonStores.Web.Formatting;
 
 namespace ArggonStores.Web.Pages;
 
@@ -43,6 +44,17 @@ public partial class Inventory
     // grid but loses every editor. UI only — the API StoreAccessGate remains the
     // source of truth (a deep-linked write still gets 403 store_access_denied).
     private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
+    // 973 S2b follow-up: the invalid-rate chip stays a valid warning in read-only
+    // mode, but its tooltip must not point at an editor the manager cannot open.
+    private string TaxWarningTooltip(ProductDto product)
+    {
+        var rate = FormatTaxRatePercent(product.TaxRate);
+        var fix = CanMutateCatalog
+            ? "Editá el producto para corregirla."
+            : "No se puede corregir mientras la tienda esté en solo lectura.";
+        return $"Tasa de impuesto inválida: {rate}%. {fix}";
+    }
 
     private bool CanMutateCatalogOrSkip()
     {
@@ -309,6 +321,8 @@ public partial class Inventory
     // --- Delete ---
     private void OpenDeleteConfirm()
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         showDeleteConfirm = true;
     }
 
@@ -319,6 +333,7 @@ public partial class Inventory
 
     private async Task ConfirmDeleteProduct()
     {
+        if (!CanMutateCatalogOrSkip()) return;
         if (editingProductId == null) return;
 
         try
