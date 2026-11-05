@@ -21,6 +21,7 @@ public class InventoryPageTest : BunitContext
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IBarcodeScanService> _barcodeScanService;
     private readonly Mock<IKeyboardShortcutService> _keyboardShortcutService;
+    private readonly Mock<IStoreAccessState> _storeAccess;
 
     public InventoryPageTest()
     {
@@ -39,6 +40,12 @@ public class InventoryPageTest : BunitContext
         _categoryService = new Mock<ICategoryService>();
         _barcodeScanService = new Mock<IBarcodeScanService>();
         _keyboardShortcutService = new Mock<IKeyboardShortcutService>();
+
+        // 973 S2b: the page gates catalog mutate controls on the access state.
+        // Active/full capabilities by default; the S2b tests flip
+        // CanMutateCatalog to false to model ReadOnly / BillingOnly / Suspended.
+        _storeAccess = new Mock<IStoreAccessState>();
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
 
         _keyboardShortcutService
             .Setup(s => s.RegisterAsync(
@@ -68,6 +75,7 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_barcodeScanService.Object);
         Services.AddSingleton(_keyboardShortcutService.Object);
+        Services.AddSingleton(_storeAccess.Object);
     }
 
     // Adapter: the shared fixture covers construction; this test's locals pin
@@ -172,6 +180,69 @@ public class InventoryPageTest : BunitContext
         Assert.DoesNotContain(">Edit</th>", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
         Assert.Contains("Total de productos", cut.Markup);
+    }
+
+
+    // ---- 973 S2b: catalog mutate controls follow the access capabilities ----
+
+    [Fact]
+    public void ReadOnly_HidesProductCreateAndEditAffordances()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Mutate entry points are gone...
+        Assert.DoesNotContain("Agregar producto", cut.Markup);
+        Assert.DoesNotContain("Gestionar categorías", cut.Markup);
+        Assert.DoesNotContain(">Editar</th>", cut.Markup);
+        Assert.Empty(cut.FindAll("button[title=\"Editar producto\"]"));
+        Assert.Empty(cut.FindAll("tbody td[tabindex=\"0\"]"));
+
+        // ...while the read view keeps the values visible.
+        Assert.Contains("$2,50", cut.Markup);
+        Assert.Contains("data-testid=\"inventory-price-readonly\"", cut.Markup);
+        Assert.Contains("data-testid=\"inventory-stock-readonly\"", cut.Markup);
+    }
+
+    [Fact]
+    public void ReadOnly_PriceAndStockCellsHaveNoEditors()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var cells = cut.FindAll("tbody tr")[0].Children;
+
+        // The values stay readable...
+        Assert.Contains("$2,50", cells[2].TextContent);
+        Assert.Contains("8", cells[3].TextContent);
+
+        // ...but bUnit's strict dispatcher proves neither cell carries a click
+        // handler anymore (a click with no handler throws), so no editor can open.
+        Assert.Throws<MissingEventHandlerException>(() => cells[2].Click());
+        Assert.Throws<MissingEventHandlerException>(() => cells[3].Click());
+        Assert.DoesNotContain("Editar precio:", cut.Markup);
+        Assert.DoesNotContain("Editar stock:", cut.Markup);
+    }
+
+    [Fact]
+    public void CanMutateCatalog_ShowsProductCreateAndEditAffordances()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Agregar producto", cut.Markup);
+        Assert.Contains("Gestionar categorías", cut.Markup);
+        Assert.Contains(">Editar</th>", cut.Markup);
+        Assert.Single(cut.FindAll("button[title=\"Editar producto\"]"));
+        Assert.Single(cut.FindAll("tbody td[tabindex=\"0\"]"), td => td.TextContent.Contains("$2,50"));
     }
 
     // ---- Summary-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
