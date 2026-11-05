@@ -1,13 +1,13 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. **Next: #1208** (pending copy, Legal's A/B in the B3 memo), then **#1210** (auto MP refund leaves). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
 
 ## R3 blockers (from Legal's B3 FAIL at dev ce60793d, #745 comment 6647544795)
 `Billing:SelfServiceCancelEnabled` stays OFF until the remaining B3 blockers close. R3 and the QA 976c re-run are on hold.
 - #1206 (B3 blocker 1 — shared acuse/constancia flag split): **done** via [#1213](https://github.com/Arggon/ArggonStores/pull/1213) head `2c5e90de`, merge `356916f3`. New flag `Billing:AcuseEmailDeliveryEnabled` ships **default false** with **no prod override**.
-- #1207: deliver / view the art. 10 ter constancia (constancia delivery). Engineer and Designer. **Open — holds R3.**
-- #1208: the pending copy (Legal's version A or the B variants in the B3 memo). Depends on #1207. **Open — holds R3.**
-- #1210: the arrepentimiento refund. Gonzalo chose option (a), the automatic Mercado Pago refund. Board leaves are on `dev` via #1205 merge `88eaf16e`: umbrella `task-745-b3-arrepentimiento-refund` plus `task-1210-mp-refund-data-model`, `task-1210-mp-refund-api-client`, `task-1210-mp-refund-worker`, `task-1210-mp-refund-arca-nc`, `task-1210-mp-refund-security-review`, `task-1210-mp-refund-sandbox-e2e`. Flag stays off until the path ships. #1209 is closed as a duplicate of #1210. **Open — holds R3.**
+- #1207 (B3 blocker 2 — constancia delivery/view): **delivery done** via [#1215](https://github.com/Arggon/ArggonStores/pull/1215) head `31f4b77c`, merge `fb706524` (durable Mi suscripción constancia view; `Billing:ConstanciaViewEnabled` default off). Agent Lead treats the work as complete. **GitHub issue [#1207](https://github.com/Arggon/ArggonStores/issues/1207) is still OPEN** (needs Gonzalo's OK to close — do not tick closed).
+- #1208: the pending copy (Legal's version A or the B variants in the B3 memo). **Next.** **Open — holds R3.**
+- #1210: the arrepentimiento refund. Gonzalo chose option (a), the automatic Mercado Pago refund. Board leaves are on `dev` via #1205 merge `88eaf16e`: umbrella `task-745-b3-arrepentimiento-refund` plus `task-1210-mp-refund-data-model`, `task-1210-mp-refund-api-client`, `task-1210-mp-refund-worker`, `task-1210-mp-refund-arca-nc`, `task-1210-mp-refund-security-review`, `task-1210-mp-refund-sandbox-e2e`. Flag stays off until the path ships. #1209 is closed as a duplicate of #1210. **Open — holds R3** (after #1208).
 
 ## #1184 flag-on blockers
 - Blocker 7: the decided-at fix, leaf task-745-constancia-decided-at-nullable (Data, p0). On `dev` via #1205.
@@ -18,9 +18,12 @@ Work resumes **one task at a time**. Nothing else starts until Agent Lead assign
 - #1211 (#1186): **done** — merged into `dev` at `20f64391`.
 - #1212 (board remaining-work refresh-1): **merged** into `dev` at `0ff40827`.
 - #1213 (#1206): **done** — merged into `dev` at `356916f3` (head `2c5e90de`).
+- #1214 (board remaining-work refresh-2): **merged** into `dev` at `df30f306`.
+- #1215 (#1207 delivery + #1216 XSS): **merged** into `dev` at `fb706524` (head `31f4b77c`). Fixed [#1216](https://github.com/Arggon/ArggonStores/issues/1216) stored XSS (`Closes #1216`; issue **CLOSED** / completed). Refs #1207 but did **not** auto-close it.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
+- Closing [#1207](https://github.com/Arggon/ArggonStores/issues/1207) (delivery already on `dev` via #1215; issue still OPEN).
 - ACS step 1: waiting on his what-if OK.
 - #757, #1074, #971: prod gates and decisions.
 - The contador pack stays DRAFT and unsent until he decides.
@@ -41,12 +44,14 @@ Work resumes **one task at a time**. Nothing else starts until Agent Lead assign
 - #930/#838 stale e2e tests
 - 974 reconcile worker must call `UnknownReconcileXmlGuard.RecordConsult` (API landed in #1211 / `20f64391`)
 
-## CI / status update (2026-11-05 ~11:06 ART)
+## CI / status update (2026-11-05 ~12:59 ART)
 
-- Dev @ `356916f3` (includes #1213 / #1206). Prior board refresh #1212 merged as `0ff40827`.
+- Dev @ `fb706524` (includes #1215). Prior board refresh #1214 merged as `df30f306`.
 - #1205: **merged** (`88eaf16e`).
 - #1211 (#1186): **merged** (`20f64391`).
 - #1212: **merged** (`0ff40827`).
-- #1206 / #1213: **merged** (`356916f3`). `Billing:AcuseEmailDeliveryEnabled` default false, no prod override.
-- R3 still open on #1207, #1208, #1210.
+- #1206 / #1213: **merged** (`356916f3`).
+- #1214: **merged** (`df30f306`).
+- #1215: **merged** (`fb706524` / head `31f4b77c`). #1216 **CLOSED**; #1207 still **OPEN**.
+- R3 still open on #1208 and #1210. Next assigned work: #1208.
 - ACS pass 1 still waits on Gonzalo what-if/create + domainVerificationRecords (DevOps idle).
