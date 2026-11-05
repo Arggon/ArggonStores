@@ -1,4 +1,5 @@
 using ArggonStores.Web.Layouts;
+using System.Reflection;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -88,7 +89,7 @@ public class PosLayoutTest : BunitContext
         return keyboard;
     }
 
-    private void RegisterServices(bool allowPosSale = true)
+    private void RegisterServices(bool allowPosSale = true, TaskCompletionSource? accessLoadGate = null)
     {
         _authIsAuthenticated = true;
         _auth = new Mock<IAuthState>();
@@ -158,8 +159,24 @@ public class PosLayoutTest : BunitContext
         access.SetupGet(a => a.BannerRole).Returns(allowPosSale ? "status" : "alert");
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
         access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
-        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        if (accessLoadGate is null)
+        {
+            access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        }
+        else
+        {
+            access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(accessLoadGate.Task);
+        }
+
         Services.AddSingleton(access.Object);
+    }
+
+    private static int LocationChangedHandlerCount(NavigationManager nav)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var field = typeof(NavigationManager).GetField("_locationChanged", flags)
+            ?? throw new InvalidOperationException("NavigationManager._locationChanged backing field not found.");
+        return (field.GetValue(nav) as Delegate)?.GetInvocationList().Length ?? 0;
     }
 
     [Fact]
@@ -560,5 +577,49 @@ public class PosLayoutTest : BunitContext
         Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
         Assert.Empty(cut.FindAll("[data-testid='pos-access-redirecting']"));
         Assert.Contains("host body", cut.Find("[data-testid='non-pos-host-body']").TextContent);
+    }
+
+    [Fact]
+    public async Task T_ui_s2a_dispose_during_access_load_DoesNotLeaveLocationChangedHandler()
+    {
+        // Reviewer P2: Dispose during EnsureLoadedAsync must not leave LocationChanged attached.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RegisterServices(allowPosSale: false, accessLoadGate: gate);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
+
+        var cut = Render<PosLayout>();
+        Assert.Equal(0, LocationChangedHandlerCount(nav));
+
+        await cut.Instance.DisposeAsync();
+        gate.SetResult();
+        // Flush the OnInitializedAsync continuation that was waiting on EnsureLoadedAsync.
+        await Task.Yield();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(0, LocationChangedHandlerCount(nav));
+        nav.NavigateTo(AppRoutes.Home);
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+    }
+
+    [Fact]
+    public void T_ui_s2a_layout_reuse_root_to_pos_denied_Redirects()
+    {
+        // Index (/) keeps PosLayout mounted; marketplace-off navigates to /pos — must still redirect.
+        RegisterServices(allowPosSale: false);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        // Default URI is / — non-POS host.
+        var cut = Render<PosLayout>();
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+        Assert.True(LocationChangedHandlerCount(nav) >= 1);
+
+        nav.NavigateTo(AppRoutes.Home);
+
+        cut.WaitForAssertion(() =>
+        {
+            var redirect = Assert.Single(nav.History, h => h.Uri == "inventory/subscription");
+            Assert.True(redirect.Options.ReplaceHistoryEntry);
+        });
+        Assert.NotEmpty(cut.FindAll("[data-testid='pos-access-redirecting']"));
     }
 }
