@@ -71,7 +71,8 @@ public class EmailConstanciaDeliveryTests
         out Mock<ISubscriptionConstanciaDeliveryRepository> deliveries,
         out Mock<IUnitOfWork> uow,
         out Mock<IStoreRepository> stores,
-        bool flagEnabled = true)
+        bool acuseEnabled = true,
+        bool constanciaEnabled = false)
     {
         email = new Mock<IEmailSender>(MockBehavior.Strict);
         sends = new Mock<IEmailSendRecordRepository>(MockBehavior.Strict);
@@ -80,7 +81,11 @@ public class EmailConstanciaDeliveryTests
         uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         stores = new Mock<IStoreRepository>(MockBehavior.Strict);
 
-        var billing = Options.Create(new BillingOptions { ConstanciaEmailDeliveryEnabled = flagEnabled });
+        var billing = Options.Create(new BillingOptions
+        {
+            AcuseEmailDeliveryEnabled = acuseEnabled,
+            ConstanciaEmailDeliveryEnabled = constanciaEnabled
+        });
         return new EmailConstanciaDelivery(
             billing,
             email.Object,
@@ -96,7 +101,20 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_FlagOff_IsNoOp()
     {
-        var sut = CreateSut(out var email, out _, out _, out _, out _, flagEnabled: false);
+        var sut = CreateSut(out var email, out _, out _, out _, out _, acuseEnabled: false);
+        await sut.DeliverAsync(NewConstancia());
+        email.Verify(
+            e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DeliverAsync_ConstanciaFlagOn_AcuseFlagOff_IsNoOp()
+    {
+        // #1206: constancia flag alone must not enable the acuse send path.
+        var sut = CreateSut(
+            out var email, out _, out _, out _, out _,
+            acuseEnabled: false, constanciaEnabled: true);
         await sut.DeliverAsync(NewConstancia());
         email.Verify(
             e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
