@@ -34,4 +34,14 @@ public interface ISubscriptionConstanciaRepository
         Guid? afterId,
         int take,
         CancellationToken cancellationToken = default);
+
+    /// <summary>#1210: latest (highest Version) arrepentimiento constancia for a subscription.</summary>
+    Task<SubscriptionConstancia?> FindLatestArrepentimientoForSubscriptionAsync(
+        Guid storeSubscriptionId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>#1210: highest Version for a cancellation request (0 if none).</summary>
+    Task<int> GetMaxVersionForCancellationRequestAsync(
+        Guid cancellationRequestId,
+        CancellationToken cancellationToken = default);
 }

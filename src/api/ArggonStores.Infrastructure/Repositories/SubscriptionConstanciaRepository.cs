@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,7 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstancias
             .AsNoTracking()
+            .OrderByDescending(c => c.Version)
             .FirstOrDefaultAsync(c => c.CancellationRequestId == cancellationRequestId, cancellationToken);
 
     public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
@@ -28,6 +30,7 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         CancellationToken cancellationToken = default) =>
         _db.SubscriptionConstancias
             .AsNoTracking()
+            .OrderByDescending(c => c.Version)
             .FirstOrDefaultAsync(c => c.TramiteId == tramiteId, cancellationToken);
 
     public async Task<IReadOnlyList<SubscriptionConstancia>> ListByStoreIdAsync(
@@ -38,6 +41,7 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
             .AsNoTracking()
             .Where(c => c.StoreId == storeId)
             .OrderByDescending(c => c.CreatedAt)
+            .ThenByDescending(c => c.Version)
             .ThenByDescending(c => c.Id)
             .ToListAsync(cancellationToken);
     }
@@ -86,4 +90,29 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
             .Take(take)
             .ToListAsync(cancellationToken);
     }
+
+    public Task<SubscriptionConstancia?> FindLatestArrepentimientoForSubscriptionAsync(
+        Guid storeSubscriptionId,
+        CancellationToken cancellationToken = default) =>
+        _db.SubscriptionConstancias
+            .AsNoTracking()
+            .Where(c => c.StoreSubscriptionId == storeSubscriptionId
+                        && c.Kind == SubscriptionCancelReasons.Arrepentimiento)
+            .OrderByDescending(c => c.Version)
+            .ThenByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<int> GetMaxVersionForCancellationRequestAsync(
+        Guid cancellationRequestId,
+        CancellationToken cancellationToken = default)
+    {
+        var max = await _db.SubscriptionConstancias
+            .AsNoTracking()
+            .Where(c => c.CancellationRequestId == cancellationRequestId)
+            .Select(c => (int?)c.Version)
+            .MaxAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return max ?? 0;
+    }
+
 }

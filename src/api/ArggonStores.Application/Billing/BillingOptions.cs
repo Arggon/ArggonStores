@@ -65,6 +65,22 @@ public sealed class BillingOptions
     public bool ConstanciaViewEnabled { get; set; }
 
     /// <summary>
+    /// When false (default), the #1210 automatic Mercado Pago refund worker is a no-op.
+    /// When true, <c>ArrepentimientoRefundTracker</c> settles <c>RefundPending</c> charges via
+    /// platform MP refunds, records the attempt, and appends a decided constancia version.
+    /// Independent of <see cref="SelfServiceCancelEnabled"/> so CI can exercise the path
+    /// without enabling the public buttons. Stays off in production until Legal B3 PASS
+    /// and sandbox evidence (#1210).
+    /// </summary>
+    public bool ArrepentimientoAutoRefundEnabled { get; set; }
+
+    /// <summary>
+    /// Hours after an arrepentimiento refund attempt is created before it is treated as overdue
+    /// for alerting (#1210). Default 72 (same SLA class as art. 10 ter delivery).
+    /// </summary>
+    public int ArrepentimientoRefundDeadlineHours { get; set; } = 72;
+
+    /// <summary>
     /// Public web origin for deep links in acuse email (e.g. https://app.example.com).
     /// When empty, Mi suscripción links use a root-relative path only.
     /// </summary>

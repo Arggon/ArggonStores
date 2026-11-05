@@ -280,6 +280,28 @@ public sealed class BillingSandboxSelfServiceCancel
             return Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(
                 q.OrderBy(c => c.Id).Take(take).ToList());
         }
+
+        public Task<SubscriptionConstancia?> FindLatestArrepentimientoForSubscriptionAsync(
+            Guid storeSubscriptionId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                Items
+                    .Where(c => c.StoreSubscriptionId == storeSubscriptionId
+                        && c.Kind == SubscriptionCancelReasons.Arrepentimiento)
+                    .OrderByDescending(c => c.Version)
+                    .ThenByDescending(c => c.CreatedAt)
+                    .FirstOrDefault());
+
+        public Task<int> GetMaxVersionForCancellationRequestAsync(
+            Guid cancellationRequestId,
+            CancellationToken cancellationToken = default)
+        {
+            var max = Items
+                .Where(c => c.CancellationRequestId == cancellationRequestId)
+                .Select(c => (int?)c.Version)
+                .Max();
+            return Task.FromResult(max ?? 0);
+        }
     }
 
     private sealed class HarnessBillingLedger : ISubscriptionBillingLedger

@@ -36,6 +36,7 @@ public sealed class SubscriptionConstanciaConfiguration
 
         entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionConstancia.KindMaxLength);
         entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionConstancia.TramiteIdMaxLength);
+        entity.Property(e => e.Version).IsRequired().HasDefaultValue(1);
         entity.Property(e => e.Channel).IsRequired().HasMaxLength(SubscriptionConstancia.ChannelMaxLength);
         entity.Property(e => e.DeliveryStatus).IsRequired().HasMaxLength(SubscriptionConstancia.DeliveryStatusMaxLength);
         entity.Property(e => e.ContentBody).IsRequired().HasMaxLength(SubscriptionConstancia.ContentMaxLength);
@@ -48,13 +49,17 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RetainUntil).IsRequired();
         entity.Property(e => e.LegalHold).IsRequired();
 
-        entity.HasIndex(e => e.CancellationRequestId)
+        // #1210: append-only versions share CancellationRequestId / TramiteId.
+        entity.HasIndex(e => new { e.CancellationRequestId, e.Version })
             .IsUnique()
-            .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
+            .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId_Version");
+
+        entity.HasIndex(e => new { e.TramiteId, e.Version })
+            .IsUnique()
+            .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId_Version");
 
         entity.HasIndex(e => e.TramiteId)
-            .IsUnique()
-            .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
+            .HasDatabaseName("IX_SubscriptionConstancias_TramiteId");
 
         // Sweep keyset: DueByAt + Id; delivered exclusion is NOT EXISTS on deliveries.
         // Partial on create-time Pending (column never flips; matches Architect H5 restore).

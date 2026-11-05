@@ -2973,6 +2973,84 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("SubscriptionCharges", (string)null);
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionChargeRefundAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountArs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("CancellationRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MpRefundId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubscriptionChargeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubChargeRefundAtt_IdempotencyKey");
+
+                    b.HasIndex("StoreId")
+                        .HasDatabaseName("IX_SubChargeRefundAtt_StoreId");
+
+                    b.HasIndex("SubscriptionChargeId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubChargeRefundAtt_Charge_Open")
+                        .HasFilter("\"Status\" IN (0, 1, 4)");
+
+                    b.HasIndex("Status", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_SubChargeRefundAtt_OverdueSweep")
+                        .HasFilter("\"Status\" IN (0, 1, 4)");
+
+                    b.ToTable("SubscriptionChargeRefundAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubChargeRefundAtt_AmountPos", "\"AmountArs\" > 0");
+
+                            t.HasCheckConstraint("CK_SubChargeRefundAtt_Status", "\"Status\" IN (0, 1, 2, 3, 4)");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionConstancia", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3039,33 +3117,41 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasAlternateKey("Id", "StoreId")
                         .HasName("AK_SubscriptionConstancias_Id_StoreId");
-
-                    b.HasIndex("CancellationRequestId")
-                        .IsUnique()
-                        .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
 
                     b.HasIndex("LegalHold")
                         .HasDatabaseName("IX_SubscriptionConstancias_LegalHold")
                         .HasFilter("\"LegalHold\" = TRUE");
 
                     b.HasIndex("TramiteId")
-                        .IsUnique()
-                        .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
+                        .HasDatabaseName("IX_SubscriptionConstancias_TramiteId");
 
                     b.HasIndex("CancellationRequestId", "StoreId");
+
+                    b.HasIndex("CancellationRequestId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId_Version");
+
+                    b.HasIndex("DueByAt", "Id")
+                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+                        .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
                     b.HasIndex("StoreId", "RetainUntil")
                         .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
 
                     b.HasIndex("StoreSubscriptionId", "StoreId");
 
-                    b.HasIndex("DueByAt", "Id")
-                        .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
-                        .HasFilter("\"DeliveryStatus\" = 'Pending'");
+                    b.HasIndex("TramiteId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId_Version");
 
                     b.ToTable("SubscriptionConstancias", null, t =>
                         {
@@ -3130,9 +3216,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Channel", "\"Channel\" IN ('Correo electrónico','Mi suscripción')");
 
-                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
-
                             t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_MessageType", "\"MessageType\" IN ('Acuse','Constancia')");
+
+                            t.HasCheckConstraint("CK_SubscriptionConstanciaDeliveries_Outcome", "\"Outcome\" IN ('Delivered','Unknown','Failed')");
                         });
                 });
 
@@ -3925,6 +4011,21 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.StoreSubscription", null)
                         .WithMany()
                         .HasForeignKey("StoreSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.SubscriptionChargeRefundAttempt", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.SubscriptionCharge", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionChargeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -105,4 +105,13 @@ public sealed class SubscriptionCharge : ITenantScoped
         RefundPending = true;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
+
+    /// <summary>#1210: clear refund-pending once MP refund settles (Succeeded).</summary>
+    public void ClearRefundPending(DateTime utcNow)
+    {
+        if (!RefundPending)
+            return;
+        RefundPending = false;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
 }
