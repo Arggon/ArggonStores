@@ -65,6 +65,36 @@ public sealed class BillingOptions
     public bool ConstanciaViewEnabled { get; set; }
 
     /// <summary>
+    /// When false (default), the #1210 automatic Mercado Pago refund worker is a no-op.
+    /// When true, <c>ArrepentimientoRefundTracker</c> settles <c>RefundPending</c> charges via
+    /// platform MP refunds, records the attempt, and appends a decided constancia version.
+    /// Independent of <see cref="SelfServiceCancelEnabled"/> so CI can exercise the path
+    /// without enabling the public buttons. Stays off in production until Legal B3 PASS
+    /// and sandbox evidence (#1210). Requires <see cref="ConstanciaViewEnabled"/> when on
+    /// (startup validate — decided constancia must have a delivery channel).
+    /// </summary>
+    public bool ArrepentimientoAutoRefundEnabled { get; set; }
+
+    /// <summary>
+    /// Hours after an arrepentimiento refund attempt is created before it is treated as overdue
+    /// for alerting (#1210). Default 72 (same SLA class as art. 10 ter delivery).
+    /// </summary>
+    public int ArrepentimientoRefundDeadlineHours { get; set; } = 72;
+
+    /// <summary>
+    /// Max MP Failed outcomes for one attempt before the worker stops retrying and emits an ops alert
+    /// (Finance N2). Default 12 (~1h of 5-min sweeps). Overdue alert still covers Failed.
+    /// </summary>
+    public int ArrepentimientoRefundMaxFailures { get; set; } = 12;
+
+    /// <summary>
+    /// Second latch for live (non-sandbox) MP refunds (#1220 / Security P2). Default false.
+    /// Even with <see cref="ArrepentimientoAutoRefundEnabled"/> on, production refunds require this
+    /// true <b>or</b> <c>PlatformMercadoPago:UseSandbox=true</c>. Stays off until sandbox E2E + Legal PASS.
+    /// </summary>
+    public bool ArrepentimientoLiveRefundsEnabled { get; set; }
+
+    /// <summary>
     /// Public web origin for deep links in acuse email (e.g. https://app.example.com).
     /// When empty, Mi suscripción links use a root-relative path only.
     /// </summary>

@@ -36,4 +36,16 @@ public interface IPlatformMercadoPagoClient
     Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(
         string preapprovalId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// POST <c>/v1/payments/{id}/refunds</c> with a stable <c>X-Idempotency-Key</c> (#1210).
+    /// <paramref name="providerPaymentId"/> is the ledger id (authorized_payment id); the client
+    /// resolves the nested payment id when needed. Never invent a second key for the same charge.
+    /// </summary>
+    Task<PlatformRefundResult> RefundPaymentAsync(
+        string providerPaymentId,
+        decimal? amountArs,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default);
+
 }

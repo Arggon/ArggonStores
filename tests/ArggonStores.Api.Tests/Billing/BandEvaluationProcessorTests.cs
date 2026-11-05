@@ -245,6 +245,7 @@ public class BandEvaluationProcessorTests
             return Task.FromResult(_pre[preapprovalId]);
         }
         public Task<PlatformPreapprovalSnapshot> CancelPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<PlatformRefundResult> RefundPaymentAsync(string providerPaymentId, decimal? amountArs, string idempotencyKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private sealed class FakeSubRepo(StoreSubscription sub, List<StoreSubscriptionEvent> events) : IStoreSubscriptionRepository

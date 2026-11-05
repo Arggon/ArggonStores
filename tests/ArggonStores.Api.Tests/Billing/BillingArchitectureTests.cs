@@ -143,6 +143,7 @@ public class BillingArchitectureTests
         Assert.Contains("CancelPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetAuthorizedPaymentAsync", text, StringComparison.Ordinal);
+        Assert.Contains("RefundPaymentAsync", text, StringComparison.Ordinal);
         Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal); // no token params on port
     }
 

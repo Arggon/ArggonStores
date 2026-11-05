@@ -45,6 +45,8 @@ public sealed class PlatformPaymentSnapshot
     public decimal TransactionAmount { get; init; }
     public string CurrencyId { get; init; } = "ARS";
     public string? StatusDetail { get; init; }
+    /// <summary>Nested payment.id when this snapshot came from an authorized_payment (#1210 refunds).</summary>
+    public string? NestedPaymentId { get; init; }
 }
 
 /// <summary>Pinned MP topic + invoice/payment status matrix for Slice 3b / PD2 (Architect-confirmed).</summary>
@@ -77,4 +79,55 @@ public static class PlatformSubscriptionWebhookMatrix
     public static bool IsPreapprovalCanceled(string preapprovalStatus) =>
         string.Equals(preapprovalStatus, "cancelled", StringComparison.OrdinalIgnoreCase)
         || string.Equals(preapprovalStatus, "canceled", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>#1210 typed MP refund outcome for the arrepentimiento worker (no raw payloads).</summary>
+public enum PlatformRefundOutcome
+{
+    Succeeded = 0,
+    Failed = 1,
+    Unknown = 2,
+    AlreadyRefunded = 3,
+}
+
+public sealed class PlatformRefundResult
+{
+    public required PlatformRefundOutcome Outcome { get; init; }
+    /// <summary>MP refund id when known (Succeeded / AlreadyRefunded).</summary>
+    public string? RefundId { get; init; }
+    /// <summary>Short opaque code only — never a token or raw body.</summary>
+    public string? ErrorCode { get; init; }
+    /// <summary>Nested payment id actually refunded (may differ from authorized_payment id).</summary>
+    public string? PaymentId { get; init; }
+    /// <summary>Sum of existing MP refund amounts observed (Finance N1/N3).</summary>
+    public decimal? RefundedTotalArs { get; init; }
+    /// <summary>Amount actually requested on this call after remaining clamp (Finance N1).</summary>
+    public decimal? RequestedAmountArs { get; init; }
+}
+
+/// <summary>#1210 Finance N3 / Legal: full prior refund only counts as AlreadyRefunded.</summary>
+public static class PlatformRefundAmountGuard
+{
+    public const decimal AmountToleranceArs = 0.01m;
+
+    /// <summary>
+    /// When MP already has refunds on the payment: full coverage → AlreadyRefunded;
+    /// partial coverage → Failed (not success). Zero/unknown → null (caller continues).
+    /// </summary>
+    public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
+        decimal chargeAmountArs,
+        decimal refundedTotalArs)
+    {
+        if (chargeAmountArs <= 0 || refundedTotalArs <= 0)
+            return null;
+        if (refundedTotalArs + AmountToleranceArs >= chargeAmountArs)
+            return PlatformRefundOutcome.AlreadyRefunded;
+        return PlatformRefundOutcome.Failed;
+    }
+
+    public static decimal RemainingRefundableArs(decimal chargeAmountArs, decimal refundedTotalArs)
+    {
+        var remaining = chargeAmountArs - Math.Max(0m, refundedTotalArs);
+        return remaining < 0m ? 0m : remaining;
+    }
 }

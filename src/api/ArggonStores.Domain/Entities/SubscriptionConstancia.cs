@@ -59,6 +59,8 @@ public sealed class SubscriptionConstancia : ITenantScoped
     /// <summary><see cref="SubscriptionCancelReasons.Baja"/> or <see cref="SubscriptionCancelReasons.Arrepentimiento"/>.</summary>
     public string Kind { get; private set; } = string.Empty;
     public string TramiteId { get; private set; } = string.Empty;
+    /// <summary>#1210 append-only version: 1 = request-time body; later versions are settle-time decided bodies. Same TramiteId.</summary>
+    public int Version { get; private set; } = 1;
     public DateTime RequestedAt { get; private set; }
     /// <summary>RequestedAt + 72h (art. 10 ter SLA).</summary>
     public DateTime DueByAt { get; private set; }
@@ -125,6 +127,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
         string contentBody,
         string templateKey,
         DateTime createdAtUtc,
+        int version = 1,
         DateTime? decidedAtUtc = null,
         DateTime? effectiveAtUtc = null)
     {
@@ -136,6 +139,9 @@ public sealed class SubscriptionConstancia : ITenantScoped
             throw new DomainValidationException($"TramiteId is required and must be ≤{TramiteIdMaxLength}.");
 
         EnsureTemplateRenderedBody(contentBody, templateKey);
+        if (version < 1)
+            throw new DomainValidationException("Version must be ≥ 1.");
+
 
         var requested = DateTime.SpecifyKind(requestedAtUtc, DateTimeKind.Utc);
         var created = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
@@ -154,6 +160,7 @@ public sealed class SubscriptionConstancia : ITenantScoped
             CancellationRequestId = cancellationRequestId,
             Kind = kind,
             TramiteId = tramiteId.Trim(),
+            Version = version,
             RequestedAt = requested,
             DueByAt = requested.Add(DeliverySla),
             Channel = ChannelPending,

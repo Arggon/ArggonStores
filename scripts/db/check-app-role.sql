@@ -121,6 +121,8 @@ BEGIN
                   ('StoreSubscriptionEvents', 'UPDATE'), ('StoreSubscriptionEvents', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'UPDATE'), ('SubscriptionCancellationRequests', 'DELETE'),
                          ('SubscriptionCancellationRequests', 'TRUNCATE'),
+                         ('SubscriptionChargeRefundAttempts', 'DELETE'),
+                         ('SubscriptionChargeRefundAttempts', 'TRUNCATE'),
                          ('SubscriptionConstancias', 'DELETE'),
                          ('SubscriptionConstancias', 'TRUNCATE'),
                          ('SubscriptionConstanciaDeliveries', 'UPDATE'), ('SubscriptionConstanciaDeliveries', 'DELETE'),

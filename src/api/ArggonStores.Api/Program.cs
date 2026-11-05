@@ -241,6 +241,14 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
 builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.BillingOptions>, ArggonStores.Api.Options.BillingOptionsValidator>();
+builder.Services.AddOptions<ArggonStores.Application.Billing.BillingOptions>().ValidateOnStart();
+builder.Services.AddOptions<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>()
+    .PostConfigure<Microsoft.Extensions.Options.IOptions<ArggonStores.Application.Billing.BillingOptions>>((mp, billing) =>
+    {
+        mp.AllowLiveArrepentimientoRefunds = billing.Value.ArrepentimientoLiveRefundsEnabled;
+    });
 builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
@@ -261,6 +269,7 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanc
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.ISubscriptionConstanciaQueries, ArggonStores.Application.Billing.Constancia.SubscriptionConstanciaQueries>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IEmailAcuseReconcileTracker, ArggonStores.Application.Billing.Constancia.EmailAcuseReconcileTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IArrepentimientoRefundTracker, ArggonStores.Application.Billing.ArrepentimientoRefundTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
@@ -530,6 +539,7 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
     initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
     period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));
