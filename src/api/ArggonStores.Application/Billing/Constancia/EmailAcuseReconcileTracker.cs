@@ -57,7 +57,7 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
 
     public async Task<int> SweepAsync(CancellationToken cancellationToken = default)
     {
-        if (!_billing.ConstanciaEmailDeliveryEnabled)
+        if (!_billing.AcuseEmailDeliveryEnabled)
             return 0;
 
         var now = _time.GetUtcNow().UtcDateTime;

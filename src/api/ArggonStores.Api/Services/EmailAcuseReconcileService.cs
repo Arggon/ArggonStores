@@ -7,7 +7,7 @@ namespace ArggonStores.Api.Services;
 
 /// <summary>
 /// #1005b: 24h acuse Unknown reconcile + Failed retry (BackgroundService).
-/// Gated by <see cref="BillingOptions.ConstanciaEmailDeliveryEnabled"/>.
+/// Gated by <see cref="BillingOptions.AcuseEmailDeliveryEnabled"/> (#1206).
 /// </summary>
 public sealed class EmailAcuseReconcileService : BackgroundService
 {
@@ -60,7 +60,7 @@ public sealed class EmailAcuseReconcileService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var options = scope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
-            if (!options.ConstanciaEmailDeliveryEnabled)
+            if (!options.AcuseEmailDeliveryEnabled)
                 return;
 
             var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();

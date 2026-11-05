@@ -414,7 +414,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // L4: baja/constancia already committed — delivery failures must not fail the user response.
         try
         {
-            // Delivery is gated by Billing:ConstanciaEmailDeliveryEnabled (default off).
+            // Acuse delivery is gated by Billing:AcuseEmailDeliveryEnabled (default off; #1206).
             await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

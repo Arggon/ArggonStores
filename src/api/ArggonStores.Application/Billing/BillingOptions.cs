@@ -27,13 +27,25 @@ public sealed class BillingOptions
     public bool SelfServiceCancelEnabled { get; set; }
 
     /// <summary>
-    /// When false (default), constancia delivery stays no-op (B2 placeholder path).
-    /// When true, <c>EmailConstanciaDelivery</c> sends the #1173 acuse/constancia email
-    /// via <c>IEmailSender</c> within the cancel request (Disp. 954 art. 5 / 24h SLA).
-    /// Independent of <see cref="SelfServiceCancelEnabled"/> so CI can test delivery
-    /// without enabling the public buttons.
+    /// When false (default), art. 10 ter constancia email delivery stays no-op
+    /// (B2 — no production sender yet; see <c>ConstanciaArt10TerEmailGate</c>).
+    /// Independent of <see cref="AcuseEmailDeliveryEnabled"/> so the 24h acuse can
+    /// ship with ACS while constancia email stays blocked by #1184 / counsel (#1204).
     /// </summary>
     public bool ConstanciaEmailDeliveryEnabled { get; set; }
+
+    /// <summary>
+    /// When false (default), cancel acuse email stays no-op.
+    /// When true, <c>EmailConstanciaDelivery</c> sends the Disp. 954 art. 5 acuse
+    /// (código de trámite) via <c>IEmailSender</c> within the cancel request, and
+    /// <c>EmailAcuseReconcileTracker</c> / <c>EmailAcuseReconcileService</c> run the
+    /// 24h Unknown probe + Failed retry. Independent of
+    /// <see cref="ConstanciaEmailDeliveryEnabled"/> and
+    /// <see cref="SelfServiceCancelEnabled"/> so CI can test acuse delivery without
+    /// enabling the public buttons or the art. 10 ter constancia email (#1206).
+    /// Prod enablement needs ACS + the #1204 checklist (see transactional-email runbook).
+    /// </summary>
+    public bool AcuseEmailDeliveryEnabled { get; set; }
 
     /// <summary>
     /// Public web origin for deep links in acuse email (e.g. https://app.example.com).

@@ -11,7 +11,7 @@ namespace ArggonStores.Application.Billing.Constancia;
 /// <summary>
 /// B1 cancel acuse email delivery (#1005b / Legal).
 /// Click path sends the acuse only (Disp. 954 art. 5) — not the art. 10 ter constancia.
-/// Gated by <see cref="BillingOptions.ConstanciaEmailDeliveryEnabled"/> (default off).
+/// Gated by <see cref="BillingOptions.AcuseEmailDeliveryEnabled"/> (default off; #1206).
 /// Idempotent per <c>acuse:{tramiteId}:{kind}</c>; Failed retries use a new
 /// <c>…:retry-{n}</c> key (Architect H8). Unknown with an operation id is reconciled by probe
 /// (no re-send); Unknown without one is treated as Failed for retry (Reviewer N2).
@@ -72,7 +72,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     public async Task DeliverAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(constancia);
-        if (!_billing.ConstanciaEmailDeliveryEnabled)
+        if (!_billing.AcuseEmailDeliveryEnabled)
             return;
 
         using (_tenant.RunAs(constancia.StoreId, "constancia-acuse-email-deliver"))
