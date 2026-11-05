@@ -43,6 +43,34 @@ no `set -x`. Both are registered with `##vso[task.setsecret]`. Tokens expire aft
 hour; one is fetched right before each use. Re-running is safe, because applying an
 already-applied set is a no-op.
 
+## DEFINER mint owner (migrator membership)
+
+SECURITY DEFINER helpers (purge mint, attempt purge, constancia release/audit, …) are pinned
+to the owner of `public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)`
+(#1196). That owner must be **NOLOGIN** in prod and must **own** the tables those functions
+touch (or hold SELECT+UPDATE+DELETE on attempt tables / the constancia rights the release
+path needs).
+
+**Deploy requirement:** the identity that runs EF migrations (the Azure migrator / bundle
+principal) must be a **member of that mint-owner role** (or be the owner). Otherwise
+`ALTER FUNCTION … OWNER TO` in #1196 fails, and a grant-only mint owner without full
+SELECT/UPDATE/DELETE on attempt tables is rejected at migration time (would 42501 at purge
+runtime). Confirm with:
+
+```sql
+SELECT pg_get_userbyid(p.proowner) AS mint_owner, r.rolcanlogin, r.rolsuper
+FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+WHERE p.oid = 'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'::regprocedure;
+SELECT pg_has_role(current_user, pg_get_userbyid(
+  (SELECT proowner FROM pg_proc WHERE oid =
+    'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'::regprocedure)
+), 'member');
+```
+
+After migrate, run `scripts/db/check-app-role.sql` as a **non-superuser** (or set
+`arggon.check_ci=1` only in Testcontainers). A superuser session without that GUC fails
+loudly on purpose.
+
 ## Timeouts
 
 Since #826 (item c), the automated apply bounds both waits (before, it ran with `Command Timeout=0`

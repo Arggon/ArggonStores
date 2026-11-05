@@ -1,6 +1,10 @@
 -- #853 (#815 T0a, ADR-0008): read-only check that the API's DB role is not an owner.
 -- Run it against each environment's database as any role that can read the catalogs, for
 -- example: psql "$CONN" -v ON_ERROR_STOP=1 -f scripts/db/check-app-role.sql
+-- CI only: SELECT set_config('arggon.check_ci', '1', false); before the script (or
+--   psql ... -c "SELECT set_config('arggon.check_ci','1',false)" -f ...).
+-- Prod: run as a non-superuser (migrator / NOLOGIN owner member). Superuser sessions
+-- without arggon.check_ci=1 raise immediately.
 -- It checks the group role arggon_app and every role that is a member of it (the API
 -- login). It raises (exit code 3 under psql ON_ERROR_STOP) when one of them:
 --   * is a superuser, or has CREATEROLE, CREATEDB, REPLICATION or BYPASSRLS
@@ -21,7 +25,9 @@
 -- subscription_constancia_release_legal_hold / subscription_constancia_retention_audit
 -- (#745 B2; EXECUTE withheld from arggon_app until Legal enables release) (pinned
 -- search_path=pg_catalog, public[, pg_temp]; EXECUTE revoked from PUBLIC; owner must be
--- NOLOGIN except bootstrap superusers). mark_authorized helpers: EXECUTE to
+-- NOLOGIN except bootstrap superusers). Superuser DEFINER owners always fail unless
+-- arggon.check_ci=1 (Testcontainers / CI). Running this script as a superuser without
+-- that GUC fails loudly — prod must use a non-superuser. mark_authorized helpers: EXECUTE to
 -- arggon_app only. attempts_purge_expired / constancia release: EXECUTE deliberately
 -- withheld from arggon_app until Gonzalo/Legal enable them (flags stay off). Raw INSERT on
 -- OperationalPurgeAuthorizations is denied for the app role. StoreOperationalPurgeStates
@@ -42,7 +48,15 @@ DO $$
 DECLARE
     problems text[] := ARRAY[]::text[];
     r record;
+    v_ci text := coalesce(current_setting('arggon.check_ci', true), '');
 BEGIN
+    -- #1196 QA LOW / Security: do not silently skip DEFINER-superuser checks as a
+    -- bootstrap superuser. Prod must run as non-superuser; CI sets arggon.check_ci=1.
+    IF current_setting('is_superuser') = 'on' AND v_ci <> '1' THEN
+        RAISE EXCEPTION
+            'app role check failed: refuse to run as superuser outside CI (set arggon.check_ci=1 for Testcontainers, or use a non-superuser migrator session)';
+    END IF;
+
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
         RAISE EXCEPTION 'app role check failed: role arggon_app does not exist';
     END IF;
@@ -306,7 +320,7 @@ BEGIN
     );
 
     -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
-    -- (local Testcontainers) are exempt so check-app-role still passes in CI.
+    -- (local Testcontainers) are exempt from the LOGIN check so CI still passes.
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER helper public.%I owner %I can LOGIN (must be NOLOGIN)', p.proname, mint_owner.rolname)
         FROM pg_proc p
@@ -327,6 +341,30 @@ BEGIN
           )
           AND mint_owner.rolcanlogin
           AND NOT mint_owner.rolsuper
+    );
+
+    -- #1196 Security P3: DEFINER must not be owned by a superuser outside CI.
+    -- Exemption is explicit arggon.check_ci=1 only (not session is_superuser).
+    problems := problems || ARRAY(
+        SELECT format('SECURITY DEFINER helper public.%I owner %I is a superuser (forbidden outside CI)', p.proname, mint_owner.rolname)
+        FROM pg_proc p
+        JOIN pg_roles mint_owner ON mint_owner.oid = p.proowner
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prosecdef
+          AND p.proname IN (
+              'purge_authorization_mint',
+              'purge_state_mark_export_completed',
+              'purge_state_ensure_pending',
+              'purge_state_transition',
+              'platform_subscription_invoice_mark_authorized',
+              'platform_subscription_credit_note_mark_authorized',
+              'platform_subscription_invoice_attempts_purge_expired',
+              'platform_subscription_credit_note_attempts_purge_expired',
+              'subscription_constancia_release_legal_hold',
+              'subscription_constancia_retention_audit'
+          )
+          AND mint_owner.rolsuper
+          AND v_ci <> '1'
     );
 
     -- Fail closed if the allowlisted mint is missing entirely once OperationalPurgeAuthorizations exists.
