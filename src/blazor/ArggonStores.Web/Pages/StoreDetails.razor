@@ -53,7 +53,7 @@
                     <textarea id="store-footer-message"
                               rows="3"
                               maxlength="500"
-                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full resize-y @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
+                              class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full resize-y @(GetFieldError(nameof(footerMessage)) is not null ? "ring-2 ring-error focus:ring-error" : "") disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed"
                               value="@footerMessage"
                               disabled="@(!CanMutateCatalog)"
                               @oninput="OnFooterMessageChanged">@footerMessage</textarea>
@@ -92,7 +92,7 @@
                     <div class="flex flex-col gap-1">
                         <label for="store-iva-condition" class="text-sm text-on-surface-variant">Condición frente al IVA</label>
                         <select id="store-iva-condition"
-                                class="rounded-xl bg-surface-container-low px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                                class="rounded-xl bg-surface-container-low px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed"
                                 value="@ivaCondition"
                                 disabled="@(!CanMutateCatalog)"
                                 @onchange="OnIvaConditionChanged">

@@ -74,7 +74,7 @@
                 <div class="mt-4 flex flex-col gap-1 w-full sm:max-w-md">
                     <label for="timezone-select" class="text-sm text-on-surface-variant">Zona horaria de la tienda</label>
                     <select id="timezone-select"
-                            class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full @(GetFieldError(nameof(selectedTimezone)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
+                            class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full @(GetFieldError(nameof(selectedTimezone)) is not null ? "ring-2 ring-error focus:ring-error" : "") disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed"
                             value="@selectedTimezone"
                             disabled="@(!CanMutateCatalog)"
                             @onchange="OnTimezoneChanged">
@@ -284,7 +284,7 @@
             else
             {
                 <p class="px-4 sm:px-6 py-4 border-t border-outline-variant/20 text-sm text-on-surface-variant" data-testid="store-settings-readonly-note">
-                    Solo lectura: no podés guardar cambios mientras la tienda esté restringida. Para reactivar la edición, regularizá el pago o reconectá Mercado Pago.
+                    Solo lectura: no podés guardar cambios mientras la tienda esté restringida. Regularizá el pago desde Facturación para reactivar la edición.
                 </p>
             }
         </Card>
