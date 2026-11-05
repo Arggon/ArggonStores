@@ -134,23 +134,15 @@
                 <ChildContent>
                     @if (_accessChecked && !StoreAccess.CanCreatePosSale)
                     {
-                        <div class="flex flex-col items-center justify-center flex-1 gap-4 p-4 sm:p-8 w-full wrap-anywhere rounded-2xl border border-outline-variant/40 bg-surface-container-lowest max-w-lg mx-auto my-8 min-w-0" role="status" data-testid="pos-access-restricted">
-                            <span class="material-symbols-outlined text-[48px] text-error" aria-hidden="true">point_of_sale</span>
-                            <h1 class="text-xl font-extrabold font-headline text-on-surface text-center [overflow-wrap:anywhere]">POS no disponible</h1>
-                            <p class="text-sm text-on-surface-variant text-center [overflow-wrap:anywhere]">
-                                @StoreAccess.BannerText
-                            </p>
-                            <p class="text-sm text-on-surface-variant text-center [overflow-wrap:anywhere]">
-                                Regularizá el pago de tu suscripción para volver a vender en el POS.
-                            </p>
-                            <a href="@StoreAccess.BillingCtaHref" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium" data-testid="pos-access-cta">@StoreAccess.BillingCtaLabel</a>
-                            @if (AuthState.IsManager)
-                            {
-                                <a href="/inventory" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium">Volver al panel</a>
-                            }
+                        @* #973 S2a: deep-link /pos must leave the dead shell — redirect to Mi suscripción
+                           (Facturación). Banner on ManagerLayout still explains why. Designer may
+                           revisit the target. *@
+                        <div class="flex flex-col items-center justify-center flex-1 gap-3 p-8 text-on-surface-variant" role="status" data-testid="pos-access-redirecting">
+                            <span class="material-symbols-outlined text-[36px] animate-pulse" aria-hidden="true">sync</span>
+                            <p class="text-sm text-center">Te estamos llevando a Facturación…</p>
                         </div>
                     }
-                    else
+                    else if (_accessChecked)
                     {
                         @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
                            the search popup stays closed while the modal drawer is open. *@
@@ -242,6 +234,14 @@
     {
         await StoreAccess.EnsureLoadedAsync();
         _accessChecked = true;
+
+        // #973 S2a: when POS create is denied, leave /pos entirely (API remains the gate).
+        // Target = Mi suscripción / Facturación until Designer picks another allowed surface.
+        if (!StoreAccess.CanCreatePosSale)
+        {
+            Navigation.NavigateTo(AppRoutes.InventorySubscription, forceLoad: false, replace: true);
+            return;
+        }
 
         _shortcutHandles.Add(await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("ArrowUp"), OnArrowUp));

@@ -508,17 +508,32 @@ public class PosLayoutTest : BunitContext
     }
 
     [Fact]
-    public void T_ui_pos_restricted_ShowsExplanatoryStateWithCta()
+    public void T_ui_s2a_pos_denied_RedirectsToBillingHome()
     {
+        // #973 S2a: deep-link /pos with !CanCreatePosSale must leave the dead shell.
+        // Target = Mi suscripción (Facturación) until Designer picks another surface.
         RegisterServices(allowPosSale: false);
 
         var cut = Render<PosLayout>();
 
-        var panel = cut.Find("[data-testid='pos-access-restricted']");
-        Assert.Contains("POS no disponible", panel.TextContent);
-        Assert.Contains("suspendida", panel.TextContent);
-        var cta = cut.Find("[data-testid='pos-access-cta']");
-        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
-        Assert.Contains("Ir a Facturación", cta.TextContent);
+        cut.WaitForAssertion(() =>
+        {
+            var nav = Services.GetRequiredService<BunitNavigationManager>();
+            var history = Assert.Single(nav.History);
+            Assert.Equal("inventory/subscription", history.Uri);
+            Assert.True(history.Options.ReplaceHistoryEntry);
+        });
+        Assert.NotEmpty(cut.FindAll("[data-testid='pos-access-redirecting']"));
+        Assert.Empty(cut.FindAll("[data-testid='pos-access-restricted']"));
+    }
+
+    [Fact]
+    public void T_ui_s2a_pos_allowed_DoesNotRedirect()
+    {
+        RegisterServices(allowPosSale: true);
+
+        Render<PosLayout>();
+
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 }

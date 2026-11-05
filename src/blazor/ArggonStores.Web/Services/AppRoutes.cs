@@ -31,7 +31,7 @@ public static class AppRoutes
     /// <summary>Public subscription bands page (#975).</summary>
     public const string MarketplacePlanes = "marketplace/planes";
 
-    /// <summary>Manager subscription / rights surface (#975 / #745).</summary>
+    /// <summary>Manager subscription / rights surface (#975 / #745). Also POS deny redirect (#973 S2a).</summary>
     public const string InventorySubscription = "inventory/subscription";
 
     /// <summary>Cash reconciliation page.</summary>
