@@ -100,12 +100,10 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch (ApiException ex) when (ex.StatusCode is 404 or 403)
         {
+            // Flag off / forbidden → empty list (section still gated by catalog flag).
             return Array.Empty<SubscriptionConstanciaSummaryDto>();
         }
-        catch
-        {
-            return Array.Empty<SubscriptionConstanciaSummaryDto>();
-        }
+        // Network / 5xx: rethrow so the page shows an error instead of empty-state copy (Designer P2).
     }
 
     public async Task<SubscriptionConstanciaDetailDto?> GetConstanciaAsync(Guid id, CancellationToken ct = default)
@@ -131,7 +129,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         try
         {
             var bytes = await api.GetRawAsync($"/api/billing/subscription/constancias/{id:D}/download", ct);
-            return (bytes, $"constancia-{id:N}.txt", "text/plain; charset=utf-8");
+            return (bytes, $"constancia-{id:N}.pdf", "application/pdf");
         }
         catch (ApiException ex) when (ex.StatusCode is 404 or 403)
         {

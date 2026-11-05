@@ -71,6 +71,7 @@ public sealed class SubscriptionConstanciaQueries : ISubscriptionConstanciaQueri
         TramiteId = c.TramiteId,
         RequestedAt = c.RequestedAt,
         CreatedAt = c.CreatedAt,
+        IssuedAtArt = ConstanciaDocumentPdf.FormatIssuedAtArt(c.CreatedAt),
     };
 
     private static SubscriptionConstanciaDetailDto ToDetail(SubscriptionConstancia c) => new()
@@ -80,7 +81,9 @@ public sealed class SubscriptionConstanciaQueries : ISubscriptionConstanciaQueri
         TramiteId = c.TramiteId,
         RequestedAt = c.RequestedAt,
         CreatedAt = c.CreatedAt,
+        IssuedAtArt = ConstanciaDocumentPdf.FormatIssuedAtArt(c.CreatedAt),
         ContentBody = c.ContentBody,
+        ContentHtml = AcuseEmailComposer.MarkdownLiteToHtml(c.ContentBody),
         TemplateKey = c.TemplateKey,
     };
 }

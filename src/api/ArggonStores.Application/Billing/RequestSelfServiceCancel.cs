@@ -388,6 +388,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             StoreName = storeName,
             Kind = kind,
             RequestedAtUtc = now,
+
+            IssuedAtUtc = now,
             DecidedAtUtc = decidedForTemplate,
             EffectiveAtUtc = effectiveForTemplate,
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,

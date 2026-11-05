@@ -25,6 +25,8 @@ public class ConstanciaArt10TerEmailGateTests
             StoreName = "Tienda",
             Kind = kind,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = decided,
             EffectiveAtUtc = effective ?? decided,
             IsRefundDecided = true,

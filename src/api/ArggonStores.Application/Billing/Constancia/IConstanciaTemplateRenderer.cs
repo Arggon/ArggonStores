@@ -22,6 +22,11 @@ public sealed class ConstanciaTemplateModel
     public required string Kind { get; init; }
     public required DateTime RequestedAtUtc { get; init; }
     /// <summary>
+    /// Emission timestamp for <c>{{IssuedAt}}</c> (constancia CreatedAt), formatted ART.
+    /// Distinct from <see cref="RequestedAtUtc"/> (pedido) when clocks differ.
+    /// </summary>
+    public required DateTime IssuedAtUtc { get; init; }
+    /// <summary>
     /// When the baja/arrepentimiento was decided. Null when <see cref="IsRefundDecided"/> is false;
     /// never substituted into the body while undecided (Legal: no "pendiente" date).
     /// </summary>
@@ -84,6 +89,7 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
             "kindIsBaja=" + model.KindIsBaja,
             "kindIsArrepentimiento=" + model.KindIsArrepentimiento,
             "requestedAtUtc=" + model.RequestedAtUtc.ToString("O"),
+            "issuedAtUtc=" + model.IssuedAtUtc.ToString("O"),
             "decidedAtUtc=" + (model.DecidedAtUtc is { } d ? d.ToString("O") : ""),
             "effectiveAtUtc=" + (model.EffectiveAtUtc is { } e ? e.ToString("O") : ""),
             "isRefundDecided=" + model.IsRefundDecided,

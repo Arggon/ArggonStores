@@ -548,9 +548,10 @@ public class RequestSelfServiceCancelHandlerTests
         Assert.True(charge.RefundPending);
         Assert.NotNull(savedConstancia);
         Assert.Contains(
-            "La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.",
+            "vas a poder consultarla en Mi suscripción con el código **",
             savedConstancia!.ContentBody,
             StringComparison.Ordinal);
+        Assert.Contains(savedConstancia.TramiteId, savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.Contains("| Trámite efectivizado | Pendiente de resolución |", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("quedó asentada el", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("Pendiente de resolución (hora Argentina)", savedConstancia.ContentBody, StringComparison.Ordinal);

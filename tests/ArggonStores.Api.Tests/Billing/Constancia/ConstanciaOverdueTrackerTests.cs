@@ -29,6 +29,8 @@ public class ConstanciaOverdueTrackerTests
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = requested,
         });
         var row = SubscriptionConstancia.Create(

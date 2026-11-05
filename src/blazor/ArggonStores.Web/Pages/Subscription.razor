@@ -176,11 +176,13 @@
             {
                 try
                 {
+                    _constanciaError = null;
                     _constancias = await Billing.ListConstanciasAsync();
                 }
                 catch
                 {
                     _constancias = Array.Empty<SubscriptionConstanciaSummaryDto>();
+                    _constanciaError = "No se pudieron cargar las constancias. Probá de nuevo en unos minutos.";
                 }
             }
         }
@@ -217,7 +219,7 @@
 
     private RenderFragment RenderConstancias() => __builder =>
     {
-        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0" aria-labelledby="constancias-h" data-testid="constancias-section">
+        <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0" aria-labelledby="constancias-h" data-testid="constancias-section" aria-busy="@(_constanciaBusy ? "true" : "false")">
             <div class="min-w-0">
                 <h2 id="constancias-h" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Tus constancias</h2>
                 <p class="mt-1 text-sm text-on-surface-variant [overflow-wrap:anywhere]">
@@ -227,10 +229,13 @@
 
             @if (!string.IsNullOrEmpty(_constanciaError))
             {
-                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">@_constanciaError</p>
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert" data-testid="constancias-error">@_constanciaError</p>
             }
-
-            @if (_constancias.Count == 0)
+            else if (_constanciaBusy && _constancias.Count == 0)
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" role="status" data-testid="constancias-loading">Cargando constancias…</p>
+            }
+            else if (_constancias.Count == 0)
             {
                 <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="constancias-empty">
                     Todavía no hay constancias para tu tienda.
@@ -238,6 +243,10 @@
             }
             else
             {
+                @if (_constanciaBusy)
+                {
+                    <p class="sr-only" role="status">Cargando…</p>
+                }
                 <ul class="space-y-3 min-w-0" data-testid="constancias-list">
                     @foreach (var row in _constancias)
                     {
@@ -247,16 +256,20 @@
                                     <p class="font-semibold [overflow-wrap:anywhere]">@KindLabel(row.Kind)</p>
                                     <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">Código: @row.TramiteId</p>
                                     <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Pedido el @FormatDate(row.RequestedAt)</p>
+                                    @if (!string.IsNullOrEmpty(row.IssuedAtArt))
+                                    {
+                                        <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Emisión: @row.IssuedAtArt (hora Argentina)</p>
+                                    }
                                 </div>
-                                <div class="flex flex-wrap gap-2 shrink-0">
+                                <div class="flex flex-col sm:flex-row flex-wrap gap-2 w-full min-w-0 sm:w-auto">
                                     <button type="button"
-                                            class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl border border-outline-variant/40 font-medium"
+                                            class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                                             disabled="@_constanciaBusy"
                                             @onclick="() => OpenConstanciaAsync(row.Id)">
                                         Ver
                                     </button>
                                     <button type="button"
-                                            class="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-xl bg-primary text-on-primary font-medium"
+                                            class="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                                             disabled="@_constanciaBusy"
                                             @onclick="() => DownloadConstanciaAsync(row)">
                                         <span class="material-symbols-outlined text-[1.1rem]" aria-hidden="true">download</span>
@@ -266,7 +279,20 @@
                             </div>
                             @if (_selectedConstancia?.Id == row.Id)
                             {
-                                <pre class="mt-2 whitespace-pre-wrap text-sm bg-surface-container p-3 rounded-lg overflow-x-auto [overflow-wrap:anywhere]" data-testid="constancia-body">@_selectedConstancia.ContentBody</pre>
+                                <div class="mt-2 text-sm bg-surface-container p-3 rounded-lg overflow-x-auto [overflow-wrap:anywhere] space-y-2" data-testid="constancia-body">
+                                    @if (!string.IsNullOrEmpty(_selectedConstancia.IssuedAtArt))
+                                    {
+                                        <p class="text-xs text-on-surface-variant">Emisión: @_selectedConstancia.IssuedAtArt (hora Argentina)</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(_selectedConstancia.ContentHtml))
+                                    {
+                                        @((MarkupString)_selectedConstancia.ContentHtml)
+                                    }
+                                    else
+                                    {
+                                        <pre class="whitespace-pre-wrap">@_selectedConstancia.ContentBody</pre>
+                                    }
+                                </div>
                             }
                         </li>
                     }
@@ -322,11 +348,16 @@
                 _constanciaError = "No se pudo descargar la constancia. Probá de nuevo en unos minutos.";
                 return;
             }
-            var (bytes, _, contentType) = downloaded.Value;
-            var safe = string.Concat(row.TramiteId.Select(ch => ch is '/' or '\\' or ':' ? '-' : ch));
-            if (string.IsNullOrWhiteSpace(safe))
-                safe = row.Id.ToString("N");
-            var fileName = $"constancia-{safe}.txt";
+            var (bytes, fileName, contentType) = downloaded.Value;
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                var safe = string.Concat(row.TramiteId.Select(ch => ch is '/' or '\\' or ':' ? '-' : ch));
+                if (string.IsNullOrWhiteSpace(safe))
+                    safe = row.Id.ToString("N");
+                fileName = $"constancia-{safe}.pdf";
+            }
+            if (string.IsNullOrWhiteSpace(contentType))
+                contentType = "application/pdf";
             _downloadModule ??= await Js.InvokeAsync<IJSObjectReference>("import", "./js/data-export.js");
             var base64 = Convert.ToBase64String(bytes);
             await _downloadModule.InvokeVoidAsync("downloadBase64", base64, fileName, contentType);
@@ -430,6 +461,10 @@
             <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="baja-success">
                 <h2 @ref="_successHeading" tabindex="-1" class="font-headline text-xl font-bold [overflow-wrap:anywhere] outline-none">Baja registrada</h2>
                 <p class="text-sm [overflow-wrap:anywhere]">Tu trámite quedó iniciado. Código: <strong>@_tramiteId</strong>.</p>
+                @if (_constanciaViewEnabled)
+                {
+                    <p class="text-sm [overflow-wrap:anywhere]" data-testid="constancia-available-hint">Tu constancia queda disponible en Mi suscripción → Tus constancias. Podés verla y descargarla.</p>
+                }
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Volver a Mi suscripción</a>
             </section>
             return;
@@ -453,6 +488,10 @@
             <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-3 min-w-0" role="status" data-testid="arrep-success">
                 <h2 @ref="_successHeading" tabindex="-1" class="font-headline text-xl font-bold [overflow-wrap:anywhere] outline-none">Arrepentimiento registrado</h2>
                 <p class="text-sm [overflow-wrap:anywhere]">Tu trámite quedó iniciado. Código: <strong>@_tramiteId</strong>.</p>
+                @if (_constanciaViewEnabled)
+                {
+                    <p class="text-sm [overflow-wrap:anywhere]" data-testid="constancia-available-hint">Tu constancia queda disponible en Mi suscripción → Tus constancias. Podés verla y descargarla.</p>
+                }
                 <a href="/inventory/subscription" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Volver a Mi suscripción</a>
             </section>
             return;

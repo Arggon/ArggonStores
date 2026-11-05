@@ -21,6 +21,8 @@ public class SubscriptionConstanciaTests
             StoreId = StoreId,
             Kind = kind,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = requested,
         });
     }
@@ -225,6 +227,8 @@ public class SubscriptionConstanciaTests
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-01T10:00:00Z").ToUniversalTime(),
+
+            IssuedAtUtc = DateTime.Parse("2026-11-01T10:00:00Z").ToUniversalTime(),
             DecidedAtUtc = DateTime.Parse("2026-11-01T10:05:00Z").ToUniversalTime(),
         };
         var text = new PlaceholderConstanciaTemplateRenderer().Render(model);
@@ -248,6 +252,8 @@ public class SubscriptionConstanciaTests
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = requested,
         });
         var row = SubscriptionConstancia.Create(

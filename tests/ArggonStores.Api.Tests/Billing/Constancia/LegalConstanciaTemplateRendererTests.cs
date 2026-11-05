@@ -22,6 +22,8 @@ public class LegalConstanciaTemplateRendererTests
             StoreName = "Tienda Demo",
             Kind = kind,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+
+            IssuedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
             EffectiveAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
@@ -82,6 +84,8 @@ public class LegalConstanciaTemplateRendererTests
         Assert.DoesNotContain("{{TramiteId}}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{StoreName}}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{RequestedAt}}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{IssuedAt}}", text, StringComparison.Ordinal);
+        Assert.Contains("| Emisión de esta constancia | 03/11/2026 15:30 (hora Argentina) |", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{DecidedAt}}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{Kind}}", text, StringComparison.Ordinal);
     }
@@ -174,6 +178,8 @@ public class LegalConstanciaTemplateRendererTests
             StoreName = "Tienda Demo",
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+
+            IssuedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
             EffectiveAtUtc = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime(),
             KindIsBaja = false,
@@ -201,6 +207,8 @@ public class LegalConstanciaTemplateRendererTests
             StoreName = "Tienda Demo",
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+
+            IssuedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = null,
             EffectiveAtUtc = null,
             KindIsBaja = false,
@@ -209,7 +217,7 @@ public class LegalConstanciaTemplateRendererTests
         };
         var text = _sut.Render(model);
         Assert.Contains(
-            "La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.",
+            "La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder consultarla en Mi suscripción con el código **ARREP-PEND-1**.",
             text,
             StringComparison.Ordinal);
         Assert.DoesNotContain("quedó asentada el", text, StringComparison.Ordinal);
@@ -235,6 +243,8 @@ public class LegalConstanciaTemplateRendererTests
             StoreName = "Tienda Demo",
             Kind = SubscriptionCancelReasons.Arrepentimiento,
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
+
+            IssuedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             DecidedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(), // must not leak
             EffectiveAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             KindIsBaja = false,
@@ -279,7 +289,7 @@ public class LegalConstanciaTemplateRendererTests
                 pipeIndices.Add(i);
         }
 
-        Assert.True(pipeIndices.Count >= 4, "header + separator + Pedido + Trámite rows expected");
+        Assert.True(pipeIndices.Count >= 5, "header + separator + Pedido + Emisión + Trámite rows expected");
         for (var i = 1; i < pipeIndices.Count; i++)
             Assert.Equal(pipeIndices[i - 1] + 1, pipeIndices[i]);
 

@@ -1,4 +1,3 @@
-using System.Text;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Api.RateLimiting;
@@ -71,10 +70,13 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         return Ok(row);
     }
 
-    /// <summary>Download ContentBody as UTF-8 text/plain. Filename uses the trámite id only.</summary>
+    /// <summary>
+    /// Download a readable PDF of the frozen constancia (QuestPDF Community).
+    /// Filename uses the trámite id only. Emission date/time is stamped in ART.
+    /// </summary>
     [HttpGet("{id:guid}/download")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
-    [Produces("text/plain")]
+    [Produces("application/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
@@ -89,11 +91,15 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         if (row is null)
             return NotFound();
 
-        var bytes = Encoding.UTF8.GetBytes(row.ContentBody);
-        // TramiteId is server-issued (BAJA-/ARREP- prefix + digits); strip path separators only.
-        var safe = string.Concat(row.TramiteId.Select(ch => ch is '/' or '\\' or ':' ? '-' : ch));
+        var issuedArt = ConstanciaDocumentPdf.FormatIssuedAtArt(row.CreatedAt);
+        var pdf = ConstanciaDocumentPdf.Render(row.Kind, row.TramiteId, issuedArt, row.ContentBody);
+        // TramiteId is server-issued; strip path separators and control chars for Content-Disposition.
+        var safe = string.Concat(row.TramiteId.Select(SanitizeFileNameChar));
         if (string.IsNullOrWhiteSpace(safe))
             safe = row.Id.ToString("N");
-        return File(bytes, "text/plain; charset=utf-8", $"constancia-{safe}.txt");
+        return File(pdf, "application/pdf", $"constancia-{safe}.pdf");
     }
+
+    private static char SanitizeFileNameChar(char ch) =>
+        char.IsControl(ch) || ch is '/' or '\\' or ':' or '"' ? '-' : ch;
 }

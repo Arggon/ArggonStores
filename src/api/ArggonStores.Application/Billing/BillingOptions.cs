@@ -55,6 +55,12 @@ public sealed class BillingOptions
     /// sending email. Independent of <see cref="ConstanciaEmailDeliveryEnabled"/>
     /// (email path stays blocked by #1184 / counsel). Prod stays off until Legal
     /// re-check (#1207).
+    /// <para>
+    /// <b>Sticky:</b> once this flag is turned on in an environment, it must never
+    /// be turned off again (see <c>docs/runbooks/constancia-mi-suscripcion.md</c>).
+    /// Turning it off would leave Delivered Mi suscripción rows while the view is
+    /// unavailable.
+    /// </para>
     /// </summary>
     public bool ConstanciaViewEnabled { get; set; }
 

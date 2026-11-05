@@ -66,7 +66,7 @@ public static class AcuseEmailComposer
     }
 
     /// <summary>Minimal markdown→HTML for the acuse body (headings, bold, tables, links, paragraphs).</summary>
-    internal static string MarkdownLiteToHtml(string md)
+    public static string MarkdownLiteToHtml(string md)
     {
         var lines = md.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var sb = new StringBuilder();
@@ -109,6 +109,18 @@ public static class AcuseEmailComposer
             {
                 sb.Append("</table>");
                 inTable = false;
+            }
+
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                sb.Append("<h3>").Append(Inline(line[4..].Trim())).Append("</h3>");
+                continue;
+            }
+
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                sb.Append("<h2>").Append(Inline(line[3..].Trim())).Append("</h2>");
+                continue;
             }
 
             if (line.StartsWith("# ", StringComparison.Ordinal))

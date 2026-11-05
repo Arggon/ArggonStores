@@ -26,6 +26,8 @@ public class ConstanciaViewDeliveryTests
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = now,
+
+            IssuedAtUtc = now,
             DecidedAtUtc = now,
         });
         return SubscriptionConstancia.Create(

@@ -78,6 +78,8 @@ public sealed record SubscriptionConstanciaSummaryDto
     public string TramiteId { get; init; } = "";
     public DateTime RequestedAt { get; init; }
     public DateTime CreatedAt { get; init; }
+    /// <summary>CreatedAt formatted dd/MM/yyyy HH:mm in America/Argentina/Buenos_Aires.</summary>
+    public string IssuedAtArt { get; init; } = "";
 }
 
 /// <summary>Store-scoped constancia detail including frozen ContentBody (#1207).</summary>
@@ -88,7 +90,11 @@ public sealed record SubscriptionConstanciaDetailDto
     public string TramiteId { get; init; } = "";
     public DateTime RequestedAt { get; init; }
     public DateTime CreatedAt { get; init; }
+    /// <summary>CreatedAt formatted dd/MM/yyyy HH:mm in America/Argentina/Buenos_Aires.</summary>
+    public string IssuedAtArt { get; init; } = "";
     public string ContentBody { get; init; } = "";
+    /// <summary>Frozen body rendered as safe HTML for in-app Ver.</summary>
+    public string ContentHtml { get; init; } = "";
     public string TemplateKey { get; init; } = "";
 }
 

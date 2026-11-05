@@ -25,17 +25,20 @@ public class SubscriptionPageCancelGateTest : BunitContext
         Services.AddSingleton(_access.Object);
     }
 
-    private void Setup(bool selfServiceCancelEnabled, StoreSubscriptionDto? sub = null)
+    private void Setup(bool selfServiceCancelEnabled, StoreSubscriptionDto? sub = null, bool constanciaViewEnabled = false)
     {
         _billing.Setup(b => b.GetPublishedCatalogAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicBillingCatalogDto
             {
                 SubscriptionsEnabled = true,
                 SelfServiceCancelEnabled = selfServiceCancelEnabled,
+                ConstanciaViewEnabled = constanciaViewEnabled,
                 Plans = Array.Empty<SubscriptionPlanDto>(),
             });
         _billing.Setup(b => b.GetStoreSubscriptionAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
+        _billing.Setup(b => b.ListConstanciasAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionConstanciaSummaryDto>());
     }
 
     private static StoreSubscriptionDto ActiveSub() => new()
@@ -141,6 +144,31 @@ public class SubscriptionPageCancelGateTest : BunitContext
         Assert.NotNull(captured);
         Assert.True(string.IsNullOrEmpty(captured!.Note));
         Assert.DoesNotContain("Contacto", cut.Markup);
+        Assert.DoesNotContain("constancia-available-hint", cut.Markup);
+    }
+
+    [Fact]
+    public void Baja_Success_ShowsConstanciaAvailableHint_WhenViewFlagOn()
+    {
+        Setup(selfServiceCancelEnabled: true, sub: ActiveSub(), constanciaViewEnabled: true);
+        _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionActionResultDto
+            {
+                Ok = true,
+                Message = "ok",
+                TramiteId = "TR-VIEW-001",
+            });
+
+        Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/inventory/subscription?view=baja");
+        var cut = Render<Subscription>();
+        cut.WaitForAssertion(() => Assert.Contains("Confirmar baja", cut.Markup));
+        cut.Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("constancia-available-hint", cut.Markup));
+        Assert.Contains("Tu constancia queda disponible en Mi suscripción", cut.Markup);
+        Assert.Contains("Tus constancias", cut.Markup);
+        Assert.Contains("TR-VIEW-001", cut.Markup);
     }
 
     [Fact]
