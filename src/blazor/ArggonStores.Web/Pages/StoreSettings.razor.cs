@@ -36,6 +36,14 @@ public partial class StoreSettings
     [Inject]
     private ILogger<StoreSettings> Logger { get; set; } = default!;
 
+    // 973 S2b follow-up: catalog/write capabilities hide the mutate actions in
+    // read-only states (S2b; Designer PASS #1224). UI only — API StoreAccessGate
+    // remains the source of truth.
+    [Inject]
+    private IStoreAccessState StoreAccess { get; set; } = default!;
+
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private StoreSettingsDto? settings;
     private bool saving;
     // The save button is disabled while saving, which drops focus to <body>;

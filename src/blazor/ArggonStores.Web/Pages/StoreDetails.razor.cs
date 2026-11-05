@@ -32,6 +32,12 @@ public partial class StoreDetails
     [Inject]
     private ILogger<StoreDetails> Logger { get; set; } = default!;
 
+    // 973 S2b follow-up: same read-only UX contract as Inventory/StoreSettings.
+    [Inject]
+    private IStoreAccessState StoreAccess { get; set; } = default!;
+
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private StoreDto? store;
     private bool loading = true;
     private bool saving;

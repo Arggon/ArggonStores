@@ -19,13 +19,16 @@ public class StoreDetailsPageTest : BunitContext
 
     private readonly Mock<IAuthState> _authState = new();
     private readonly Mock<IStoreCrudService> _storeCrud = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
 
     public StoreDetailsPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_storeCrud.Object);
+        Services.AddSingleton(_storeAccess.Object);
     }
 
     private static StoreDto SampleStore(string? footerMessage = "Gracias por su compra") => new()
@@ -48,6 +51,20 @@ public class StoreDetailsPageTest : BunitContext
         var cut = Render<StoreDetails>();
         cut.WaitForAssertion(() => Assert.Contains("Tienda Central", cut.Markup));
         return cut;
+    }
+
+    // 973 S2b follow-up: store-details Save disappears in read-only states.
+    [Fact]
+    public void SaveButton_Hidden_WhenCatalogMutateDenied()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+
+        var cut = RenderWithStore();
+
+        Assert.Empty(cut.FindAll("[data-testid='store-details-save']"));
+        Assert.DoesNotContain("Guardar", cut.Markup);
+        // The read view keeps the store data visible.
+        Assert.Contains("Av. Siempreviva 742", cut.Markup);
     }
 
     [Fact]

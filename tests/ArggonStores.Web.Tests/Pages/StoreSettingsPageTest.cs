@@ -26,11 +26,18 @@ public class StoreSettingsPageTest : BunitContext
     private readonly Mock<IApiClient> _apiClient = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZone = new();
     private readonly Mock<IStoreCrudService> _stores = new();
+    private readonly Mock<IStoreAccessState> _storeAccess;
 
     public StoreSettingsPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
+
+        // 973 S2b follow-up: the page hides its save action when catalog writes
+        // are denied; full capabilities by default so existing tests are unchanged.
+        _storeAccess = new Mock<IStoreAccessState>();
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
         _dateTimeZone
             .Setup(d => d.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
@@ -71,6 +78,30 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton(Mock.Of<ILogger<StoreSettings>>());
         Services.AddSingleton(_stores.Object);
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
+    }
+
+    // 973 S2b follow-up: no save affordance in read-only states (API gate still 403s).
+    [Fact]
+    public void SaveButton_Hidden_WhenCatalogMutateDenied()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='store-settings-save']"));
+        Assert.DoesNotContain("Guardar", cut.Markup);
+    }
+
+    [Fact]
+    public void SaveButton_Shown_WhenCatalogMutateAllowed()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='store-settings-save']")));
     }
 
     // bug #717 P2: [overflow-wrap:anywhere] split words mid-word at 360px/200%

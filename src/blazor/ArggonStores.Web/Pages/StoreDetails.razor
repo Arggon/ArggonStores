@@ -124,11 +124,14 @@
                 <p class="px-6 pb-4 text-sm text-error">@formError</p>
             }
 
-            <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
-                <Button Variant="primary" Loading="@saving" OnClick="Save">
-                    <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
-                </Button>
-            </div>
+            @if (CanMutateCatalog)
+            {
+                <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
+                    <Button Variant="primary" Loading="@saving" OnClick="Save" data-testid="store-details-save">
+                        <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
+                    </Button>
+                </div>
+            }
         </Card>
     }
 </div>

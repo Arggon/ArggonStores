@@ -9,7 +9,7 @@
     <div class="grid items-center justify-between">
         <div>
             <h1 class="text-lg lg:text-2xl font-bold font-headline text-on-surface">Inventario</h1>
-            <p class="text-sm text-on-surface-variant mt-0.5">Administrá tus productos y stock</p>
+            <p class="text-sm text-on-surface-variant mt-0.5">@(CanMutateCatalog ? "Administrá tus productos y stock" : "Tus productos y stock")</p>
         </div>
         @* 973 S2b: catalog mutate entry points disappear when the store's
            capabilities deny writes (ReadOnly / BillingOnly / Suspended /
@@ -95,7 +95,7 @@
                                    and its tooltip hide (stored rates stay untouched). *@
                                 <span data-testid="inventory-tax-rate-warning"
                                       class="ml-2 inline-flex items-center gap-0.5 align-middle text-error text-xs font-medium"
-                                      title="Tasa de impuesto inválida: @Formatting.FormatTaxRatePercent(product.TaxRate)%. Editá el producto para corregirla.">
+                                      title="@TaxWarningTooltip(product)">
                                     <span class="material-symbols-outlined text-[16px]">warning</span>
                                     IVA @Formatting.FormatTaxRatePercent(product.TaxRate)%
                                 </span>
