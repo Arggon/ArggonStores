@@ -1,12 +1,25 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. **All four R3 code blockers are now merged** (#1210 auto MP refund via #1218, flags off). Flag-on items below are **DEFERRED** — not the next coding task unless the board says otherwise. Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off) and #1222 (#973 S2a POS deny redirect) is on `dev` at `a1e65759`; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-973-s2b-nav-mutate-hide`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+
+## Next coding task (Agent Lead, 2026-11-05)
+
+- **`task-973-s2b-nav-mutate-hide`** (Engineer, p0; Designer reviews) — #973 Slice 2 follow-up: hide or disable **more** Manager nav / catalog write actions (create/edit/delete product, stock adjusts, …) when `IStoreAccessState` denies writes — not only the POS link. Billing / Support / export stay reachable; no client-side illusion that writes work when the API would 403. **todo, unblocked, flags stay off** — claim before starting.
+- Follow-on: `task-973-s2c-bunit-access-ui` — dedicated bUnit T-ui-1/-2 + mutate-hide assertions (S2a's `T_ui_s2a_*` redirect tests already landed in #1222).
+- **Not next:** flag-on items below are **DEFERRED**; #974's remaining slices are gated on contador/homologación credentials; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
+
+## #973 Slice 2 follow-ups (post-#1222)
+
+- `task-973-s2a-pos-redirect`: **DONE** via [#1222](https://github.com/Arggon/ArggonStores/pull/1222) — head `cff90ffb`, merge `a1e65759`. `!CanCreatePosSale` on `/pos` → `inventory/subscription` (`replace: true`, es-AR “Te estamos llevando a Facturación…” copy), scoped to the POS home only (`IsPosHomeRoute`); `/`, `/not-found`, `/inventory/reports` and `/pos/foo` not yanked. Designer PASS @ `8f7c6ced`; Reviewer blocking (PosLayout-wide redirect) fixed @ `973d3888`, `LocationChanged` dispose-race guard @ `cff90ffb`; QA PASS @ `973d3888` (ADO 1242) and @ `cff90ffb` (ADO 1243). Flags untouched.
+- `task-973-s2b-nav-mutate-hide`: **next coding task** (above).
+- `task-973-s2c-bunit-access-ui`: partial — S2a redirect bUnit landed in #1222 (PosLayout 20/20); T-ui-1/-2 + mutate-hide assertions remain.
+- `task-973-pd4-pastdue-reminders`: still blocked on #1005 ACS sends.
 
 ## R3 blockers (from Legal's B3 FAIL at dev ce60793d, #745 comment 6647544795)
 `Billing:SelfServiceCancelEnabled` and `Billing:AcuseEmailDeliveryEnabled` stay **OFF** (as do the new `ArrepentimientoAutoRefundEnabled` / `ArrepentimientoLiveRefundsEnabled`). R3 and the QA 976c re-run stay on hold until the deferred flag-on items below clear.
 - #1206 (B3 blocker 1 — shared acuse/constancia flag split): **done** via [#1213](https://github.com/Arggon/ArggonStores/pull/1213) head `2c5e90de`, merge `356916f3`. New flag `Billing:AcuseEmailDeliveryEnabled` ships **default false** with **no prod override**.
 - #1207 (B3 blocker 2 — constancia delivery/view): **done** via [#1215](https://github.com/Arggon/ArggonStores/pull/1215) head `31f4b77c`, merge `fb706524`. Issue [#1207](https://github.com/Arggon/ArggonStores/issues/1207) **CLOSED** (verified with `gh issue view`).
-- #1208 (B3 blocker 3 — pending copy): **CLOSED** / completed (`gh` 2026-11-05 ~13:02 ART). Closing note: AC1/AC3 (Version A copy + tests) landed in [#1215](https://github.com/Arggon/ArggonStores/pull/1215) (`fb706524`); **AC2** (DecidedAt/EffectiveAt + new constancia version on refund settle) **moves under #1210**.
+- #1208 (B3 blocker 3 — pending copy): **CLOSED** / completed (`gh` 2026-11-05 ~13:02 ART). Closing note: AC1/AC3 (Version A copy + tests) landed in [#1215](https://github.com/Arggon/ArggonStores/pull/1215) (`fb706524`); **AC2** (DecidedAt/EffectiveAt + new constancia version on refund settle) **moved under #1210**.
 - #1210 (B3 blocker 4 — arrepentimiento refund, option (a) automatic MP refund): **core done** via [#1218](https://github.com/Arggon/ArggonStores/pull/1218) head `6365f2a2`, merge `0b7db21f`. Issue [#1210](https://github.com/Arggon/ArggonStores/issues/1210) **CLOSED** (completed). Delivered: refund-attempt data model + migrations, MP refund client with idempotency key and live-refund latch, worker with retry cap / overdue alert, decided constancia + new version on settle (former #1208 AC2). #1218 closes [#1220](https://github.com/Arggon/ArggonStores/issues/1220) (**CLOSED**). Leaves: data-model and api-client **done**; worker **blocked** (webhook reconcile deferred); security-review, arca-nc, sandbox-e2e **deferred**. #1209 closed as a duplicate.
 
 ## Flag-on: DEFERRED (not the next coding task)
@@ -29,6 +42,8 @@ Work resumes **one task at a time**. **All four R3 code blockers are now merged*
 - #1215 (#1207 delivery + #1216 XSS + #1208 AC1/AC3): **merged** into `dev` at `fb706524` (head `31f4b77c`). Fixed [#1216](https://github.com/Arggon/ArggonStores/issues/1216) stored XSS (`Closes #1216`; issue **CLOSED** / completed). Refs #1207 but did **not** auto-close it. Also delivered #1208 AC1/AC3 (Version A).
 - #1217 (board remaining-work refresh-3): **merged** into `dev` at `4d1dff2c` (head `6052ebb3`).
 - #1218 (#1210 auto MP refund): **merged** into `dev` at `0b7db21f` (head `6365f2a2`). Closes #1220; #1219 stays open.
+- #1221 (board remaining-work refresh-4): **merged** into `dev` at `099278db` (head `4d430e30`).
+- #1222 (#973 S2a POS deny redirect): **merged** into `dev` at `a1e65759` (head `cff90ffb`). Flags untouched — no code flags, ACS or prod changes.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -40,15 +55,15 @@ Work resumes **one task at a time**. **All four R3 code blockers are now merged*
 
 ## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
 
-- task-973-s2a (flags off, no live ACS/prod)
-- #1191 gating (head e7534e2d, build 1171 green) — verify current head before any gate
-- #1188 drop redundant index
-- #1189 store-scoped purge
+- task-973-s2b (NEXT — see “Next coding task”)
+- ~~#1191 gating (head e7534e2d, build 1171 green)~~ **done** — PR #1191 merged `4e8ed794` (2026-11-04); no gate needed.
+- #1188 drop redundant index (`task-1188-drop-redundant-attempts-invoiceid-index`, Data p3)
+- #1189 store-scoped purge (`task-1189-cn-attempts-purge-store-guard`, Data p2)
 - #1203 send-record retention
 - #1204 deferred lows
-- #1168 Security P3 leaf
+- #1168 Security P3 leaf (`task-1168-followup-lows`, p2)
 - #1165 follow-ups
-- #1045 verified-email claim
+- #1045 verified-email claim — issue #1045 **CLOSED** (completed)
 - #930/#838 stale e2e tests
 - 974 reconcile worker must call `UnknownReconcileXmlGuard.RecordConsult` (API landed in #1211 / `20f64391`)
 
@@ -69,3 +84,11 @@ Work resumes **one task at a time**. **All four R3 code blockers are now merged*
 - Dev @ `0b7db21f` (includes #1218). #1217 merged as `4d1dff2c`.
 - Issue states verified with `gh issue view`: #1206, #1207, #1208, #1210, #1220 **CLOSED**; #1219 **OPEN**.
 - All flags stay OFF. Flag-on deferred items: Legal C1–C4, #1219, ARCA NC, sandbox E2E.
+
+## Status update (2026-11-05 ~18:15 ART)
+
+- Dev @ `a1e65759` (includes #1222, #973 S2a POS deny redirect; #1221 merged as `099278db`).
+- #973 S2a **DONE**: QA PASS @ `cff90ffb` / ADO 1243 (ci + e2e + css-bundle), Designer PASS @ `8f7c6ced`; Reviewer blocking fixed @ `973d3888`/`cff90ffb`.
+- Issue states verified with `gh issue view`: #1210, #1220, #1206, #1207, #1208 **CLOSED**; #1219, #973, #745, #1184 **OPEN**.
+- All flags stay **OFF**. Flag-on items deferred (Legal C1–C4, #1219, ARCA NC, sandbox E2E, webhook reconcile, security leaf).
+- **Next coding task: `task-973-s2b-nav-mutate-hide`** (see top); follow-on `task-973-s2c-bunit-access-ui`.
