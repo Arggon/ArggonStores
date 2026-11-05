@@ -116,6 +116,11 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
         Assert.DoesNotContain("Anular", cut.Markup);
         Assert.NotEmpty(cut.FindAll("[data-testid='sale-reprint-button']"));
+
+        // The third hide site: the sale-detail modal must not offer "Anular venta".
+        cut.Find("tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Cambio", cut.Markup));
+        Assert.DoesNotContain("Anular venta", cut.Markup);
     }
 
     [Fact]

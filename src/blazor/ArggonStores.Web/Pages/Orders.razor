@@ -415,7 +415,7 @@
                                     }
                                 </ul>
                             }
-                            @if (AuthState.IsManager)
+                            @if (AuthState.IsManager && CanMutateCatalog)
                             {
                                 @if (string.Equals(selectedOrder.AttentionReason, "PartialRefund", StringComparison.OrdinalIgnoreCase))
                                 {
@@ -760,6 +760,8 @@
 
     private async Task ResolveAttention(EcommerceOrderDto order)
     {
+        // 973 S2b follow-up: resolving an attention flag is a CatalogMutate write.
+        if (!CanMutateCatalog) return;
         if (isResolvingAttention || order.AttentionRaisedAt is null)
         {
             return;

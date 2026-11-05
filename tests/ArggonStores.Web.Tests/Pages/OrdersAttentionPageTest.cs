@@ -13,6 +13,7 @@ public class OrdersAttentionPageTest : BunitContext
 {
     private readonly Mock<IOrderService> _orderService = new();
     private readonly Mock<IAuthState> _authState = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
 
     public OrdersAttentionPageTest()
     {
@@ -23,10 +24,9 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_orderService.Object);
-        // 973 S2b follow-up: the Orders page gates status writes on the access state.
-        var access = new Mock<IStoreAccessState>();
-        access.SetupGet(a => a.CanMutateCatalog).Returns(true);
-        Services.AddSingleton(access.Object);
+        // 973 S2b follow-up: the Orders page gates its writes on the access state.
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
 
         var zone = new Mock<IDateTimeZoneService>();
         zone.Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -160,6 +160,45 @@ public class OrdersAttentionPageTest : BunitContext
         JSInterop.VerifyFocusAsyncInvoke();
         // #790 P2-1: the button names the flag it displayed.
         _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // 973 S2b follow-up: attention resolve is a CatalogMutate write — no button,
+    // no stock picker, and the banner (read-only info) still renders.
+    [Fact]
+    public void ReadOnly_Detail_HidesAttentionResolve()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        var flagged = CancelledPaidOrder() with
+        {
+            Status = "Paid",
+            AttentionReason = "PartialRefund",
+            Items =
+            [
+                new EcommerceOrderItemDto
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = Guid.NewGuid(),
+                    ProductName = "Leche",
+                    Quantity = 3m,
+                    QuantityRestored = 0m,
+                    UnitPrice = 1000m,
+                    LineTotal = 3000m,
+                },
+            ],
+        };
+        SetupList(flagged);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-banner']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-resolve']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
+        _orderService.Verify(s => s.ResolveAttentionAsync(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

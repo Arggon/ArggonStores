@@ -39,6 +39,18 @@ public class CustomersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Todavía no tenés clientes", cut.Markup));
     }
 
+    [Fact]
+    public void ReadOnly_EmptyState_DoesNotInviteTheHiddenCreateButton()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var cut = Render<Customers>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cuando agregues tu primer cliente, va a aparecer acá.", cut.Markup));
+        Assert.DoesNotContain("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
+    }
+
     // 973 S2b follow-up: no customer write affordances in read-only states.
     [Fact]
     public void ReadOnly_HidesCustomerMutateAffordances()

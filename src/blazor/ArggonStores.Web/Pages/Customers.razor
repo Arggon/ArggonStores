@@ -48,7 +48,7 @@
     {
         <div data-testid="customers-empty">
             <EmptyState Icon="group" Title="@(string.IsNullOrWhiteSpace(search) ? "Todavía no tenés clientes" : "Sin resultados")"
-                        Description="@(string.IsNullOrWhiteSpace(search) ? "Agregá tu primer cliente con «Nuevo cliente»." : "Probá con otra búsqueda.")" />
+                        Description="@(string.IsNullOrWhiteSpace(search) ? (CanMutateCatalog ? "Agregá tu primer cliente con «Nuevo cliente»." : "Cuando agregues tu primer cliente, va a aparecer acá.") : "Probá con otra búsqueda.")" />
         </div>
     }
     else
