@@ -18,6 +18,7 @@ public class OrdersPageTest : BunitContext
 
     private readonly Mock<IOrderService> _orderService = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public OrdersPageTest()
@@ -34,6 +35,9 @@ public class OrdersPageTest : BunitContext
 
         Services.AddSingleton(_orderService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        // 973 S2b follow-up: order status writes are CatalogMutate; default full caps.
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -65,6 +69,49 @@ public class OrdersPageTest : BunitContext
                     PageSize = 10,
                     TotalCount = 1,
                 }, false, false, null, false));
+    }
+
+    // 973 S2b follow-up: no order-status write affordances in read-only states.
+    [Fact]
+    public void ReadOnly_HidesOrderStatusActions()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        SetupSingleOrder(new EcommerceOrderDto
+        {
+            CustomerName = "Cliente Test",
+            Status = "PendingPayment",
+            PaymentStatus = "Pending",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        });
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+        Assert.DoesNotContain("Marcar como Pagado", cut.Markup);
+        Assert.DoesNotContain("Completar", cut.Markup);
+        Assert.DoesNotContain("Cancelar", cut.Markup);
+        // Header/body parity: the desktop action column is gone too.
+        Assert.Empty(cut.FindAll("[data-testid='orders-th-acciones-desktop']"));
+        Assert.DoesNotContain(cut.FindAll("div"), d => d.GetAttribute("data-testid")?.StartsWith("order-actions-") == true);
+    }
+
+    [Fact]
+    public void CanMutate_ShowsOrderStatusActions()
+    {
+        SetupSingleOrder(new EcommerceOrderDto
+        {
+            CustomerName = "Cliente Test",
+            Status = "PendingPayment",
+            PaymentStatus = "Pending",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        });
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Marcar como Pagado", cut.Markup));
+        Assert.Single(cut.FindAll("[data-testid='orders-th-acciones-desktop']"));
     }
 
     [Fact]

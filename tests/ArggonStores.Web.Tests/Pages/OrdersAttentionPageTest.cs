@@ -23,6 +23,10 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_orderService.Object);
+        // 973 S2b follow-up: the Orders page gates status writes on the access state.
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(access.Object);
 
         var zone = new Mock<IDateTimeZoneService>();
         zone.Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
