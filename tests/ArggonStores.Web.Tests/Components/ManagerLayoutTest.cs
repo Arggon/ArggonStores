@@ -618,6 +618,113 @@ public class ManagerLayoutTest : BunitContext
         Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
     }
 
+    // ---- 973 S2c: dedicated access-UI matrix (T-ui-1 / T-ui-2) ----
+    // S2c closes the T-ui coverage gaps from design-973-slice-2 §10: T-ui-1 for
+    // ReadOnly and BillingOnly (only Suspended existed), and T-ui-2 for the POS
+    // link hidden whenever POS create is denied (the PastDue case above is the
+    // positive control that keeps it).
+
+    [Fact]
+    public void T_ui_1_ReadOnly_Banner_HasLockCtaAndKeepsCatalogRead()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "ReadOnly",
+            canCreatePosSale: false,
+            canBrowseStorefront: true,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está en solo lectura — regularizá el pago para volver a editar.",
+            bannerIcon: "lock",
+            bannerSeverity: "error",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Equal("error", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-error-container", banner.ClassName!);
+        Assert.Equal("lock", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        var cta = cut.Find("[data-testid='store-access-banner-cta']");
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
+
+        // POS create denied: no POS shortcut.
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+
+        // ReadOnly keeps catalog read (nav link) while POS/cash writes are disabled.
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+
+        // Recovery + data export stay reachable (banner CTA aside).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_1_BillingOnly_Banner_HasWarningChromeAndKeepsBilling()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "AwaitingPaymentMethod",
+            accessMode: "BillingOnly",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está en solo facturación, soporte y exportación hasta verificar el primer cobro.",
+            bannerIcon: "warning",
+            bannerSeverity: "warning",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Equal("warning", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-warning-container", banner.ClassName!);
+        Assert.Equal("warning", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        Assert.Equal("/inventory/subscription", cut.Find("[data-testid='store-access-banner-cta']").GetAttribute("href"));
+
+        // BillingOnly: no POS shortcut and catalog/ops nav entries are disabled.
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Pedidos"));
+        Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
+
+        // Billing + export stay reachable for recovery.
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_2_PosLink_Hidden_WhenPosCreateDenied()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            status: "Suspended",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+    }
+
     [Fact]
     public void T_1067_MiSuscripcion_Hidden_WhenSubscriptionsDisabled()
     {
