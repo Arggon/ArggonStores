@@ -1,5 +1,6 @@
 using ArggonStores.Web.Layouts;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -511,17 +512,17 @@ public class PosLayoutTest : BunitContext
     public void T_ui_s2a_pos_denied_RedirectsToBillingHome()
     {
         // #973 S2a: deep-link /pos with !CanCreatePosSale must leave the dead shell.
-        // Target = Mi suscripción (Facturación) until Designer picks another surface.
+        // Target = Mi suscripción (Facturación); Designer PASSed target+copy.
         RegisterServices(allowPosSale: false);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
 
         var cut = Render<PosLayout>();
 
         cut.WaitForAssertion(() =>
         {
-            var nav = Services.GetRequiredService<BunitNavigationManager>();
-            var history = Assert.Single(nav.History);
-            Assert.Equal("inventory/subscription", history.Uri);
-            Assert.True(history.Options.ReplaceHistoryEntry);
+            var redirect = Assert.Single(nav.History, h => h.Uri == "inventory/subscription");
+            Assert.True(redirect.Options.ReplaceHistoryEntry);
         });
         Assert.NotEmpty(cut.FindAll("[data-testid='pos-access-redirecting']"));
         Assert.Empty(cut.FindAll("[data-testid='pos-access-restricted']"));
@@ -531,9 +532,33 @@ public class PosLayoutTest : BunitContext
     public void T_ui_s2a_pos_allowed_DoesNotRedirect()
     {
         RegisterServices(allowPosSale: true);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
 
         Render<PosLayout>();
 
-        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+    }
+
+    [Fact]
+    public void T_ui_s2a_non_pos_host_denied_DoesNotRedirect()
+    {
+        // Reviewer blocker: PosLayout is DefaultLayout for / and /not-found.
+        // ReadOnly (!CanCreatePosSale) must NOT be yanked to Facturación off /pos.
+        RegisterServices(allowPosSale: false);
+        // Default Bunit URI is http://localhost/ (root) — a non-/pos host.
+
+        var cut = Render<PosLayout>(p => p.Add(c => c.Body, (RenderFragment)(b =>
+        {
+            b.OpenElement(0, "p");
+            b.AddAttribute(1, "data-testid", "non-pos-host-body");
+            b.AddContent(2, "host body");
+            b.CloseElement();
+        })));
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+        Assert.Empty(cut.FindAll("[data-testid='pos-access-redirecting']"));
+        Assert.Contains("host body", cut.Find("[data-testid='non-pos-host-body']").TextContent);
     }
 }

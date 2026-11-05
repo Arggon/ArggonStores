@@ -132,11 +132,11 @@
                     </div>
                 </ErrorContent>
                 <ChildContent>
-                    @if (_accessChecked && !StoreAccess.CanCreatePosSale)
+                    @if (ShouldSuppressDeniedPosBody)
                     {
                         @* #973 S2a: deep-link /pos must leave the dead shell — redirect to Mi suscripción
-                           (Facturación). Banner on ManagerLayout still explains why. Designer may
-                           revisit the target. *@
+                           (Facturación). Banner on ManagerLayout still explains why. Scoped to /pos only:
+                           PosLayout is also DefaultLayout for / and /not-found. *@
                         <div class="flex flex-col items-center justify-center flex-1 gap-3 p-8 text-on-surface-variant" role="status" data-testid="pos-access-redirecting">
                             <span class="material-symbols-outlined text-[36px] animate-pulse" aria-hidden="true">sync</span>
                             <p class="text-sm text-center">Te estamos llevando a Facturación…</p>
@@ -234,12 +234,12 @@
     {
         await StoreAccess.EnsureLoadedAsync();
         _accessChecked = true;
+        Navigation.LocationChanged += OnLocationChanged;
 
-        // #973 S2a: when POS create is denied, leave /pos entirely (API remains the gate).
-        // Target = Mi suscripción / Facturación until Designer picks another allowed surface.
-        if (!StoreAccess.CanCreatePosSale)
+        // #973 S2a: when POS create is denied on /pos only, leave the dead shell (API remains the gate).
+        // PosLayout is App.razor DefaultLayout — do not yank / or /not-found to Facturación.
+        if (TryRedirectAwayFromDeniedPos())
         {
-            Navigation.NavigateTo(AppRoutes.InventorySubscription, forceLoad: false, replace: true);
             return;
         }
 
@@ -360,6 +360,7 @@
             await _escapeHandle.DisposeAsync();
         BarcodeScanService.ScanSucceeded -= OnScanSucceeded;
         AuthState.OnChange -= OnAuthStateChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
         await BarcodeScanService.StopListeningAsync();
         await KeyboardShortcutService.StopListeningAsync();
     }
@@ -384,6 +385,47 @@
     // makes every caller after the first a no-op — no double navigation while a
     // login navigation is already in flight.
     private bool _redirectedToLogin;
+
+    // #973 S2a: only the POS home route leaves for Facturación. DefaultLayout hosts
+    // (/ , /not-found) keep their body so Index can open marketplace and 404 stays put.
+    // _denyingPosRedirect keeps the es-AR fallback after NavigateTo changes the URI.
+    private bool _denyingPosRedirect;
+
+    private bool ShouldSuppressDeniedPosBody =>
+        _accessChecked && !StoreAccess.CanCreatePosSale && (IsPosHomeRoute() || _denyingPosRedirect);
+
+    private bool IsPosHomeRoute()
+    {
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var path = relative.Split('?', 2)[0].Split('#', 2)[0].Trim('/');
+        return string.Equals(path, AppRoutes.Home, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool TryRedirectAwayFromDeniedPos()
+    {
+        if (!_accessChecked || StoreAccess.CanCreatePosSale || !IsPosHomeRoute())
+        {
+            return false;
+        }
+
+        if (_denyingPosRedirect)
+        {
+            return true;
+        }
+
+        _denyingPosRedirect = true;
+        Navigation.NavigateTo(AppRoutes.InventorySubscription, forceLoad: false, replace: true);
+        return true;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        // Layout is reused when Index (/) navigates to /pos with marketplace off.
+        if (TryRedirectAwayFromDeniedPos())
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
 
     private void NavigateToLoginOnce()
     {
