@@ -15,4 +15,17 @@ public class SanitizeStoreNameTests
         Assert.True(clean.Length <= PlaceholderConstanciaTemplateRenderer.StoreNameRenderMaxLength);
         Assert.StartsWith("Tienda", clean, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void StripsMarkdownLinkMetacharacters()
+    {
+        var raw = "Tienda [x](javascript:alert(1)) **bold**";
+        var clean = PlaceholderConstanciaTemplateRenderer.SanitizeStoreName(raw);
+        Assert.DoesNotContain('[', clean);
+        Assert.DoesNotContain(']', clean);
+        Assert.DoesNotContain('(', clean);
+        Assert.DoesNotContain(')', clean);
+        Assert.DoesNotContain('*', clean);
+        Assert.Equal("Tienda xjavascript:alert1 bold", clean);
+    }
 }

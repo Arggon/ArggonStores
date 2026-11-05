@@ -34,6 +34,12 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public const string ChannelEmail = "Correo electrónico";
 
     /// <summary>
+    /// In-app durable view channel (#1207). Delivery rows use this when the constancia
+    /// is available in Mi suscripción (not email). Distinct from <see cref="ChannelEmail"/>.
+    /// </summary>
+    public const string ChannelMiSuscripcion = "Mi suscripción";
+
+    /// <summary>
     /// Initial delivery status; delivery facts live in SubscriptionConstanciaDeliveries (not mutated here).
     /// Overdue sweep excludes Delivered Constancia message-type rows (L2 / <c>ListOverduePendingAsync</c>).
     /// </summary>

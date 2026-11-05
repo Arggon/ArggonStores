@@ -31,6 +31,8 @@ public class EmailConstanciaDeliveryTests
             StoreName = "Tienda",
             Kind = kind,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = requested,
         });
         return SubscriptionConstancia.Create(

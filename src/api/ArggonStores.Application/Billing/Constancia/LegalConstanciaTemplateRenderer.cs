@@ -57,6 +57,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         });
 
         var requested = FormatArt(model.RequestedAtUtc);
+        var issued = FormatArt(model.IssuedAtUtc);
         // Legal: never render DecidedAt/EffectiveAt while IsRefundDecided is false
         // (and never emit the word "pendiente" inside the "quedó asentada el" sentence).
         var decided = model.IsRefundDecided && model.DecidedAtUtc is { } decidedUtc
@@ -73,6 +74,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
             ["{{TramiteId}}"] = model.TramiteId,
             ["{{StoreName}}"] = StoreNameSanitizer.ForDocument(model.StoreName),
             ["{{RequestedAt}}"] = requested,
+            ["{{IssuedAt}}"] = issued,
             ["{{DecidedAt}}"] = decided,
             ["{{EffectiveAt}}"] = effective,
             ["{{ChannelLabel}}"] = model.ChannelLabel ?? string.Empty,
@@ -107,7 +109,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         return raw[after..];
     }
 
-    internal static string FormatArt(DateTime utc)
+    public static string FormatArt(DateTime utc)
     {
         var utcTime = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         var local = TimeZoneInfo.ConvertTimeFromUtc(utcTime, Art);

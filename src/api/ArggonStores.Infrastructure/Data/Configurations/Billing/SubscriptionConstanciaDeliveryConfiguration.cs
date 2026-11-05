@@ -13,7 +13,7 @@ public sealed class SubscriptionConstanciaDeliveryConfiguration
         {
             t.HasCheckConstraint(
                 "CK_SubscriptionConstanciaDeliveries_Channel",
-                $"\"Channel\" IN ('{SubscriptionConstanciaDelivery.ChannelEmail}')");
+                $"\"Channel\" IN ('{SubscriptionConstanciaDelivery.ChannelEmail}','{SubscriptionConstanciaDelivery.ChannelMiSuscripcion}')");
             t.HasCheckConstraint(
                 "CK_SubscriptionConstanciaDeliveries_Outcome",
                 $"\"Outcome\" IN ('{SubscriptionConstanciaDelivery.OutcomeDelivered}','{SubscriptionConstanciaDelivery.OutcomeUnknown}','{SubscriptionConstanciaDelivery.OutcomeFailed}')");

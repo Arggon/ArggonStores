@@ -58,6 +58,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
     private readonly IStoreRepository _stores;
     private readonly IConstanciaTemplateRenderer _constanciaTemplate;
     private readonly IConstanciaDelivery _constanciaDelivery;
+    private readonly IConstanciaViewDelivery _constanciaViewDelivery;
     private readonly ISubscriptionBillingLedger _ledger;
     private readonly IPlatformMercadoPagoClient _platformMp;
     private readonly IStoreSubscriptionAccessCache _accessCache;
@@ -73,6 +74,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         IStoreRepository stores,
         IConstanciaTemplateRenderer constanciaTemplate,
         IConstanciaDelivery constanciaDelivery,
+        IConstanciaViewDelivery constanciaViewDelivery,
         ISubscriptionBillingLedger ledger,
         IPlatformMercadoPagoClient platformMp,
         IStoreSubscriptionAccessCache accessCache,
@@ -87,6 +89,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         _stores = stores;
         _constanciaTemplate = constanciaTemplate;
         _constanciaDelivery = constanciaDelivery;
+        _constanciaViewDelivery = constanciaViewDelivery;
         _ledger = ledger;
         _platformMp = platformMp;
         _accessCache = accessCache;
@@ -385,6 +388,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             StoreName = storeName,
             Kind = kind,
             RequestedAtUtc = now,
+
+            IssuedAtUtc = now,
             DecidedAtUtc = decidedForTemplate,
             EffectiveAtUtc = effectiveForTemplate,
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
@@ -410,6 +415,23 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _accessCache.Invalidate(storeId);
+
+        // #1207: when ConstanciaViewEnabled, record Mi suscripción Delivered (clears 72h sweep).
+        // Independent of ConstanciaEmailDeliveryEnabled / acuse email.
+        try
+        {
+            await _constanciaViewDelivery.MarkAvailableAsync(constancia, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(
+                ex,
+                "Constancia view delivery failed after cancel commit store={StoreId} kind={Kind} tramiteLen={TramiteLen} constanciaId={ConstanciaId}",
+                storeId,
+                kind,
+                tramiteId.Length,
+                constancia.Id);
+        }
 
         // L4: baja/constancia already committed — delivery failures must not fail the user response.
         try

@@ -1,11 +1,12 @@
 using System.Globalization;
-using System.Text;
 
 namespace ArggonStores.Domain.Billing;
 
 /// <summary>
 /// Shared store-name scrubber for evidentiary documents (constancia body, #1180 Legal renderer).
-/// Strips CR/LF/NUL/controls and Unicode line/paragraph separators (U+2028/U+2029).
+/// Strips CR/LF/NUL/controls, Unicode line/paragraph separators (U+2028/U+2029),
+/// and markdown link/emphasis metacharacters <c>[]()*</c> so a forged name cannot
+/// become a live <c>&lt;a href&gt;</c> after <c>MarkdownLiteToHtml</c> (Security #1215 P2).
 /// </summary>
 public static class StoreNameSanitizer
 {
@@ -31,6 +32,9 @@ public static class StoreNameSanitizer
                 continue;
             var category = CharUnicodeInfo.GetUnicodeCategory(ch);
             if (category is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                continue;
+            // Neutralize markdown link/emphasis so "[x](javascript:...)" cannot form a link.
+            if (ch is '[' or ']' or '(' or ')' or '*')
                 continue;
             buffer[n++] = ch;
         }

@@ -34,6 +34,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         {
             SubscriptionsEnabled = false,
             SelfServiceCancelEnabled = false,
+            ConstanciaViewEnabled = false,
             Plans = Array.Empty<SubscriptionPlanDto>(),
         };
     }
@@ -85,6 +86,58 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         catch
         {
             return new SubscriptionActionResultDto { Ok = false, Message = GenericFailureMessage };
+        }
+    }
+
+
+    public async Task<IReadOnlyList<SubscriptionConstanciaSummaryDto>> ListConstanciasAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var rows = await api.GetAsync<List<SubscriptionConstanciaSummaryDto>>(
+                "/api/billing/subscription/constancias", ct);
+            return rows ?? (IReadOnlyList<SubscriptionConstanciaSummaryDto>)Array.Empty<SubscriptionConstanciaSummaryDto>();
+        }
+        catch (ApiException ex) when (ex.StatusCode is 404 or 403)
+        {
+            // Flag off / forbidden → empty list (section still gated by catalog flag).
+            return Array.Empty<SubscriptionConstanciaSummaryDto>();
+        }
+        // Network / 5xx: rethrow so the page shows an error instead of empty-state copy (Designer P2).
+    }
+
+    public async Task<SubscriptionConstanciaDetailDto?> GetConstanciaAsync(Guid id, CancellationToken ct = default)
+    {
+        try
+        {
+            return await api.GetAsync<SubscriptionConstanciaDetailDto>(
+                $"/api/billing/subscription/constancias/{id:D}", ct);
+        }
+        catch (ApiException ex) when (ex.StatusCode is 404 or 403)
+        {
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<(byte[] Bytes, string FileName, string ContentType)?> DownloadConstanciaAsync(
+        Guid id, CancellationToken ct = default)
+    {
+        try
+        {
+            var bytes = await api.GetRawAsync($"/api/billing/subscription/constancias/{id:D}/download", ct);
+            return (bytes, $"constancia-{id:N}.pdf", "application/pdf");
+        }
+        catch (ApiException ex) when (ex.StatusCode is 404 or 403)
+        {
+            return null;
+        }
+        catch
+        {
+            return null;
         }
     }
 

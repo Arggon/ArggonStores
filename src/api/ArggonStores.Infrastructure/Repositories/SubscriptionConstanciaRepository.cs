@@ -30,6 +30,26 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.TramiteId == tramiteId, cancellationToken);
 
+    public async Task<IReadOnlyList<SubscriptionConstancia>> ListByStoreIdAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.SubscriptionConstancias
+            .AsNoTracking()
+            .Where(c => c.StoreId == storeId)
+            .OrderByDescending(c => c.CreatedAt)
+            .ThenByDescending(c => c.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<SubscriptionConstancia?> FindByIdForStoreAsync(
+        Guid id,
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        _db.SubscriptionConstancias
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId, cancellationToken);
+
     public async Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
         DateTime nowUtc,
         Guid? afterId,

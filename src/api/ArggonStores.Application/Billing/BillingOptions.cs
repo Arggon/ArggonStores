@@ -48,6 +48,23 @@ public sealed class BillingOptions
     public bool AcuseEmailDeliveryEnabled { get; set; }
 
     /// <summary>
+    /// When false (default), Mi suscripción hides constancia list/download and the
+    /// read APIs return 404. When true, a store can see and download its own
+    /// tenant-scoped constancias (read-only). Recording a Delivered delivery row
+    /// with Channel=<c>Mi suscripción</c> clears the 72h overdue sweep without
+    /// sending email. Independent of <see cref="ConstanciaEmailDeliveryEnabled"/>
+    /// (email path stays blocked by #1184 / counsel). Prod stays off until Legal
+    /// re-check (#1207).
+    /// <para>
+    /// <b>Sticky:</b> once this flag is turned on in an environment, it must never
+    /// be turned off again (see <c>docs/runbooks/constancia-mi-suscripcion.md</c>).
+    /// Turning it off would leave Delivered Mi suscripción rows while the view is
+    /// unavailable.
+    /// </para>
+    /// </summary>
+    public bool ConstanciaViewEnabled { get; set; }
+
+    /// <summary>
     /// Public web origin for deep links in acuse email (e.g. https://app.example.com).
     /// When empty, Mi suscripción links use a root-relative path only.
     /// </summary>

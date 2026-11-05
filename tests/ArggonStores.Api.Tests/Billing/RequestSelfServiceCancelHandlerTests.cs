@@ -40,6 +40,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             ledger,
             platformMp,
             accessCache,
@@ -395,6 +396,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new PlaceholderConstanciaTemplateRenderer(),
             delivery.Object,
+            new NoOpConstanciaViewDelivery(),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             fakeMp,
             cache.Object,
@@ -453,6 +455,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new LegalConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             cache.Object,
@@ -528,6 +531,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new LegalConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             ledger.Object,
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
             cache.Object,
@@ -544,9 +548,10 @@ public class RequestSelfServiceCancelHandlerTests
         Assert.True(charge.RefundPending);
         Assert.NotNull(savedConstancia);
         Assert.Contains(
-            "La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder verla en Mi suscripción.",
+            "vas a poder consultarla en Mi suscripción con el código **",
             savedConstancia!.ContentBody,
             StringComparison.Ordinal);
+        Assert.Contains(savedConstancia.TramiteId, savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.Contains("| Trámite efectivizado | Pendiente de resolución |", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("quedó asentada el", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("Pendiente de resolución (hora Argentina)", savedConstancia.ContentBody, StringComparison.Ordinal);

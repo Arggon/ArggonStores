@@ -17,6 +17,9 @@ public sealed class SubscriptionConstanciaDelivery : ITenantScoped
 
     public const string ChannelEmail = SubscriptionConstancia.ChannelEmail;
 
+    /// <summary>In-app Mi suscripción view (#1207) — clears the 72h Constancia sweep without email.</summary>
+    public const string ChannelMiSuscripcion = SubscriptionConstancia.ChannelMiSuscripcion;
+
     public const string OutcomeDelivered = "Delivered";
     public const string OutcomeUnknown = "Unknown";
     public const string OutcomeFailed = "Failed";
@@ -24,7 +27,7 @@ public sealed class SubscriptionConstanciaDelivery : ITenantScoped
     /// <summary>Click-path acuse (Disp. 954 art. 5) — not art. 10 ter.</summary>
     public const string MessageTypeAcuse = "Acuse";
 
-    /// <summary>Art. 10 ter constancia email (72h SLA).</summary>
+    /// <summary>Art. 10 ter constancia (72h SLA) — email or Mi suscripción view.</summary>
     public const string MessageTypeConstancia = "Constancia";
 
     private SubscriptionConstanciaDelivery()
