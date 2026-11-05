@@ -127,6 +127,7 @@ public class OrdersAttentionPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
 
         var banner = cut.Find("[data-testid='order-attention-banner']");
         // Designer P3-2: static content, no live role announced over the dialog name.
@@ -194,8 +195,16 @@ public class OrdersAttentionPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
         Assert.NotNull(cut.Find("[data-testid='order-attention-banner']"));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-payment-111']"));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-payment-222']"));
         Assert.Empty(cut.FindAll("[data-testid='order-attention-resolve']"));
         Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
+
+        // The banner must not instruct the manager to use the hidden controls.
+        var banner = cut.Find("[data-testid='order-attention-banner']").TextContent;
+        Assert.Contains("modo restringido", banner);
+        Assert.DoesNotContain("elegí qué reponer", banner);
+        Assert.DoesNotContain("Marcar como resuelto", banner);
         _orderService.Verify(s => s.ResolveAttentionAsync(
             It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
             It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -759,6 +768,7 @@ public class OrdersAttentionPageTest : BunitContext
         };
         SetupList(flagged);
         IReadOnlyList<PartialRefundStockRestoreLine>? captured = null;
+
         _orderService
             .Setup(s => s.ResolveAttentionAsync(
                 flagged.Id,
@@ -774,6 +784,8 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
+        // Allowed path: the banner still teaches the visible stock picker.
+        cut.WaitForAssertion(() => Assert.Contains("elegí qué reponer", cut.Markup));
         Assert.NotNull(cut.Find("[data-testid='order-partial-refund-stock-picker']"));
         Assert.Contains("¿Qué mercadería te devolvieron?", cut.Find("[data-testid='order-partial-refund-stock-picker']").TextContent);
         var qty = cut.Find($"[data-testid='order-partial-refund-qty-{itemId}']");

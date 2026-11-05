@@ -398,7 +398,7 @@
                            ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
                            break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
                         <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
-                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status)</p>
+                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status, CanMutateCatalog)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
                                 <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>

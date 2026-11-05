@@ -37,6 +37,8 @@ public class CustomersPageTest : BunitContext
         _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var cut = Render<Customers>();
         cut.WaitForAssertion(() => Assert.Contains("Todavía no tenés clientes", cut.Markup));
+        // Allowed stores still get the invitation to the visible create button.
+        Assert.Contains("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
     }
 
     [Fact]

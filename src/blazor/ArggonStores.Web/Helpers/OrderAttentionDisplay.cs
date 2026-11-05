@@ -82,7 +82,7 @@ public static class OrderAttentionDisplay
     /// moved to «Reembolsado»; Paid, Fulfilled, Cancelled and any other status get copy
     /// that never claims a status change.
     /// </summary>
-    public static string GetBannerMessage(string? reason, string? status = null)
+    public static string GetBannerMessage(string? reason, string? status = null, bool canMutateCatalog = true)
     {
         var normalizedReason = reason?.Trim().ToLowerInvariant();
         if (normalizedReason is "refunded" or "chargedback")
@@ -90,7 +90,7 @@ public static class OrderAttentionDisplay
             return GetReversalBannerMessage(normalizedReason == "chargedback", status?.Trim().ToLowerInvariant());
         }
 
-        return GetDefaultBannerMessage(normalizedReason);
+        return GetDefaultBannerMessage(normalizedReason, canMutateCatalog);
     }
 
     // Designer copy (#896 VERDICT): status labels in «…» after "en" so the gender of
@@ -117,11 +117,15 @@ public static class OrderAttentionDisplay
         return $"{what} {rest}";
     }
 
-    private static string GetDefaultBannerMessage(string? reason) => reason switch
+    private static string GetDefaultBannerMessage(string? reason, bool canMutateCatalog = true) => reason switch
     {
         "refundrequired" => "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.",
         "doublecharge" => "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago.",
         "inmediation" => "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago.",
+        "partialrefund" when !canMutateCatalog =>
+            // 973 S2b follow-up: the resolve button + stock picker are hidden in read-only
+            // states, so the banner must not instruct the manager to use them.
+            "Reembolso parcial en Mercado Pago: la mercadería devuelta se podrá reponer cuando la tienda salga del modo restringido y marques la alerta como resuelta.",
         "partialrefund" => "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock.",
         _ => "Este pedido necesita tu atención."
     };
