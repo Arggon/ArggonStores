@@ -39,3 +39,10 @@ Billing:SelfServiceCancelEnabled stays OFF until all four close. R3 and the QA 9
 - #1045 verified-email claim
 - #930/#838 stale e2e tests
 - 974 reconcile worker must call `UnknownReconcileXmlGuard.RecordConsult` from #1211
+
+## CI update (2026-11-05 ~07:44 ART)
+
+- Dev @ `ce60793d` (#1180+#1202): ADO **1211 succeeded**.
+- PR #1211: ADO **1214** in progress (ci green; e2e running) at head reported as `b1f6b1dc` — re-check exact SHA before gates.
+- PR #1205: ADO 1215 canceled; **1216** queued — wait for green, Reviewer only.
+- ACS pass 1 still waits on Gonzalo what-if/create + domainVerificationRecords (DevOps idle).
