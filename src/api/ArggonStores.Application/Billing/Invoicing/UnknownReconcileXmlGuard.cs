@@ -1,4 +1,5 @@
 using System.Xml;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Fiscal;
 using Microsoft.Extensions.Logging;
@@ -9,8 +10,10 @@ namespace ArggonStores.Application.Billing.Invoicing;
 /// #974 Reviewer L-c / L3 — safe XML gate for the Unknown reconcile path.
 /// Catches non-XML / truncated ARCA bodies without crashing the loop; never logs the raw body.
 /// Residual Token/Sign credentials still fail closed (exception propagates).
-/// Call site today: domain <c>RecordFeCompConsultar</c> (keeps prior good XML on soft-fail).
-/// Worker (task-974-worker) MUST call <see cref="SanitizeOrKeepPrevious"/> before persisting consult XML.
+/// The reconcile worker (task-974-worker) MUST record every FECompConsultar response through
+/// <see cref="RecordConsult(PlatformSubscriptionInvoice, string?, ILogger, DateTime)"/> /
+/// <see cref="RecordConsult(PlatformSubscriptionCreditNote, string?, ILogger, DateTime)"/>, which run
+/// <see cref="SanitizeOrKeepPrevious"/> with the entity's current XML (#1186).
 /// </summary>
 public static class UnknownReconcileXmlGuard
 {
@@ -57,10 +60,34 @@ public static class UnknownReconcileXmlGuard
         }
     }
 
-    /// <summary>Backward-compatible alias; prefers null over previous (prefer <see cref="SanitizeOrKeepPrevious"/>).</summary>
-    public static Result SanitizeOrRecordFailure(
+    /// <summary>
+    /// Worker entry point for an invoice FECompConsultar response (#1186): sanitizes through
+    /// <see cref="SanitizeOrKeepPrevious"/> with the invoice's current <c>LastConsultResponseXml</c>,
+    /// then records the consult. Malformed/DTD/PI input keeps the previous XML and returns
+    /// <see cref="PlatformSubscriptionInvoiceAttemptReason.WsfeUnparseable"/>.
+    /// </summary>
+    public static Result RecordConsult(
+        PlatformSubscriptionInvoice invoice,
         string? rawBody,
         ILogger logger,
-        string context)
-        => SanitizeOrKeepPrevious(rawBody, previousXml: null, logger, context);
+        DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        var result = SanitizeOrKeepPrevious(rawBody, invoice.LastConsultResponseXml, logger, $"invoice:{invoice.Id}");
+        invoice.RecordFeCompConsultar(result.SanitizedXml, utcNow);
+        return result;
+    }
+
+    /// <summary>Credit-note counterpart of <see cref="RecordConsult(PlatformSubscriptionInvoice, string?, ILogger, DateTime)"/>.</summary>
+    public static Result RecordConsult(
+        PlatformSubscriptionCreditNote creditNote,
+        string? rawBody,
+        ILogger logger,
+        DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(creditNote);
+        var result = SanitizeOrKeepPrevious(rawBody, creditNote.LastConsultResponseXml, logger, $"credit-note:{creditNote.Id}");
+        creditNote.RecordFeCompConsultar(result.SanitizedXml, utcNow);
+        return result;
+    }
 }
