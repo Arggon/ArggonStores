@@ -1,19 +1,20 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off) and #973 S2a (#1222) + S2b (#1224) are on `dev`; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-973-s2c-bunit-access-ui`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off) and the #973 Slice 2 follow-ups S2a (#1222), S2b (#1224), S2c (#1226) + the S2b settings/details/dashboard follow-up (#1227) are on `dev`; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-973-s2b-followup-ops-mutate-surfaces`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-973-s2c-bunit-access-ui`** (Engineer, p0; Designer reviews) — dedicated bUnit `T_ui_*` suite over the shipped access UI: T-ui-1 for **ReadOnly** and **BillingOnly** banner states (only Suspended exists today), T-ui-2 for the **POS link hidden when `!CanCreatePosSale`**, assertions over S2b's mutate-hide (already covered by named S2b tests — extend rather than duplicate), and the Designer-requested wording fix in `design-973-slice-2-access-enforcement.md` §9.5 (“hide or make inert”, not “disable”). **todo, unblocked, flags stay off** — claim before starting.
-- Follow-on / parallel p0: `task-973-s2b-followup-mutate-surfaces` — StoreSettings/StoreDetails save, Dashboard “Reabastecer”, read-only copy, denied `?productId=` test (required by the S2b Designer gate).
+- **`task-973-s2b-followup-ops-mutate-surfaces`** (Engineer, p0; Designer reviews) — remaining ops write affordances in read-only states: Customers create/edit/delete + modal save/delete, Orders status actions (“Marcar como Pagado” / “Completar” / “Cancelar”), SalesHistory “Anular” (`PosSale`); plus the decision on wiring `IStoreAccessState.Invalidate` on 403. **todo, unblocked, flags stay off** — claim before starting.
+- Follow-on / parallel: none open — `task-973-s2b-followup-mutate-surfaces` (#1227) is done; S2a/S2b/S2c are done.
 - **Not next:** flag-on items below are **DEFERRED**; #974's remaining slices are gated on contador/homologación credentials; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
 
-## #973 Slice 2 follow-ups (post-#1222 / #1224)
+## #973 Slice 2 follow-ups (post-#1224 / #1226 / #1227)
 
-- `task-973-s2a-pos-redirect`: **DONE** via [#1222](https://github.com/Arggon/ArggonStores/pull/1222) — head `cff90ffb`, merge `a1e65759`. `!CanCreatePosSale` on `/pos` → `inventory/subscription` (`replace: true`, es-AR “Te estamos llevando a Facturación…” copy), scoped to the POS home only (`IsPosHomeRoute`); `/`, `/not-found`, `/inventory/reports` and `/pos/foo` not yanked. Designer PASS @ `8f7c6ced`; Reviewer blocking (PosLayout-wide redirect) fixed @ `973d3888`, `LocationChanged` dispose-race guard @ `cff90ffb`; QA PASS @ `973d3888` (ADO 1242) and @ `cff90ffb` (ADO 1243). Flags untouched.
-- `task-973-s2b-nav-mutate-hide`: **DONE** via [#1224](https://github.com/Arggon/ArggonStores/pull/1224) — head `a3e01d19`, merge `5c81bc09`. Inventory page hides create/category/edit triggers and price/stock editors when `!CanMutateCatalog`, keeps values readable; openers + `?productId=` restock deep-link guarded. Gates: Reviewer PASS, QA PASS (Web 2614/2614, targeted 39/39 + 44/44, format green), Designer PASS; CI ADO 1248 green (ci + css-bundle + e2e). Flags untouched.
-- `task-973-s2c-bunit-access-ui`: **next coding task** (above) — S2a/S2b behavior tests exist; dedicated ReadOnly/BillingOnly T-ui-1, denied-POS-link T-ui-2 and §9.5 wording remain.
-- `task-973-s2b-followup-mutate-surfaces` (p0, new): StoreSettings/StoreDetails Save, Dashboard “Reabastecer”, read-only copy, denied deep-link test, save/delete-time guards (Reviewer/Designer follow-ups from #1224).
+- `task-973-s2a-pos-redirect`: **DONE** via [#1222](https://github.com/Arggon/ArggonStores/pull/1222) — head `cff90ffb`, merge `a1e65759`. `/pos` deny redirect → `inventory/subscription`, scoped to the POS home. Designer/QA PASS; flags untouched.
+- `task-973-s2b-nav-mutate-hide`: **DONE** via [#1224](https://github.com/Arggon/ArggonStores/pull/1224) — head `a3e01d19`, merge `5c81bc09`. Inventory catalog mutate controls gated; Reviewer/QA/Designer PASS; ADO 1248 green.
+- `task-973-s2c-bunit-access-ui`: **DONE** via [#1226](https://github.com/Arggon/ArggonStores/pull/1226) — head `ebd4362a`, merge `2126f5de`. T-ui-1 ReadOnly/BillingOnly + T-ui-2 denied-POS tests; S2b tests renamed `T_ui_s2b_*`; design §9.3/module-map/PastDue/§10 wording aligned. Reviewer/QA/Designer PASS; ADO 1253 green (`ci` 5m51s + `e2e` 7m49s).
+- `task-973-s2b-followup-mutate-surfaces`: **DONE** via [#1227](https://github.com/Arggon/ArggonStores/pull/1227) — head `7dd61bb3`, merge `8ba9a3ec`. Read-only UX beyond Inventory: StoreSettings/StoreDetails forms inert + save hidden (read-only notes; OAuth kept as recovery), Dashboard “Reabastecer” hidden, Inventory copy neutralized, delete guards; Reviewer/QA/Designer PASS (Design gate two rounds).
+- `task-973-s2b-followup-ops-mutate-surfaces`: **next coding task** (above) — Customers/Orders/SalesHistory writes + `Invalidate`-on-403 decision.
 - `task-973-pd4-pastdue-reminders`: still blocked on #1005 ACS sends.
 
 ## R3 blockers (from Legal's B3 FAIL at dev ce60793d, #745 comment 6647544795)
@@ -46,6 +47,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - #1221 (board remaining-work refresh-4): **merged** into `dev` at `099278db` (head `4d430e30`).
 - #1222 (#973 S2a POS deny redirect): **merged** into `dev` at `a1e65759` (head `cff90ffb`). Flags untouched — no code flags, ACS or prod changes.
 - #1224 (#973 S2b catalog mutate-hide): **merged** into `dev` at `5c81bc09` (head `a3e01d19`). Reviewer + QA + Designer PASS; ADO 1248 green (ci + css-bundle + e2e). Flags untouched.
+- #1226 (#973 S2c T-ui suite + design wording): **merged** into `dev` at `2126f5de` (head `ebd4362a`). Reviewer + QA + Designer PASS; ADO 1253 green (ci + css-bundle + e2e). Tests/docs only.
+- #1227 (#973 S2b follow-up mutate surfaces): **merged** into `dev` at `8ba9a3ec` (head `7dd61bb3`). Reviewer + QA + Designer PASS (Design gate two rounds: inert forms + recovery copy); ADO 1257 green. Flags untouched.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -57,8 +60,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
 
-- task-973-s2c (NEXT — see “Next coding task”)
-- task-973-s2b-followup-mutate-surfaces (p0 follow-up from the S2b Designer gate)
+- task-973-s2b-followup-ops-mutate-surfaces (NEXT — see “Next coding task”)
+- ~~task-973-s2c~~ **done** via #1226; ~~task-973-s2b-followup-mutate-surfaces~~ **done** via #1227
 - ~~#1191 gating (head e7534e2d, build 1171 green)~~ **done** — PR #1191 merged `4e8ed794` (2026-11-04); no gate needed.
 - #1188 drop redundant index (`task-1188-drop-redundant-attempts-invoiceid-index`, Data p3)
 - #1189 store-scoped purge (`task-1189-cn-attempts-purge-store-guard`, Data p2)
@@ -104,3 +107,14 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - Issue states: #973, #745, #1184, #1219 **OPEN**; #1210, #1220, #1206, #1207, #1208 **CLOSED** (verified earlier today).
 - All flags stay **OFF**; flag-on items remain deferred.
 - **Tracker hazard:** `arggon update` on a leaf carrying `issue: 973` auto-closes the umbrella GitHub issue (#973) via `x-github.issue-roundtrip: true`; it happened on the S2b flip (reopened by hand, roundtrip comment deleted) and will happen again on the S2c flip. Filed `bug-arg-issue-roundtrip-closes-umbrella` (p2) — apply the reopen/delete workaround until fixed.
+
+## Status update (2026-11-05 ~20:05 ART)
+
+- Dev @ `8ba9a3ec` (includes #1226 S2c and #1227 S2b follow-up; #1223 refresh-5 and #1225 refresh-6 merged earlier as `f161964a` / `dd2b05a5`).
+- #973 S2c **DONE**: Reviewer PASS, QA PASS (Web 2620/2620 at #1227 head; 2617 at S2c head), Designer PASS (after §9.3/§10 fix); ADO 1253 green.
+- #973 S2b follow-up **DONE**: forms inert in read-only, settings/details/dashboard/inventory surfaces covered; Reviewer PASS, QA PASS (build 0 errors, 2620/2620, targeted 103/103, format green), Designer PASS (final at `7dd61bb3`).
+- **Next coding task: `task-973-s2b-followup-ops-mutate-surfaces`** (above) — Customers/Orders/SalesHistory + `Invalidate` decision.
+- Issue states: #973, #745, #1184, #1219 **OPEN**; #1210, #1220, #1206, #1207, #1208 **CLOSED**.
+- All flags stay **OFF**; flag-on items remain deferred.
+- **Tracker hazard recurred and was reverted:** flipping `task-973-s2c` done auto-closed umbrella **#973** again (roundtrip comment “Resolved via tracker item …”), reopened + comment deleted. Workaround documented in `bug-arg-issue-roundtrip-closes-umbrella`; apply on the next #973 leaf flip.
+- Design docs aligned: `design-973-slice-plan.md` (inert nav + hidden POS shortcut), `design-973-slice-2-access-enforcement.md` (§9.2 Invalidate-unwired note, §9.3 inert nav + PastDue, §10 rows).
