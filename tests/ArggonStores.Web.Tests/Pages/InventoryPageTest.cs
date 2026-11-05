@@ -186,7 +186,7 @@ public class InventoryPageTest : BunitContext
     // ---- 973 S2b: catalog mutate controls follow the access capabilities ----
 
     [Fact]
-    public void ReadOnly_HidesProductCreateAndEditAffordances()
+    public void T_ui_s2b_ReadOnly_HidesProductCreateAndEditAffordances()
     {
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
         SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
@@ -208,7 +208,7 @@ public class InventoryPageTest : BunitContext
     }
 
     [Fact]
-    public void ReadOnly_PriceAndStockCellsHaveNoEditors()
+    public void T_ui_s2b_ReadOnly_PriceAndStockCellsHaveNoEditors()
     {
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
         SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
@@ -231,7 +231,7 @@ public class InventoryPageTest : BunitContext
     }
 
     [Fact]
-    public void CanMutateCatalog_ShowsProductCreateAndEditAffordances()
+    public void T_ui_s2b_CanMutateCatalog_ShowsProductCreateAndEditAffordances()
     {
         SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8));
 
