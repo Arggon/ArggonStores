@@ -639,6 +639,51 @@ BEGIN
         problems := problems || ARRAY['PUBLIC must not have CREATE on schema public'];
     END IF;
 
+    -- Security / Data L2 (c49328a8 follow-up): attempt tables must block UPDATE (append-only).
+    problems := problems || ARRAY(
+        SELECT format('BEFORE UPDATE append-only trigger missing or disabled on %s', t.tbl)
+        FROM unnest(ARRAY[
+            'PlatformSubscriptionInvoiceAttempts',
+            'PlatformSubscriptionCreditNoteAttempts'
+        ]) AS t(tbl)
+        WHERE to_regclass(format('public.%I', t.tbl)) IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2    -- BEFORE
+              AND (tg.tgtype & 16) = 16  -- UPDATE
+              AND (tg.tgtype & 1) = 1    -- FOR EACH ROW
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_attempt_block_update'
+        )
+    );
+
+    -- Security / Data L2: attempt tables must block TRUNCATE (append-only).
+    problems := problems || ARRAY(
+        SELECT format('BEFORE TRUNCATE append-only trigger missing or disabled on %s', t.tbl)
+        FROM unnest(ARRAY[
+            'PlatformSubscriptionInvoiceAttempts',
+            'PlatformSubscriptionCreditNoteAttempts'
+        ]) AS t(tbl)
+        WHERE to_regclass(format('public.%I', t.tbl)) IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_trigger tg
+            JOIN pg_proc p ON p.oid = tg.tgfoid
+            WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgenabled IN ('O', 'A')
+              AND (tg.tgtype & 2) = 2    -- BEFORE
+              AND (tg.tgtype & 32) = 32 -- TRUNCATE (statement)
+              AND p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'platform_subscription_attempt_block_truncate'
+        )
+    );
+
     -- #1187: CreatedXactId must be forced by an enabled BEFORE INSERT trigger on both attempt
     -- tables, so arggon_app cannot pre-seed a predicted xid that a later release would trust.
     problems := problems || ARRAY(

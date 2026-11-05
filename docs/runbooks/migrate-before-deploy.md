@@ -67,9 +67,35 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 ), 'member');
 ```
 
-After migrate, run `scripts/db/check-app-role.sql` as a **non-superuser** (or set
-`arggon.check_ci=1` only in Testcontainers). A superuser session without that GUC fails
-loudly on purpose.
+After migrate, run `scripts/db/check-app-role.sql` as a **non-superuser**. A pass **only
+counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
+Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
+exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
+fails loudly on purpose.
+
+## Attempt tables append-only + ART as-of (#1170 / #1202)
+
+Apply **after** the DEFINER ownership pin (#1196 / PR #1200). `CREATE OR REPLACE FUNCTION`
+for `platform_subscription_*_attempts_purge_expired` preserves the existing owner when the
+replacing role is the owner or a member of it; a replace attempted by a non-member is
+**refused** (fails safely) — it is not recreated under the wrong owner. The migrator must
+therefore be a **member of the mint-owner role** #1200 pins (or be that owner).
+
+**LegalHold (Security P3):** attempt `LegalHold` is set only at INSERT (`Attempt.Create(...)`).
+App grants are SELECT+INSERT; BEFORE UPDATE blocks every UPDATE (including LegalHold), and
+that block applies to SECURITY DEFINER callers too. There is no post-insert hold path in
+product yet — do **not** add a flip DEFINER alone. If Legal later needs to place a hold on
+an existing row, the PR must also add a **trigger exemption** (mirror how DEFINER purge is
+allowed to DELETE while UPDATE stays blocked), or redesign away from UPDATE.
+
+**Replica-mode bypass:** `SET session_replication_role = replica` disables user triggers
+(including the append-only BEFORE UPDATE / BEFORE TRUNCATE guards). That is a bootstrap /
+Testcontainers seeding tool only — never use it in app or migrator paths against prod data.
+The append-only contract assumes `session_replication_role = origin` (default).
+
+**p_as_of:** required (NULL → 22004); must be ≤ ART today (`America/Argentina/Buenos_Aires`);
+ART today is allowed. Flags stay off.
+
 
 ## Timeouts
 
