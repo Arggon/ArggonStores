@@ -52,7 +52,7 @@ public partial class Inventory
         var rate = FormatTaxRatePercent(product.TaxRate);
         var fix = CanMutateCatalog
             ? "Editá el producto para corregirla."
-            : "Corregila cuando se restaure la edición.";
+            : "No se puede corregir mientras la tienda esté en solo lectura.";
         return $"Tasa de impuesto inválida: {rate}%. {fix}";
     }
 

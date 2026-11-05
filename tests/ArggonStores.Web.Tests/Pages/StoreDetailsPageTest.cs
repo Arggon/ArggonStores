@@ -63,8 +63,17 @@ public class StoreDetailsPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("[data-testid='store-details-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
-        // The read view keeps the store data visible.
+        // The read view keeps the store data visible...
         Assert.Contains("Av. Siempreviva 742", cut.Markup);
+
+        // ...but the form is inert: no field accepts input that could never be saved.
+        Assert.True(cut.Find("#store-cuit").HasAttribute("disabled"));
+        Assert.True(cut.Find("#store-footer-message").HasAttribute("disabled"));
+        Assert.True(cut.Find("#store-iva-condition").HasAttribute("disabled"));
+        Assert.Single(cut.FindAll("[data-testid='store-details-readonly-note']"));
+        Assert.Contains("Solo lectura", cut.Find("[data-testid='store-details-readonly-note']").TextContent);
+        Assert.Contains("Datos generales de tu tienda", cut.Markup);
+        Assert.DoesNotContain("Editá los datos generales", cut.Markup);
     }
 
     [Fact]

@@ -420,6 +420,22 @@ public class InventoryPageTest : BunitContext
 
     // 973 S2b follow-up: the restock deep-link (?productId=) must not open the
     // stock editor in a read-only store — no silent half-opened editor.
+    // 973 S2b follow-up: the invalid-tax chip tooltip must not tell a read-only
+    // manager to open an editor that is gone.
+    [Fact]
+    public void T_ui_s2b_ReadOnly_TaxWarningTooltipDoesNotInviteEditing()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        // Stored percent outside 0..100 -> TaxRateSemantics flags it as invalid.
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 1000m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Contains("No se puede corregir mientras la tienda esté en solo lectura.", cut.Markup);
+        Assert.DoesNotContain("Editá el producto para corregirla.", cut.Markup);
+    }
+
     [Fact]
     public void T_ui_s2b_ReadOnly_TargetProductDeepLinkOpensNoStockEditor()
     {

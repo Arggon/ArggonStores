@@ -126,6 +126,8 @@ public partial class StoreDetails
 
     private async Task Save()
     {
+        if (!CanMutateCatalog) return;
+
         if (store == null || saving)
         {
             return;

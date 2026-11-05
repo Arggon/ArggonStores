@@ -92,6 +92,20 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='store-settings-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
+
+        // Inert form: switches/select disabled so nothing can be flipped into a
+        // silent no-save; the manual-credentials path (whose only commit was the
+        // hidden Save) is gone; a muted read-only line replaces the footer.
+        foreach (var id in new[] { "independent-approver-switch", "delivery-enabled-switch", "mercadopago-enabled-switch" })
+        {
+            Assert.True(cut.Find($"[data-testid='{id}']").HasAttribute("disabled"), $"{id} should be disabled");
+        }
+        Assert.True(cut.Find("#timezone-select").HasAttribute("disabled"));
+        Assert.Empty(cut.FindAll("[data-testid='mp-btn-manual']"));
+        Assert.Single(cut.FindAll("[data-testid='store-settings-readonly-note']"));
+        Assert.Contains("Solo lectura", cut.Find("[data-testid='store-settings-readonly-note']").TextContent);
+        Assert.Contains("Preferencias de gestión de tu tienda.", cut.Markup);
+        Assert.DoesNotContain("Configurá las preferencias", cut.Markup);
     }
 
     [Fact]

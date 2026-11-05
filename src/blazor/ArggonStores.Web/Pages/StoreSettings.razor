@@ -13,7 +13,7 @@
             <span class="material-symbols-outlined text-on-surface-variant shrink-0">settings</span>
             <div class="min-w-0 break-words">
                 <h1 lang="es" class="@@max-3xl:hyphens-auto text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la tienda</h1>
-                <p class="text-on-surface-variant">Configurá las preferencias de gestión de tu tienda.</p>
+                <p class="text-on-surface-variant">@(CanMutateCatalog ? "Configurá las preferencias de gestión de tu tienda." : "Preferencias de gestión de tu tienda.")</p>
             </div>
         </div>
     </div>
@@ -37,8 +37,9 @@
                         aria-label="Exigir aprobador independiente"
                         data-testid="independent-approver-switch"
                         aria-checked="@(settings.RequireIndependentApprover ? "true" : "false")"
-                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
-                        @onclick="ToggleRequireIndependentApprover">
+                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest disabled:opacity-50 disabled:cursor-not-allowed @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
+                        disabled="@(!CanMutateCatalog)"
+                            @onclick="ToggleRequireIndependentApprover">
                     <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.RequireIndependentApprover ? "translate-x-7" : "translate-x-1")"></span>
                 </button>
             </div>
@@ -53,8 +54,9 @@
                         aria-label="Ventas con envío a domicilio"
                         aria-checked="@(settings.DeliveryEnabled ? "true" : "false")"
                         data-testid="delivery-enabled-switch"
-                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.DeliveryEnabled ? "bg-primary" : "bg-surface-container-high")"
-                        @onclick="ToggleDeliveryEnabled">
+                        class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest disabled:opacity-50 disabled:cursor-not-allowed @(settings.DeliveryEnabled ? "bg-primary" : "bg-surface-container-high")"
+                        disabled="@(!CanMutateCatalog)"
+                            @onclick="ToggleDeliveryEnabled">
                     <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.DeliveryEnabled ? "translate-x-7" : "translate-x-1")"></span>
                 </button>
             </div>
@@ -74,6 +76,7 @@
                     <select id="timezone-select"
                             class="rounded-xl bg-surface-container-low px-4 py-3 text-base font-body focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent w-full @(GetFieldError(nameof(selectedTimezone)) is not null ? "ring-2 ring-error focus:ring-error" : "")"
                             value="@selectedTimezone"
+                            disabled="@(!CanMutateCatalog)"
                             @onchange="OnTimezoneChanged">
                         <option value="">Sin configurar (usar zona del navegador)</option>
                         @foreach (var option in TimezoneCatalog.Options)
@@ -123,7 +126,8 @@
                             data-testid="mercadopago-enabled-switch"
                             aria-invalid="@(string.IsNullOrEmpty(formError) ? null : "true")"
                             aria-describedby="@(string.IsNullOrEmpty(formError) ? null : MercadoPagoEnabledErrorId)"
-                            class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
+                            class="relative inline-flex shrink-0 h-8 w-14 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest disabled:opacity-50 disabled:cursor-not-allowed @(mercadoPagoEnabled ? "bg-primary" : "bg-surface-container-high")"
+                            disabled="@(!CanMutateCatalog)"
                             @onclick="ToggleMercadoPagoEnabled">
                         <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(mercadoPagoEnabled ? "translate-x-7" : "translate-x-1")"></span>
                     </button>
@@ -168,13 +172,16 @@
                         <span class="material-symbols-outlined text-[18px]">link</span>
                         <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-oauth-label">@(settings.MercadoPagoOAuthNeedsReAuthorization ? "Reautorizar cuenta Mercado Pago" : "Conectar cuenta Mercado Pago")</span>
                     </Button>
+                    @if (CanMutateCatalog)
+                    {
                     <Button Variant="secondary" OnClick="ToggleManualForm" class="w-full sm:w-auto max-w-full max-sm:px-2 whitespace-normal text-center [&>span]:min-w-0 [&>span]:max-w-full [&>span]:flex-col [&>span]:gap-1 sm:[&>span]:flex-row" data-testid="mp-btn-manual">
                         <span class="material-symbols-outlined text-[18px]">keyboard</span>
                         <span lang="es" class="min-w-0 break-words @@max-3xl:hyphens-auto" data-testid="mp-btn-manual-label">@(showManualForm ? "Ocultar ingreso manual" : "Ingresar credenciales manualmente")</span>
                     </Button>
+                    }
                 </div>
 
-                @if (showManualForm)
+                @if (showManualForm && CanMutateCatalog)
                 {
                     <div class="mt-6 rounded-2xl border border-outline-variant/30 p-5">
                         <h3 class="text-sm font-semibold text-on-surface">Credenciales manuales</h3>
@@ -273,6 +280,12 @@
                         <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
                     </Button>
                 </div>
+            }
+            else
+            {
+                <p class="px-4 sm:px-6 py-4 border-t border-outline-variant/20 text-sm text-on-surface-variant" data-testid="store-settings-readonly-note">
+                    Solo lectura: no podés guardar cambios mientras la tienda esté restringida. Para reactivar la edición, regularizá el pago o reconectá Mercado Pago.
+                </p>
             }
         </Card>
     }

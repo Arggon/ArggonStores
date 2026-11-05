@@ -151,12 +151,16 @@ public partial class StoreSettings
 
     private void OnTimezoneChanged(ChangeEventArgs e)
     {
+        if (!CanMutateCatalog) return;
+
         selectedTimezone = e.Value?.ToString();
         validationErrors.Remove(nameof(selectedTimezone));
     }
 
     private void ToggleRequireIndependentApprover()
     {
+        if (!CanMutateCatalog) return;
+
         if (settings != null)
         {
             settings = settings with { RequireIndependentApprover = !settings.RequireIndependentApprover };
@@ -165,6 +169,8 @@ public partial class StoreSettings
 
     private void ToggleDeliveryEnabled()
     {
+        if (!CanMutateCatalog) return;
+
         if (settings != null)
         {
             settings = settings with { DeliveryEnabled = !settings.DeliveryEnabled };
@@ -174,22 +180,38 @@ public partial class StoreSettings
 
     private void ToggleMercadoPagoEnabled()
     {
+        if (!CanMutateCatalog) return;
+
         mercadoPagoEnabled = !mercadoPagoEnabled;
         formError = null;
     }
 
     private void ToggleManualForm()
     {
+        if (!CanMutateCatalog) return;
+
         showManualForm = !showManualForm;
         validationErrors.Clear();
         formError = null;
     }
 
-    private void OnManualAccessTokenChanged(string value) => manualAccessToken = value;
+    private void OnManualAccessTokenChanged(string value)
+    {
+        if (!CanMutateCatalog) return;
+        manualAccessToken = value;
+    }
 
-    private void OnManualPublicKeyChanged(string value) => manualPublicKey = value;
+    private void OnManualPublicKeyChanged(string value)
+    {
+        if (!CanMutateCatalog) return;
+        manualPublicKey = value;
+    }
 
-    private void OnManualModeChanged(ChangeEventArgs e) => manualMode = e.Value?.ToString();
+    private void OnManualModeChanged(ChangeEventArgs e)
+    {
+        if (!CanMutateCatalog) return;
+        manualMode = e.Value?.ToString();
+    }
 
     private async Task ConnectMercadoPagoAccountAsync()
     {
@@ -228,6 +250,7 @@ public partial class StoreSettings
 
     private async Task Save()
     {
+        if (!CanMutateCatalog) return;
         if (settings == null)
         {
             return;
