@@ -92,9 +92,11 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default)
     {
-        // QA MEDIUM / Reviewer L-1: pick newest row per (StoreId, baseKey) in SQL first, then
-        // drop bases whose newest is retries-exhausted, then LIMIT. Otherwise older Failed
-        // rows of exhausted keys fill the take budget and starve live retries.
+        // QA MEDIUM r5/r6 / Reviewer L-1: DISTINCT ON newest per (StoreId, baseKey) across ALL
+        // statuses, then keep only bases whose newest row is Failed and not terminal
+        // (retries-exhausted / no-email), then LIMIT. Scoping DISTINCT to Failed alone left
+        // recovered (Succeeded retry) and Unknown-newest bases crowding out live retries via
+        // their leftover Failed first attempts.
         // notBeforeUtc reserved for callers (window/cap enforced on the delivery path).
         _ = notBeforeUtc;
         if (take <= 0)
@@ -113,14 +115,14 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
                            "Status", "ProviderMessageId", "ErrorCode", "CreatedAt", "UpdatedAt"
                     FROM "EmailSendRecords"
                     WHERE "MessageType" = {messageType}
-                      AND "Status" = {EmailSendRecord.StatusFailed}
-                      AND ("ErrorCode" IS NULL OR "ErrorCode" <> {noEmail})
                     ORDER BY "StoreId",
                              regexp_replace("IdempotencyKey", ':retry-[0-9]+$', ''),
                              "CreatedAt" DESC,
                              "Id" DESC
                 ) e
-                WHERE e."ErrorCode" IS DISTINCT FROM {retriesExhausted}
+                WHERE e."Status" = {EmailSendRecord.StatusFailed}
+                  AND (e."ErrorCode" IS NULL OR e."ErrorCode" <> {noEmail})
+                  AND e."ErrorCode" IS DISTINCT FROM {retriesExhausted}
                 ORDER BY e."CreatedAt" DESC, e."Id" DESC
                 LIMIT {take}
                 """)
