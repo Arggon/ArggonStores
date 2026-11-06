@@ -315,6 +315,108 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     [Fact]
+    public async Task AppLogin_CannotUpdateMoneyCriticalColumns_OnSubscriptionCharges()
+    {
+        // #1219 follow-up: the money-path ledger is column-scoped. Only the refund/NC flags and the
+        // row timestamp are writable; money/identity/status columns are denied.
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionCharges\";") >= 0);
+
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionCharges"', 'UPDATE');"""));
+        foreach (var col in new[] { "RefundPending", "NcPending", "UpdatedAt" })
+        {
+            Assert.True(await ScalarAsync<bool>(app,
+                $"""SELECT has_column_privilege(current_user, 'public."SubscriptionCharges"', '{col}', 'UPDATE');"""),
+                $"expected UPDATE grant on {col}");
+        }
+        foreach (var col in new[]
+                 {
+                     "Id", "StoreId", "StoreSubscriptionId", "PlanId", "AmountArs", "Currency",
+                     "ProviderPaymentId", "Status", "Gmv90Ars", "WindowStart", "WindowEnd", "CreatedAt",
+                 })
+        {
+            Assert.False(await ScalarAsync<bool>(app,
+                $"""SELECT has_column_privilege(current_user, 'public."SubscriptionCharges"', '{col}', 'UPDATE');"""),
+                $"UPDATE must be denied on {col}");
+        }
+
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionCharges" SET "AmountArs" = "AmountArs" WHERE false;""");
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionCharges" SET "Status" = "Status" WHERE false;""");
+        await AssertDeniedAsync(app, """DELETE FROM "SubscriptionCharges" WHERE false;""");
+        await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionCharges\";");
+        // Legal state-machine path stays writable (no rows matched).
+        await ExecAsync(app,
+            """UPDATE "SubscriptionCharges" SET "RefundPending" = "RefundPending", "NcPending" = "NcPending", "UpdatedAt" = "UpdatedAt" WHERE false;""");
+    }
+
+    [Fact]
+    public async Task OwnershipCheck_Fails_WhenTableLevelUpdateGranted_OnSubscriptionCharges()
+    {
+        // #1219 follow-up: the drift gate must fail closed if table-level UPDATE is re-granted.
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecCheckAppRoleAsync(owner, script);
+        try
+        {
+            await ExecAsync(owner, """GRANT UPDATE ON TABLE public."SubscriptionCharges" TO arggon_app;""");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("has table-level UPDATE on SubscriptionCharges", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, """REVOKE UPDATE ON TABLE public."SubscriptionCharges" FROM arggon_app;""");
+            await ExecAsync(owner, """GRANT UPDATE ("RefundPending", "NcPending", "UpdatedAt") ON TABLE public."SubscriptionCharges" TO arggon_app;""");
+        }
+    }
+
+    [Fact]
+    public async Task OwnershipCheck_Fails_WhenDeniedChargeColumnUpdateGranted()
+    {
+        // #1219 follow-up: fail-closed allowlist — any future column granted UPDATE must fail the gate.
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecCheckAppRoleAsync(owner, script);
+        try
+        {
+            await ExecAsync(owner, """GRANT UPDATE ("AmountArs") ON TABLE public."SubscriptionCharges" TO arggon_app;""");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("has UPDATE on SubscriptionCharges.AmountArs", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, """REVOKE UPDATE ("AmountArs") ON TABLE public."SubscriptionCharges" FROM arggon_app;""");
+        }
+    }
+
+    [Fact]
+    public async Task OwnershipCheck_Fails_WhenMoneyPathTriggerDisabled()
+    {
+        // #1219 follow-up: a dropped/disabled freeze or insert guard must fail the drift gate.
+        await EnsureAppLoginAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
+        await owner.OpenAsync();
+        await ExecCheckAppRoleAsync(owner, script);
+        try
+        {
+            await ExecAsync(owner, """ALTER TABLE public."SubscriptionCharges" DISABLE TRIGGER trg_subscription_charge_freeze_columns;""");
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
+            Assert.Contains("trg_subscription_charge_freeze_columns", ex.MessageText, StringComparison.Ordinal);
+            Assert.Contains("missing or disabled", ex.MessageText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await ExecAsync(owner, """ALTER TABLE public."SubscriptionCharges" ENABLE TRIGGER trg_subscription_charge_freeze_columns;""");
+        }
+    }
+
+    [Fact]
     public async Task AppLogin_BillingTables_PlansSelectOnly_AndNoDeleteOnLedger()
     {
         // Data N4 / S1: plans SELECT-only; subscriptions/charges/hooks SIU (no DELETE).

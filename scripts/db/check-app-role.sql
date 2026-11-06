@@ -204,6 +204,52 @@ BEGIN
           AND NOT has_column_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', x.col, 'UPDATE')
     );
 
+    -- #1219 follow-up / #1231 Security-Data gate: SubscriptionCharges is the money-path ledger.
+    -- App may only UPDATE RefundPending / NcPending / UpdatedAt; every other column is denied
+    -- (fail-closed: a future money/identity column granted UPDATE fails the drift gate).
+    problems := problems || ARRAY(
+        SELECT format('%I has table-level UPDATE on SubscriptionCharges', 'arggon_app')
+        WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
+          AND has_table_privilege('arggon_app', 'public."SubscriptionCharges"', 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionCharges.%s (must be denied)', c.column_name)
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public' AND c.table_name = 'SubscriptionCharges'
+          AND c.column_name NOT IN ('RefundPending', 'NcPending', 'UpdatedAt')
+          AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app missing UPDATE on SubscriptionCharges.%s', x.col)
+        FROM (VALUES ('RefundPending'), ('NcPending'), ('UpdatedAt')) AS x(col)
+        WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
+          AND NOT has_column_privilege('arggon_app', 'public."SubscriptionCharges"', x.col, 'UPDATE')
+    );
+    -- Refund attempts: fail-closed too — any UPDATE outside the state-machine allowlist fails.
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionChargeRefundAttempts.%s (must be denied)', c.column_name)
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public' AND c.table_name = 'SubscriptionChargeRefundAttempts'
+          AND c.column_name NOT IN ('Status', 'MpRefundId', 'ErrorCode', 'UpdatedAt',
+                                    'RequestedAt', 'SettledAt', 'FailureCount')
+          AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+    );
+    -- Money-path guard triggers must exist and be enabled (drift gate for the freeze/insert guards).
+    problems := problems || ARRAY(
+        SELECT format('trigger %s on %s is missing or disabled', x.trg, x.rel)
+        FROM (VALUES
+                  ('trg_subscription_charge_freeze_columns', 'SubscriptionCharges'),
+                  ('trg_subscription_charge_refund_attempt_guard_insert', 'SubscriptionChargeRefundAttempts'),
+                  ('trg_subscription_charge_refund_attempts_freeze_columns', 'SubscriptionChargeRefundAttempts')
+             ) AS x(trg, rel)
+        WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_trigger t
+              JOIN pg_class c ON c.oid = t.tgrelid
+              WHERE t.tgname = x.trg AND c.relname = x.rel AND t.tgenabled = 'O'
+          )
+    );
+
     -- Deliveries: no table-level UPDATE; deny every column UPDATE.
     problems := problems || ARRAY(
         SELECT format('arggon_app has UPDATE on SubscriptionConstanciaDeliveries.%s', c.column_name)
