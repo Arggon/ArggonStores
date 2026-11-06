@@ -31,49 +31,6 @@ public class PlatformMercadoPagoClientIdempotencyTests
     }
 
     [Fact]
-    public async Task CreatePreapprovalAsync_MapsStartDate_ToAutoRecurring()
-    {
-        PreapprovalCreateRequest? capturedRequest = null;
-        var startDate = new DateTime(2027, 2, 10, 3, 4, 5, DateTimeKind.Utc);
-        var sut = new PlatformMercadoPagoClient(
-            Options.Create(new PlatformMercadoPagoOptions
-            {
-                AccessToken = "APP_USR-unit-token",
-                WebhookSecret = "wh",
-                UseSandbox = true,
-            }),
-            new PreapprovalClient(),
-            new AuthorizedPaymentClient(),
-            new PaymentClient(),
-            NullLogger<PlatformMercadoPagoClient>.Instance,
-            createPreapproval: (request, _, _) =>
-            {
-                capturedRequest = request;
-                return Task.FromResult(new MpPreapproval
-                {
-                    Id = "preapproval-unit-start",
-                    Status = "pending",
-                    ExternalReference = "store:11111111-2222-3333-4444-555555555555",
-                    SandboxInitPoint = "https://sandbox.mercadopago.com/checkout/v1/redirect?preapproval_id=preapproval-unit-start",
-                });
-            });
-
-        await sut.CreatePreapprovalAsync(new PlatformPreapprovalCreateRequest(
-            ExternalReference: "store:11111111-2222-3333-4444-555555555555",
-            AmountArs: 19999m,
-            Currency: "ARS",
-            Reason: "unit",
-            PayerEmail: null,
-            BackUrl: null,
-            IdempotencyKey: "preapproval:store:11111111-2222-3333-4444-555555555555",
-            StartDate: startDate));
-
-        Assert.NotNull(capturedRequest);
-        Assert.NotNull(capturedRequest!.AutoRecurring);
-        Assert.Equal(startDate, capturedRequest.AutoRecurring!.StartDate);
-    }
-
-    [Fact]
     public async Task CreatePreapprovalAsync_SendsStableXIdempotencyKey_OnRequestOptions()
     {
         RequestOptions? captured = null;

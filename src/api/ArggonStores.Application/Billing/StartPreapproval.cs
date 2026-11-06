@@ -117,8 +117,7 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                     Reason: gate.Reason!,
                     PayerEmail: null,
                     BackUrl: backUrl,
-                    IdempotencyKey: gate.IdempotencyKey!,
-                    StartDate: gate.RecurringStart),
+                    IdempotencyKey: gate.IdempotencyKey!),
                 cancellationToken);
         }
         catch (PlatformMercadoPagoUpstreamException ex) when (ex.RateLimited)
@@ -168,6 +167,20 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
+
+        // #1103 Finance N1: MP's auto_recurring.start_date is only honoured together with end_date,
+        // so a mid-trial hosted preapproval could be charged immediately on authorization. Block the
+        // start for an active trial instead (the accepted alternative in the leaf): the seller
+        // configures the payment method once the trial ends. An explicitly resubscribing seller
+        // (cancelled/suspended) and every non-trial status start immediately.
+        if (sub.Status is SubscriptionStatus.Trial && sub.TrialEndsAt > now)
+        {
+            return StartGate.Exit(new StartPreapprovalResult.Conflict(
+                "trial_active",
+                $"Tu prueba gratuita termina el {sub.TrialEndsAt:yyyy-MM-dd}. "
+                + "Vas a poder configurar el medio de pago de la suscripción a partir de esa fecha."));
+        }
+
         var isResubscribe = false;
         if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
         {
@@ -202,20 +215,12 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             ? $"preapproval:{sub.ExternalReference}:rs:{now:yyyyMMddHHmmssfff}"
             : $"preapproval:{sub.ExternalReference}";
 
-        // #1103 Finance N1: a seller still inside the free trial must not be charged early. MP starts
-        // the recurring charges at auto_recurring.start_date; use the trial end when it is ahead,
-        // otherwise start now (trial over / resubscribe). Clamped so a stale Trial status can never
-        // schedule an in-the-past date.
-        var trialEnd = DateTime.SpecifyKind(sub.TrialEndsAt, DateTimeKind.Utc);
-        var recurringStart = trialEnd > now ? trialEnd : now;
-
         return new StartGate(
             EarlyExit: null,
             ExternalReference: sub.ExternalReference,
             AmountArs: plan.AmountArs,
             Reason: $"ArggonStores — {plan.DisplayName}",
-            IdempotencyKey: idempotencyKey,
-            RecurringStart: recurringStart);
+            IdempotencyKey: idempotencyKey);
     }
 
     private async Task<StartPreapprovalResult> LinkCreatedPreapprovalAsync(
@@ -259,12 +264,10 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         string? ExternalReference,
         decimal AmountArs,
         string? Reason,
-        string? IdempotencyKey,
-        DateTime? RecurringStart)
+        string? IdempotencyKey)
     {
         public static StartGate Exit(StartPreapprovalResult result) =>
-            new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null,
-                IdempotencyKey: null, RecurringStart: null);
+            new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
     }
 
     /// <summary>

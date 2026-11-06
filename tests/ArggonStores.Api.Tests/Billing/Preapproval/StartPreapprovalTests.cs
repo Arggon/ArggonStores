@@ -68,7 +68,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
     {
-        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        // #1103: mid-trial start is blocked; this test targets the client-field/amount gate only.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
         using var client = AuthedClient();
         var bad = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
@@ -100,7 +101,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_2_ReturnsInitPoint_And_PersistsMpPreapprovalId()
     {
-        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        // #1103: mid-trial start is blocked; use a billing-capable non-trial status.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl = "https://pos.example/x" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -189,9 +191,11 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     }
 
     [Fact]
-    public async Task T_mp_9_MidTrial_StartDate_IsTrialEnd()
+    public async Task T_mp_9_MidTrial_Start_IsBlocked_WithClearError()
     {
-        // #1103 Finance N1: a seller inside the free trial must not be charged before the trial ends.
+        // #1103 Finance N1 (option B): a seller inside the free trial cannot start the hosted
+        // preapproval; MP's auto_recurring.start_date is only honoured with end_date, so sending it
+        // without end_date could charge immediately on authorization. The start is blocked instead.
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
         DateTime trialEnd;
         await using (var db = _fixture.CreateContext())
@@ -199,33 +203,40 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
 
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
 
-        Assert.NotNull(_fakeMp.LastCreateRequest);
-        Assert.NotNull(_fakeMp.LastCreateRequest!.StartDate);
-        Assert.Equal(DateTime.SpecifyKind(trialEnd, DateTimeKind.Utc), _fakeMp.LastCreateRequest.StartDate!.Value);
-        Assert.True(_fakeMp.LastCreateRequest.StartDate > DateTime.UtcNow, "trial end must be in the future");
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("trial_active", doc.RootElement.GetProperty("code").GetString());
+        var detail = doc.RootElement.GetProperty("detail").GetString();
+        Assert.Contains(trialEnd.ToString("yyyy-MM-dd"), detail, StringComparison.Ordinal);
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
     }
 
     [Fact]
-    public async Task T_mp_10_TrialOver_StartDate_IsImmediate()
+    public async Task T_mp_10_StaleTrial_Status_Start_IsAllowed()
     {
-        // Past trial: recurring may start now — but never at a stale in-the-past trial date.
-        var trialEnd = DateTime.UtcNow.AddDays(-1);
+        // Status still Trial but the trial end is in the past (sweeper lag): starting is allowed.
         await SeedSubscriptionAsync(
-            SubscriptionStatus.AwaitingPaymentMethod, SubscriptionAccessMode.BillingOnly, trialEnd);
-        var before = DateTime.UtcNow.AddSeconds(-1);
+            SubscriptionStatus.Trial, trialEndsAt: DateTime.UtcNow.AddMinutes(-5));
 
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
+    }
 
-        var after = DateTime.UtcNow.AddSeconds(1);
-        Assert.NotNull(_fakeMp.LastCreateRequest);
-        Assert.NotNull(_fakeMp.LastCreateRequest!.StartDate);
-        var start = _fakeMp.LastCreateRequest.StartDate!.Value;
-        Assert.InRange(start, before, after);
-        Assert.NotEqual(DateTime.SpecifyKind(trialEnd, DateTimeKind.Utc), start);
+    [Fact]
+    public async Task T_mp_11_ResubscribeMidTrial_StartsImmediately()
+    {
+        // Finance C3 rule: only an ACTIVE trial blocks the start. A cancelled seller who resubscribes
+        // mid-trial is not deferred to the former trial end (billing-only access must not last 3 months).
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.Cancelled, trialEndsAt: DateTime.UtcNow.AddDays(30));
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
     }
 
     private async Task SeedB0PlanAsync()

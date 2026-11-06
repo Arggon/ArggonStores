@@ -100,8 +100,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 TransactionAmount = request.AmountArs,
                 Frequency = 1,
                 FrequencyType = "months",
-                // #1103 Finance N1: never start recurring before the trial ends (null → MP default).
-                StartDate = request.StartDate,
             },
         };
 
