@@ -1,17 +1,17 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231) and **#1184 flag-on blocker 7 (`#745` constancia decision dates, #1233)** are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-745-acuse-retry-query-bound`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blocker 7 (`#745` constancia decision dates, #1233)** and **#1184 blocker 8 (`task-745-acuse-retry-query-bound`, #1235)** are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1219-followup-charge-update-freeze`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-745-acuse-retry-query-bound`** (Data; p1, #1184 flag-on blocker 8) — bound `ListFailedForRetryAsync`'s `DISTINCT ON` inner scan and use `notBeforeUtc`; required before `Billing:SelfServiceCancelEnabled` flag-on. **todo, unblocked, flags stay off** — claim before starting.
-- Then: **`task-1219-followup-charge-update-freeze`** (p1 — remaining money-path blocker: `SubscriptionCharges` UPDATE grants + attempts insert-time forgery + drift-gate hardening), `task-1103-preapproval-start-date-trial-end` (p0, blocks `Billing:SubscriptionsEnabled` prod), `task-1104-hostile-returnurl-tests` (p1), #974 worker/persistence leaves, `task-1189` / `task-1188`, `task-973-access-invalidate-on-403` (p2).
+- **`task-1219-followup-charge-update-freeze`** (Engineer; Security/Data reviews; p1 — **the remaining money-path flag-on blocker**) — narrow `SubscriptionCharges` UPDATE to the 3 columns the app writes (`RefundPending`, `NcPending`, `UpdatedAt`) + BEFORE UPDATE money/identity freeze trigger; add a BEFORE INSERT integrity trigger tying refund attempts to their parent charge (store/provider/idempotency match, `0 < AmountArs ≤ charge.AmountArs`, charge `Approved` + `RefundPending`); harden `check-app-role.sql` to fail-closed column allowlists + trigger-enabled asserts for both money tables; tamper-regression + migration tests. (The earlier `task-745-acuse-retry-query-bound` is done via #1235.)
+- Then: `task-1103-preapproval-start-date-trial-end` (p0, blocks `Billing:SubscriptionsEnabled` prod), `task-1104-hostile-returnurl-tests` (p1), #974 worker/persistence leaves, `task-1189` / `task-1188`, `task-973-access-invalidate-on-403` (p2).
 - **Not next:** flag-on items below are **DEFERRED**; #974's ARCA adapter/NC/sandbox slices need contador answers or homologación credentials; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
 
-## D2 deployment readiness (code side, as of 2026-11-05 ~22:35 ART)
+## D2 deployment readiness (code side, as of 2026-11-06 ~11:50 ART)
 
-- **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 flag-on blocker 7 constancia decision dates (#1233); dev is deployable to a non-money environment with all billing/refund flags off.
-- **Code still needed before flag-on / money movement:** `task-745-acuse-retry-query-bound` (next, #1184 blocker 8), `task-1219-followup-charge-update-freeze` (p1 — `SubscriptionCharges` UPDATE grants + attempts insert-time forgery; **the remaining money-path blocker**), `task-1103-preapproval-start-date-trial-end`, `task-1104-hostile-returnurl-tests`, #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional).
+- **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235); dev is deployable to a non-money environment with all billing/refund flags off.
+- **Code still needed before flag-on / money movement:** `task-1219-followup-charge-update-freeze` (next, p1 — `SubscriptionCharges` UPDATE grants + attempts insert-time forgery; **the remaining money-path blocker**), `task-1103-preapproval-start-date-trial-end`, `task-1104-hostile-returnurl-tests`, #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional).
 - **Blocked on external input (cannot be closed by code):** Legal C1–C4 conditions + B3 re-check (Legal/Gonzalo), ARCA NC (contador [NO VERIFICADO]), sandbox refund E2E (MP sandbox credentials), #1005 ACS step-1 deploy (Gonzalo), #971/#748/#741/#1074/#757 prod gates (Gonzalo/prod), plus the **prod deploy itself** (master→Azure, approval on `production`).
 - **Deployment itself** (master → Azure, approval on `production`) stays with Gonzalo/DevOps; this board only guarantees the code side is gated and flag-safe.
 
@@ -36,7 +36,7 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 ## Flag-on: DEFERRED (not the next coding task)
 - Legal C1–C4 (conditions from Legal provisional re-gate on #1218).
 - [#1219](https://github.com/Arggon/ArggonStores/issues/1219) column-scoped UPDATE freeze on `SubscriptionChargeRefundAttempts` — **CLOSED** via [#1231](https://github.com/Arggon/ArggonStores/pull/1231) (`e26b0506`). Residual money-path work is tracked in `task-1219-followup-charge-update-freeze` (p1).
-- [#1184](https://github.com/Arggon/ArggonStores/issues/1184) blocker 7 (`#745` constancia decision dates) — **done** via [#1233](https://github.com/Arggon/ArggonStores/pull/1233) (`d4fff1ab`); blocker 8 `task-745-acuse-retry-query-bound` is next.
+- [#1184](https://github.com/Arggon/ArggonStores/issues/1184) blocker 7 (`#745` constancia decision dates) — **done** via [#1233](https://github.com/Arggon/ArggonStores/pull/1233) (`d4fff1ab`). Blocker 8 (`task-745-acuse-retry-query-bound`) — **done** via [#1235](https://github.com/Arggon/ArggonStores/pull/1235) (`400c77a6`). #1184 stays **OPEN** for its other purge/legal items.
 - ARCA NC: `task-1210-mp-refund-arca-nc` (contador question, [NO VERIFICADO]).
 - Sandbox E2E: `task-1210-mp-refund-sandbox-e2e`.
 - Also on the board: dedicated MP refund webhook reconcile (`task-1210-mp-refund-worker`) and `task-1210-mp-refund-security-review`.
@@ -65,6 +65,7 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - #1231 (#1219 refund-attempt column freeze): **merged** into `dev` at `e26b0506` (head `8e1ef53b`). Reviewer + Security/Data + QA PASS; ADO 1266 green (`ci` 5m15s + `e2e` 6m1s). Flags untouched.
 - #1232 (board remaining-work refresh-9): **merged** into `dev` at `9a6fcd7e` (head `c5b81809`).
 - #1233 (#745 constancia decision dates): **merged** into `dev` at `d4fff1ab` (head `edd0f851`). Reviewer + Data/Security + QA PASS after a Data-gate P0 fix (INSERT fill trigger neutralized); CI build 1270 was queued on the backed-up self-hosted pool at merge — QA verified the migration chain and `has-pending-model-changes` clean locally. Flags untouched.
+- #1235 (#745 acuse retry window bound + index): **merged** into `dev` at `400c77a6` (head `a6f3efa4`). Reviewer + Data (3 rounds) + QA PASS; Data confirmed the concurrent self-heal SQL and measured the range index on 200k rows (6.4 ms vs 221 ms unbounded). CI build 1276 was queued at merge; local targeted/full runs are the execution evidence. Flags untouched.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -76,8 +77,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
 
-- task-745-acuse-retry-query-bound (NEXT — see “Next coding task”)
-- task-1219-followup-charge-update-freeze (p1, residual money-path freeze)
+- task-1219-followup-charge-update-freeze (NEXT — see “Next coding task”)
+- ~~task-745-acuse-retry-query-bound~~ **done** #1235
 - ~~task-745-constancia-decided-at-nullable~~ **done** #1233
 - ~~task-1219-refund-attempt-column-freeze~~ **done** #1231
 - ~~task-973-s2c~~ **done** #1226; ~~task-973-s2b-followup-mutate-surfaces~~ **done** #1227; ~~task-973-s2b-followup-ops-mutate-surfaces~~ **done** #1229
@@ -163,3 +164,11 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - Gates: Reviewer/Data-Security/QA PASS at `edd0f851` (round-1 QA empirically proved the pre-fix P0 at `4f23a1e4`; fixed in `edd0f851`). CI build 1270 was still queued on the saturated self-hosted pool; merged on gate PASS + local full verification.
 - **Next coding task: `task-745-acuse-retry-query-bound`** (#1184 blocker 8); then the p1 money-path follow-up `task-1219-followup-charge-update-freeze`, `task-1103`, `task-1104`, #974 leaves.
 - All flags stay **OFF**. Dev is deployable with flags off; the **prod deploy itself needs Gonzalo/DevOps** (master→Azure, `production` approval) and the external flag-on gates listed above.
+
+## Status update (2026-11-06 ~11:50 ART)
+
+- Dev @ `400c77a6` (includes #1235 #1184 blocker 8). PR #1234 (refresh-10) merged as `6d0de1c6`.
+- **#1184 blocker 8 DONE**: `ListFailedForRetryAsync` inner `DISTINCT ON` bounded by the 24h retry window; concurrent range index `IX_EmailSendRecords_RetryWindow ("MessageType","CreatedAt" DESC,"Id" DESC)` with INVALID-leftover self-heal; EXPLAIN pinned in tests; Data gate independently measured 6.4 ms vs 221 ms unbounded on 200k rows. Gates: Reviewer PASS (2 rounds), Data PASS (3 rounds), QA PASS (22/22 targeted, 364/364 Billing). Issue #1184 stays **OPEN** (auto-closed by the tracker roundtrip on the leaf flip; reopened + comment deleted — `bug-arg-issue-roundtrip-closes-umbrella`).
+- **Next coding task: `task-1219-followup-charge-update-freeze`** (p1, remaining money-path blocker).
+- Note: #1232's post-merge `ci` job failed (13 s) on the saturated self-hosted pool; its content is docs/board-only (4 files) and `arggon validate` is green on the merged tree — no action, but the red check remains historical.
+- All flags stay **OFF**; deployment itself stays with Gonzalo/DevOps (see “D2 deployment readiness”).
