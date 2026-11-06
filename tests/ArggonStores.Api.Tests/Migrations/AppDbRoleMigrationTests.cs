@@ -272,6 +272,49 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     [Fact]
+    public async Task AppLogin_CannotUpdateMoneyCriticalColumns_OnSubscriptionChargeRefundAttempts()
+    {
+        // #1219 (Security P2, money path): no table-level UPDATE; only the state-machine columns
+        // are writable, so AmountArs / ProviderPaymentId / IdempotencyKey / StoreId / charge id
+        // cannot be changed after insert by a bug or SQL abuse in the API path.
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionChargeRefundAttempts\";") >= 0);
+
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."SubscriptionChargeRefundAttempts"', 'UPDATE');"""));
+        foreach (var col in new[] { "Status", "MpRefundId", "ErrorCode", "UpdatedAt", "RequestedAt", "SettledAt", "FailureCount" })
+        {
+            Assert.True(await ScalarAsync<bool>(app,
+                $"""SELECT has_column_privilege(current_user, 'public."SubscriptionChargeRefundAttempts"', '{col}', 'UPDATE');"""),
+                $"expected UPDATE grant on {col}");
+        }
+        foreach (var col in new[]
+                 {
+                     "Id", "StoreId", "SubscriptionChargeId", "CancellationRequestId",
+                     "ProviderPaymentId", "IdempotencyKey", "AmountArs", "CreatedAt",
+                 })
+        {
+            Assert.False(await ScalarAsync<bool>(app,
+                $"""SELECT has_column_privilege(current_user, 'public."SubscriptionChargeRefundAttempts"', '{col}', 'UPDATE');"""),
+                $"UPDATE must be denied on {col}");
+        }
+
+        // Column-privilege enforcement: a money/identity rewrite is rejected before any row is read.
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "AmountArs" = "AmountArs" WHERE false;""");
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "IdempotencyKey" = "IdempotencyKey" WHERE false;""");
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "ProviderPaymentId" = "ProviderPaymentId" WHERE false;""");
+        await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "StoreId" = "StoreId" WHERE false;""");
+
+        // The legal state-machine path stays writable (no rows matched).
+        await ExecAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "Status" = "Status", "UpdatedAt" = "UpdatedAt" WHERE false;""");
+
+        // DELETE/TRUNCATE remain revoked.
+        await AssertDeniedAsync(app, """DELETE FROM "SubscriptionChargeRefundAttempts" WHERE false;""");
+        await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionChargeRefundAttempts\";");
+    }
+
+    [Fact]
     public async Task AppLogin_BillingTables_PlansSelectOnly_AndNoDeleteOnLedger()
     {
         // Data N4 / S1: plans SELECT-only; subscriptions/charges/hooks SIU (no DELETE).
