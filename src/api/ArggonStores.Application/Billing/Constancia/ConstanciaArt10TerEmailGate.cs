@@ -46,13 +46,19 @@ public static class ConstanciaArt10TerEmailGate
             return false;
         }
 
-        if (constancia.DecidedAt == default || constancia.EffectiveAt == default)
+        // #1184 blocker 7: pending constancias store NULL (never a request-time placeholder).
+        // Keep the MinValue sentinel guard too: a legacy/rolled-back row with the old Down default
+        // (0001-01-01) must not pass as a real decision.
+        var decidedAt = constancia.DecidedAt;
+        var effectiveAt = constancia.EffectiveAt;
+        if (decidedAt is null || decidedAt.Value == default
+            || effectiveAt is null || effectiveAt.Value == default)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
             return false;
         }
 
-        if (constancia.EffectiveAt < constancia.DecidedAt)
+        if (effectiveAt.Value < decidedAt.Value)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
             return false;

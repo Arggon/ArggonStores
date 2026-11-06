@@ -76,10 +76,14 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public string TemplateKey { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
 
-    /// <summary>When the baja/arrepentimiento was decided (art. 10 ter proof of effect).</summary>
-    public DateTime DecidedAt { get; private set; }
-    /// <summary>When the decision took effect (sync path: same as <see cref="DecidedAt"/>).</summary>
-    public DateTime EffectiveAt { get; private set; }
+    /// <summary>
+    /// When the baja/arrepentimiento was decided (art. 10 ter proof of effect).
+    /// NULL while an arrepentimiento is pending (#745 B2 / #1184 blocker 7): a pending request
+    /// must not store a false decision date. The decided version is appended on settle.
+    /// </summary>
+    public DateTime? DecidedAt { get; private set; }
+    /// <summary>When the decision took effect (sync path: same as <see cref="DecidedAt"/>); NULL while pending.</summary>
+    public DateTime? EffectiveAt { get; private set; }
     /// <summary>
     /// Keep until this ART calendar date (inclusive intent). Stamped at insert as ART(CreatedAt)+5y;
     /// may only move later (fiscal FYE+10y GREATEST). Honored by fail-closed long-retention purge.
@@ -145,8 +149,21 @@ public sealed class SubscriptionConstancia : ITenantScoped
 
         var requested = DateTime.SpecifyKind(requestedAtUtc, DateTimeKind.Utc);
         var created = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
-        var decided = DateTime.SpecifyKind(decidedAtUtc ?? requested, DateTimeKind.Utc);
-        var effective = DateTime.SpecifyKind(effectiveAtUtc ?? decided, DateTimeKind.Utc);
+
+        // #1184 blocker 7: an undecided constancia stores NO decision date (no request-time fill).
+        // A decided row (baja, or the settle-time version appended after refunds complete) passes
+        // both; omitting EffectiveAt mirrors the sync path (effective = decided).
+        if (decidedAtUtc is null && effectiveAtUtc is not null)
+            throw new DomainValidationException("EffectiveAt requires DecidedAt.");
+        DateTime? decided = decidedAtUtc is { } decidedValue
+            ? DateTime.SpecifyKind(decidedValue, DateTimeKind.Utc)
+            : null;
+        DateTime? effective = effectiveAtUtc is { } effectiveValue
+            ? DateTime.SpecifyKind(effectiveValue, DateTimeKind.Utc)
+            : decided;
+        if (decided is { } d1 && effective is { } e1 && e1 < d1)
+            throw new DomainValidationException("EffectiveAt must be on or after DecidedAt.");
+
         var retainUntil = ComputeDefaultRetainUntil(created);
         var createdArt = ArtCalendarDate(created);
         if (retainUntil < createdArt)

@@ -2964,6 +2964,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Id")
+                        .HasDatabaseName("IX_SubscriptionCharges_RefundPendingApproved")
+                        .HasFilter("\"RefundPending\" = TRUE AND \"Status\" = 'Approved'");
+
                     b.HasIndex("PlanId");
 
                     b.HasIndex("ProviderPaymentId")
@@ -2974,10 +2978,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("StoreId");
 
                     b.HasIndex("StoreSubscriptionId");
-
-                    b.HasIndex("Id")
-                        .HasDatabaseName("IX_SubscriptionCharges_RefundPendingApproved")
-                        .HasFilter("\"RefundPending\" = TRUE AND \"Status\" = 'Approved'");
 
                     b.ToTable("SubscriptionCharges", (string)null);
                 });
@@ -3089,7 +3089,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("DecidedAt")
+                    b.Property<DateTime?>("DecidedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("DeliveryStatus")
@@ -3100,7 +3100,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("DueByAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("EffectiveAt")
+                    b.Property<DateTime?>("EffectiveAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Kind")

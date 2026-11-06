@@ -44,8 +44,9 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RequestedAt).IsRequired();
         entity.Property(e => e.DueByAt).IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
-        entity.Property(e => e.DecidedAt).IsRequired();
-        entity.Property(e => e.EffectiveAt).IsRequired();
+        // #745 B2 / #1184 blocker 7: NULL while an arrepentimiento is pending (no false decision date).
+        entity.Property(e => e.DecidedAt).IsRequired(false);
+        entity.Property(e => e.EffectiveAt).IsRequired(false);
         entity.Property(e => e.RetainUntil).IsRequired();
         entity.Property(e => e.LegalHold).IsRequired();
 

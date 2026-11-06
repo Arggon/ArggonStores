@@ -53,13 +53,83 @@ public class SubscriptionConstanciaTests
         Assert.Equal(kind, row.Kind);
         Assert.Equal("BAJA-TEST-1", row.TramiteId);
         Assert.Equal(renderer.TemplateKey, row.TemplateKey);
-        Assert.Equal(requested, row.DecidedAt);
-        Assert.Equal(requested, row.EffectiveAt);
+        // #1184 blocker 7: an undecided constancia stores NO decision date (no request-time fill).
+        Assert.Null(row.DecidedAt);
+        Assert.Null(row.EffectiveAt);
         Assert.False(row.LegalHold);
         Assert.Equal(SubscriptionConstancia.ComputeDefaultRetainUntil(requested), row.RetainUntil);
         Assert.Contains("templateKey=", body);
         Assert.Contains("tramiteId=BAJA-TEST-1", body);
         Assert.DoesNotContain("Ley 24.240", body); // no invented legal copy
+    }
+
+    [Fact]
+    public void Create_WithDecision_StoresDecidedAndEffective()
+    {
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var decided = requested.AddMinutes(30);
+        var body = RenderBody(SubscriptionCancelReasons.Arrepentimiento, requested);
+        var renderer = new PlaceholderConstanciaTemplateRenderer();
+
+        var row = SubscriptionConstancia.Create(
+            StoreId,
+            SubId,
+            CancelId,
+            SubscriptionCancelReasons.Arrepentimiento,
+            "BAJA-TEST-2",
+            requested,
+            body,
+            renderer.TemplateKey,
+            requested,
+            version: 2,
+            decidedAtUtc: decided,
+            effectiveAtUtc: decided);
+
+        Assert.Equal(decided, row.DecidedAt);
+        Assert.Equal(decided, row.EffectiveAt);
+    }
+
+    [Fact]
+    public void Create_DecidedWithoutEffective_MirrorsDecided()
+    {
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var decided = requested.AddMinutes(30);
+        var body = RenderBody(SubscriptionCancelReasons.Baja, requested);
+        var renderer = new PlaceholderConstanciaTemplateRenderer();
+
+        var row = SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-TEST-3",
+            requested, body, renderer.TemplateKey, requested, decidedAtUtc: decided);
+
+        Assert.Equal(decided, row.DecidedAt);
+        Assert.Equal(decided, row.EffectiveAt);
+    }
+
+    [Fact]
+    public void Create_EffectiveBeforeDecided_Throws()
+    {
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var body = RenderBody(SubscriptionCancelReasons.Baja, requested);
+        var renderer = new PlaceholderConstanciaTemplateRenderer();
+
+        Assert.Throws<DomainValidationException>(() => SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-TEST-5",
+            requested, body, renderer.TemplateKey, requested,
+            decidedAtUtc: requested.AddMinutes(5),
+            effectiveAtUtc: requested));
+    }
+
+    [Fact]
+    public void Create_EffectiveWithoutDecided_Throws()
+    {
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var body = RenderBody(SubscriptionCancelReasons.Baja, requested);
+        var renderer = new PlaceholderConstanciaTemplateRenderer();
+
+        Assert.Throws<DomainValidationException>(() => SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-TEST-4",
+            requested, body, renderer.TemplateKey, requested,
+            effectiveAtUtc: requested.AddMinutes(1)));
     }
 
     [Fact]
