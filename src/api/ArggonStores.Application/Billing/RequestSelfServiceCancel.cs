@@ -374,8 +374,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
-        // When undecided, omit DecidedAt/EffectiveAt from the template (Create still fills
-        // RequestedAt under #1181 NOT NULL; IsReady blocks constancia email until refund settles).
+        // When undecided, omit DecidedAt/EffectiveAt from the template and store NULL (#745 B2 /
+        // #1184 blocker 7); IsReady blocks constancia email until the refund settles and the
+        // settle-time version-2 constancia carries the real decision dates.
         var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
         DateTime? decidedForTemplate = isRefundDecided ? now : null;
         DateTime? effectiveForTemplate = isRefundDecided ? now : null;

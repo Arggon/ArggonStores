@@ -106,6 +106,20 @@ public class SubscriptionConstanciaTests
     }
 
     [Fact]
+    public void Create_EffectiveBeforeDecided_Throws()
+    {
+        var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();
+        var body = RenderBody(SubscriptionCancelReasons.Baja, requested);
+        var renderer = new PlaceholderConstanciaTemplateRenderer();
+
+        Assert.Throws<DomainValidationException>(() => SubscriptionConstancia.Create(
+            StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-TEST-5",
+            requested, body, renderer.TemplateKey, requested,
+            decidedAtUtc: requested.AddMinutes(5),
+            effectiveAtUtc: requested));
+    }
+
+    [Fact]
     public void Create_EffectiveWithoutDecided_Throws()
     {
         var requested = DateTime.Parse("2026-11-03T15:00:00Z").ToUniversalTime();

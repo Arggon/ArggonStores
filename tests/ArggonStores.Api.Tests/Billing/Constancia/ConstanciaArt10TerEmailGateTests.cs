@@ -79,7 +79,7 @@ public class ConstanciaArt10TerEmailGateTests
     [Fact]
     public void IsReady_WhenRefundNotDecided_IsFalse_RegardlessOfStoredDates()
     {
-        // Stored DecidedAt may equal RequestedAt under #1181 fill — must not drive readiness.
+        // Refund state alone drives readiness; stored dates are irrelevant while undecided.
         var now = DateTime.Parse("2026-11-04T12:00:00Z").ToUniversalTime();
         var row = NewRow(SubscriptionCancelReasons.Arrepentimiento, now, decided: now, effective: now);
         Assert.False(ConstanciaArt10TerEmailGate.IsReady(row, isRefundDecided: false, out var reason));

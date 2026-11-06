@@ -41,9 +41,12 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         var pendingId = Guid.NewGuid();
         var immediateId = Guid.NewGuid();
         var bajaId = Guid.NewGuid();
+        var bajaWithPendingId = Guid.NewGuid();
+        var decidedV2Id = Guid.NewGuid();
 
         // Seed one approved charge per subscription: only subPending still owes a refund.
-        // replica mode skips FK checks for the synthetic rows; triggers are UPDATE-only.
+        // replica mode skips FK checks AND user triggers for this synthetic seed (pre-745 columns
+        // are still NOT NULL, so the explicit dates are the placeholder being migrated away).
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await conn.OpenAsync();
@@ -55,6 +58,10 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
                 await InsertConstanciaAsync(conn, pendingId, subPending, "Arrepentimiento", "TRAMITE-PENDING", requested);
                 await InsertConstanciaAsync(conn, immediateId, subDecided, "Arrepentimiento", "TRAMITE-DECIDED", requested);
                 await InsertConstanciaAsync(conn, bajaId, subBaja, "Baja", "TRAMITE-BAJA", requested);
+                // Independence of the backfill predicates: Baja is never cleared even with a
+                // RefundPending charge, and Version=2 is never cleared.
+                await InsertConstanciaAsync(conn, bajaWithPendingId, subPending, "Baja", "TRAMITE-BAJA-PENDING", requested);
+                await InsertConstanciaAsync(conn, decidedV2Id, subPending, "Arrepentimiento", "TRAMITE-V2", requested, version: 2);
             }
             finally
             {
@@ -68,6 +75,16 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.True(await IsNullableAsync("DecidedAt"));
         Assert.True(await IsNullableAsync("EffectiveAt"));
 
+        // P0 regression guard: the #1181 INSERT fill must no longer write a decision date.
+        // Probe the real trigger through a FK-free temp clone of the table.
+        var afterUp = await ProbeInsertFillAsync();
+        Assert.Null(afterUp.DecidedAt);
+        Assert.Null(afterUp.EffectiveAt);
+        Assert.NotNull(afterUp.RetainUntil); // fill still guarantees the retention floor
+
+        // The freeze trigger must be re-enabled by the backfill.
+        Assert.Equal("O", await TriggerEnabledAsync("trg_subscription_constancia_retention_freeze"));
+
         var pending = await GetDecisionAsync(pendingId);
         Assert.Null(pending.DecidedAt);
         Assert.Null(pending.EffectiveAt);
@@ -80,6 +97,14 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.Equal(requested, baja.DecidedAt);
         Assert.Equal(requested, baja.EffectiveAt);
 
+        var bajaWithPending = await GetDecisionAsync(bajaWithPendingId);
+        Assert.Equal(requested, bajaWithPending.DecidedAt);
+        Assert.Equal(requested, bajaWithPending.EffectiveAt);
+
+        var decidedV2 = await GetDecisionAsync(decidedV2Id);
+        Assert.Equal(requested, decidedV2.DecidedAt);
+        Assert.Equal(requested, decidedV2.EffectiveAt);
+
         // Down: restores NOT NULL and fills the previous request-time placeholder.
         await migrator.MigrateAsync(Before745);
         Assert.False(await IsNullableAsync("DecidedAt"));
@@ -87,6 +112,88 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         var restored = await GetDecisionAsync(pendingId);
         Assert.Equal(requested, restored.DecidedAt);
         Assert.Equal(requested, restored.EffectiveAt);
+
+        // Down restores the pre-745 fill so old inserts keep the NOT NULL contract, and must not
+        // leave a DEFAULT (year 1) on the columns.
+        var afterDown = await ProbeInsertFillAsync(expectedLeap: false);
+        Assert.Equal(requested, afterDown.DecidedAt);
+        Assert.Equal(requested, afterDown.EffectiveAt);
+        Assert.Null(await ColumnDefaultAsync("DecidedAt"));
+        Assert.Null(await ColumnDefaultAsync("EffectiveAt"));
+    }
+
+    private async Task<(DateTime? DecidedAt, DateTime? EffectiveAt, DateTime? RetainUntil)> ProbeInsertFillAsync(
+        bool expectedLeap = true)
+    {
+        _ = expectedLeap;
+        var requested = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await ExecAsync(conn, """
+            CREATE TEMP TABLE constancia_fill_probe
+                (LIKE public."SubscriptionConstancias" INCLUDING DEFAULTS);
+            CREATE TRIGGER constancia_fill_probe_insert
+                BEFORE INSERT ON constancia_fill_probe
+                FOR EACH ROW
+                EXECUTE FUNCTION public.subscription_constancia_retention_insert_fill();
+            """);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO constancia_fill_probe
+                ("Id", "StoreId", "StoreSubscriptionId", "CancellationRequestId", "Kind", "TramiteId",
+                 "Version", "RequestedAt", "DueByAt", "Channel", "DeliveryStatus", "ContentBody",
+                 "TemplateKey", "CreatedAt")
+            VALUES
+                (@id, @store, @sub, @cancel, 'Arrepentimiento', 'PROBE-1', 1,
+                 @requested, @due, 'Pendiente', 'Pending', 'cuerpo', 'legal-art10ter.v1', @requested)
+            RETURNING "DecidedAt", "EffectiveAt", "RetainUntil";
+            """, conn);
+        cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("store", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("sub", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("cancel", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("requested", requested);
+        cmd.Parameters.AddWithValue("due", requested.AddHours(72));
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (
+            reader.IsDBNull(0) ? null : reader.GetDateTime(0).ToUniversalTime(),
+            reader.IsDBNull(1) ? null : reader.GetDateTime(1).ToUniversalTime(),
+            reader.IsDBNull(2) ? null : reader.GetDateTime(2));
+    }
+
+    private async Task<string?> TriggerEnabledAsync(string triggerName)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT tgenabled FROM pg_trigger
+            WHERE tgname = @name AND tgrelid = 'public."SubscriptionConstancias"'::regclass;
+            """, conn);
+        cmd.Parameters.AddWithValue("name", triggerName);
+        return (char)(await cmd.ExecuteScalarAsync())! switch
+        {
+            'O' => "O",
+            'D' => "D",
+            'R' => "R",
+            'A' => "A",
+            _ => "?",
+        };
+    }
+
+    private async Task<string?> ColumnDefaultAsync(string column)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT column_default FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'SubscriptionConstancias'
+              AND column_name = @column;
+            """, conn);
+        cmd.Parameters.AddWithValue("column", column);
+        var result = await cmd.ExecuteScalarAsync();
+        return result as string;
     }
 
     private static async Task InsertChargeAsync(NpgsqlConnection conn, Guid subscriptionId, bool refundPending)
@@ -103,7 +210,8 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
     }
 
     private static async Task InsertConstanciaAsync(
-        NpgsqlConnection conn, Guid id, Guid subscriptionId, string kind, string tramiteId, DateTime requested)
+        NpgsqlConnection conn, Guid id, Guid subscriptionId, string kind, string tramiteId,
+        DateTime requested, int version = 1)
     {
         await ExecAsync(conn, $"""
             INSERT INTO "SubscriptionConstancias"
@@ -112,7 +220,7 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
                  "TemplateKey", "CreatedAt", "DecidedAt", "EffectiveAt", "RetainUntil", "LegalHold")
             VALUES
                 ('{id}'::uuid, '{Guid.NewGuid()}'::uuid, '{subscriptionId}'::uuid, '{Guid.NewGuid()}'::uuid,
-                 '{kind}', '{tramiteId}', 1, '{requested:O}'::timestamptz, '{requested.AddHours(72):O}'::timestamptz,
+                 '{kind}', '{tramiteId}', {version}, '{requested:O}'::timestamptz, '{requested.AddHours(72):O}'::timestamptz,
                  'Pendiente', 'Pending', 'cuerpo de prueba', 'legal-art10ter.v1', '{requested:O}'::timestamptz,
                  '{requested:O}'::timestamptz, '{requested:O}'::timestamptz, '2031-11-01', false);
             """);
