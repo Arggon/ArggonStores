@@ -1,17 +1,17 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blocker 7 (`#745` constancia decision dates, #1233)** and **#1184 blocker 8 (`task-745-acuse-retry-query-bound`, #1235)** are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1219-followup-charge-update-freeze`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blockers 7 and 8** (#1233, #1235) and **the remaining money-path flag-on blocker** (`task-1219-followup-charge-update-freeze`, #1237) are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1103-preapproval-start-date-trial-end`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-1219-followup-charge-update-freeze`** (Engineer; Security/Data reviews; p1 — **the remaining money-path flag-on blocker**) — narrow `SubscriptionCharges` UPDATE to the 3 columns the app writes (`RefundPending`, `NcPending`, `UpdatedAt`) + BEFORE UPDATE money/identity freeze trigger; add a BEFORE INSERT integrity trigger tying refund attempts to their parent charge (store/provider/idempotency match, `0 < AmountArs ≤ charge.AmountArs`, charge `Approved` + `RefundPending`); harden `check-app-role.sql` to fail-closed column allowlists + trigger-enabled asserts for both money tables; tamper-regression + migration tests. (The earlier `task-745-acuse-retry-query-bound` is done via #1235.)
-- Then: `task-1103-preapproval-start-date-trial-end` (p0, blocks `Billing:SubscriptionsEnabled` prod), `task-1104-hostile-returnurl-tests` (p1), #974 worker/persistence leaves, `task-1189` / `task-1188`, `task-973-access-invalidate-on-403` (p2).
+- **`task-1103-preapproval-start-date-trial-end`** (Engineer; p0, blocks `Billing:SubscriptionsEnabled` prod) — verify/fix the preapproval start-date → trial-end derivation. **todo, unblocked, flags stay off** — claim before starting.
+- Then: `task-1104-hostile-returnurl-tests` (p1), #974 worker/persistence leaves (partly gated), `task-1189` / `task-1188`, `task-973-access-invalidate-on-403` (p2).
 - **Not next:** flag-on items below are **DEFERRED**; #974's ARCA adapter/NC/sandbox slices need contador answers or homologación credentials; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
 
-## D2 deployment readiness (code side, as of 2026-11-06 ~11:50 ART)
+## D2 deployment readiness (code side, as of 2026-11-06 ~12:35 ART)
 
-- **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235); dev is deployable to a non-money environment with all billing/refund flags off.
-- **Code still needed before flag-on / money movement:** `task-1219-followup-charge-update-freeze` (next, p1 — `SubscriptionCharges` UPDATE grants + attempts insert-time forgery; **the remaining money-path blocker**), `task-1103-preapproval-start-date-trial-end`, `task-1104-hostile-returnurl-tests`, #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional).
+- **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235), and the remaining money-path flag-on blocker (#1237: column-scoped charge UPDATE + freeze + attempt insert guard); dev is deployable to a non-money environment with all billing/refund flags off.
+- **Code still needed before flag-on / money movement:** `task-1103-preapproval-start-date-trial-end` (next, p0), `task-1104-hostile-returnurl-tests`, #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`).
 - **Blocked on external input (cannot be closed by code):** Legal C1–C4 conditions + B3 re-check (Legal/Gonzalo), ARCA NC (contador [NO VERIFICADO]), sandbox refund E2E (MP sandbox credentials), #1005 ACS step-1 deploy (Gonzalo), #971/#748/#741/#1074/#757 prod gates (Gonzalo/prod), plus the **prod deploy itself** (master→Azure, approval on `production`).
 - **Deployment itself** (master → Azure, approval on `production`) stays with Gonzalo/DevOps; this board only guarantees the code side is gated and flag-safe.
 
@@ -36,7 +36,7 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 ## Flag-on: DEFERRED (not the next coding task)
 - Legal C1–C4 (conditions from Legal provisional re-gate on #1218).
 - [#1219](https://github.com/Arggon/ArggonStores/issues/1219) column-scoped UPDATE freeze on `SubscriptionChargeRefundAttempts` — **CLOSED** via [#1231](https://github.com/Arggon/ArggonStores/pull/1231) (`e26b0506`). Residual money-path work is tracked in `task-1219-followup-charge-update-freeze` (p1).
-- [#1184](https://github.com/Arggon/ArggonStores/issues/1184) blocker 7 (`#745` constancia decision dates) — **done** via [#1233](https://github.com/Arggon/ArggonStores/pull/1233) (`d4fff1ab`). Blocker 8 (`task-745-acuse-retry-query-bound`) — **done** via [#1235](https://github.com/Arggon/ArggonStores/pull/1235) (`400c77a6`). #1184 stays **OPEN** for its other purge/legal items.
+- [#1184](https://github.com/Arggon/ArggonStores/issues/1184) blocker 7 — done #1233; blocker 8 — done #1235. [#1219](https://github.com/Arggon/ArggonStores/issues/1219) is post-insert hardening only; the remaining money-path flag-on blocker `task-1219-followup-charge-update-freeze` is **done** via [#1237](https://github.com/Arggon/ArggonStores/pull/1237) (`e83a0265`). #1184 stays **OPEN** for its other purge/legal items.
 - ARCA NC: `task-1210-mp-refund-arca-nc` (contador question, [NO VERIFICADO]).
 - Sandbox E2E: `task-1210-mp-refund-sandbox-e2e`.
 - Also on the board: dedicated MP refund webhook reconcile (`task-1210-mp-refund-worker`) and `task-1210-mp-refund-security-review`.
@@ -66,6 +66,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - #1232 (board remaining-work refresh-9): **merged** into `dev` at `9a6fcd7e` (head `c5b81809`).
 - #1233 (#745 constancia decision dates): **merged** into `dev` at `d4fff1ab` (head `edd0f851`). Reviewer + Data/Security + QA PASS after a Data-gate P0 fix (INSERT fill trigger neutralized); CI build 1270 was queued on the backed-up self-hosted pool at merge — QA verified the migration chain and `has-pending-model-changes` clean locally. Flags untouched.
 - #1235 (#745 acuse retry window bound + index): **merged** into `dev` at `400c77a6` (head `a6f3efa4`). Reviewer + Data (3 rounds) + QA PASS; Data confirmed the concurrent self-heal SQL and measured the range index on 200k rows (6.4 ms vs 221 ms unbounded). CI build 1276 was queued at merge; local targeted/full runs are the execution evidence. Flags untouched.
+- #1236 (board refresh-11): **merged** into `dev` at `39674dd9`.
+- #1237 (#1219 follow-up money-path hardening): **merged** into `dev` at `e83a0265` (head `e6556f28`). Reviewer + Security/Data + QA PASS after fixing the gates' High (attempt insert guard now pins the initial Pending state + strict amount equality). CI `ci` passed (7m4s) with `e2e` still running at merge; full local Api suite 2891/2891. Flags untouched; flag-on residuals recorded on the leaf.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -77,8 +79,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
 
-- task-1219-followup-charge-update-freeze (NEXT — see “Next coding task”)
-- ~~task-745-acuse-retry-query-bound~~ **done** #1235
+- task-1103-preapproval-start-date-trial-end (NEXT — see “Next coding task”)
+- ~~task-1219-followup-charge-update-freeze~~ **done** #1237
 - ~~task-745-constancia-decided-at-nullable~~ **done** #1233
 - ~~task-1219-refund-attempt-column-freeze~~ **done** #1231
 - ~~task-973-s2c~~ **done** #1226; ~~task-973-s2b-followup-mutate-surfaces~~ **done** #1227; ~~task-973-s2b-followup-ops-mutate-surfaces~~ **done** #1229
@@ -172,3 +174,11 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - **Next coding task: `task-1219-followup-charge-update-freeze`** (p1, remaining money-path blocker).
 - Note: #1232's post-merge `ci` job failed (13 s) on the saturated self-hosted pool; its content is docs/board-only (4 files) and `arggon validate` is green on the merged tree — no action, but the red check remains historical.
 - All flags stay **OFF**; deployment itself stays with Gonzalo/DevOps (see “D2 deployment readiness”).
+
+## Status update (2026-11-06 ~12:35 ART)
+
+- Dev @ `e83a0265` (includes #1237; refresh-11 `39674dd9`).
+- **Money-path flag-on blocker DONE** (`task-1219-followup-charge-update-freeze`, #1237): `SubscriptionCharges` column-scoped UPDATE + freeze trigger, refund attempts constrained at INSERT (parent match, strict amount, initial Pending state), fail-closed `check-app-role.sql` with bound trigger asserts, tamper + migration tests. Gates: Reviewer PASS, Security/Data PASS (High closed empirically; Down/Up grant round-trip probed), QA PASS (97/97 targeted, 364/364 Billing, 2891/2891 full, format green). CI `ci` pass 7m4s; `e2e` was still running at merge.
+- **Flag-on checklist now carries the residual app-state authority** (app is refund-state authority: charge INSERT + attempt state UPDATE), the concurrent-sweep `42501` race follow-up, and drift-gate completeness Lows (strict tgtype, namespace-qualified matches, rebinding tamper test, Down-grant assertion) — all documented on the leaf, flags stay **OFF**.
+- **Next coding task: `task-1103-preapproval-start-date-trial-end`** (p0, blocks `Billing:SubscriptionsEnabled` prod).
+- Deployment itself (master → Azure, `production` approval) stays with Gonzalo/DevOps; external flag-on gates unchanged (Legal C1–C4/B3, ARCA NC, MP sandbox, ACS step-1, prod gates).
