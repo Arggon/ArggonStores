@@ -1819,6 +1819,11 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
 
         foreach (var fn in new[]
                  {
@@ -1848,6 +1853,11 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
 
         foreach (var fn in new[]
                  {
@@ -1872,6 +1882,11 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
 
         foreach (var fn in new[]
                  {
@@ -2693,6 +2708,72 @@ public class PlatformSubscriptionInvoice974MigrationTests
     }
 
     [Fact]
+    public async Task PurgeExpired_RequiresMatchingStoreGuc_InvoiceAndCreditNote()
+    {
+        // #1189 / Architect H8 on #1170: the DEFINER purge must bind p_store_id to the ambient
+        // transaction-local app.store_id (RunAs) instead of trusting the argument alone.
+        var storeId = Guid.NewGuid();
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+            await conn.OpenAsync();
+            try
+            {
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+                var missing = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+                Assert.Equal("22023", missing.SqlState);
+                Assert.Contains("Store context is required", missing.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, $"SELECT set_config('app.store_id', '{Guid.NewGuid()}', false);");
+                var mismatch = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+                Assert.Equal("22023", mismatch.SqlState);
+                Assert.Contains("Store context mismatch", mismatch.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
+                Assert.Equal(0L, await ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+            }
+            finally
+            {
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_WithMatchingGuc_DeletesOnlyExpiredNonLegalHoldRows()
+    {
+        // Retention formula is fiscalYearEnd + 10y, so an old fiscal year gives a past RetainUntil.
+        var (storeId, invoiceId) = await SeedExpiredInvoiceAttemptsAsync();
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        try
+        {
+            await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
+            var deleted = await ScalarAsync<long>(conn,
+                $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, CURRENT_DATE, 10);");
+            Assert.Equal(1L, deleted);
+
+            var remaining = await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid;""");
+            Assert.Equal(1L, remaining);
+            Assert.Equal(1L, await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid AND "LegalHold";"""));
+        }
+        finally
+        {
+            await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+        }
+    }
+
+    [Fact]
     public async Task Unknown974_Architect_H10_PgCurrentXactIdCast_WorksOnTestImage()
     {
         // Prod Azure Flexible Server is PG ≥15; Api.Tests use postgres:16 (same major family).
@@ -2718,4 +2799,97 @@ public class PlatformSubscriptionInvoice974MigrationTests
         Assert.Equal("xid", reader.GetString(2));
     }
 
+
+    private async Task<(Guid StoreId, Guid InvoiceId)> SeedExpiredInvoiceAttemptsAsync()
+    {
+        var now = DateTime.UtcNow;
+        var storeId = Guid.NewGuid();
+        var fyEnd = new DateOnly(2015, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, fiscalArchiveYears: 10);
+        var paymentId = $"pay-1189-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "Purge1189", "Addr", null, null, null, null, null, null,
+                $"p1189-{storeId:N}"[..20], now));
+            if (!await seed.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            {
+                seed.SubscriptionPlans.Add(SubscriptionPlan.Create(
+                    SubscriptionPlan.SeedIds.B0, "B0", "Emprendedor", 19999m, 0m, 1_500_001m,
+                    isSelfServe: true, now));
+            }
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"issuer-{storeId:N}"[..20],
+            cuit: "20111111112",
+            legalName: "Purge Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 1,
+            automatedRecePointOfSale: 2,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-1189-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-1189-invoice"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 19999m, paymentId, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, paymentId, 19999m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, paymentId, issuer.Id, "Homologacion",
+                "80", "20111111112", "Receiver SA", "Monotributo", 19999m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(2015, 1, 9001, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+
+            ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, inv.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(9001, "issue", 1),
+                9001, PlatformSubscriptionInvoiceAttemptOutcome.RejectedClearR,
+                PlatformSubscriptionInvoiceAttemptReason.ClearRejectedR, fyEnd, retain, now));
+            ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, inv.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(9001, "consult", 1),
+                9001, PlatformSubscriptionInvoiceAttemptOutcome.RejectedClearR,
+                PlatformSubscriptionInvoiceAttemptReason.ClearRejectedR, fyEnd, retain, now,
+                legalHold: true));
+            await ctx.SaveChangesAsync();
+        }
+
+        return (storeId, invoiceId);
+    }
+
+    private static async Task ExecAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<T> ScalarAsync<T>(NpgsqlConnection connection, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
 }
