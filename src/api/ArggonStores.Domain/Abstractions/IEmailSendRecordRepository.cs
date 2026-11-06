@@ -49,7 +49,9 @@ public interface IEmailSendRecordRepository
 
     /// <summary>
     /// Newest Failed send per base idempotency key, excluding <c>no-email</c> (Reviewer M1).
-    /// Window/cap enforced in <c>EmailConstanciaDelivery</c> against the first attempt.
+    /// The DISTINCT scan is bounded to rows created at/after <paramref name="notBeforeUtc"/> (the
+    /// retry window); the exact window/cap is still enforced in <c>EmailConstanciaDelivery</c>
+    /// against the first attempt.
     /// </summary>
     Task<IReadOnlyList<EmailSendRecord>> ListFailedForRetryAsync(
         string messageType,
