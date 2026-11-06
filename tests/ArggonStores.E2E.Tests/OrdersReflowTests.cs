@@ -51,9 +51,10 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
 
     // #843 designer gate: the reflow check above seeds a plain order, so the "Reembolso
     // pendiente" attention pill (the widest single item in the phone card) never rendered
-    // and its 52px overflow past the card only scrolled `main` internally. Seed an
-    // attention order (see SeedAttentionOrderAsync) and assert the badge really renders,
-    // stays inside its card and leaves both scroll containers clean at 200% text.
+    // and its 52px overflow past the card only scrolled `main` internally. Render an
+    // attention order (one shared seed for every case, see SeedAttentionOrderAsync) and
+    // assert the badge really renders, stays inside its card and leaves both scroll
+    // containers clean at 200% text.
     [Theory]
     [InlineData(360)]
     [InlineData(412)]
@@ -249,6 +250,13 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
                 offenders.SelectMany(v => v.Nodes).Select(n => $"  {n.Html}")));
     }
 
+    // #843 e2e: order creation is rate limited at 10 requests / 60 s per client IP
+    // (RateLimiting:Order in appsettings.Development.json). These seed calls used to send no
+    // X-Forwarded-For, so they shared the suite-wide loopback partition: this class already
+    // creates 8 orders in the tests above and the attention theories added 6 more, so the
+    // 11th+ creation answered 429 and failed the e2e job. Every seed request now carries
+    // this test's own partition (the one the browser route uses), and the order POST retries
+    // per Retry-After in case a partition is ever shared.
     private async Task<Guid> SeedOrderViaApiAsync()
     {
         var accessToken = await LoginForAccessTokenAsync();
@@ -256,38 +264,101 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         using var products = new HttpRequestMessage(
             HttpMethod.Get, "/api/products?search=7891234567890&page=1&pageSize=1");
         products.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        products.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
         using var productsResponse = await Fixture.ApiClient.SendAsync(products);
         await EnsureSuccessAsync(productsResponse, "GET /api/products");
         var product = (await productsResponse.Content.ReadFromJsonAsync<ProductsPage>(JsonWeb))?.Items.FirstOrDefault()
             ?? throw new InvalidOperationException("Seeded product 7891234567890 not found via GET /api/products.");
 
         const string Subdomain = "principal";
-        using var cartResponse = await Fixture.ApiClient.PostAsJsonAsync(
-            $"/api/storefront/carts?subdomain={Subdomain}",
-            new { cartId = (Guid?)null, items = new[] { new { productId = product.Id, quantity = 1m } } },
-            JsonWeb);
+        using var cartRequest = new HttpRequestMessage(
+            HttpMethod.Post, $"/api/storefront/carts?subdomain={Subdomain}")
+        {
+            Content = JsonContent.Create(
+                new { cartId = (Guid?)null, items = new[] { new { productId = product.Id, quantity = 1m } } },
+                options: JsonWeb),
+        };
+        cartRequest.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
+        using var cartResponse = await Fixture.ApiClient.SendAsync(cartRequest);
         await EnsureSuccessAsync(cartResponse, "POST /api/storefront/carts");
         var cart = await cartResponse.Content.ReadFromJsonAsync<CartRef>(JsonWeb)
             ?? throw new InvalidOperationException("POST /api/storefront/carts returned no cart.");
 
-        using var orderResponse = await Fixture.ApiClient.PostAsJsonAsync(
-            $"/api/storefront/orders?subdomain={Subdomain}",
-            new { cartId = cart.Id, customerName = "Cliente E2E", customerEmail = "e2e-orders-reflow@example.com", fulfillmentMethod = "Pickup" },
-            JsonWeb);
-        await EnsureSuccessAsync(orderResponse, "POST /api/storefront/orders");
-
-        var created = await orderResponse.Content.ReadFromJsonAsync<JsonElement>(JsonWeb);
-        if (!created.TryGetProperty("id", out var idElement) || !Guid.TryParse(idElement.GetString(), out var orderId))
+        for (var attempt = 0; ; attempt++)
         {
-            throw new InvalidOperationException("POST /api/storefront/orders returned no order id.");
-        }
+            using var orderRequest = new HttpRequestMessage(
+                HttpMethod.Post, $"/api/storefront/orders?subdomain={Subdomain}")
+            {
+                Content = JsonContent.Create(
+                    new
+                    {
+                        cartId = cart.Id,
+                        customerName = "Cliente E2E",
+                        customerEmail = "e2e-orders-reflow@example.com",
+                        fulfillmentMethod = "Pickup",
+                    },
+                    options: JsonWeb),
+            };
+            orderRequest.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
+            using var orderResponse = await Fixture.ApiClient.SendAsync(orderRequest);
 
-        return orderId;
+            if (orderResponse.IsSuccessStatusCode)
+            {
+                var created = await orderResponse.Content.ReadFromJsonAsync<JsonElement>(JsonWeb);
+                if (!created.TryGetProperty("id", out var idElement) || !Guid.TryParse(idElement.GetString(), out var orderId))
+                {
+                    throw new InvalidOperationException("POST /api/storefront/orders returned no order id.");
+                }
+
+                return orderId;
+            }
+
+            if (orderResponse.StatusCode == System.Net.HttpStatusCode.TooManyRequests && attempt < 3)
+            {
+                var retryAfter = orderResponse.Headers.RetryAfter?.Delta
+                    ?? (orderResponse.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)
+                    ?? TimeSpan.FromSeconds(15);
+                await Task.Delay(retryAfter);
+                continue;
+            }
+
+            await EnsureSuccessAsync(orderResponse, "POST /api/storefront/orders");
+        }
     }
 
     // Only the staff list request carries page/pageSize: not /attention-count and not
     // /orders/{id}, so the regex matches exactly the payload the badge reads.
     private static readonly Regex OrdersListUrl = new(@"/api/storefront/orders\?page=\d+", RegexOptions.Compiled);
+
+    // #843 e2e: one seeded order serves every attention case. The attention state is a
+    // route payload, not per-case DB state, and the six cases of the two attention theories
+    // must not each create an order — that is what exhausted the Order policy budget above.
+    private static readonly SemaphoreSlim AttentionSeedLock = new(1, 1);
+    private static string? _attentionListPayload;
+
+    private async Task SeedAttentionOrderAsync()
+    {
+        var payload = _attentionListPayload;
+        if (payload is null)
+        {
+            await AttentionSeedLock.WaitAsync();
+            try
+            {
+                payload = _attentionListPayload ??= await BuildAttentionListPayloadAsync();
+            }
+            finally
+            {
+                AttentionSeedLock.Release();
+            }
+        }
+
+        await Page.RouteAsync(OrdersListUrl, route => route.FulfillAsync(new()
+        {
+            Status = 200,
+            ContentType = "application/json",
+            Body = payload,
+        }));
+    }
 
     // #843 designer gate: the reflow tests need a real attention order on screen, but
     // attention is only raised by the MercadoPago reversal webhook — no staff/customer API
@@ -297,7 +368,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
     // (PlaywrightPageTestBase.ArmRouteAbortAsync). The card renders the real
     // OrderAttentionDisplay badge from the real DTO shape, so only the state injection is
     // synthetic — never the markup or the CSS under test.
-    private async Task SeedAttentionOrderAsync()
+    private async Task<string> BuildAttentionListPayloadAsync()
     {
         var orderId = await SeedOrderViaApiAsync();
 
@@ -305,6 +376,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         using var listRequest = new HttpRequestMessage(
             HttpMethod.Get, "/api/storefront/orders?page=1&pageSize=20");
         listRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        listRequest.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
         using var listResponse = await Fixture.ApiClient.SendAsync(listRequest);
         await EnsureSuccessAsync(listResponse, "GET /api/storefront/orders");
 
@@ -322,13 +394,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         target["needsAttention"] = true;
         target["attentionRaisedAt"] = DateTimeOffset.UtcNow;
 
-        var payload = root.ToJsonString();
-        await Page.RouteAsync(OrdersListUrl, route => route.FulfillAsync(new()
-        {
-            Status = 200,
-            ContentType = "application/json",
-            Body = payload,
-        }));
+        return root.ToJsonString();
     }
 
     // Per-call X-Forwarded-For partition plus 429 retry, same as KeyboardEnterActivationTests.
