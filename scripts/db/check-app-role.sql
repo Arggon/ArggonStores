@@ -15,6 +15,10 @@
 --     REVOKE CREATE ON SCHEMA public FROM PUBLIC — this script also fails if PUBLIC retains CREATE)
 --   * is a member, directly or inherited, of pg_read_all_data, pg_write_all_data,
 --     pg_execute_server_program, pg_read_server_files or pg_write_server_files
+-- Money-path drift (#1219 follow-up): SubscriptionCharges is column-scoped (RefundPending /
+-- NcPending / UpdatedAt only) with money/identity frozen by trigger, refund attempts must be
+-- inserted in the initial Pending state and derived from their charge, and the three guard
+-- triggers (charge freeze, attempt insert guard, attempt freeze) must exist/enabled/bound.
 -- It also fails when any SECURITY DEFINER function exists in schema public except the
 -- allowlisted migrator-owned DEFINER helpers: purge_authorization_mint,
 -- purge_state_mark_export_completed, purge_state_ensure_pending,
@@ -202,6 +206,59 @@ BEGIN
                      ('RequestedAt'), ('SettledAt'), ('FailureCount')) AS x(col)
         WHERE to_regclass('public."SubscriptionChargeRefundAttempts"') IS NOT NULL
           AND NOT has_column_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', x.col, 'UPDATE')
+    );
+
+    -- #1219 follow-up / #1231 Security-Data gate: SubscriptionCharges is the money-path ledger.
+    -- App may only UPDATE RefundPending / NcPending / UpdatedAt; every other column is denied
+    -- (fail-closed: a future money/identity column granted UPDATE fails the drift gate).
+    problems := problems || ARRAY(
+        SELECT format('%I has table-level UPDATE on SubscriptionCharges', 'arggon_app')
+        WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
+          AND has_table_privilege('arggon_app', 'public."SubscriptionCharges"', 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionCharges.%s (must be denied)', c.column_name)
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public' AND c.table_name = 'SubscriptionCharges'
+          AND c.column_name NOT IN ('RefundPending', 'NcPending', 'UpdatedAt')
+          AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app missing UPDATE on SubscriptionCharges.%s', x.col)
+        FROM (VALUES ('RefundPending'), ('NcPending'), ('UpdatedAt')) AS x(col)
+        WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
+          AND NOT has_column_privilege('arggon_app', 'public."SubscriptionCharges"', x.col, 'UPDATE')
+    );
+    -- Refund attempts: fail-closed too — any UPDATE outside the state-machine allowlist fails.
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionChargeRefundAttempts.%s (must be denied)', c.column_name)
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public' AND c.table_name = 'SubscriptionChargeRefundAttempts'
+          AND c.column_name NOT IN ('Status', 'MpRefundId', 'ErrorCode', 'UpdatedAt',
+                                    'RequestedAt', 'SettledAt', 'FailureCount')
+          AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+    );
+    -- Money-path guard triggers must exist, be enabled, and be bound to the right function/event
+    -- (BEFORE=2, INSERT=4, UPDATE=16, ROW=1; drift gate for the freeze/insert guards).
+    problems := problems || ARRAY(
+        SELECT format('trigger %s on %s is missing, disabled, or mis-bound', x.trg, x.rel)
+        FROM (VALUES
+                  ('trg_subscription_charge_freeze_columns', 'SubscriptionCharges',
+                   'platform_subscription_charge_freeze_columns', 19),
+                  ('trg_subscription_charge_refund_attempt_guard_insert', 'SubscriptionChargeRefundAttempts',
+                   'platform_subscription_charge_refund_attempt_guard_insert', 7),
+                  ('trg_subscription_charge_refund_attempts_freeze_columns', 'SubscriptionChargeRefundAttempts',
+                   'platform_subscription_charge_refund_attempt_freeze_columns', 19)
+             ) AS x(trg, rel, proc, bits)
+        WHERE to_regclass(format('public.%I', x.rel)) IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_trigger t
+              JOIN pg_class c ON c.oid = t.tgrelid
+              JOIN pg_proc p ON p.oid = t.tgfoid
+              WHERE t.tgname = x.trg AND c.relname = x.rel AND t.tgenabled = 'O'
+                AND p.proname = x.proc
+                AND (t.tgtype::int & x.bits) = x.bits
+          )
     );
 
     -- Deliveries: no table-level UPDATE; deny every column UPDATE.

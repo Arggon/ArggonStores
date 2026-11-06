@@ -91,7 +91,8 @@ public class RefundAttemptFreeze1219MigrationTests
             WHERE c.relname = 'SubscriptionChargeRefundAttempts'
               AND t.tgname = 'trg_subscription_charge_refund_attempts_freeze_columns'
               AND t.tgtype::int & 2 = 2       -- BEFORE
-              AND t.tgtype::int & 16 = 16;    -- FOR EACH ROW
+              AND t.tgtype::int & 16 = 16     -- UPDATE
+              AND t.tgtype::int & 1 = 1;      -- FOR EACH ROW
             """);
 
         Assert.Equal(1, count);
