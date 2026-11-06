@@ -182,6 +182,28 @@ BEGIN
         WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
           AND NOT has_column_privilege('arggon_app', 'public."EmailSendRecords"', x.col, 'UPDATE')
     );
+    -- #1219 (Security P2, money path): SubscriptionChargeRefundAttempts column-scoped UPDATE only.
+    -- has_table_privilege UPDATE is false for column-only grants; also deny identity/money columns.
+    problems := problems || ARRAY(
+        SELECT format('%I has table-level UPDATE on SubscriptionChargeRefundAttempts', 'arggon_app')
+        WHERE to_regclass('public."SubscriptionChargeRefundAttempts"') IS NOT NULL
+          AND has_table_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app has UPDATE on SubscriptionChargeRefundAttempts.%s (must be denied)', x.col)
+        FROM (VALUES ('Id'), ('StoreId'), ('SubscriptionChargeId'), ('CancellationRequestId'),
+                     ('ProviderPaymentId'), ('IdempotencyKey'), ('AmountArs'), ('CreatedAt')) AS x(col)
+        WHERE to_regclass('public."SubscriptionChargeRefundAttempts"') IS NOT NULL
+          AND has_column_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', x.col, 'UPDATE')
+    );
+    problems := problems || ARRAY(
+        SELECT format('arggon_app missing UPDATE on SubscriptionChargeRefundAttempts.%s', x.col)
+        FROM (VALUES ('Status'), ('MpRefundId'), ('ErrorCode'), ('UpdatedAt'),
+                     ('RequestedAt'), ('SettledAt'), ('FailureCount')) AS x(col)
+        WHERE to_regclass('public."SubscriptionChargeRefundAttempts"') IS NOT NULL
+          AND NOT has_column_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', x.col, 'UPDATE')
+    );
+
     -- Deliveries: no table-level UPDATE; deny every column UPDATE.
     problems := problems || ARRAY(
         SELECT format('arggon_app has UPDATE on SubscriptionConstanciaDeliveries.%s', c.column_name)
