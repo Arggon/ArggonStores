@@ -132,6 +132,88 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal("preapproval_already_linked", doc.RootElement.GetProperty("code").GetString());
     }
 
+    [Theory]
+    // Protocol-relative / scheme tricks.
+    [InlineData("//evil.com/x")]
+    [InlineData("///evil.com")]
+    [InlineData("https:evil.com")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    // Userinfo / authority confusion.
+    [InlineData("https://pos.example@evil.com/x")]
+    [InlineData("https://allowed@evil.com")]
+    [InlineData("https://pos.example:443@evil.com/x")]
+    [InlineData("https://evil.com\\@pos.example")]
+    [InlineData("https://pos.example\\@evil.com")]
+    // Lookalike / suffix / prefix hosts.
+    [InlineData("https://pos.example.evil.com/x")]
+    [InlineData("https://evil.com/pos.example")]
+    [InlineData("https://pos.examp1e.com/x")]
+    [InlineData("https://pos.example..evil.com/x")]
+    // Trailing dot / mixed case trailing dot / non-default port / http.
+    [InlineData("https://pos.example./billing")]
+    [InlineData("https://POS.EXAMPLE./billing")]
+    [InlineData("https://pos.example:8443/billing")]
+    [InlineData("http://pos.example/billing")]
+    // Encoded characters / whitespace.
+    [InlineData("https://pos%2Eexample/billing")]
+    [InlineData("https://pos.example%2F.evil.com")]
+    [InlineData("https://pos.example /billing")]
+    [InlineData(" https://pos.example.evil.com")]
+    // Unparsable.
+    [InlineData("not a url")]
+    public async Task T_mp_12_Hostile_ReturnUrl_IsRejected(string returnUrl)
+    {
+        // #1104 Reviewer L1: hostile returnUrl inputs must be rejected with `return_url_forbidden`
+        // before any MP call (the redirect target is an external boundary; never trust client Host).
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("return_url_forbidden", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task T_mp_14_Missing_ReturnUrl_IsOmitted(string? returnUrl)
+    {
+        // No redirect target requested → no BackUrl sent to MP (not an error).
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.Null(_fakeMp.LastCreateRequest!.BackUrl);
+    }
+
+    [Theory]
+    [InlineData("HTTPS://POS.EXAMPLE/billing", "https://pos.example/billing")]
+    [InlineData("https://pos.example:443/billing", "https://pos.example/billing")]
+    [InlineData("  https://pos.example/billing  ", "https://pos.example/billing")]
+    [InlineData("https://pos.example/billing?x=1#frag", "https://pos.example/billing?x=1")]
+    [InlineData("https://pos.example", "https://pos.example/")]
+    public async Task T_mp_13_Safe_ReturnUrl_IsNormalized_NotEchoed(string returnUrl, string expectedBackUrl)
+    {
+        // Accepted inputs are canonicalized (scheme/host case, default port, trimmed, no fragment)
+        // before being sent to MP as BackUrl; the raw client string is never echoed.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.Equal(expectedBackUrl, _fakeMp.LastCreateRequest!.BackUrl);
+    }
+
     [Fact]
     public async Task ReturnUrl_NotInAllowlist_IsRejected()
     {
