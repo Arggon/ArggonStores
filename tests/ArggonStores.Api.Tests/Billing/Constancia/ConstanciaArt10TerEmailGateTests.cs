@@ -96,6 +96,17 @@ public class ConstanciaArt10TerEmailGateTests
     }
 
     [Fact]
+    public void IsReady_UndecidedRow_BlocksWithMissingTimestamps()
+    {
+        // #1184 blocker 7: pending rows store NULL, so readiness blocks on the timestamps even
+        // when the refund side reports decided (e.g. a stale/incorrect caller).
+        var now = DateTime.Parse("2026-11-04T12:00:00Z").ToUniversalTime();
+        var row = NewRow(SubscriptionCancelReasons.Arrepentimiento, now, decided: null);
+        Assert.False(ConstanciaArt10TerEmailGate.IsReady(row, isRefundDecided: true, out var reason));
+        Assert.Equal(ConstanciaArt10TerEmailGate.BlockReasonMissingDecisionTimestamps, reason);
+    }
+
+    [Fact]
     public void IsReady_ArrepentimientoWithDistinctDecision_IsTrue()
     {
         var requested = DateTime.Parse("2026-11-04T12:00:00Z").ToUniversalTime();

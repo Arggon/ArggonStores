@@ -46,13 +46,14 @@ public static class ConstanciaArt10TerEmailGate
             return false;
         }
 
-        if (constancia.DecidedAt == default || constancia.EffectiveAt == default)
+        // #1184 blocker 7: pending constancias store NULL (never a request-time placeholder).
+        if (constancia.DecidedAt is not { } decidedAt || constancia.EffectiveAt is not { } effectiveAt)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
             return false;
         }
 
-        if (constancia.EffectiveAt < constancia.DecidedAt)
+        if (effectiveAt < decidedAt)
         {
             blockReason = BlockReasonMissingDecisionTimestamps;
             return false;
