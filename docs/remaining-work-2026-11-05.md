@@ -1,18 +1,18 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blockers 7 and 8** (#1233, #1235), **the remaining money-path flag-on blocker** (#1237) and **#1103 Finance N1** (`task-1103-preapproval-start-date-trial-end`, #1239: active-trial hosted preapproval start blocked) are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1104-hostile-returnurl-tests`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blockers 7 and 8** (#1233, #1235), **the remaining money-path flag-on blocker** (#1237) and **#1103 Finance N1** (`task-1103-preapproval-start-date-trial-end`, #1239: active-trial hosted preapproval start blocked) and **#1104 hostile `returnUrl` matrix** (`task-1104-hostile-returnurl-tests`, #1241: test-only) are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1189-cn-attempts-purge-store-guard`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-1104-hostile-returnurl-tests`** (Engineer; p1) — harden/extend hostile `returnUrl` coverage for the billing redirect surfaces. **todo, unblocked, flags stay off** — claim before starting.
-- Then: #974 worker/persistence leaves (partly gated), `task-1189` / `task-1188`, `task-973-access-invalidate-on-403` (p2).
+- **`task-1189-cn-attempts-purge-store-guard`** (Data; p2, #974 follow-up) — store-scoped guard (tenant GUC) on the credit-note attempt-table purge; Data-gated migration. **todo, unblocked, flags stay off** — claim before starting.
+- Then: `task-1188-drop-redundant-attempts-invoiceid-index` (p3), `task-1186-reconcile-sanitize-keep-previous` (p2), `task-1169-band-gmv-ecommerce` (p2), `task-1168-followup-lows` (p2), `task-973-access-invalidate-on-403` (p2); #974 worker/fiscal leaves are partly ARCA-gated.
 - **Flag-on gates (not coding tasks, but blocking `Billing:SubscriptionsEnabled`):** `task-1103-followup-trial-start-gates` (p1) — C4 early-charge detector + MP sandbox matrix + legacy-data check + spec/Terms/UI copy reconcile + Finance sign-offs.
 - **Not next:** flag-on items below are **DEFERRED**; #974's ARCA adapter/NC/sandbox slices need contador answers or homologación credentials; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
 
 ## D2 deployment readiness (code side, as of 2026-11-06 ~13:40 ART)
 
 - **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235), the remaining money-path flag-on blocker (#1237), and #1103 Finance N1 (#1239: active-trial hosted preapproval start blocked, no MP `start_date` dependency); dev is deployable to a non-money environment with all billing/refund flags off.
-- **Code still needed before flag-on / money movement:** `task-1104-hostile-returnurl-tests` (next, p1), #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
+- **Code still needed before flag-on / money movement:** `task-1189-cn-attempts-purge-store-guard` (next, p2), `task-1188` (p3), `task-1186`/`task-1169`/`task-1168` (p2), #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
 - **Blocked on external input (cannot be closed by code):** Legal C1–C4 conditions + B3 re-check (Legal/Gonzalo), ARCA NC (contador [NO VERIFICADO]), sandbox refund E2E (MP sandbox credentials), #1005 ACS step-1 deploy (Gonzalo), #971/#748/#741/#1074/#757 prod gates (Gonzalo/prod), plus the **prod deploy itself** (master→Azure, approval on `production`).
 - **Deployment itself** (master → Azure, approval on `production`) stays with Gonzalo/DevOps; this board only guarantees the code side is gated and flag-safe.
 
@@ -72,6 +72,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - #1237 (#1219 follow-up money-path hardening): **merged** into `dev` at `e83a0265` (head `e6556f28`). Reviewer + Security/Data + QA PASS after fixing the gates' High (attempt insert guard now pins the initial Pending state + strict amount equality). CI `ci` passed (7m4s) with `e2e` still running at merge; full local Api suite 2891/2891. Flags untouched; flag-on residuals recorded on the leaf.
 - #1238 (board refresh-12): **merged** into `dev` at `b28b631b`.
 - #1239 (#1103 preapproval start vs trial end): **merged** into `dev` at `c7041358` (head `9cb68cc7`). Reviewer + Finance + QA PASS on the revised strategy (block active-trial start instead of MP `start_date`); Billing 367/367, full Api 2894/2894, format green. Finance PASS covers the code only — flag-on conditions tracked in `task-1103-followup-trial-start-gates`. Flags untouched.
+- #1240 (board refresh-13): **merged** into `dev` at `248e968b`.
+- #1241 (#1104 hostile returnUrl matrix): **merged** into `dev` at `376396da` (head `9c6a857e`). **Test-only** (no `src/` change): 23 hostile cases rejected with `return_url_forbidden` + zero MP calls, 5 normalization cases, 3 omitted-returnUrl cases. Reviewer + QA PASS (StartPreapprovalTests 40/40, Billing 398/398, full Api 2925/2925, format green).
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -83,7 +85,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
 
-- task-1104-hostile-returnurl-tests (NEXT — see “Next coding task”)
+- task-1189-cn-attempts-purge-store-guard (NEXT — see “Next coding task”)
+- ~~task-1104-hostile-returnurl-tests~~ **done** #1241
 - task-1103-followup-trial-start-gates (p1 — flag-on gates: C4 detector, MP sandbox matrix, copy/spec reconcile)
 - ~~task-1103-preapproval-start-date-trial-end~~ **done** #1239
 - ~~task-1219-followup-charge-update-freeze~~ **done** #1237
@@ -196,3 +199,10 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - **New flag-on gate task: `task-1103-followup-trial-start-gates`** (p1) — C4 early-charge detector + MP next-payment-date exposure; audited MP sandbox matrix (no preapproval/charge before trial end; authorize at trial end/+5d/+13d; no back-billing; ART boundaries); legacy Trial+preapproval data check; spec-146/Terms/Subscription-banner/design-973-slice-3/task-seller-mp-preapproval copy reconcile + Legal sign-off + UI mapping of `409 trial_active`; trial-end reminder/CTA conversion path; Finance sign-offs on the unbilled grace gap and resubscribe forfeiture. Docs reconciled in this refresh (design §5.2 rule 3, spec-146 GIVEN, task-seller-mp-preapproval).
 - **Next coding task: `task-1104-hostile-returnurl-tests`** (p1).
 - All flags stay **OFF**; deployment itself (master → Azure, `production` approval) and the external gates stay with Gonzalo/DevOps.
+
+## Status update (2026-11-06 ~14:20 ART)
+
+- Dev @ `376396da` (includes #1241; refresh-13 `248e968b`).
+- **#1104 hostile returnUrl matrix DONE** (`task-1104-hostile-returnurl-tests`, #1241): test-only — 23 hostile inputs (protocol-relative/scheme tricks, userinfo/authority confusion, lookalike hosts, trailing dot, non-default ports, http-when-https-only, percent-encoding, whitespace, non-URLs) each assert `400 return_url_forbidden` + **zero MP calls**; 5 canonicalization cases prove the raw client string is never echoed (`BackUrl` = normalized allowlisted origin, default port dropped, fragment stripped); 3 omitted/empty cases. Existing validator already rejected every hostile input (no `src/` change). Gates: Reviewer PASS, QA PASS (StartPreapprovalTests 40/40, Billing 398/398, full Api 2925/2925, format green).
+- **Next coding task: `task-1189-cn-attempts-purge-store-guard`** (p2, #974 follow-up: tenant-GUC store guard on the NC attempt-table purge; Data gate).
+- All flags stay **OFF**; deployment itself (master → Azure, `production` approval) and the external gates stay with Gonzalo/DevOps. Flag-on gates unchanged (`task-1103-followup-trial-start-gates`, money-path app-state authority, ARCA/MP sandbox, ACS step-1, Legal).
