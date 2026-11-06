@@ -9,7 +9,12 @@ public sealed record PlatformPreapprovalCreateRequest(
     string? PayerEmail,
     string? BackUrl,
     /// <summary>Stable MP <c>X-Idempotency-Key</c> value, e.g. <c>preapproval:{external_reference}</c>.</summary>
-    string IdempotencyKey);
+    string IdempotencyKey,
+    /// <summary>
+    /// #1103 Finance N1: recurring start. Seller still in trial → trial end (never charge early);
+    /// trial over → now. Sent as <c>auto_recurring.start_date</c>.
+    /// </summary>
+    DateTime? StartDate = null);
 
 public sealed record PlatformPreapprovalCreateResult(
     string PreapprovalId,

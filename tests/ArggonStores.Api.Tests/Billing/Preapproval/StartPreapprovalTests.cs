@@ -188,6 +188,46 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
     }
 
+    [Fact]
+    public async Task T_mp_9_MidTrial_StartDate_IsTrialEnd()
+    {
+        // #1103 Finance N1: a seller inside the free trial must not be charged before the trial ends.
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        DateTime trialEnd;
+        await using (var db = _fixture.CreateContext())
+            trialEnd = (await db.StoreSubscriptions.SingleAsync(x => x.StoreId == StoreId)).TrialEndsAt;
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.NotNull(_fakeMp.LastCreateRequest!.StartDate);
+        Assert.Equal(DateTime.SpecifyKind(trialEnd, DateTimeKind.Utc), _fakeMp.LastCreateRequest.StartDate!.Value);
+        Assert.True(_fakeMp.LastCreateRequest.StartDate > DateTime.UtcNow, "trial end must be in the future");
+    }
+
+    [Fact]
+    public async Task T_mp_10_TrialOver_StartDate_IsImmediate()
+    {
+        // Past trial: recurring may start now — but never at a stale in-the-past trial date.
+        var trialEnd = DateTime.UtcNow.AddDays(-1);
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.AwaitingPaymentMethod, SubscriptionAccessMode.BillingOnly, trialEnd);
+        var before = DateTime.UtcNow.AddSeconds(-1);
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var after = DateTime.UtcNow.AddSeconds(1);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.NotNull(_fakeMp.LastCreateRequest!.StartDate);
+        var start = _fakeMp.LastCreateRequest.StartDate!.Value;
+        Assert.InRange(start, before, after);
+        Assert.NotEqual(DateTime.SpecifyKind(trialEnd, DateTimeKind.Utc), start);
+    }
+
     private async Task SeedB0PlanAsync()
     {
         await using var context = _fixture.CreateContext();
@@ -205,7 +245,10 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await context.SaveChangesAsync();
     }
 
-    private async Task SeedSubscriptionAsync(SubscriptionStatus status, SubscriptionAccessMode? accessMode = null)
+    private async Task SeedSubscriptionAsync(
+        SubscriptionStatus status,
+        SubscriptionAccessMode? accessMode = null,
+        DateTime? trialEndsAt = null)
     {
         await using var db = _fixture.CreateContext();
         var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
@@ -222,6 +265,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
         if (status is SubscriptionStatus.PastDue or SubscriptionStatus.AwaitingPaymentMethod)
             SetProp(sub, nameof(StoreSubscription.GraceStartedAt), now);
+        if (trialEndsAt is not null)
+            SetProp(sub, nameof(StoreSubscription.TrialEndsAt), trialEndsAt.Value);
 
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();

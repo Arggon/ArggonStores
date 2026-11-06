@@ -117,7 +117,8 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                     Reason: gate.Reason!,
                     PayerEmail: null,
                     BackUrl: backUrl,
-                    IdempotencyKey: gate.IdempotencyKey!),
+                    IdempotencyKey: gate.IdempotencyKey!,
+                    StartDate: gate.RecurringStart),
                 cancellationToken);
         }
         catch (PlatformMercadoPagoUpstreamException ex) when (ex.RateLimited)
@@ -201,12 +202,20 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             ? $"preapproval:{sub.ExternalReference}:rs:{now:yyyyMMddHHmmssfff}"
             : $"preapproval:{sub.ExternalReference}";
 
+        // #1103 Finance N1: a seller still inside the free trial must not be charged early. MP starts
+        // the recurring charges at auto_recurring.start_date; use the trial end when it is ahead,
+        // otherwise start now (trial over / resubscribe). Clamped so a stale Trial status can never
+        // schedule an in-the-past date.
+        var trialEnd = DateTime.SpecifyKind(sub.TrialEndsAt, DateTimeKind.Utc);
+        var recurringStart = trialEnd > now ? trialEnd : now;
+
         return new StartGate(
             EarlyExit: null,
             ExternalReference: sub.ExternalReference,
             AmountArs: plan.AmountArs,
             Reason: $"ArggonStores — {plan.DisplayName}",
-            IdempotencyKey: idempotencyKey);
+            IdempotencyKey: idempotencyKey,
+            RecurringStart: recurringStart);
     }
 
     private async Task<StartPreapprovalResult> LinkCreatedPreapprovalAsync(
@@ -250,10 +259,12 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         string? ExternalReference,
         decimal AmountArs,
         string? Reason,
-        string? IdempotencyKey)
+        string? IdempotencyKey,
+        DateTime? RecurringStart)
     {
         public static StartGate Exit(StartPreapprovalResult result) =>
-            new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
+            new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null,
+                IdempotencyKey: null, RecurringStart: null);
     }
 
     /// <summary>
