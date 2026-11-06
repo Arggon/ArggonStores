@@ -217,3 +217,10 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - **Open-PR review done** (no merges): #1199 held by design until #1181 rollout; #945 still relevant to app-db-role rollout but needs rebase/re-gate; #930/#843 likely superseded by current UI/Orders work; #838 still unmerged (pipeline has no `ARGGON_HEAVY`) and needs rebase + CI-owner review.
 - **Next coding task: `task-1186-reconcile-sanitize-keep-previous`** (p2).
 - All flags stay **OFF**; deployment itself (master → Azure, `production` approval) and the external gates stay with Gonzalo/DevOps. Note: CI flake/failure earlier on #1241 was a post-merge merge-ref artifact (PR merged before CI), not Docker — the desktop Docker restore is healthy.
+
+## Status update (2026-11-06 ~18:10 ART) — pending-PR completion
+
+- **Merged while completing the open-PR backlog:** #930 (`e15ce441`, QuantityStepper 200% fix), #838 (`07d0cb52`, heavy CI jobs routed by `ARGGON_HEAVY` capability; the PR build itself proved the routing), #843 (`67ade7b5`, Pedidos cosmetics: Estado column widened, mobile pills wrap, E2E overflow coverage, DESIGN.md glass-modal 0.94 + `@supports` fallback). All three merged only after full CI green (`ci`+`css-bundle`+`e2e`).
+- **Leaves completed:** `bug-quantity-stepper-value-clipped-200-percent`, `bug-orders-pedidos-200-percent-text`, `task-ci-heavy-jobs-on-pc`.
+- **Still blocked (not completable by rebase):** #1199 must not merge until the #1181 build is fully rolled out to prod; #945 (AppHost non-admin DB identity P-5) is rollout/identity-gated and needs Azure verification plus `task-app-db-role-853`.
+- Dev after these merges: `67ade7b5`; next coding task unchanged (`task-1186-reconcile-sanitize-keep-previous`). All flags remain **off**.
