@@ -109,11 +109,20 @@ public class BillingPreapprovalRateLimitTests
         await db.SaveChangesAsync();
 
         var sub = StoreSubscription.CreateTrial(StoreId, DateTime.UtcNow, SubscriptionPlan.SeedIds.B0);
+        // #1103: mid-trial start is blocked; this suite measures the rate limiter on a startable status.
+        SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.ReadOnly);
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();
 
         using var scope = _factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+    }
+
+    private static void SetProp(object target, string name, object? value)
+    {
+        var prop = target.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException(name);
+        prop.SetValue(target, value);
     }
 
     private async Task ClearPreapprovalLinkAsync()
