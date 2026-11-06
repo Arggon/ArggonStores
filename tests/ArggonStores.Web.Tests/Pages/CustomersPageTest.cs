@@ -7,11 +7,15 @@ namespace ArggonStores.Web.Tests.Pages;
 public class CustomersPageTest : BunitContext
 {
     private readonly Mock<IStoreCustomerService> _service = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
 
     public CustomersPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+        // 973 S2b follow-up: customer writes are CatalogMutate; default full caps.
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_service.Object);
+        Services.AddSingleton(_storeAccess.Object);
     }
 
     [Fact]
@@ -33,6 +37,38 @@ public class CustomersPageTest : BunitContext
         _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var cut = Render<Customers>();
         cut.WaitForAssertion(() => Assert.Contains("Todavía no tenés clientes", cut.Markup));
+        // Allowed stores still get the invitation to the visible create button.
+        Assert.Contains("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
+    }
+
+    [Fact]
+    public void ReadOnly_EmptyState_DoesNotInviteTheHiddenCreateButton()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var cut = Render<Customers>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cuando agregues tu primer cliente, va a aparecer acá.", cut.Markup));
+        Assert.DoesNotContain("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
+    }
+
+    // 973 S2b follow-up: no customer write affordances in read-only states.
+    [Fact]
+    public void ReadOnly_HidesCustomerMutateAffordances()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreCustomerDto { Id = Guid.NewGuid(), FullName = "María Gómez", Email = "maria@example.com" }]);
+
+        var cut = Render<Customers>();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid=customer-row]")));
+        Assert.Empty(cut.FindAll("[data-testid=customers-new]"));
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.GetAttribute("title") == "Editar");
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.GetAttribute("title") == "Eliminar");
+        // The read-only history view stays reachable.
+        Assert.Single(cut.FindAll("[data-testid=customer-history-open]"));
     }
 
     [Fact]

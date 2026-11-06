@@ -9,6 +9,7 @@
 @using ArggonStores.Web.Helpers
 @using ArggonStores.Web.Models
 @inject ILogger<Orders> Logger
+@inject IStoreAccessState StoreAccess
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
@@ -125,7 +126,10 @@
                         <th class="hidden xl:table-cell w-[7.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-pago-desktop">Pago</th>
                         <th class="w-[6rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
                         <th class="hidden xl:table-cell w-[9.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-fecha-desktop">Fecha</th>
-                        <th class="w-[16rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
+                        @if (CanMutateCatalog)
+                        {
+                            <th class="w-[16rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -168,6 +172,8 @@
                                to the row's open-details handlers — click and keydown
                                alike (Enter on a focused button must not also open the
                                modal). *@
+                            @if (CanMutateCatalog)
+                            {
                             <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                 <div class="flex gap-2">
                                     @if (order.Status == "PendingPayment")
@@ -193,6 +199,7 @@
                                     }
                                 </div>
                             </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -248,6 +255,8 @@
 
                     @* The status buttons are siblings of the open-details button
                        (#804), not inside it, so no stopPropagation is needed here. *@
+                    @if (CanMutateCatalog)
+                    {
                     <div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-outline-variant/20" data-testid="@($"order-actions-{order.Id}")">
                         @if (order.Status == "PendingPayment")
                         {
@@ -271,6 +280,7 @@
                             </button>
                         }
                     </div>
+                    }
                 </div>
             }
 
@@ -388,7 +398,7 @@
                            ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
                            break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
                         <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
-                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status)</p>
+                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status, CanMutateCatalog)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
                                 <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>
@@ -405,7 +415,7 @@
                                     }
                                 </ul>
                             }
-                            @if (AuthState.IsManager)
+                            @if (AuthState.IsManager && CanMutateCatalog)
                             {
                                 @if (string.Equals(selectedOrder.AttentionReason, "PartialRefund", StringComparison.OrdinalIgnoreCase))
                                 {
@@ -609,6 +619,10 @@
 }
 
 @code {
+    // 973 S2b follow-up: order status writes are CatalogMutate (API 403s in
+    // read-only states); hide the action column/card row but keep the read view.
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private List<EcommerceOrderDto> orders = new();
     private string selectedStatus = "";
     private int currentPage = 1;
@@ -746,6 +760,8 @@
 
     private async Task ResolveAttention(EcommerceOrderDto order)
     {
+        // 973 S2b follow-up: resolving an attention flag is a CatalogMutate write.
+        if (!CanMutateCatalog) return;
         if (isResolvingAttention || order.AttentionRaisedAt is null)
         {
             return;
@@ -793,6 +809,8 @@
 
     private async Task UpdateStatus(Guid id, string newStatus)
     {
+        if (!CanMutateCatalog) return;
+
         try
         {
             await OrderService.UpdateOrderStatusAsync(id, newStatus);
