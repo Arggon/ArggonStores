@@ -4,9 +4,10 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-1186-reconcile-sanitize-keep-previous`** (Engineer; p2, #974 follow-up) — the reconcile worker uses `SanitizeOrKeepPrevious`; deprecate/remove the ambiguous `Sanitize` path so a reconcile cannot drop prior valid XML. **todo, unblocked, flags stay off** — claim before starting.
-- Then: `task-1188-drop-redundant-attempts-invoiceid-index` (p3), `task-1169-band-gmv-ecommerce` (p2), `task-1168-followup-lows` (p2), `task-973-access-invalidate-on-403` (p2); #974 worker/fiscal leaves are partly ARCA-gated.
-- **Flag-on gates (not coding tasks, but blocking):** `task-1103-followup-trial-start-gates` (p1), money-path app-state authority residuals (`task-1219-followup-charge-update-freeze` Notes), ARCA/MP sandbox, ACS step-1, Legal.
+- **`task-974-worker-unknown-reconcile`** (p0) — **prerequisite for `task-1186`**: implement the WSFE Unknown reconcile worker (FECompConsultar before any retry, no blind retry) and route every consult response through `UnknownReconcileXmlGuard.RecordConsult(invoice|creditNote, …)` before persisting/logging. `task-1186` is now **blocked** on it (guard side + tests are already on dev). Flags stay off.
+- Then: `task-974-worker-invoice-outbox` (p0), `task-1188` (p3), `task-1169`/`task-1168` (p2), `task-973-access-invalidate-on-403` (p2). #974 worker/fiscal leaves are partly ARCA/homologación-gated.
+- **Flag-on gates (not coding tasks, but blocking):** `task-1103-followup-trial-start-gates` (p1), money-path app-state authority residuals, ARCA/MP sandbox, ACS step-1, Legal.
+- **Blocked, not codeable yet:** `task-1186-reconcile-sanitize-keep-previous` → `task-974-worker-unknown-reconcile` (no worker exists).
 - **Not next:** external-gated items below; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
 
 ## D2 deployment readiness (code side, as of 2026-11-06 ~15:45 ART)
@@ -224,3 +225,9 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - **Leaves completed:** `bug-quantity-stepper-value-clipped-200-percent`, `bug-orders-pedidos-200-percent-text`, `task-ci-heavy-jobs-on-pc`.
 - **Still blocked (not completable by rebase):** #1199 must not merge until the #1181 build is fully rolled out to prod; #945 (AppHost non-admin DB identity P-5) is rollout/identity-gated and needs Azure verification plus `task-app-db-role-853`.
 - Dev after these merges: `67ade7b5`; next coding task unchanged (`task-1186-reconcile-sanitize-keep-previous`). All flags remain **off**.
+
+## Status update (2026-11-06 ~18:30 ART) — task-1186 triage
+
+- Ran `task-1186-reconcile-sanitize-keep-previous`: its **guard-side work is already on `dev`** (`UnknownReconcileXmlGuard.SanitizeOrKeepPrevious` keeps previous XML on malformed/DTD with `WsfeUnparseable`; `RecordConsult` for invoices and credit notes; `SanitizeOrRecordFailure` removed and asserted removed; `UnknownReconcileXmlGuardTests` covers valid/malformed/DTD/ProcessingInstruction for both entities).
+- The remaining acceptance item (worker calls `RecordConsult` for every FECompConsultar response) has **no call site**: the WSFE Unknown-reconcile worker (`task-974-worker-unknown-reconcile`, p0) does not exist. Leaf set **blocked** with a dependency on that task.
+- **Next coding task: `task-974-worker-unknown-reconcile`** (p0) — build the worker and wire the guard; then `task-1186` can close. All flags off; dev `32acde02`.
