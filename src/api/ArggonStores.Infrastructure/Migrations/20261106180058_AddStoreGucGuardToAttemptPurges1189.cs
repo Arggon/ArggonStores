@@ -7,9 +7,11 @@ namespace ArggonStores.Infrastructure.Migrations
     /// <summary>
     /// #974 follow-up / #1189 (Architect H8 on #1170): the SECURITY DEFINER attempt-table purge
     /// functions trusted <c>p_store_id</c> without binding it to the session tenant GUC. They now
-    /// require the ambient transaction-local <c>app.store_id</c> (set by RunAs) to be present and
-    /// equal to <c>p_store_id</c>, so a caller granted EXECUTE can never purge another store's rows
-    /// by passing a different id. The hardened #1170 bodies (ART as-of ceiling, pg_temp in
+    /// require the ambient transaction-local <c>app.store_id</c> (set explicitly by the caller in
+    /// the same transaction — the OperationalPurgeRepository pattern, not RunAs itself) to be present
+    /// and equal to <c>p_store_id</c>. This is mistake-proofing, NOT tenant authorization: any role
+    /// granted EXECUTE can set the GUC itself, so EXECUTE must stay withheld until a store-bound
+    /// authorization (mint token) exists. The hardened #1170 bodies (ART as-of ceiling, pg_temp in
     /// search_path) are preserved; EXECUTE stays withheld from arggon_app and flags stay off.
     /// Reversible Down restores the pre-guard bodies.
     /// </summary>

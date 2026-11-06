@@ -48,12 +48,41 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
         Assert.Equal("22023", ex.SqlState);
     }
 
+    [Fact]
+    public async Task TransactionLocalGuc_IsHonoured_AndScopedToItsTransaction()
+    {
+        await using var context = _fixture.CreateContext();
+        var storeId = Guid.NewGuid();
+        await context.Database.MigrateAsync();
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        // Transaction-local GUC (the production RunAs pattern) is visible inside its transaction...
+        await using (var tx = new NpgsqlCommand(
+            $"""
+            BEGIN;
+            SELECT set_config('app.store_id', '{storeId}', true);
+            SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid,
+                ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);
+            COMMIT;
+            """, conn))
+        {
+            await tx.ExecuteNonQueryAsync();
+        }
+
+        // ...and gone after commit, so the next call without RunAs must fail closed.
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => PurgeAsync(storeId));
+        Assert.Equal("22023", ex.SqlState);
+        Assert.Contains("Store context is required", ex.MessageText, StringComparison.Ordinal);
+    }
+
     private async Task<long> PurgeAsync(Guid storeId)
     {
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, CURRENT_DATE, 10);",
+            $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);",
             conn);
         return (long)(await cmd.ExecuteScalarAsync())!;
     }

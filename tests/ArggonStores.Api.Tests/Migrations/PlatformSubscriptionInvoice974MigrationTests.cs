@@ -1844,6 +1844,10 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal("22023", ex.SqlState);
             Assert.Contains("ART today", ex.MessageText, StringComparison.OrdinalIgnoreCase);
         }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
+        }
     }
 
     [Fact]
@@ -1872,6 +1876,10 @@ public class PlatformSubscriptionInvoice974MigrationTests
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteScalarAsync());
             Assert.Equal("22004", ex.SqlState);
             Assert.Contains("p_as_of", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
         }
     }
 
@@ -1906,6 +1914,10 @@ public class PlatformSubscriptionInvoice974MigrationTests
             var result = await cmd.ExecuteScalarAsync();
             Assert.NotNull(result);
             Assert.True(Convert.ToInt64(result) >= 0L, fn + " returned negative");
+        }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
         }
     }
 
@@ -2725,19 +2737,31 @@ public class PlatformSubscriptionInvoice974MigrationTests
             {
                 await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
                 var missing = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
-                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
                 Assert.Equal("22023", missing.SqlState);
                 Assert.Contains("Store context is required", missing.MessageText, StringComparison.Ordinal);
 
                 await ExecAsync(conn, $"SELECT set_config('app.store_id', '{Guid.NewGuid()}', false);");
                 var mismatch = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
-                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
                 Assert.Equal("22023", mismatch.SqlState);
                 Assert.Contains("Store context mismatch", mismatch.MessageText, StringComparison.Ordinal);
 
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '00000000-0000-0000-0000-000000000000', false);");
+                var zeroUuid = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", zeroUuid.SqlState);
+                Assert.Contains("Store context mismatch", zeroUuid.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, "SELECT set_config('app.store_id', 'not-a-uuid', false);");
+                var nonUuid = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", nonUuid.SqlState);
+                Assert.Contains("Store context is required", nonUuid.MessageText, StringComparison.Ordinal);
+
                 await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
                 Assert.Equal(0L, await ScalarAsync<long>(conn,
-                    $"SELECT public.{fn}('{storeId}'::uuid, CURRENT_DATE, 10);"));
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
             }
             finally
             {
@@ -2751,6 +2775,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
     {
         // Retention formula is fiscalYearEnd + 10y, so an old fiscal year gives a past RetainUntil.
         var (storeId, invoiceId) = await SeedExpiredInvoiceAttemptsAsync();
+        var (otherStoreId, otherInvoiceId) = await SeedExpiredInvoiceAttemptsAsync();
 
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
@@ -2758,7 +2783,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
         {
             await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
             var deleted = await ScalarAsync<long>(conn,
-                $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, CURRENT_DATE, 10);");
+                $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);");
             Assert.Equal(1L, deleted);
 
             var remaining = await ScalarAsync<long>(conn,
@@ -2766,6 +2791,10 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal(1L, remaining);
             Assert.Equal(1L, await ScalarAsync<long>(conn,
                 $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid AND "LegalHold";"""));
+            // Another store's expired attempts are untouched (guard binds p_store_id to the GUC).
+            Assert.Equal(2L, await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{otherInvoiceId}'::uuid;"""));
+            Assert.True(otherStoreId != storeId);
         }
         finally
         {
@@ -2861,7 +2890,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
                 storeId, sub.Id, charge.Id, hook.Id, paymentId, issuer.Id, "Homologacion",
                 "80", "20111111112", "Receiver SA", "Monotributo", 19999m,
                 "ManualComprobantesEnLinea", fyEnd, retain, now);
-            inv.AssignNumber(2015, 1, 9001, now);
+            inv.AssignNumber(1, 11, 9001, now);
             ctx.PlatformSubscriptionInvoices.Add(inv);
             await ctx.SaveChangesAsync();
             invoiceId = inv.Id;
