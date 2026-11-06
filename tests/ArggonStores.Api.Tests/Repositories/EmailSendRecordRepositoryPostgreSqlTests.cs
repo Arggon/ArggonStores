@@ -2,6 +2,7 @@ using ArggonStores.Application.Billing.Constancia;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
+using Npgsql;
 
 namespace ArggonStores.Tests.Repositories;
 
@@ -156,6 +157,124 @@ public class EmailSendRecordRepositoryPostgreSqlTests
             r.IdempotencyKey.StartsWith("acuse:TRAMITE-REC-", StringComparison.Ordinal));
         Assert.DoesNotContain(listed, r => r.Status == EmailSendRecord.StatusSucceeded);
         Assert.Single(listed);
+    }
+
+    [Fact]
+    public async Task ListFailedForRetryAsync_BoundedByRetryWindow_ExcludesExpiredNewest()
+    {
+        // #1184 blocker 8: the inner DISTINCT scan is bounded by notBeforeUtc. A base whose newest
+        // row predates the 24h window cannot be retried by the caller, so it must not be scanned
+        // into the DISTINCT set (that was the unbounded full-history sort); live bases stay.
+        await _fixture.ResetDatabaseAsync();
+
+        var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000004");
+        var now = DateTime.Parse("2026-11-04T20:00:00Z").ToUniversalTime();
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "Acuse Window Store", "4 Test St",
+                null, null, null, null, null, null, "acuse-win-1180", now));
+
+            // Expired base: failed first attempt and its newest retry are both outside the window.
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-EXPIRED:Baja", AcuseEmailTemplates.MessageType,
+                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-40), errorCode: "acs-failed"));
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-EXPIRED:Baja:retry-1", AcuseEmailTemplates.MessageType,
+                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-30), errorCode: "acs-failed"));
+
+            // Live base inside the window.
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-WINDOW-LIVE:Baja", AcuseEmailTemplates.MessageType,
+                "w***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-2), errorCode: "acs-failed"));
+
+            await seed.SaveChangesAsync();
+        }
+
+        await using var context = _fixture.CreateContext();
+        var repo = new EmailSendRecordRepository(context);
+
+        var listed = await repo.ListFailedForRetryAsync(
+            AcuseEmailTemplates.MessageType,
+            notBeforeUtc: now.AddHours(-24),
+            take: 100);
+
+        Assert.Contains(listed, r => r.IdempotencyKey == "acuse:TRAMITE-WINDOW-LIVE:Baja");
+        Assert.DoesNotContain(listed, r =>
+            r.IdempotencyKey.StartsWith("acuse:TRAMITE-EXPIRED", StringComparison.Ordinal));
+        Assert.Single(listed);
+    }
+
+    [Fact]
+    public async Task ListFailedForRetryAsync_QueryPlan_UsesRetryWindowIndex()
+    {
+        // #1184 blocker 8: the bounded scan must be backed by IX_EmailSendRecords_RetryWindow and
+        // the planner must be able to use it (EXPLAIN evidence with seq scans disabled).
+        await _fixture.ResetDatabaseAsync();
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = 'public' AND tablename = 'EmailSendRecords'
+              AND indexname = 'IX_EmailSendRecords_RetryWindow';
+            """, conn))
+        {
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand("SET enable_seqscan = off;", conn))
+        {
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using var explain = new NpgsqlCommand("""
+            EXPLAIN (FORMAT TEXT)
+            SELECT e."Id", e."StoreId", e."IdempotencyKey", e."MessageType", e."MaskedTo",
+                   e."Status", e."ProviderMessageId", e."ErrorCode", e."CreatedAt", e."UpdatedAt"
+            FROM (
+                SELECT DISTINCT ON ("StoreId", regexp_replace("IdempotencyKey", ':retry-[0-9]+$', ''))
+                       "Id", "StoreId", "IdempotencyKey", "MessageType", "MaskedTo",
+                       "Status", "ProviderMessageId", "ErrorCode", "CreatedAt", "UpdatedAt"
+                FROM "EmailSendRecords"
+                WHERE "MessageType" = @messageType
+                  AND "CreatedAt" >= @since
+                ORDER BY "StoreId",
+                         regexp_replace("IdempotencyKey", ':retry-[0-9]+$', ''),
+                         "CreatedAt" DESC,
+                         "Id" DESC
+            ) e
+            WHERE e."Status" = @failed
+              AND (e."ErrorCode" IS NULL OR e."ErrorCode" <> @noEmail)
+              AND e."ErrorCode" IS DISTINCT FROM @exhausted
+            ORDER BY e."CreatedAt" DESC, e."Id" DESC
+            LIMIT @take;
+            """, conn);
+        explain.Parameters.AddWithValue("messageType", AcuseEmailTemplates.MessageType);
+        explain.Parameters.AddWithValue("since", DateTime.UtcNow.AddHours(-24));
+        explain.Parameters.AddWithValue("failed", EmailSendRecord.StatusFailed);
+        explain.Parameters.AddWithValue("noEmail", "no-email");
+        explain.Parameters.AddWithValue("exhausted", EmailConstanciaDelivery.ErrorRetriesExhausted);
+        explain.Parameters.AddWithValue("take", 100);
+
+        var planLines = new List<string>();
+        await using (var reader = await explain.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+                planLines.Add(reader.GetString(0));
+        }
+
+        var plan = string.Join("\n", planLines);
+        Assert.Contains("IX_EmailSendRecords_RetryWindow", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan on \"EmailSendRecords\"", plan, StringComparison.Ordinal);
+
+        // The window predicate must be part of the index condition (range seek), not a post-filter.
+        var indexCond = planLines.FirstOrDefault(l => l.Contains("Index Cond", StringComparison.Ordinal));
+        Assert.NotNull(indexCond);
+        Assert.Contains("CreatedAt", indexCond!, StringComparison.Ordinal);
     }
 
     [Fact]
