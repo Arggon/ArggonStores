@@ -104,10 +104,24 @@ namespace ArggonStores.Infrastructure.Migrations
                     IF NEW."StoreId" IS DISTINCT FROM parent."StoreId"
                        OR NEW."ProviderPaymentId" IS DISTINCT FROM parent."ProviderPaymentId"
                        OR NEW."IdempotencyKey" IS DISTINCT FROM ('arrep-refund:' || replace(lower(parent."Id"::text), '-', ''))
-                       OR NEW."AmountArs" <= 0
-                       OR NEW."AmountArs" > parent."AmountArs"
+                       OR NEW."AmountArs" IS DISTINCT FROM parent."AmountArs"
                     THEN
                         RAISE EXCEPTION 'refund attempt does not match its parent charge (store/provider/idempotency/amount)'
+                            USING ERRCODE = '42501';
+                    END IF;
+
+                    -- The sweep trusts an existing row's state, so a new attempt must be created in
+                    -- the initial Pending state only (SubscriptionChargeRefundAttempt.CreatePending):
+                    -- otherwise a first row inserted as Succeeded would suppress the MP call and
+                    -- falsify the decided constancia, and a Failed-at-cap row would block the refund.
+                    IF NEW."Status" IS DISTINCT FROM 0
+                       OR NEW."MpRefundId" IS NOT NULL
+                       OR NEW."RequestedAt" IS NOT NULL
+                       OR NEW."SettledAt" IS NOT NULL
+                       OR NEW."FailureCount" IS DISTINCT FROM 0
+                       OR NEW."ErrorCode" IS NOT NULL
+                    THEN
+                        RAISE EXCEPTION 'refund attempt must be inserted in the initial Pending state'
                             USING ERRCODE = '42501';
                     END IF;
 

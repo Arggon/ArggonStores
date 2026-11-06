@@ -408,7 +408,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
             await ExecAsync(owner, """ALTER TABLE public."SubscriptionCharges" DISABLE TRIGGER trg_subscription_charge_freeze_columns;""");
             var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, script));
             Assert.Contains("trg_subscription_charge_freeze_columns", ex.MessageText, StringComparison.Ordinal);
-            Assert.Contains("missing or disabled", ex.MessageText, StringComparison.Ordinal);
+            Assert.Contains("missing, disabled, or mis-bound", ex.MessageText, StringComparison.Ordinal);
         }
         finally
         {

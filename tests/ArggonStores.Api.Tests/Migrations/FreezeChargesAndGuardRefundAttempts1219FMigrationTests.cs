@@ -73,8 +73,14 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
         await ExecAsync(owner, AttemptInsertSql(
             Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m));
 
+        // Missing parent charge fails with 23503 (the guard sees no row before any FK check).
+        var missingCharge = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner,
+            AttemptInsertSql(Guid.NewGuid(), storeId, Guid.NewGuid(), providerPaymentId, idempotencyKey, 1000m)));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, missingCharge.SqlState);
+
         // Every mismatch is rejected: amount above the charge, wrong provider, wrong idempotency,
-        // wrong store, and an attempt against a charge that is not RefundPending.
+        // wrong store, a charge that is not RefundPending, and non-Pending inserted state (the
+        // sweep trusts an existing row, so a Succeeded/Failed-at-cap forgery must be impossible).
         foreach (var sql in new[]
                  {
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000.01m),
@@ -83,6 +89,15 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
                      AttemptInsertSql(Guid.NewGuid(), Guid.NewGuid(), chargeId, providerPaymentId, idempotencyKey, 999m),
                      AttemptInsertSql(Guid.NewGuid(), notPendingStoreId, notPendingChargeId, notPendingProvider,
                          "arrep-refund:" + notPendingChargeId.ToString("N"), 500m),
+                     AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 0m),
+                     AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 999m),
+                     // Forged initial state: sweep would trust Succeeded (no MP call) or Failed-at-cap.
+                     AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,
+                         status: 2, mpRefundId: "fake-refund"),
+                     AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,
+                         status: 3, failureCount: 12),
+                     AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,
+                         status: 1, requestedAtSet: true),
                  })
         {
             var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, sql));
@@ -139,14 +154,16 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
 
     private static string AttemptInsertSql(
         Guid attemptId, Guid storeId, Guid chargeId, string providerPaymentId,
-        string idempotencyKey, decimal amountArs) => $"""
+        string idempotencyKey, decimal amountArs, int status = 0, string? mpRefundId = null,
+        int failureCount = 0, bool requestedAtSet = false) => $"""
         INSERT INTO "SubscriptionChargeRefundAttempts"
             ("Id", "StoreId", "SubscriptionChargeId", "ProviderPaymentId", "IdempotencyKey",
-             "AmountArs", "Status", "CreatedAt", "UpdatedAt", "FailureCount")
+             "AmountArs", "Status", "MpRefundId", "FailureCount", "RequestedAt", "CreatedAt", "UpdatedAt")
         VALUES
             ('{attemptId}'::uuid, '{storeId}'::uuid, '{chargeId}'::uuid, '{providerPaymentId}',
              '{idempotencyKey}', {amountArs.ToString(System.Globalization.CultureInfo.InvariantCulture)},
-             0, now(), now(), 0);
+             {status}, {(mpRefundId is null ? "NULL" : $"'{mpRefundId}'")}, {failureCount},
+             {(requestedAtSet ? "now()" : "NULL")}, now(), now());
         """;
 
     private async Task<bool> TriggerExistsAsync(string triggerName)
