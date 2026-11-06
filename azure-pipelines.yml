@@ -50,7 +50,9 @@ pr:
 # 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
 # alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
 # Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
-# Every self-hosted CI job runs only on arggon-pc-2.
+# Every self-hosted CI job runs only on arggon-pc-2 (#986). The DB-heavy jobs `ci` and
+# `e2e` override this pool to require the ARGGON_HEAVY=true capability (#806/#838): they
+# never run on a light agent; `ci` is routed by capability alone, `e2e` also keeps the pin.
 pool:
   name: Default
   demands:
@@ -147,6 +149,8 @@ stages:
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
+        - bash: ./scripts/tests/pipeline-agent-demands.test.sh
+          displayName: Run the heavy-job agent demand harness (hermetic; bash + python3, #806)
         - bash: ./scripts/tests/cleanup-testcontainers.test.sh
           displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
@@ -177,6 +181,16 @@ stages:
 
     - job: ci
       displayName: ci
+      # #806/#838: DB-heavy job (build + Test with Postgres/Testcontainers). A job-level
+      # pool REPLACES the pipeline-level one, so this drops the #986 Agent.Name pin and
+      # demands the ARGGON_HEAVY=true capability instead: ci runs only on an agent that
+      # advertises it (arggon-pc-2), never on a light agent, and a future heavy agent can
+      # take over without editing the YAML. Runbook: azure-pipelines.md
+      # "Heavy jobs on arggon-pc-2".
+      pool:
+        name: Default
+        demands:
+          - ARGGON_HEAVY -equals true
       # One job for path detection, the tracker gate, build and tests: the org has a
       # single self-hosted parallel job, so the former `changes` and `tasks-validate`
       # jobs (each its own queue slot + checkout) are now the first steps here.
@@ -552,12 +566,18 @@ stages:
     # pre-pulled so the pull doesn't eat the test timeout.
     - job: e2e
       displayName: e2e
-      # All CI runs on arggon-pc-2 (arggon-box is disabled in the pool). Its agent is a
-      # bridge-networked container, so "Run E2E tests" goes through run-host-network.sh.
+      # All CI runs on arggon-pc-2 (#986 pin; arggon-box is disabled in the pool). Its
+      # agent is a bridge-networked container, so "Run E2E tests" goes through
+      # run-host-network.sh (host-network sibling). #806/#838: e2e is DB-heavy too
+      # (Aspire starts Postgres/Testcontainers), so it ALSO demands the
+      # ARGGON_HEAVY=true capability: it never runs on a light agent even if the
+      # pc-2 pin is lifted or a new heavy agent is registered. Runbook:
+      # azure-pipelines.md "Heavy jobs on arggon-pc-2".
       pool:
         name: Default
         demands:
         - Agent.Name -equals arggon-pc-2
+        - ARGGON_HEAVY -equals true
       dependsOn: [ci, pr_result]
       # Runs only after ci passed (so NOT when ci's path detection failed: the
       # fail-safe makes ci red), never after a cancel (a custom condition ignores
