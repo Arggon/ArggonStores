@@ -1,0 +1,335 @@
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using ArggonStores.Tests.Billing.Sandbox;
+using ArggonStores.Tests.Common;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ArggonStores.Tests.Billing.Invoicing;
+
+/// <summary>
+/// #974 / 2b: outbox worker end-to-end on real PostgreSQL (fake ARCA adapter). Proves the
+/// manual/automated split, Security P3 amount-from-claim, terminal hook transitions, the
+/// DEFINER-authorized persistence and that a slow gateway never blocks charge-path inserts.
+/// </summary>
+public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
+    : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceWorkerPostgreSqlTests>>,
+        IAsyncLifetime
+{
+    private static readonly Guid StoreId = Guid.Parse("974d0001-0000-4000-8000-000000000001");
+    private static readonly Guid IssuerId = Guid.Parse("974d0002-0000-4000-8000-000000000002");
+    private static readonly Guid SubscriptionId = Guid.Parse("974d0004-0000-4000-8000-000000000004");
+    private static readonly DateTime Now = new(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
+    private const string PaymentId = "pay-974d-1";
+    private const decimal HookAmountArs = 1234.56m;
+    /// <summary>Deliberately different from the hook amount: the claim row must win (P3).</summary>
+    private const decimal StaleChargeAmountArs = 9999.99m;
+
+    private readonly PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceWorkerPostgreSqlTests> _fixture;
+    private readonly FakePlatformFiscalIssuerResolver _issuerResolver = new();
+    private readonly PostgreSqlGateway _gateway = new();
+    private WebApplicationFactory<Program> _factory = null!;
+
+    public PlatformSubscriptionInvoiceWorkerPostgreSqlTests(
+        PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceWorkerPostgreSqlTests> fixture) =>
+        _fixture = fixture;
+
+    public async Task InitializeAsync()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await SeedB0PlanAsync();
+        await SeedAsync();
+
+        _factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["Billing:PlatformInvoicingEnabled"] = "true",
+                ["Billing:PlatformInvoicingEnvironment"] = "Homologacion",
+                ["Billing:PlatformInvoicingLeaseSeconds"] = "300",
+                ["Billing:PlatformInvoicingGatewayTimeoutSeconds"] = "5",
+            },
+            configureTestServices: services =>
+            {
+                services.RemoveAll<IPlatformFiscalIssuerResolver>();
+                services.AddSingleton<IPlatformFiscalIssuerResolver>(_issuerResolver);
+                services.RemoveAll<IPlatformSubscriptionInvoicingGateway>();
+                services.AddSingleton<IPlatformSubscriptionInvoicingGateway>(_gateway);
+            });
+    }
+
+    public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    [Fact]
+    public async Task AutomatedMode_Sweep_IssuesFacturaC_WithClaimedAmount_AndNeverDoubleIssues()
+    {
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+
+        await SweepAsync();
+        await SweepAsync(); // second sweep must not issue a second comprobante
+
+        Assert.Equal(1, _gateway.RequestCaeCalls);
+        var request = Assert.Single(_gateway.Requests);
+        // Security P3: amount comes from the claimed hook row (1234.56), not the stale charge (9999.99).
+        Assert.Equal(HookAmountArs, request.ImpTotal);
+
+        var (hook, invoice, attempts) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hook.Status);
+        Assert.Equal(invoice.Id, hook.FiscalDocumentId);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
+        Assert.Equal(HookAmountArs, invoice.AmountArs);
+        Assert.Equal(1L, invoice.CbteNro);
+        Assert.Equal(PlatformFacturaCMoney.FacturaCCbteTipo, invoice.CbteTipo);
+        Assert.Equal(2, invoice.PtoVta); // AutomatedRecePointOfSale
+        Assert.False(string.IsNullOrWhiteSpace(invoice.Cae));
+        Assert.False(string.IsNullOrWhiteSpace(invoice.QrJson));
+        Assert.Empty(attempts);
+    }
+
+    [Fact]
+    public async Task ManualMode_Sweep_ParksPendingManual_WithoutGatewayCall()
+    {
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.ManualComprobantesEnLinea));
+
+        await SweepAsync();
+
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+        Assert.Equal(0, _gateway.GetLastAuthorizedCalls);
+
+        var (hook, invoice, _) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, hook.Status);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.PendingManual, invoice.Status);
+        Assert.Null(invoice.CbteNro);
+        Assert.Equal(HookAmountArs, invoice.AmountArs);
+    }
+
+    [Fact]
+    public async Task GatewayFailure_Sweep_MarksHookFailed_AndKeepsReservedNumberForReconcile()
+    {
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        _gateway.FailRequests = true;
+
+        await SweepAsync();
+
+        var (hook, invoice, attempts) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+        Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorArcaUnknown, hook.LastErrorCode);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Equal(1L, invoice.CbteNro); // never released on ambiguous/timeout
+        var attempt = Assert.Single(attempts);
+        Assert.Equal(PlatformSubscriptionInvoiceAttemptOutcome.EnteredUnknown, attempt.Outcome);
+    }
+
+    [Fact]
+    public async Task SlowGateway_DoesNotBlock_ChargePathInsert()
+    {
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        _gateway.BlockRequests = true;
+
+        var scopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
+        var service = new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
+            scopeFactory,
+            _factory.Services.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>());
+        var sweep = Task.Run(() => service.SweepAsync(CancellationToken.None));
+        await _gateway.WaitUntilRequestStartedAsync(TimeSpan.FromSeconds(10));
+
+        // While the worker is parked in ARCA, the charge/access path still appends a charge+hook.
+        var insert = Task.Run(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using (tenant.RunAs(StoreId, "test-charge-insert"))
+            {
+                var ledger = scope.ServiceProvider.GetRequiredService<ISubscriptionBillingLedger>();
+                var now = DateTime.UtcNow;
+                await ledger.AddChargeAsync(SubscriptionCharge.CreateApproved(
+                    StoreId, SubscriptionId, SubscriptionPlan.SeedIds.B0, 100.00m, "pay-974d-slow-2", now));
+                await ledger.AddHookAsync(SubscriptionInvoiceHook.CreatePending(
+                    StoreId, SubscriptionId, "pay-974d-slow-2", 100.00m, now));
+                await ledger.SaveAsync();
+            }
+        });
+
+        var completed = await Task.WhenAny(insert, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.Same(insert, completed);
+        await insert;
+
+        _gateway.ReleaseBlockedRequests();
+        await sweep;
+
+        var (hook, invoice, _) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hook.Status);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
+    }
+
+    private async Task SweepAsync()
+    {
+        var scopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
+        var service = new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
+            scopeFactory,
+            _factory.Services.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
+            period: TimeSpan.FromHours(1),
+            timeProvider: _factory.Services.GetRequiredService<TimeProvider>());
+        await service.SweepAsync(CancellationToken.None);
+    }
+
+
+    private async Task SeedB0PlanAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        if (await db.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            return;
+        db.SubscriptionPlans.Add(SubscriptionPlan.Create(
+            SubscriptionPlan.SeedIds.B0,
+            "B0",
+            "Emprendedor",
+            19999.00m,
+            0m,
+            1_500_001m,
+            isSelfServe: true,
+            DateTime.UtcNow));
+        await db.SaveChangesAsync();
+    }
+
+    private async Task SeedAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        var store = new Store(StoreId, "974d Store", "1 Invoice St", null, null, null, null, null, null, "invoice-974d", Now);
+        store.UpdateFiscalData("20111111112", "974d Store SA", IvaCondition.Monotributo, null, null);
+        db.Stores.Add(store);
+
+        var subscription = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
+        typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Id))!.SetValue(subscription, SubscriptionId);
+        db.StoreSubscriptions.Add(subscription);
+
+        db.SubscriptionCharges.Add(SubscriptionCharge.CreateApproved(
+            StoreId, SubscriptionId, SubscriptionPlan.SeedIds.B0, StaleChargeAmountArs, PaymentId, Now));
+
+        db.SubscriptionInvoiceHooks.Add(SubscriptionInvoiceHook.CreatePending(
+            StoreId, SubscriptionId, PaymentId, HookAmountArs, Now));
+
+        db.PlatformFiscalIssuers.Add(PlatformFiscalIssuer.Create(
+            code: "invoice-worker-issuer",
+            cuit: "20111111112",
+            legalName: "Invoice Worker Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: PlatformFacturaCMoney.FacturaCCbteTipo,
+            defaultCreditNoteCbteTipo: PlatformFacturaCMoney.NotaCreditoCCbteTipo,
+            manualPointOfSale: 1,
+            automatedRecePointOfSale: 2,
+            environment: "Homologacion",
+            issuingMode: "AutomatedRece",
+            utcNow: Now,
+            keyVaultCertName: "platform-arca-issuer",
+            keyVaultCertVersion: "v1",
+            isActive: true,
+            id: IssuerId));
+
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<(
+        SubscriptionInvoiceHook Hook,
+        PlatformSubscriptionInvoice Invoice,
+        List<PlatformSubscriptionInvoiceAttempt> Attempts)> LoadAsync()
+    {
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var db = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreId, "test-verify-invoice"))
+        {
+            var hook = await db.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            var invoice = await db.PlatformSubscriptionInvoices.AsNoTracking()
+                .SingleAsync(i => i.StoreId == StoreId && i.AuthorizedPaymentId == PaymentId);
+            var attempts = await db.PlatformSubscriptionInvoiceAttempts.AsNoTracking()
+                .Where(a => a.InvoiceId == invoice.Id)
+                .ToListAsync();
+            return (hook, invoice, attempts);
+        }
+    }
+
+    private static PlatformFiscalIssuerSnapshot NewIssuer(PlatformIssuingMode mode) =>
+        PlatformFiscalIssuerSnapshot.Create(
+            id: IssuerId,
+            code: "invoice-worker-issuer",
+            cuit: "20111111112",
+            legalName: "Invoice Worker Issuer",
+            ivaCondition: PlatformIssuerIvaCondition.Monotributo,
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: PlatformFacturaCMoney.FacturaCCbteTipo,
+            defaultCreditNoteCbteTipo: PlatformFacturaCMoney.NotaCreditoCCbteTipo,
+            manualPointOfSale: 1,
+            automatedRecePointOfSale: 2,
+            environment: PlatformFiscalEnvironment.Homologacion,
+            issuingMode: mode,
+            keyVaultCertName: mode == PlatformIssuingMode.AutomatedRece ? "platform-arca-issuer" : null,
+            keyVaultCertVersion: mode == PlatformIssuingMode.AutomatedRece ? "v1" : null,
+            isActive: true);
+
+    /// <summary>ARCA adapter double: scriptable authorize/reject/throw/block, never network.</summary>
+    private sealed class PostgreSqlGateway : IPlatformSubscriptionInvoicingGateway
+    {
+        private readonly TaskCompletionSource _requestStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool FailRequests { get; set; }
+        public bool BlockRequests { get; set; }
+        public int GetLastAuthorizedCalls { get; private set; }
+        public int RequestCaeCalls { get; private set; }
+        public List<PlatformCaeRequest> Requests { get; } = [];
+
+        public Task<long> GetLastAuthorizedNumberAsync(
+            string issuerCuit,
+            int ptoVta,
+            int cbteTipo,
+            CancellationToken cancellationToken = default)
+        {
+            GetLastAuthorizedCalls++;
+            return Task.FromResult(0L);
+        }
+
+        public async Task<PlatformCaeRequestResult> RequestCaeAsync(
+            PlatformCaeRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            RequestCaeCalls++;
+            Requests.Add(request);
+            _requestStarted.TrySetResult();
+            if (BlockRequests)
+                await _release.Task.WaitAsync(cancellationToken);
+            if (FailRequests)
+                throw new HttpRequestException("gateway down");
+            return new PlatformCaeRequestResult(
+                PlatformCaeOutcome.Authorized,
+                "12345678901234",
+                new DateOnly(2026, 11, 16),
+                "A",
+                null);
+        }
+
+        public Task<PlatformComprobanteConsultResult?> ConsultComprobanteAsync(
+            string issuerCuit,
+            int ptoVta,
+            int cbteTipo,
+            long cbteNro,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<PlatformComprobanteConsultResult?>(null);
+
+        public Task WaitUntilRequestStartedAsync(TimeSpan timeout) =>
+            _requestStarted.Task.WaitAsync(timeout);
+
+        public void ReleaseBlockedRequests() => _release.TrySetResult();
+    }
+}
