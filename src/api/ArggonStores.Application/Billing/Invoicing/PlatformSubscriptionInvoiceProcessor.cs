@@ -44,7 +44,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     private readonly IPlatformSubscriptionInvoiceOutbox _outbox;
     private readonly IPlatformSubscriptionInvoiceStore _store;
     private readonly IPlatformFiscalIssuerResolver _issuerResolver;
-    private readonly IPlatformSubscriptionInvoicingGateway _gateway;
+    private readonly IPlatformSubscriptionInvoicingGateway? _gateway;
     private readonly BillingOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PlatformSubscriptionInvoiceProcessor> _logger;
@@ -239,7 +239,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         try
         {
             lastAuthorized = await WithGatewayTimeoutAsync(
-                token => _gateway.GetLastAuthorizedNumberAsync(issuer.Cuit, ptoVta, cbteTipo, token),
+                token => _gateway!.GetLastAuthorizedNumberAsync(issuer.Cuit, ptoVta, cbteTipo, token),
                 cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -317,7 +317,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         PlatformCaeRequestResult result;
         try
         {
-            result = await WithGatewayTimeoutAsync(token => _gateway.RequestCaeAsync(request, token), cancellationToken);
+            result = await WithGatewayTimeoutAsync(token => _gateway!.RequestCaeAsync(request, token), cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
