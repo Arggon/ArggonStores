@@ -1,0 +1,283 @@
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Billing.Invoicing;
+using ArggonStores.Infrastructure.Tenancy;
+using ArggonStores.Tests.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArggonStores.Tests.Billing.Invoicing;
+
+/// <summary>
+/// #974 / 2b: <see cref="PlatformSubscriptionInvoiceOutbox"/> claim + lease semantics against
+/// real PostgreSQL. Claim is <c>FOR UPDATE SKIP LOCKED</c> plus an <c>UpdatedAt</c> lease, so two
+/// workers never take the same hook and a crashed worker's hook is reclaimed after expiry.
+/// </summary>
+public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
+    : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceOutboxPostgreSqlTests>>,
+        IAsyncLifetime
+{
+    private static readonly Guid StoreId = Guid.Parse("974b0001-0000-4000-8000-000000000001");
+    private static readonly Guid IssuerId = Guid.Parse("974b0002-0000-4000-8000-000000000002");
+    private static readonly DateTime Now = new(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceOutboxPostgreSqlTests> _fixture;
+
+    public PlatformSubscriptionInvoiceOutboxPostgreSqlTests(
+        PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceOutboxPostgreSqlTests> fixture) =>
+        _fixture = fixture;
+
+    public async Task InitializeAsync()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await SeedB0PlanAsync();
+        await using var db = _fixture.CreateContext();
+        var store = new Store(StoreId, "Outbox Store", "1 Outbox St", null, null, null, null, null, null, "outbox-974", Now);
+        store.UpdateFiscalData("20111111112", "Outbox Store SA", IvaCondition.Monotributo, null, null);
+        db.Stores.Add(store);
+        db.StoreSubscriptions.Add(StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0));
+        db.PlatformFiscalIssuers.Add(PlatformFiscalIssuer.Create(
+            code: "outbox-issuer",
+            cuit: "20111111112",
+            legalName: "Outbox Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: PlatformFacturaCMoney.FacturaCCbteTipo,
+            defaultCreditNoteCbteTipo: PlatformFacturaCMoney.NotaCreditoCCbteTipo,
+            manualPointOfSale: 1,
+            automatedRecePointOfSale: 2,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: Now,
+            isActive: true,
+            id: IssuerId));
+        await db.SaveChangesAsync();
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task ClaimPendingAsync_OutsidePlatformScope_FailsClosed()
+    {
+        await SeedHookAsync("pay-outbox-no-platform", 30.00m);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
+
+        using (tenant.RunAs(StoreId, "test-outbox-store-scope"))
+        {
+            // Raw cross-tenant claim SQL must never run inside a store scope (ADR-0008).
+            await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.ClaimPendingAsync(10));
+        }
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_ConcurrentClaims_NeverTakeTheSameHook()
+    {
+        var hookA = await SeedHookAsync("pay-outbox-a", 1500.00m);
+        var hookB = await SeedHookAsync("pay-outbox-b", 2500.00m);
+
+        var clock = new FakeTimeProvider(Now);
+        await using var contextA = CreateTenantContext(out var tenantA);
+        await using var contextB = CreateTenantContext(out var tenantB);
+        var outboxA = NewOutbox(contextA, clock, tenantA);
+        var outboxB = NewOutbox(contextB, clock, tenantB);
+
+        IReadOnlyList<PlatformSubscriptionInvoiceHookClaim> claimsA;
+        IReadOnlyList<PlatformSubscriptionInvoiceHookClaim> claimsB;
+        using (tenantA.RunAsPlatform("test-outbox-claim-a"))
+        using (tenantB.RunAsPlatform("test-outbox-claim-b"))
+        {
+            var taskA = outboxA.ClaimPendingAsync(10);
+            var taskB = outboxB.ClaimPendingAsync(10);
+            await Task.WhenAll(taskA, taskB);
+            claimsA = await taskA;
+            claimsB = await taskB;
+        }
+
+        var claimed = claimsA.Concat(claimsB).Select(c => c.HookId).ToList();
+        Assert.Equal(2, claimed.Count);
+        Assert.Equal(2, claimed.Distinct().Count());
+        Assert.Contains(hookA, claimed);
+        Assert.Contains(hookB, claimed);
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_LeaseExpiry_ReclaimsOnlyAfterExpiry()
+    {
+        var hookId = await SeedHookAsync("pay-outbox-lease", 100.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
+
+        using (tenant.RunAsPlatform("test-outbox-lease-claim"))
+        {
+            var first = await outbox.ClaimPendingAsync(10);
+            Assert.Equal(hookId, Assert.Single(first).HookId);
+
+            // Lease still held: a second instance sees nothing.
+            Assert.Empty(await outbox.ClaimPendingAsync(10));
+
+            clock.Advance(TimeSpan.FromSeconds(61));
+
+            var reclaimed = await outbox.ClaimPendingAsync(10);
+            Assert.Equal(hookId, Assert.Single(reclaimed).HookId);
+            Assert.Equal(100.00m, reclaimed[0].AmountArs);
+        }
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_SkipsHookWithLiveInvoice_ButReclaimsAuthorizedForConvergence()
+    {
+        var parkedHookId = await SeedHookAsync("pay-outbox-parked", 500.00m);
+        var convergenceHookId = await SeedHookAsync("pay-outbox-convergence", 700.00m);
+        await SeedInvoiceAsync(parkedHookId, "pay-outbox-parked", 500.00m, authorize: false);
+        await SeedInvoiceAsync(convergenceHookId, "pay-outbox-convergence", 700.00m, authorize: true);
+
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, clock, tenant);
+
+        using (tenant.RunAsPlatform("test-outbox-live-invoice"))
+        {
+            var claims = await outbox.ClaimPendingAsync(10);
+            // PendingManual rows are owned by the manual admin path; an Authorized invoice is
+            // re-claimable once so a crash before "hook Issued" converges without re-issuing.
+            Assert.Equal(convergenceHookId, Assert.Single(claims).HookId);
+        }
+    }
+
+    [Fact]
+    public async Task MarkIssued_And_MarkFailed_AreTerminal_AndNotReclaimable()
+    {
+        var issuedHookId = await SeedHookAsync("pay-outbox-issued", 10.00m);
+        var failedHookId = await SeedHookAsync("pay-outbox-failed", 20.00m);
+        var clock = new FakeTimeProvider(Now);
+
+        await using (var claimContext = CreateTenantContext(out var claimTenant))
+        {
+            var outbox = NewOutbox(claimContext, clock, claimTenant);
+            using (claimTenant.RunAsPlatform("test-outbox-mark-claim"))
+                Assert.Equal(2, (await outbox.ClaimPendingAsync(10)).Count);
+        }
+
+        await using var context = CreateTenantContext(out var tenant);
+        var storeOutbox = NewOutbox(context, clock, tenant);
+        using (tenant.RunAs(StoreId, "test-outbox-mark"))
+        {
+            await storeOutbox.MarkIssuedAsync(issuedHookId, Guid.NewGuid());
+            await storeOutbox.MarkFailedAsync(failedHookId, "ARCA_REJECTED");
+
+            // Idempotent: a duplicate outcome write from a lease-expired worker is a no-op.
+            await storeOutbox.MarkFailedAsync(issuedHookId, "ARCA_REJECTED");
+        }
+
+        await using (var verifyContext = CreateTenantContext(out var verifyTenant))
+        using (verifyTenant.RunAs(StoreId, "test-outbox-verify"))
+        {
+            var hooks = await verifyContext.SubscriptionInvoiceHooks
+                .AsNoTracking()
+                .ToDictionaryAsync(h => h.Id);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hooks[issuedHookId].Status);
+            Assert.NotNull(hooks[issuedHookId].FiscalDocumentId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hooks[failedHookId].Status);
+            Assert.Equal("ARCA_REJECTED", hooks[failedHookId].LastErrorCode);
+        }
+
+        await using var reclaimContext = CreateTenantContext(out var reclaimTenant);
+        var reclaimOutbox = NewOutbox(reclaimContext, clock, reclaimTenant);
+        using (reclaimTenant.RunAsPlatform("test-outbox-terminal"))
+            Assert.Empty(await reclaimOutbox.ClaimPendingAsync(10));
+    }
+
+
+    private async Task SeedB0PlanAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        if (await db.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            return;
+        db.SubscriptionPlans.Add(SubscriptionPlan.Create(
+            SubscriptionPlan.SeedIds.B0,
+            "B0",
+            "Emprendedor",
+            19999.00m,
+            0m,
+            1_500_001m,
+            isSelfServe: true,
+            DateTime.UtcNow));
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Guid> SeedHookAsync(string authorizedPaymentId, decimal amountArs)
+    {
+        await using var db = _fixture.CreateContext();
+        var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        var hook = SubscriptionInvoiceHook.CreatePending(
+            StoreId, subscription.Id, authorizedPaymentId, amountArs, Now);
+        db.SubscriptionInvoiceHooks.Add(hook);
+        await db.SaveChangesAsync();
+        return hook.Id;
+    }
+
+    private async Task SeedInvoiceAsync(Guid hookId, string authorizedPaymentId, decimal amountArs, bool authorize)
+    {
+        await using var db = _fixture.CreateContext();
+        var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        var charge = SubscriptionCharge.CreateApproved(
+            StoreId, subscription.Id, SubscriptionPlan.SeedIds.B0, amountArs, authorizedPaymentId, Now);
+        db.SubscriptionCharges.Add(charge);
+        var fiscalYearEnd = new DateOnly(Now.Year, 12, 31);
+        var invoice = PlatformSubscriptionInvoice.CreatePending(
+            StoreId,
+            subscription.Id,
+            charge.Id,
+            hookId,
+            authorizedPaymentId,
+            IssuerId,
+            "Homologacion",
+            "80",
+            "20111111112",
+            "Outbox Store SA",
+            "Monotributo",
+            amountArs,
+            "ManualComprobantesEnLinea",
+            fiscalYearEnd,
+            FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, 10),
+            Now);
+        db.PlatformSubscriptionInvoices.Add(invoice);
+        await db.SaveChangesAsync();
+        if (!authorize)
+            return;
+
+        invoice.AssignNumber(PlatformFacturaCMoney.FacturaCCbteTipo, 1, 1000, Now);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT public.platform_subscription_invoice_mark_authorized(
+                {invoice.Id}, {"12345678901234"}, {new DateOnly(2026, 11, 16)}, {new DateOnly(2026, 11, 6)},
+                {(string?)null}, {(string?)null}, {(string?)null}, {(string?)null}, {(string?)null},
+                {"A"}, {(string?)null})
+            """);
+    }
+
+    private ArggonStores.Infrastructure.Data.PosDbContext CreateTenantContext(out TenantContext tenant)
+    {
+        tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        return _fixture.CreateContext(tenant);
+    }
+
+    private static PlatformSubscriptionInvoiceOutbox NewOutbox(
+        ArggonStores.Infrastructure.Data.PosDbContext context,
+        TimeProvider clock,
+        ITenantContext? tenant = null,
+        int leaseSeconds = 300) =>
+        new(
+            context,
+            Options.Create(new BillingOptions { PlatformInvoicingLeaseSeconds = leaseSeconds }),
+            clock,
+            tenant);
+}

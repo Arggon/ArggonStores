@@ -28,6 +28,8 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+        // #974 Slice 2b: platform invoice outbox claim only; per-hook issuance under RunAs(storeId).
+        "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",

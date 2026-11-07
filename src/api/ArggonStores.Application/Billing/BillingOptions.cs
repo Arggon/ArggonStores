@@ -1,3 +1,5 @@
+using ArggonStores.Application.Billing.Invoicing;
+
 namespace ArggonStores.Application.Billing;
 
 /// <summary>
@@ -170,4 +172,46 @@ public sealed class BillingOptions
     /// committed plan amount that drifted from MP (Billing:BandAmountReconcileMaxAttempts). Default 2.
     /// </summary>
     public int BandAmountReconcileMaxAttempts { get; set; } = 2;
+
+    /// <summary>
+    /// When false (default), the #974 platform subscription invoice worker is a no-op:
+    /// no hook is claimed and no Factura C is issued. Registration stays inert until the
+    /// platform fiscal issuer seed, the ARCA adapter (#2d) and the contador sign-off land.
+    /// Independent of <see cref="SubscriptionsEnabled"/> so hooks can accrue (offline
+    /// phase-1) without the worker draining them before the fiscal path is approved.
+    /// </summary>
+    public bool PlatformInvoicingEnabled { get; set; }
+
+    /// <summary>
+    /// ARCA environment whose active <c>PlatformFiscalIssuer</c> the worker resolves
+    /// (Billing:PlatformInvoicingEnvironment). Default Homologacion; production enablement
+    /// is an ops/Gonzalo decision (design-974 §8.1).
+    /// </summary>
+    public PlatformFiscalEnvironment PlatformInvoicingEnvironment { get; set; } =
+        PlatformFiscalEnvironment.Homologacion;
+
+    /// <summary>
+    /// Max hooks claimed per worker sweep (Billing:PlatformInvoicingBatchSize). Default 25.
+    /// </summary>
+    public int PlatformInvoicingBatchSize { get; set; } = 25;
+
+    /// <summary>
+    /// Claim lease, in seconds, written on hook rows while Pending (Billing:PlatformInvoicingLeaseSeconds).
+    /// A crashed worker's hook is re-claimable after this window; default 300 (5 min).
+    /// </summary>
+    public int PlatformInvoicingLeaseSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Bound on each gateway call made by the worker (Billing:PlatformInvoicingGatewayTimeoutSeconds).
+    /// Access/charge never waits on this path; the timeout only decides Unknown vs Pending retry.
+    /// Default 30s.
+    /// </summary>
+    public int PlatformInvoicingGatewayTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Base URL for the RG 4892 QR persisted on authorized invoices
+    /// (Billing:PlatformInvoicingQrBaseUrl). Null keeps the builder's
+    /// <c>https://www.arca.gob.ar/fe/qr/</c> default (design-974 §6).
+    /// </summary>
+    public string? PlatformInvoicingQrBaseUrl { get; set; }
 }

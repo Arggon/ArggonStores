@@ -272,6 +272,16 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IEmailAcu
 builder.Services.AddScoped<ArggonStores.Application.Billing.IArrepentimientoRefundTracker, ArggonStores.Application.Billing.ArrepentimientoRefundTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
+// #974 Slice 2b: platform subscription invoice outbox (worker no-op unless Billing:PlatformInvoicingEnabled).
+// The ARCA adapter (#2d) and platform issuer seed register the remaining ports when they land.
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceOutbox,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceOutbox>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceStore,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceStore>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
+    ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
@@ -546,6 +556,15 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuse
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+// #974 Slice 2b: platform subscription invoice outbox (default off; manual mode does not call ARCA).
+var invoicingJobSection = builder.Configuration.GetSection("Billing:InvoicingJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
+    initialDelay: TimeSpan.FromSeconds(invoicingJobSection.GetValue("InitialDelaySeconds", 120)),
+    period: TimeSpan.FromSeconds(invoicingJobSection.GetValue("PeriodSeconds", 60)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
