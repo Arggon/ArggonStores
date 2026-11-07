@@ -4,10 +4,10 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 ## Next coding task (Agent Lead, 2026-11-05)
 
-- **`task-974-worker-invoice-outbox`** (p0) — the first **codeable** fiscal worker: claims `SubscriptionInvoiceHook` Pending rows with `FOR UPDATE SKIP LOCKED`, drives Manual issuance (`PendingManual`) / automated via fakes until the adapter lands, amount only from the claimed row (Security P3), no double-issue on `AuthorizedPaymentId`. Flags stay off.
-- Then (when unblocked externally): `task-974-worker-unknown-reconcile` (p0 — **blocked** on `task-974-rece-wsfe-adapter`: contador answers for CbteTipo 11/13, Imp* mapping, CbteFch window + ARCA homologación credentials; its HARD never-received error/result code must be confirmed in homologación, not guessed), then `task-1186` (blocked on that worker), `task-974-worker-issue-sla`, `task-1188`, `task-1169`/`task-1168`.
-- **Flag-on gates (not coding tasks, but blocking):** `task-1103-followup-trial-start-gates`, money-path app-state authority residuals, ARCA/MP sandbox, ACS step-1, Legal.
-- **Not next:** external-gated items below; #1005b needs the ACS step-1 deploy (Gonzalo); #973/PD4 needs #1005.
+- **`task-974-pdf-qr-persistence`** (p0) — persist the ARCA CAE archive/XML, QR payload and PDF blob from authorized fields (schema + worker now on dev); Legal MUST for the fiscal archive. Codeable now (fake renderer/storage until the real PDF pipeline lands). Flags stay off.
+- Then: `task-974-receptor-doc-required` (p0, external-AI-review/contador-labeled), `task-974-monotributo-tripwire` (p0, Finance thresholds), `task-974-followup-outbox-hardening` (p1), `task-974-worker-issue-sla` (p1), `task-1188` (p3).
+- **Externally blocked:** `task-974-worker-unknown-reconcile` (p0 → `task-974-rece-wsfe-adapter`: contador answers + homologación creds; HARD never-received code confirmation), and `task-1186` (on that worker).
+- **Flag-on gates (not coding tasks):** `task-1103-followup-trial-start-gates`, money-path app-state authority residuals, ARCA/MP sandbox, ACS step-1, Legal.
 
 ## D2 deployment readiness (code side, as of 2026-11-06 ~15:45 ART)
 
@@ -235,3 +235,9 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 
 - `task-974-worker-unknown-reconcile` (p0) is **blocked**, not codeable yet: the consult capability it must call is `task-974-rece-wsfe-adapter`, which is blocked on contador answers (CbteTipo 11/13, Imp* mapping, CbteFch window) and ARCA homologación credentials; the leaf's HARD item requires confirming the WSFE never-received error/result code **in homologación** ("do not guess"). Its XML-sanitization prerequisite (`UnknownReconcileXmlGuard`) is already on dev, and `task-1186` is blocked on this worker. Dependencies recorded on both leaves.
 - **Next codeable p0: `task-974-worker-invoice-outbox`** (claim `SubscriptionInvoiceHook` Pending rows, manual/automated-with-fakes issuance, amount only from the claimed row, no double-issue). All flags off; dev `d90fbe4e`.
+
+## Status update (2026-11-06 ~19:05 ART) — invoice outbox worker merged
+
+- **#1248 (`task-974-worker-invoice-outbox`, p0) merged `48bd0d5e`** (head `ef24411b`): claim/lease Pending `SubscriptionInvoiceHook` rows (`FOR UPDATE SKIP LOCKED`, 300s lease on `UpdatedAt`), manual mode → `PendingManual` with no gateway, automated mode → issuer resolver + last-authorized + reserved `CbteNro` before ARCA + bounded gateway call; Authorized persists CAE+QR via DEFINER, Rejected releases number+attempt, Unknown keeps number and parks; amount only from claimed hook (Security P3); uniques + convergence prevent double-issue; no DB transaction held across ARCA; default-off. 25 tests; gates Reviewer PASS, Security PASS (FYI Lows), QA PASS after clearing 2 compiler warnings; CI build 1306 fully green (`ci` 7m16s, `e2e` 5m57s).
+- **Follow-up `task-974-followup-outbox-hardening` (p1)** captures batch lease sizing, crash/shutdown windows + Failed→Issued, fiscal period/`CbteFch` ART snapshot, missing timeout/release-trigger tests, DEFINER `mark_authorized` store scoping, null-tenant fail-closed, adapter exception-log scrubbing and terminal fail-closed requeue.
+- **Next coding task: `task-974-pdf-qr-persistence`** (p0); unknown-reconcile worker + #1186 remain externally blocked (contador/homologación). All flags off.
