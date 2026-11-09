@@ -171,6 +171,41 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
     }
 
+    [Fact]
+    public async Task OutsideCbteFchWindow_Sweep_MarksHookFailed_WithoutGatewayCall()
+    {
+        // Hook created far outside the ±10 ART day window → auto-issue blocked, never backdated.
+        await using (var db = _fixture.CreateContext())
+        {
+            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(
+                h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            var ancient = DateTime.UtcNow.AddDays(-40);
+            typeof(SubscriptionInvoiceHook).GetProperty(nameof(SubscriptionInvoiceHook.CreatedAt))!
+                .SetValue(hook, ancient);
+            typeof(SubscriptionInvoiceHook).GetProperty(nameof(SubscriptionInvoiceHook.UpdatedAt))!
+                .SetValue(hook, ancient);
+            await db.SaveChangesAsync();
+        }
+
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        await SweepAsync();
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var scoped = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreId, "test-verify-window"))
+        {
+            var hook = await scoped.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+            Assert.Equal(
+                ArggonStores.Api.Services.PlatformSubscriptionInvoiceService.ErrorOutsideCbteFchWindow,
+                hook.LastErrorCode);
+            Assert.False(await scoped.PlatformSubscriptionInvoices.AnyAsync(
+                i => i.SubscriptionInvoiceHookId == hook.Id));
+        }
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+    }
+
     private async Task SweepAsync()
     {
         var scopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();

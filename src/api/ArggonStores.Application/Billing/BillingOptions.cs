@@ -214,4 +214,17 @@ public sealed class BillingOptions
     /// <c>https://www.arca.gob.ar/fe/qr/</c> default (design-974 §6).
     /// </summary>
     public string? PlatformInvoicingQrBaseUrl { get; set; }
+
+    /// <summary>
+    /// Target issue window in hours from hook <c>CreatedAt</c> (Billing:PlatformInvoicingIssueSlaHours).
+    /// Hooks still Pending past this age emit a structured SLA alert (DLQ path). Default 24.
+    /// </summary>
+    public int PlatformInvoicingIssueSlaHours { get; set; } = 24;
+
+    /// <summary>
+    /// Allowed ± calendar days around ART today for service Factura C <c>CbteFch</c>
+    /// (Billing:PlatformInvoicingCbteFchServiceWindowDays). Outside the window the worker
+    /// refuses auto-issue (never backdates). Default 10 (Legal research 2026-11-09; contador may tighten).
+    /// </summary>
+    public int PlatformInvoicingCbteFchServiceWindowDays { get; set; } = 10;
 }

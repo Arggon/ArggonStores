@@ -14,11 +14,17 @@ namespace ArggonStores.Api.Services;
 /// charge/access path: <c>ApplySubscriptionPayment</c> only appends the Pending hook and never
 /// waits on ARCA (design-974 §3), so a slow or failing gateway cannot block access.
 /// </para>
+/// <para>
+/// SLA (#974 worker-issue-sla): ART <c>CbteFch</c> window gate (never backdate — park with
+/// <c>OUTSIDE_CBTEFCH_WINDOW</c>); T+24h Pending structured alert for DevOps. See
+/// <c>docs/runbooks/platform-invoice-issue-sla.md</c>.
+/// </para>
 /// </summary>
 public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 {
     public const string PlatformClaimReason = "platform-invoice-outbox-claim";
     public const string StoreIssueReason = "platform-invoice-outbox-store";
+    public const string ErrorOutsideCbteFchWindow = "OUTSIDE_CBTEFCH_WINDOW";
 
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan DefaultPeriod = TimeSpan.FromMinutes(1);
@@ -68,6 +74,8 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
         try
         {
             int batchSize;
+            int slaHours;
+            int windowDays;
             using (var optsScope = _scopeFactory.CreateScope())
             {
                 var options = optsScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
@@ -77,6 +85,12 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     options.PlatformInvoicingBatchSize <= 0 ? 25 : options.PlatformInvoicingBatchSize,
                     1,
                     200);
+                slaHours = options.PlatformInvoicingIssueSlaHours <= 0
+                    ? 24
+                    : options.PlatformInvoicingIssueSlaHours;
+                windowDays = options.PlatformInvoicingCbteFchServiceWindowDays < 0
+                    ? PlatformFacturaCBusinessDate.DefaultServiceWindowDays
+                    : options.PlatformInvoicingCbteFchServiceWindowDays;
             }
 
             IReadOnlyList<PlatformSubscriptionInvoiceHookClaim> claims;
@@ -100,6 +114,7 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 
             _logger.LogInformation("Platform invoice outbox claimed {Count} Pending hook(s)", claims.Count);
 
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             foreach (var claim in claims)
             {
                 stoppingToken.ThrowIfCancellationRequested();
@@ -109,6 +124,36 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     var tenant = storeScope.ServiceProvider.GetRequiredService<ITenantContext>();
                     using (tenant.RunAs(claim.StoreId, StoreIssueReason))
                     {
+                        var outbox = storeScope.ServiceProvider
+                            .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
+
+                        // SLA: alert (never auto-backdate) when the hook is older than T+N hours.
+                        var age = now - claim.CreatedAtUtc;
+                        if (age > TimeSpan.FromHours(slaHours))
+                        {
+                            _logger.LogWarning(
+                                "PlatformInvoiceSlaBreach: hook {HookId} store {StoreId} ageHours {AgeHours} slaHours {SlaHours} — still Pending; see docs/runbooks/platform-invoice-issue-sla.md",
+                                claim.HookId,
+                                claim.StoreId,
+                                (int)age.TotalHours,
+                                slaHours);
+                        }
+
+                        // Never backdate CbteFch: if the charge/hook ART date is outside the
+                        // ARCA service window, park for ops (DLQ) instead of issuing.
+                        var cbteFch = PlatformFacturaCBusinessDate.ToArtDate(claim.CreatedAtUtc);
+                        if (!PlatformFacturaCBusinessDate.IsWithinServiceWindow(cbteFch, now, windowDays))
+                        {
+                            _logger.LogError(
+                                "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-issue-sla.md",
+                                claim.HookId,
+                                claim.StoreId,
+                                cbteFch,
+                                windowDays);
+                            await outbox.MarkFailedAsync(claim.HookId, ErrorOutsideCbteFchWindow, stoppingToken);
+                            continue;
+                        }
+
                         var processor = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceProcessor>();
                         var outcome = await processor.ProcessAsync(claim, stoppingToken);

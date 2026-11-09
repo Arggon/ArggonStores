@@ -1,0 +1,24 @@
+using ArggonStores.Application.Billing.Invoicing;
+
+namespace ArggonStores.Tests.Billing.Invoicing;
+
+public class PlatformFacturaCBusinessDateTests
+{
+    [Fact]
+    public void ToArtDate_AroundUtcMidnight_UsesArtCalendar()
+    {
+        // 2026-11-10 02:30 UTC = 2026-11-09 23:30 ART → ART date is Nov 9, not Nov 10.
+        var utc = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
+        Assert.Equal(new DateOnly(2026, 11, 9), PlatformFacturaCBusinessDate.ToArtDate(utc));
+    }
+
+    [Fact]
+    public void IsWithinServiceWindow_RefusesOutside_NeverMutates()
+    {
+        var now = new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc); // ART same day
+        var inside = new DateOnly(2026, 11, 15);
+        var outside = new DateOnly(2026, 11, 1);
+        Assert.True(PlatformFacturaCBusinessDate.IsWithinServiceWindow(inside, now, windowDays: 10));
+        Assert.False(PlatformFacturaCBusinessDate.IsWithinServiceWindow(outside, now, windowDays: 10));
+    }
+}
