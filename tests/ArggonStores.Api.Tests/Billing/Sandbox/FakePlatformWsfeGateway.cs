@@ -142,7 +142,9 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
                 Cae: cae,
                 CaeFchVto: vto,
                 ResultCode: "A",
-                Observations: null));
+                Observations: null,
+                RequestXml: BuildStubRequestXml(request),
+                ResponseXml: BuildStubResponseXml(request, cae, vto)));
         }
     }
 
@@ -175,6 +177,15 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
         // 14 digits, deterministic for tests.
         return (_caeSeq + 10000000000000L).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
+
+
+    private static string BuildStubRequestXml(PlatformCaeRequest request) =>
+        $"<FECAESolicitar><CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
+        + $"<CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal:0.00}</ImpTotal></FECAESolicitar>";
+
+    private static string BuildStubResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
+        $"<FECAEResponse><Resultado>A</Resultado><CAE>{cae}</CAE><CAEFchVto>{vto:yyyy-MM-dd}</CAEFchVto>"
+        + $"<CbteNro>{request.CbteNro}</CbteNro></FECAEResponse>";
 
     private static string NormalizeCuit(string cuit)
     {

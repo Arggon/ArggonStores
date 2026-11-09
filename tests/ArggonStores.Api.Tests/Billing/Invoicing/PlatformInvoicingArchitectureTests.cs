@@ -66,5 +66,6 @@ public class PlatformInvoicingArchitectureTests
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformFiscalIssuerResolver.cs")));
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformSubscriptionInvoiceOutbox.cs")));
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformInvoicePdfRenderer.cs")));
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformInvoicePdfBlobStore.cs")));
     }
 }

@@ -88,4 +88,10 @@ public sealed record PlatformInvoiceAuthorization(
     string? QrJson,
     string? QrUrl,
     string? ArcaResultCode,
-    string? Observations);
+    string? Observations,
+    /// <summary>Storage key / URI for the PDF built from authorized fields (fake store OK).</summary>
+    string? PdfBlobUri = null,
+    /// <summary>Sanitized ARCA request XML archive (Legal MUST).</summary>
+    string? ArcaRequestXml = null,
+    /// <summary>Sanitized ARCA response XML archive (Legal MUST).</summary>
+    string? ArcaResponseXml = null);

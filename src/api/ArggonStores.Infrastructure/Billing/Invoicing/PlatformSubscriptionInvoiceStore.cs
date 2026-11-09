@@ -110,9 +110,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
                 {authorization.CbteFch},
                 {authorization.QrJson},
                 {authorization.QrUrl},
-                {(string?)null},
-                {(string?)null},
-                {(string?)null},
+                {authorization.PdfBlobUri},
+                {authorization.ArcaRequestXml},
+                {authorization.ArcaResponseXml},
                 {authorization.ArcaResultCode},
                 {Truncate(authorization.Observations)})
             """,

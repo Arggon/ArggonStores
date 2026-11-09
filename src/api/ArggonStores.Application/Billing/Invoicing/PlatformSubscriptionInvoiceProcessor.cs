@@ -45,6 +45,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     private readonly IPlatformSubscriptionInvoiceStore _store;
     private readonly IPlatformFiscalIssuerResolver _issuerResolver;
     private readonly IPlatformSubscriptionInvoicingGateway? _gateway;
+    private readonly IPlatformInvoicePdfRenderer? _pdfRenderer;
+    private readonly IPlatformInvoicePdfBlobStore? _pdfBlobStore;
     private readonly BillingOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PlatformSubscriptionInvoiceProcessor> _logger;
@@ -58,12 +60,17 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         ILogger<PlatformSubscriptionInvoiceProcessor> logger,
         // Optional so manual (Comprobantes en línea) mode can run before the ARCA adapter (#2d)
         // lands; automated mode fails closed without it.
-        IPlatformSubscriptionInvoicingGateway? gateway = null)
+        IPlatformSubscriptionInvoicingGateway? gateway = null,
+        // Optional until DI registers fakes / real PDF pipeline (task-974-pdf-qr-persistence).
+        IPlatformInvoicePdfRenderer? pdfRenderer = null,
+        IPlatformInvoicePdfBlobStore? pdfBlobStore = null)
     {
         _outbox = outbox;
         _store = store;
         _issuerResolver = issuerResolver;
         _gateway = gateway;
+        _pdfRenderer = pdfRenderer;
+        _pdfBlobStore = pdfBlobStore;
         _options = options.Value;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -381,6 +388,17 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         CancellationToken cancellationToken)
     {
         var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, result.Cae!);
+        var pdfBlobUri = await TryRenderAndStorePdfAsync(
+            issuer,
+            receiver,
+            invoice.Id,
+            request,
+            result.Cae!,
+            result.CaeFchVto!.Value,
+            qrJson,
+            qrUrl,
+            cancellationToken);
+
         var authorization = new PlatformInvoiceAuthorization(
             Cae: result.Cae!,
             CaeFchVto: result.CaeFchVto!.Value,
@@ -388,17 +406,75 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             QrJson: qrJson,
             QrUrl: qrUrl,
             ArcaResultCode: result.ResultCode,
-            Observations: result.Observations);
+            Observations: result.Observations,
+            PdfBlobUri: pdfBlobUri,
+            ArcaRequestXml: result.RequestXml,
+            ArcaResponseXml: result.ResponseXml);
 
         await _store.MarkAuthorizedAsync(invoice.Id, authorization, cancellationToken);
         await _outbox.MarkIssuedAsync(claim.HookId, invoice.Id, cancellationToken);
 
         _logger.LogInformation(
-            "Invoice outbox issued Factura C {CbteTipo}-{PtoVta}-{CbteNro} for hook {HookId} (CAE persisted)",
+            "Invoice outbox issued Factura C {CbteTipo}-{PtoVta}-{CbteNro} for hook {HookId} (CAE/QR/PDF/XML persisted)",
             request.CbteTipo,
             request.PtoVta,
             request.CbteNro,
             claim.HookId);
+    }
+
+    /// <summary>
+    /// Builds the PDF from authorized fields (RG 1415 / RG 4892) and stores the blob.
+    /// Never fails the authorize path — CAE/QR/XML still persist if rendering fails.
+    /// </summary>
+    private async Task<string?> TryRenderAndStorePdfAsync(
+        PlatformFiscalIssuerSnapshot issuer,
+        PlatformInvoiceReceiver receiver,
+        Guid invoiceId,
+        PlatformCaeRequest request,
+        string cae,
+        DateOnly caeFchVto,
+        string? qrJson,
+        string? qrUrl,
+        CancellationToken cancellationToken)
+    {
+        if (_pdfRenderer is null || _pdfBlobStore is null)
+            return null;
+        if (string.IsNullOrWhiteSpace(qrJson) || string.IsNullOrWhiteSpace(qrUrl))
+            return null;
+
+        try
+        {
+            int? docTipo = int.TryParse(receiver.DocTipo, out var parsedTipo) ? parsedTipo : null;
+            long? docNro = long.TryParse(receiver.DocNro, out var parsedNro) ? parsedNro : null;
+            var pdf = await _pdfRenderer.RenderAsync(
+                new PlatformInvoicePdfRequest(
+                    IssuerCuit: issuer.Cuit,
+                    IssuerLegalName: issuer.LegalName,
+                    InvoiceLetter: issuer.DefaultInvoiceLetter,
+                    CbteTipo: request.CbteTipo,
+                    PtoVta: request.PtoVta,
+                    CbteNro: request.CbteNro,
+                    CbteFch: request.CbteFch,
+                    AmountArs: request.ImpTotal,
+                    Currency: request.Currency,
+                    ReceiverName: receiver.Name,
+                    ReceiverDocTipo: docTipo,
+                    ReceiverDocNro: docNro,
+                    Cae: cae,
+                    CaeFchVto: caeFchVto,
+                    QrUrl: qrUrl,
+                    QrJson: qrJson),
+                cancellationToken);
+            return await _pdfBlobStore.StoreAsync(invoiceId, pdf.PdfBytes, pdf.ContentType, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Invoice outbox: PDF render/store failed for invoice {InvoiceId}; persisting CAE/QR/XML without PDF",
+                invoiceId);
+            return null;
+        }
     }
 
     private async Task<PlatformInvoicingProcessOutcome> RecordUnknownAsync(

@@ -3,6 +3,7 @@ using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Tests.Billing.Sandbox;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -61,7 +62,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
         FakePlatformSubscriptionInvoiceOutbox Outbox,
         FakeInvoiceStore Store,
         RecordingGateway Gateway,
-        FakePlatformFiscalIssuerResolver Resolver) NewHarness(
+        FakePlatformFiscalIssuerResolver Resolver,
+        FakePlatformInvoicePdfRenderer PdfRenderer,
+        FakePlatformInvoicePdfBlobStore PdfStore) NewHarness(
             PlatformIssuingMode mode,
             PlatformSubscriptionInvoiceContext? context = null)
     {
@@ -70,6 +73,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var gateway = new RecordingGateway();
         var resolver = new FakePlatformFiscalIssuerResolver();
         resolver.SetActive(NewIssuer(mode));
+        var pdfRenderer = new FakePlatformInvoicePdfRenderer();
+        var pdfStore = new FakePlatformInvoicePdfBlobStore();
         var processor = new PlatformSubscriptionInvoiceProcessor(
             outbox,
             store,
@@ -77,8 +82,10 @@ public class PlatformSubscriptionInvoiceProcessorTests
             Options.Create(new BillingOptions()),
             new FakeTimeProvider(Now),
             NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
-            gateway);
-        return (processor, outbox, store, gateway, resolver);
+            gateway,
+            pdfRenderer,
+            pdfStore);
+        return (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore);
     }
 
     private static async Task<PlatformSubscriptionInvoiceHookClaim> EnqueueAndClaimAsync(
@@ -94,7 +101,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ParksPendingManualInvoice_AndNeverCallsGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -166,7 +173,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ExistingInvoice_IsIdempotent_AndDoesNotIssueAgain()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
@@ -182,7 +189,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_CallsGatewayOnce_WithAmountFromClaimedHook()
     {
         var claim = NewClaim(amountArs: 1234.56m);
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -203,9 +210,26 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.NotNull(store.Authorization);
         Assert.Equal(claim.HookId, invoice.SubscriptionInvoiceHookId);
 
-        // QR is persisted with the CAE (RG 4892).
+        // QR is persisted with the CAE (RG 4892); host default = arca.gob.ar (design-974 §6).
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization!.QrJson));
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization.QrUrl));
+        Assert.StartsWith(
+            PlatformArcaQrPayloadBuilder.DefaultQrBaseUrl.TrimEnd('/'),
+            store.Authorization.QrUrl!,
+            StringComparison.Ordinal);
+        // PDF blob + ARCA XML archive from authorized fields (task-974-pdf-qr-persistence).
+        Assert.Equal(1, pdfRenderer.RenderCalls);
+        Assert.Equal(1, pdfStore.StoreCalls);
+        Assert.False(string.IsNullOrWhiteSpace(store.Authorization.PdfBlobUri));
+        Assert.StartsWith("fake://platform-invoices/", store.Authorization.PdfBlobUri, StringComparison.Ordinal);
+        Assert.Contains("FECAESolicitar", store.Authorization.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.Contains("FECAEResponse", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Contains("CAE", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
+        // Buyer DocTipo/DocNro snapshot on the invoice (archive AC).
+        Assert.Equal("80", invoice.ReceiverDocTipo);
+        Assert.Equal(IssuerCuit, invoice.ReceiverDocNro);
+        Assert.Equal(new DateOnly(2026, 12, 31), invoice.FiscalYearEnd);
+        Assert.Equal(new DateOnly(2036, 12, 31), invoice.RetainUntil);
 
         var snapshot = outbox.Snapshot().Single();
         Assert.Equal("Issued", snapshot.Status);
@@ -216,7 +240,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_SecondWorkerAfterLeaseExpiry_DoesNotIssueTwice()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver) =
+        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
@@ -247,7 +271,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ConcurrentWorkerWonInsert_DoesNotCallGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         store.TryAddResult = false;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -263,7 +287,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_GatewayThrows_MarksHookFailedAndInvoiceUnknown_WithoutThrowing()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.ThrowOnRequest = true;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -285,7 +309,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_Rejected_MarksRejected_ReleasesNumber_AndWritesAttempt()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Rejected;
         gateway.ResultCode = "R";
@@ -308,7 +332,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ExplicitUnknown_KeepsNumber_ForReconcile()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Unknown;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -327,7 +351,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task MissingReceiver_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) = NewHarness(
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
             PlatformIssuingMode.AutomatedRece,
             context: NewContext() with { Receiver = null });
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -346,7 +370,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task MissingIssuer_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver) =
+        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         resolver.Clear(PlatformFiscalEnvironment.Homologacion);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -365,7 +389,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task InvalidAmountFromClaim_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         // A claim row carrying a zero/negative amount (bad server data) must fail closed even
@@ -386,7 +410,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task SlowGateway_DoesNotBlock_ChargeApplyPath()
     {
         var claim = NewClaim();
-        var (processor, outbox, _, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
+        var (processor, outbox, _, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.BlockRequests = true;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -430,6 +454,43 @@ public class PlatformSubscriptionInvoiceProcessorTests
         gateway.ReleaseBlockedRequests();
         var outcome = await worker;
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_PersistsImmutableQrPdfAndArcaXmlArchive()
+    {
+        var claim = NewClaim(amountArs: 999.99m);
+        var (processor, outbox, store, _, _, pdfRenderer, pdfStore) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        await processor.ProcessAsync(claimed);
+
+        var auth = store.Authorization!;
+        Assert.False(string.IsNullOrWhiteSpace(auth.QrJson));
+        Assert.False(string.IsNullOrWhiteSpace(auth.QrUrl));
+        Assert.False(string.IsNullOrWhiteSpace(auth.PdfBlobUri));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.Equal(1, pdfRenderer.RenderCalls);
+        Assert.Equal(1, pdfStore.StoreCalls);
+        Assert.NotNull(pdfRenderer.LastRequest);
+        Assert.Equal(auth.Cae, pdfRenderer.LastRequest!.Cae);
+        Assert.Equal(auth.QrUrl, pdfRenderer.LastRequest.QrUrl);
+        Assert.Equal(claim.AmountArs, pdfRenderer.LastRequest.AmountArs);
+        Assert.Equal(80, pdfRenderer.LastRequest.ReceiverDocTipo);
+        // Re-authorize is refused — QrJson/Pdf stay the first values.
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(auth.QrJson, invoice.QrJson);
+        Assert.Equal(auth.PdfBlobUri, invoice.PdfBlobUri);
+        Assert.Throws<DomainValidationException>(() =>
+            invoice.MarkAuthorized(
+                "99999999999999",
+                new DateOnly(2026, 12, 1),
+                new DateOnly(2026, 11, 6),
+                qrJson: "{}",
+                qrUrl: "https://evil.example/qr",
+                utcNow: Now));
     }
 
     /// <summary>In-memory invoice store tracking the transitions the worker drives.</summary>
@@ -479,6 +540,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
                 authorization.QrJson,
                 authorization.QrUrl,
                 Now,
+                pdfBlobUri: authorization.PdfBlobUri,
+                arcaRequestXml: authorization.ArcaRequestXml,
+                arcaResponseXml: authorization.ArcaResponseXml,
                 arcaResultCode: authorization.ArcaResultCode,
                 observations: authorization.Observations);
             return Task.CompletedTask;
@@ -560,7 +624,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
                     "12345678901234",
                     new DateOnly(2026, 11, 16),
                     ResultCode ?? "A",
-                    null),
+                    null,
+                    RequestXml: $"<FECAESolicitar><CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal:0.00}</ImpTotal></FECAESolicitar>",
+                    ResponseXml: $"<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>{request.CbteNro}</CbteNro></FECAEResponse>"),
                 PlatformCaeOutcome.Rejected => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     null,
