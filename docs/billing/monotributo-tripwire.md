@@ -140,7 +140,7 @@ Early warning that rolling Factura C revenue is approaching the monotributo cate
 |---|---|
 | `monotributo_cap_ars` | **Configurable** decimal (ARS). **Required.** Updated whenever ARCA republishes category tables (expect Jan/Jul statutory; Feb/Aug application in practice). |
 | Recommended default at build | Set to the **tope de ingresos brutos of Gonzalo’s current registered categoría** (contador-confirmed). **Superseded 2026-11-09: default = A = 12.009.410,45 (§0).** Previously: use **H = 81.924.660,37** as the *conservative operational* primary cap and also compute against **K = 126.610.838,75** as a secondary “regime exit” watch. `[ASSUMPTION]` pending contador. |
-| `monotributo_cap_label` | Free text, e.g. `"H 2026-08"` / `"K 2026-08"`, for alert copy and audit. |
+| `monotributo_cap_label` | Free text, e.g. `"A 2026-08"` / `"K 2026-08"`, for alert copy and audit. |
 | Who updates | Ops / Finance after ARCA publish; contador confirms category. **Not** auto-scraped without human check. |
 
 ### 3.3 Window and metric
