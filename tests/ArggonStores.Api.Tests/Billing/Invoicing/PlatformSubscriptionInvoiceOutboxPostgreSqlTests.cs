@@ -112,19 +112,20 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var hookId = await SeedHookAsync("pay-outbox-lease", 100.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
+        // Claim maxCount=1 → sized lease max(60, 1*(2*30+30)+60)=150s.
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
         using (tenant.RunAsPlatform("test-outbox-lease-claim"))
         {
-            var first = await outbox.ClaimPendingAsync(10);
+            var first = await outbox.ClaimPendingAsync(1);
             Assert.Equal(hookId, Assert.Single(first).HookId);
 
             // Lease still held: a second instance sees nothing.
-            Assert.Empty(await outbox.ClaimPendingAsync(10));
+            Assert.Empty(await outbox.ClaimPendingAsync(1));
 
-            clock.Advance(TimeSpan.FromSeconds(61));
+            clock.Advance(TimeSpan.FromSeconds(151));
 
-            var reclaimed = await outbox.ClaimPendingAsync(10);
+            var reclaimed = await outbox.ClaimPendingAsync(1);
             Assert.Equal(hookId, Assert.Single(reclaimed).HookId);
             Assert.Equal(100.00m, reclaimed[0].AmountArs);
         }
@@ -194,6 +195,119 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             Assert.Empty(await reclaimOutbox.ClaimPendingAsync(10));
     }
 
+    [Fact]
+    public async Task ClaimPendingAsync_NullTenant_FailsClosed()
+    {
+        await SeedHookAsync("pay-outbox-null-tenant", 40.00m);
+        await using var context = _fixture.CreateContext(); // no tenant
+        var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant: null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.ClaimPendingAsync(10));
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_BatchSizedLease_PreventsReclaimWhileInFlight()
+    {
+        // Configured lease is tiny (5s) but batch sizing for maxCount=10 with 30s gateway
+        // yields 10*(60+30)+60 = 960s — reclaim must fail while that lease holds.
+        var hookId = await SeedHookAsync("pay-outbox-batch-lease", 55.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = new PlatformSubscriptionInvoiceOutbox(
+            context,
+            Options.Create(new BillingOptions
+            {
+                PlatformInvoicingLeaseSeconds = 5,
+                PlatformInvoicingGatewayTimeoutSeconds = 30,
+            }),
+            clock,
+            tenant);
+
+        using (tenant.RunAsPlatform("test-outbox-batch-lease"))
+        {
+            Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(10)).HookId);
+
+            clock.Advance(TimeSpan.FromSeconds(10)); // past configured 5s, still inside sized lease
+            Assert.Empty(await outbox.ClaimPendingAsync(10));
+        }
+    }
+
+    [Fact]
+    public async Task RenewLeaseAsync_ExtendsLease_SoSecondWorkerCannotSteal()
+    {
+        var hookId = await SeedHookAsync("pay-outbox-renew", 66.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        // Claim(1) sizes lease to max(60, 1*(2*30+30)+60)=150s; renew uses configured 60s.
+        var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
+
+        using (tenant.RunAsPlatform("test-outbox-renew-claim"))
+            Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(1)).HookId);
+
+        // Advance just past the claim lease without renewing → reclaimable.
+        clock.Advance(TimeSpan.FromSeconds(151));
+        using (tenant.RunAsPlatform("test-outbox-renew-expired"))
+            Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(1)).HookId);
+
+        // Near end of the new claim lease, renew, then confirm still held past original expiry.
+        clock.Advance(TimeSpan.FromSeconds(140));
+        using (tenant.RunAs(StoreId, "test-outbox-renew"))
+            await outbox.RenewLeaseAsync(hookId);
+
+        clock.Advance(TimeSpan.FromSeconds(30)); // past pre-renew expiry; renew added 60s from renew instant
+        using (tenant.RunAsPlatform("test-outbox-renew-reclaim"))
+            Assert.Empty(await outbox.ClaimPendingAsync(10));
+    }
+
+    [Fact]
+    public async Task MarkIssued_FromFailed_PersistsReconcileAdoption()
+    {
+        var hookId = await SeedHookAsync("pay-outbox-failed-issued", 77.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, clock, tenant);
+        var fiscalId = Guid.NewGuid();
+
+        using (tenant.RunAs(StoreId, "test-outbox-failed-issued"))
+        {
+            var hook = await context.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
+            hook.MarkFailed("ARCA_UNKNOWN", Now);
+            await context.SaveChangesAsync();
+            await outbox.MarkIssuedAsync(hookId, fiscalId);
+        }
+
+        await using (var verify = CreateTenantContext(out var vt))
+        using (vt.RunAs(StoreId, "test-verify-failed-issued"))
+        {
+            var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hook.Status);
+            Assert.Equal(fiscalId, hook.FiscalDocumentId);
+            Assert.Null(hook.LastErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task RequeueFailedAsync_TerminalCode_MakesHookClaimableAgain()
+    {
+        var hookId = await SeedHookAsync("pay-outbox-requeue", 88.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, clock, tenant);
+
+        using (tenant.RunAs(StoreId, "test-outbox-requeue-fail"))
+        {
+            var hook = await context.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
+            hook.MarkFailed("ISSUER_NOT_CONFIGURED", Now);
+            await context.SaveChangesAsync();
+            Assert.True(await outbox.RequeueFailedAsync(hookId));
+        }
+
+        using (tenant.RunAsPlatform("test-outbox-requeue-claim"))
+        {
+            var claims = await outbox.ClaimPendingAsync(10);
+            Assert.Equal(hookId, Assert.Single(claims).HookId);
+        }
+    }
 
     private async Task SeedB0PlanAsync()
     {

@@ -38,4 +38,42 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
         Assert.Equal("Failed", outbox.Snapshot().Single().Status);
         Assert.Equal("RECEIVER_CUIT_MISSING", outbox.Snapshot().Single().LastErrorCode);
     }
+
+    [Fact]
+    public async Task MarkIssued_FromFailed_AllowsReconcileAdoption()
+    {
+        var outbox = new FakePlatformSubscriptionInvoiceOutbox();
+        var hookId = Guid.NewGuid();
+        outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-fake-issued-failed", 10m,
+            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc)));
+        await outbox.ClaimPendingAsync(1);
+        await outbox.MarkFailedAsync(hookId, "ARCA_UNKNOWN");
+        var fiscalId = Guid.NewGuid();
+        await outbox.MarkIssuedAsync(hookId, fiscalId);
+        var snap = outbox.Snapshot().Single();
+        Assert.Equal("Issued", snap.Status);
+        Assert.Equal(fiscalId, snap.FiscalDocumentId);
+        Assert.Null(snap.LastErrorCode);
+    }
+
+    [Fact]
+    public async Task RequeueFailedAsync_TerminalCode_ReturnsToPending()
+    {
+        var outbox = new FakePlatformSubscriptionInvoiceOutbox();
+        var hookId = Guid.NewGuid();
+        outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-fake-requeue", 20m,
+            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc)));
+        await outbox.ClaimPendingAsync(1);
+        await outbox.MarkFailedAsync(hookId, "RECEIVER_CUIT_MISSING");
+        Assert.True(await outbox.RequeueFailedAsync(hookId));
+        Assert.Equal("Pending", outbox.Snapshot().Single().Status);
+        Assert.Null(outbox.Snapshot().Single().LastErrorCode);
+        // Non-terminal stay Failed
+        await outbox.ClaimPendingAsync(1);
+        await outbox.MarkFailedAsync(hookId, "ARCA_REJECTED");
+        Assert.False(await outbox.RequeueFailedAsync(hookId));
+        Assert.Equal("Failed", outbox.Snapshot().Single().Status);
+    }
 }

@@ -1,4 +1,5 @@
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Domain.Entities;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
@@ -15,6 +16,7 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         public Guid? FiscalDocumentId { get; set; }
         public string? LastErrorCode { get; set; }
         public bool Locked { get; set; }
+        public int RenewCount { get; set; }
     }
 
     public void Enqueue(PlatformSubscriptionInvoiceHookClaim claim)
@@ -33,6 +35,12 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
     {
         lock (_gate)
             return _hooks.Select(h => (h.Claim.HookId, h.Status, h.FiscalDocumentId, h.LastErrorCode)).ToArray();
+    }
+
+    public int RenewCountFor(Guid hookId)
+    {
+        lock (_gate)
+            return _hooks.Single(h => h.Claim.HookId == hookId).RenewCount;
     }
 
     public Task<IReadOnlyList<PlatformSubscriptionInvoiceHookClaim>> ClaimPendingAsync(
@@ -56,16 +64,31 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         }
     }
 
+    public Task RenewLeaseAsync(Guid hookId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var row = _hooks.Single(h => h.Claim.HookId == hookId);
+            if (row.Status == "Pending")
+                row.RenewCount++;
+            return Task.CompletedTask;
+        }
+    }
+
     public Task MarkIssuedAsync(Guid hookId, Guid fiscalDocumentId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-            if (row.Status is "Issued" or "Failed")
+            if (row.Status == "Issued")
+                return Task.CompletedTask; // idempotent
+            if (row.Status is not ("Pending" or "Failed"))
                 throw new InvalidOperationException($"Hook {hookId} is already {row.Status}.");
             row.Status = "Issued";
             row.FiscalDocumentId = fiscalDocumentId;
+            row.LastErrorCode = null;
             row.Locked = false;
             return Task.CompletedTask;
         }
@@ -84,6 +107,24 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
             row.LastErrorCode = errorCode.Trim();
             row.Locked = false;
             return Task.CompletedTask;
+        }
+    }
+
+    public Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var row = _hooks.SingleOrDefault(h => h.Claim.HookId == hookId);
+            if (row is null || row.Status != "Failed")
+                return Task.FromResult(false);
+            if (!SubscriptionInvoiceHook.IsTerminalFailClosedCode(row.LastErrorCode ?? string.Empty))
+                return Task.FromResult(false);
+            row.Status = "Pending";
+            row.LastErrorCode = null;
+            row.FiscalDocumentId = null;
+            row.Locked = false;
+            return Task.FromResult(true);
         }
     }
 }

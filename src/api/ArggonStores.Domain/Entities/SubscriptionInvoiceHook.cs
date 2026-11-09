@@ -79,11 +79,15 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now + leaseDuration;
     }
 
-    /// <summary>Marks the hook Issued with the fiscal document the outbox issued for it.</summary>
+    /// <summary>
+    /// Marks the hook Issued with the fiscal document the outbox issued for it.
+    /// Pending→Issued is the happy path; Failed→Issued is the reconcile-adoption path
+    /// (a later CAE adopt for an Unknown invoice must still converge the hook).
+    /// </summary>
     public void MarkIssued(Guid fiscalDocumentId, DateTime utcNow)
     {
-        if (Status != SubscriptionInvoiceHookStatus.Pending)
-            throw new DomainValidationException($"Only Pending hooks can be marked Issued (was {Status}).");
+        if (Status is not (SubscriptionInvoiceHookStatus.Pending or SubscriptionInvoiceHookStatus.Failed))
+            throw new DomainValidationException($"Only Pending or Failed hooks can be marked Issued (was {Status}).");
         if (fiscalDocumentId == Guid.Empty)
             throw new DomainValidationException("FiscalDocumentId is required.");
 
@@ -91,6 +95,58 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         FiscalDocumentId = fiscalDocumentId;
         LastErrorCode = null;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// Extends the claim lease while the worker is still issuing a claimed Pending hook.
+    /// Same UpdatedAt lease convention as <see cref="MarkClaimed"/>.
+    /// </summary>
+    public void RenewLease(DateTime utcNow, TimeSpan leaseDuration)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.Pending)
+            throw new DomainValidationException("Only Pending hooks can renew a claim lease.");
+        if (leaseDuration <= TimeSpan.Zero)
+            throw new DomainValidationException("Claim lease must be positive.");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        UpdatedAt = now + leaseDuration;
+    }
+
+    /// <summary>
+    /// Ops requeue: Failed → Pending for terminal fail-closed codes that become retryable
+    /// after config/data is fixed (issuer seed, receiver CUIT, charge backfill).
+    /// </summary>
+    public void RequeueFromFailed(DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.Failed)
+            throw new DomainValidationException($"Only Failed hooks can be requeued (was {Status}).");
+        if (string.IsNullOrWhiteSpace(LastErrorCode) || !IsTerminalFailClosedCode(LastErrorCode))
+            throw new DomainValidationException(
+                $"Hook error '{LastErrorCode}' is not a requeueable terminal fail-closed code.");
+
+        Status = SubscriptionInvoiceHookStatus.Pending;
+        LastErrorCode = null;
+        FiscalDocumentId = null;
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        // Claimable immediately (same as CreatePending).
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Terminal fail-closed codes that cannot self-retry until ops fixes data/config.
+    /// Kept in Domain so the outbox and fakes share one allowlist.
+    /// </summary>
+    public static bool IsTerminalFailClosedCode(string errorCode)
+    {
+        if (string.IsNullOrWhiteSpace(errorCode))
+            return false;
+        return errorCode.Trim() switch
+        {
+            "ISSUER_NOT_CONFIGURED" => true,
+            "RECEIVER_CUIT_MISSING" => true,
+            "CHARGE_NOT_FOUND" => true,
+            _ => false,
+        };
     }
 
     /// <summary>Marks the hook Failed with a controlled error code (no PII / no free text).</summary>

@@ -1,5 +1,6 @@
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
@@ -18,9 +19,13 @@ namespace ArggonStores.Infrastructure.Billing.Invoicing;
 /// A crashed worker's hook becomes claimable again once the lease expires.
 /// </para>
 /// <para>
-/// Claim runs under <c>RunAsPlatform</c> (cross-tenant sweep). Mark* runs under the caller's
-/// <c>RunAs(storeId)</c> scope and is idempotent: a hook that is already Issued/Failed is not
-/// rewritten.
+/// Lease duration is the max of the configured value and a batch-sized estimate
+/// (<c>batch × (2 × gatewayTimeout + overhead)</c>) so a sequential sweep of a full batch
+/// cannot expire the tail while gateway calls are in flight. The worker also renews per hook.
+/// </para>
+/// <para>
+/// Claim runs under <c>RunAsPlatform</c> (cross-tenant sweep). Mark*/Renew/Requeue run under the
+/// caller's <c>RunAs(storeId)</c> scope and are idempotent where noted.
 /// </para>
 /// </summary>
 public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInvoiceOutbox
@@ -42,6 +47,24 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         _tenant = tenantContext;
     }
 
+    /// <summary>
+    /// Batch-aware lease: max(configured, batchSize × (2 × gatewayTimeout + 30s) + 60s), clamped 1..3600.
+    /// Two gateway calls per hook (last-authorized + CAE) match the automated path.
+    /// </summary>
+    public static int ComputeLeaseSeconds(BillingOptions options, int batchSize)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var configured = options.PlatformInvoicingLeaseSeconds <= 0
+            ? 300
+            : options.PlatformInvoicingLeaseSeconds;
+        var gateway = options.PlatformInvoicingGatewayTimeoutSeconds <= 0
+            ? 30
+            : options.PlatformInvoicingGatewayTimeoutSeconds;
+        var sizedBatch = Math.Max(1, batchSize);
+        var sized = sizedBatch * (2 * gateway + 30) + 60;
+        return Math.Clamp(Math.Max(configured, sized), 1, 3600);
+    }
+
     public async Task<IReadOnlyList<PlatformSubscriptionInvoiceHookClaim>> ClaimPendingAsync(
         int maxCount,
         CancellationToken cancellationToken = default)
@@ -49,17 +72,14 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         if (maxCount <= 0)
             return Array.Empty<PlatformSubscriptionInvoiceHookClaim>();
 
-        // The claim SQL is cross-tenant raw SQL (it bypasses EF HasQueryFilter on purpose), so it
-        // must only run under an explicit platform scope (ADR-0008 / Security).
-        if (_tenant is not null && !_tenant.IsPlatform)
+        // Fail closed: claim SQL is cross-tenant raw SQL and must never run without an explicit
+        // platform scope (Security FYI from #1248 — null tenant used to slip through).
+        if (_tenant is null || !_tenant.IsPlatform)
             throw new InvalidOperationException(
                 "PlatformSubscriptionInvoiceOutbox.ClaimPendingAsync requires RunAsPlatform (cross-tenant claim).");
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var lease = TimeSpan.FromSeconds(Math.Clamp(
-            _options.PlatformInvoicingLeaseSeconds <= 0 ? 300 : _options.PlatformInvoicingLeaseSeconds,
-            1,
-            3600));
+        var lease = TimeSpan.FromSeconds(ComputeLeaseSeconds(_options, maxCount));
         return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
@@ -115,14 +135,32 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         });
     }
 
+    public async Task RenewLeaseAsync(Guid hookId, CancellationToken cancellationToken = default)
+    {
+        var hook = await LoadHookAsync(hookId, cancellationToken);
+        if (hook.Status != SubscriptionInvoiceHookStatus.Pending)
+            return;
+
+        // Renewals use the configured per-hook lease (batch sizing applies only at claim time).
+        var configured = _options.PlatformInvoicingLeaseSeconds <= 0
+            ? 300
+            : _options.PlatformInvoicingLeaseSeconds;
+        var lease = TimeSpan.FromSeconds(Math.Clamp(configured, 1, 3600));
+        hook.RenewLease(_timeProvider.GetUtcNow().UtcDateTime, lease);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task MarkIssuedAsync(
         Guid hookId,
         Guid fiscalDocumentId,
         CancellationToken cancellationToken = default)
     {
         var hook = await LoadHookAsync(hookId, cancellationToken);
-        if (hook.Status != SubscriptionInvoiceHookStatus.Pending)
-            return; // another worker already recorded the outcome; never double-issue.
+        // Idempotent for already-Issued; Failed→Issued is the reconcile-adoption path.
+        if (hook.Status == SubscriptionInvoiceHookStatus.Issued)
+            return;
+        if (hook.Status is not (SubscriptionInvoiceHookStatus.Pending or SubscriptionInvoiceHookStatus.Failed))
+            return;
 
         hook.MarkIssued(fiscalDocumentId, _timeProvider.GetUtcNow().UtcDateTime);
         await _db.SaveChangesAsync(cancellationToken);
@@ -143,7 +181,23 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<Domain.Entities.SubscriptionInvoiceHook> LoadHookAsync(
+    public async Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default)
+    {
+        var hook = await _db.SubscriptionInvoiceHooks
+            .SingleOrDefaultAsync(h => h.Id == hookId, cancellationToken);
+        if (hook is null)
+            return false;
+        if (hook.Status != SubscriptionInvoiceHookStatus.Failed)
+            return false;
+        if (!SubscriptionInvoiceHook.IsTerminalFailClosedCode(hook.LastErrorCode ?? string.Empty))
+            return false;
+
+        hook.RequeueFromFailed(_timeProvider.GetUtcNow().UtcDateTime);
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<SubscriptionInvoiceHook> LoadHookAsync(
         Guid hookId,
         CancellationToken cancellationToken)
     {

@@ -14,6 +14,10 @@ namespace ArggonStores.Api.Services;
 /// charge/access path: <c>ApplySubscriptionPayment</c> only appends the Pending hook and never
 /// waits on ARCA (design-974 §3), so a slow or failing gateway cannot block access.
 /// </para>
+/// <para>
+/// Hardening (#974 follow-up): batch-sized claim lease + per-hook <c>RenewLeaseAsync</c> so a
+/// sequential slow-gateway sweep cannot expire the tail mid-batch.
+/// </para>
 /// </summary>
 public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 {
@@ -109,6 +113,11 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     var tenant = storeScope.ServiceProvider.GetRequiredService<ITenantContext>();
                     using (tenant.RunAs(claim.StoreId, StoreIssueReason))
                     {
+                        var outbox = storeScope.ServiceProvider
+                            .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
+                        // Keep the lease alive while the batch runs (defense in depth vs batch sizing).
+                        await outbox.RenewLeaseAsync(claim.HookId, stoppingToken);
+
                         var processor = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceProcessor>();
                         var outcome = await processor.ProcessAsync(claim, stoppingToken);
