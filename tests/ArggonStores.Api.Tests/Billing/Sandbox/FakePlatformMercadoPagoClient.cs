@@ -314,6 +314,34 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
+    /// <summary>Remove a seeded preapproval so GET returns null (post-cancel 404 recovery).</summary>
+    public void RemovePreapproval(string preapprovalId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        lock (_gate)
+            _preapprovals.Remove(preapprovalId.Trim());
+    }
+
+    /// <summary>Mutate ExternalReference on a seeded preapproval (empty-ref bind tests).</summary>
+    public void SetPreapprovalExternalReference(string preapprovalId, string externalReference)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId.Trim(), out var snap))
+                throw new InvalidOperationException("Preapproval not seeded.");
+            _preapprovals[preapprovalId.Trim()] = new PlatformPreapprovalSnapshot
+            {
+                Id = snap.Id,
+                Status = snap.Status,
+                ExternalReference = externalReference,
+                AutoRecurringAmount = snap.AutoRecurringAmount,
+                CurrencyId = snap.CurrencyId,
+                InitPoint = snap.InitPoint,
+            };
+        }
+    }
+
     public PlatformPreapprovalSnapshot AuthorizePreapproval(string preapprovalId)
     {
         lock (_gate)
