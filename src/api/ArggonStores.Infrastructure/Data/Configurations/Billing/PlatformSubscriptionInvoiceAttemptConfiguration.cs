@@ -42,8 +42,9 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
 
-        entity.HasIndex(a => a.InvoiceId)
-            .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
+        // #1188: no single-column InvoiceId index — InvoiceId-leading lookups (FK RESTRICT checks,
+        // release trigger) use UQ (InvoiceId, AttemptKey) and the FK-convention (InvoiceId, StoreId)
+        // index, matching the credit-note attempts table (#1170).
         entity.HasIndex(a => a.StoreId)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
         entity.HasIndex(a => a.CreatedAt)
