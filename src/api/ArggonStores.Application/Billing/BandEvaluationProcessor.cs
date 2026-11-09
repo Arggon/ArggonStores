@@ -74,8 +74,8 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         _logger = logger;
     }
 
-    /// <summary>Test host only — forces GMV_30 for processor path tests.</summary>
-    public void SetTestVolumeOverrideArs(decimal? volumeOverrideArs) =>
+    /// <summary>Test host only — forces GMV_30 for processor path tests (internal + InternalsVisibleTo).</summary>
+    internal void SetTestVolumeOverrideArs(decimal? volumeOverrideArs) =>
         _testVolumeOverrideArs = volumeOverrideArs;
 
     public Task ProcessStoreAsync(
@@ -140,39 +140,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                         .OrderByDescending(p => p.VolumeMinArs)
                         .FirstOrDefault()
                         ?? rawMatched;
-
-                    B4Clamped.Add(1);
-                    await _subscriptions.AddEventAsync(
-                        StoreSubscriptionEvent.Create(
-                            sub.StoreId,
-                            sub.Id,
-                            sub.Status,
-                            sub.Status,
-                            StoreSubscriptionEvent.Reasons.BandB4Clamped,
-                            nowUtc,
-                            payloadDigest:
-                            $"matched={rawMatched.Id};charge={chargeMatched.Id};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
-                        ct);
-
-                    // Internal ops signal only (Security: no store-facing outbound notice).
-                    if (snap.Gmv30DayEquivalentArs >= 40_000_000m)
-                    {
-                        EnterpriseThresholdCrossed.Add(1);
-                        await _subscriptions.AddEventAsync(
-                            StoreSubscriptionEvent.Create(
-                                sub.StoreId,
-                                sub.Id,
-                                sub.Status,
-                                sub.Status,
-                                StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold,
-                                nowUtc,
-                                payloadDigest: $"gmv30={snap.Gmv30DayEquivalentArs:F2};threshold=40000000"),
-                            ct);
-                        _logger.LogInformation(
-                            "Band enterprise threshold crossed (internal) store={StoreId} gmv30={Gmv}",
-                            storeId,
-                            snap.Gmv30DayEquivalentArs);
-                    }
                 }
 
                 var volumeEvt = sub.RecordVolumeSnapshot(
@@ -186,6 +153,46 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     nowUtc);
                 if (volumeEvt is not null)
                     await _subscriptions.AddEventAsync(volumeEvt, ct);
+
+                // Reviewer L-a: emit clamp/enterprise only on entry (volume snapshot change), not every daily run.
+                // Security P3 nit: gmv30 in digests/logs is internal ops only — never a tenant-facing channel.
+                if (rawMatched is { IsSelfServe: false } && volumeEvt is not null)
+                {
+                    B4Clamped.Add(1);
+                    await _subscriptions.AddEventAsync(
+                        StoreSubscriptionEvent.Create(
+                            sub.StoreId,
+                            sub.Id,
+                            sub.Status,
+                            sub.Status,
+                            StoreSubscriptionEvent.Reasons.BandB4Clamped,
+                            nowUtc,
+                            payloadDigest:
+                            $"matched={rawMatched.Id};charge={chargeMatched!.Id};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
+                        ct);
+
+                    // Reviewer L-d: enterprise floor from B4 plan VolumeMinArs (not a hard-coded 40M).
+                    var enterpriseFloor = rawMatched.VolumeMinArs;
+                    if (snap.Gmv30DayEquivalentArs >= enterpriseFloor)
+                    {
+                        EnterpriseThresholdCrossed.Add(1);
+                        await _subscriptions.AddEventAsync(
+                            StoreSubscriptionEvent.Create(
+                                sub.StoreId,
+                                sub.Id,
+                                sub.Status,
+                                sub.Status,
+                                StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold,
+                                nowUtc,
+                                payloadDigest:
+                                $"gmv30={snap.Gmv30DayEquivalentArs:F2};threshold={enterpriseFloor:F0}"),
+                            ct);
+                        _logger.LogInformation(
+                            "Band enterprise threshold crossed (internal) store={StoreId} gmv30={Gmv}",
+                            storeId,
+                            snap.Gmv30DayEquivalentArs);
+                    }
+                }
 
                 var currentPlan = await _plans.GetByIdAsync(sub.PlanId, ct);
                 if (currentPlan is null || chargeMatched is null)
@@ -416,7 +423,8 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     ex,
                     "MP amount reconcile permanent fault for store {StoreId}; aborting retries",
                     storeId);
-                await PersistReconcileExhaustedAsync(storeId, preapprovalId, planId, planAmount, nowUtc, cancellationToken);
+                await PersistReconcileExhaustedAsync(
+                    storeId, preapprovalId, planId, planAmount, nowUtc, cause: "permanent_4xx", cancellationToken);
                 return;
             }
             catch (PlatformMercadoPagoUpstreamException ex)
@@ -429,7 +437,8 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     storeId);
                 if (attempt == maxAttempts)
                 {
-                    await PersistReconcileExhaustedAsync(storeId, preapprovalId, planId, planAmount, nowUtc, cancellationToken);
+                    await PersistReconcileExhaustedAsync(
+                        storeId, preapprovalId, planId, planAmount, nowUtc, cause: "upstream_exhausted", cancellationToken);
                     return;
                 }
 
@@ -441,19 +450,15 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // Architect H1: do not retry unclassified / DB faults (may follow a successful PUT).
+                // Transport/timeout retries stay on PlatformMercadoPagoUpstreamException only.
                 _logger.LogWarning(
                     ex,
-                    "MP amount reconcile attempt {Attempt}/{Max} failed for store {StoreId}",
-                    attempt,
-                    maxAttempts,
+                    "MP amount reconcile unclassified fault for store {StoreId}; aborting without retry",
                     storeId);
-                if (attempt == maxAttempts)
-                {
-                    await PersistReconcileExhaustedAsync(storeId, preapprovalId, planId, planAmount, nowUtc, cancellationToken);
-                    return;
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), _time, cancellationToken);
+                await PersistReconcileExhaustedAsync(
+                    storeId, preapprovalId, planId, planAmount, nowUtc, cause: "unclassified", cancellationToken);
+                return;
             }
         }
     }
@@ -464,12 +469,14 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         Guid planId,
         decimal planAmount,
         DateTime nowUtc,
+        string cause,
         CancellationToken cancellationToken)
     {
         AmountReconcileExhausted.Add(1);
         _logger.LogError(
-            "MP amount reconcile exhausted for store {StoreId}; drift signal persisted",
-            storeId);
+            "MP amount reconcile exhausted for store {StoreId}; drift signal persisted cause={Cause}",
+            storeId,
+            cause);
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -486,7 +493,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                         StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted,
                         nowUtc,
                         providerReference: preapprovalId,
-                        payloadDigest: $"plan={planId};amount={planAmount:F2}"),
+                        payloadDigest: $"plan={planId};amount={planAmount:F2};cause={cause}"),
                     ct);
                 await _unitOfWork.SaveChangesAsync(ct);
                 return 1;

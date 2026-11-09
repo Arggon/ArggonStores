@@ -71,19 +71,6 @@ public static class BandGmvMath
         return yesterdayArt.DayNumber - createdArt.DayNumber + 1;
     }
 
-    /// <summary>Legacy UTC rolling helper retained for tests; prefer <see cref="ResolveArtHistoryDays"/>.</summary>
-    public static int ResolveHistoryDays(
-        DateTime asOfUtc,
-        DateTime periodStartUtc,
-        DateTime storeCreatedAtUtc,
-        int windowDays)
-    {
-        if (storeCreatedAtUtc <= periodStartUtc)
-            return windowDays;
-        var age = (int)Math.Floor((asOfUtc - storeCreatedAtUtc).TotalDays);
-        return Math.Clamp(age, 1, windowDays);
-    }
-
     public static bool AmountsMatch(decimal a, decimal b) =>
         decimal.Round(a, 2, MidpointRounding.AwayFromZero)
         == decimal.Round(b, 2, MidpointRounding.AwayFromZero);
