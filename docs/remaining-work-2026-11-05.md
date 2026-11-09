@@ -1,15 +1,15 @@
 # ArggonStores D2: remaining work (Nov 9, 2026 — parallel mode)
 
-> File path kept as `docs/remaining-work-2026-11-05.md` so existing links do not break.
+> File path kept as `docs/remaining-work-2026-11-05.md` so existing links do not break. Latest board refresh: **refresh-22**.
 
 **Work now runs in PARALLEL** (Gonzalo's direction, relayed by Agent Lead on 2026-11-09): independent leaves run at the same time, and this doc is refreshed on a board-only PR after **each** completed task (two merges that land close together may share one refresh). All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, and the money-path / #1184 / #1103 / #1104 / #1189 items and the #974 invoice outbox worker (#1248) are merged. **Merges still need Gonzalo's OK.** All flags stay **off**. Flag-on items stay **deferred** (Legal C1–C4, the #1219 follow-on residuals, ARCA NC, sandbox E2E) and the R3 Legal re-check and QA 976c re-run stay held on them. Current assignments are below; nothing else starts until Agent Lead assigns it.
 
-## Current assignments (parallel mode, Agent Lead 2026-11-09 ~17:13 ART)
+## Current assignments (parallel mode, Agent Lead 2026-11-09)
 
-- **Engineer (in parallel):** `task-974-pdf-qr-persistence` (p0), `task-973-access-invalidate-on-403` (p2) **and** `task-974-monotributo-tripwire` (p0, in progress; **A** recategorization + **K** regime-exit tracks per Finance §0). **Next after access-invalidate:** `task-974-receptor-doc-required` (**p0, deadline-critical 2026-12-01** — WSFEv1 rejects CAE without `CondicionIVAReceptorId`; Legal verified Nov 9; **Designer SPEC done** at box `/workspace/arggonstores-ux/task974-receptor-doc/` — needs a small update for the two-step trial-to-paid flow and Legal answers: runtime condition IDs, no "No Responsable"). **Then:** `task-974-followup-outbox-hardening` (p1), `task-974-worker-issue-sla` (p1).
-- **Data:** `task-1188-drop-redundant-attempts-invoiceid-index` (#1188, p3).
-- **Externally blocked:** `task-974-worker-unknown-reconcile` (p0 → `task-974-rece-wsfe-adapter`: contador answers + homologación creds; HARD never-received code confirmation), `task-1186` (on that worker), and `task-974-manual-record-cae-admin` (**blocked** on `task-974-rece-wsfe-adapter`; ARCA-verified admin reconcile — Security design PASS 2026-11-09 ~17:07 ART; implementation still Security-gated).
-- **Flag-on gates (not coding tasks):** `task-1103-followup-trial-start-gates`, money-path app-state authority residuals, ARCA/MP sandbox, ACS step-1, Legal.
+- **Engineer (in parallel):** `task-974-pdf-qr-persistence` (p0), `task-973-access-invalidate-on-403` (p2) **and** `task-974-monotributo-tripwire` (p0, in progress; **A** + **K** tracks). **Next after access-invalidate:** `task-974-receptor-doc-required` (**p0, deadline-critical 2026-12-01**; Designer SPEC **rev 3 done** — summary [`docs/billing/receptor-doc-spec-summary.md`](billing/receptor-doc-spec-summary.md); full box `/workspace/arggonstores-ux/task974-receptor-doc/`; **blocked on contador Q1** signed `CondicionIVAReceptorId` table before profiles can be saved). **Then:** `task-974-followup-outbox-hardening` (p1), `task-974-worker-issue-sla` (p1).
+- **Data:** `task-1188-drop-redundant-attempts-invoiceid-index` (#1188) **DONE** via [#1252](https://github.com/Arggon/ArggonStores/pull/1252) (`f5280522` / `3fe5cfa2`). **#1188 ready to close, pending Gonzalo's OK** (issue verified OPEN). New follow-up: `task-1188-followup-down-invalid-test` (p3, todo).
+- **Externally blocked:** `task-974-worker-unknown-reconcile` (p0 → `task-974-rece-wsfe-adapter`), `task-1186`, `task-974-manual-record-cae-admin` (on adapter; Security design PASS 2026-11-09), and **receptor save** until contador Q1 (signed CondicionIVAReceptorId table).
+- **Flag-on gates (not coding tasks):** `task-1103-followup-trial-start-gates`, money-path residuals, ARCA/MP sandbox, ACS step-1, Legal.
 - Merges need Gonzalo's OK; flags stay off.
 
 ## Parallel-ready (PM codeability check, 2026-11-09)
@@ -22,7 +22,7 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 | `task-974-monotributo-tripwire` | **In progress** (Engineer, 2026-11-09) | none for code; **resolved:** services ceiling = **K**, Gonzalo starts at **A** (default recategorization cap); goods-only unit-price reading stays `[NO VERIFICADO]` | Engineer (+ Finance FYI) | Low: new metric/alert code; reads issued invoices/NCs; shares DI/options registration only |
 | [`task-1165-followup-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1165-followup-lows.md) (#1165 residual lows, p2) | **Yes** | none | Engineer | **None**: `RequestSelfServiceCancel.cs`, `design-745-boton-de-baja.md` |
 | [`task-1204-deferred-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1204-deferred-lows.md) (#1204 code/test lows, p3) | **Yes** (code/test lows only) | none for the leaf; enabling delivery stays on #1204 (ACS + Legal/counsel + Gonzalo OK) | Engineer | **None**: email send-record / acuse files |
-| `task-974-receptor-doc-required` | **Next after** `task-973-access-invalidate-on-403` (**deadline-critical 2026-12-01**) | **Designer SPEC done** (box `/workspace/arggonstores-ux/task974-receptor-doc/SPEC.md` + `SOURCES.md` + `evidence/`; not in repo). Spec needs a small update for the two-step trial-to-paid flow and Legal answers (runtime condition IDs, no "No Responsable"). Contador still confirms DocTipo 96 / `CondicionIVAReceptorId` values. Worker already fails closed (`RECEIVER_CUIT_MISSING`, #1248) | Engineer + Designer | Low: `StoreDetails` / Mi suscripción pages (possible overlap with access-invalidate if that touches page code) |
+| `task-974-receptor-doc-required` | **Next after** access-invalidate (**deadline-critical 2026-12-01**); UI codeable from SPEC rev 3 | **Contador Q1** (signed `CondicionIVAReceptorId` table from live `FEParamGetCondicionIvaReceptor(ClaseCmp="C")`) **blocks saving** receptor profiles until signed. Designer SPEC **rev 3 done** — [`docs/billing/receptor-doc-spec-summary.md`](billing/receptor-doc-spec-summary.md); full box `/workspace/arggonstores-ux/task974-receptor-doc/`. Worker fail-closed already (#1248) | Engineer + Designer | Low: Mi suscripción / access-invalidate page overlap |
 | #1203 send-record retention | **No** | Legal-agreed retention period for `EmailSendRecords` and delivery metadata (AC 1); none documented in the personal-data inventory | Data + Engineer | Would add a migration (`PosDbContextModelSnapshot.cs`, same as #1188) |
 
 **Recommended next parallel task:** `task-1168-followup-lows` (no overlap). After it: `task-1165-followup-lows`, then `task-1204-deferred-lows` (no overlap with each other or with in-flight work). Keep migrations serialized with Data's #1188 (shared model snapshot).
@@ -30,7 +30,7 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 ## D2 deployment readiness (code side, as of 2026-11-09 ~16:55 ART)
 
 - **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235), the remaining money-path flag-on blocker (#1237), #1103 Finance N1 (#1239), #1104 hostile `returnUrl` matrix (#1241) and #1189 store-GUC guard on DEFINER attempt purges (#1243); dev is deployable to a non-money environment with all billing/refund flags off.
-- **Code still needed before flag-on / money movement:** `task-974-pdf-qr-persistence` (p0, in progress), `task-973-access-invalidate-on-403` (p2, in progress), `task-974-monotributo-tripwire` (p0, in progress), `task-1188` (p3, Data, in progress), `task-974-followup-outbox-hardening` / `task-974-worker-issue-sla` (p1, queued), `task-1169`/`task-1168` (p2), other #974 leaves (partly gated), `task-1186` (p2, blocked on the unknown-reconcile worker), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
+- **Code still needed before flag-on / money movement:** `task-974-pdf-qr-persistence` (p0, in progress), `task-973-access-invalidate-on-403` (p2, in progress), `task-974-monotributo-tripwire` (p0, in progress), `task-1188` (**done** #1252; ready to close pending Gonzalo OK), `task-974-followup-outbox-hardening` / `task-974-worker-issue-sla` (p1, queued), `task-1169`/`task-1168` (p2), other #974 leaves (partly gated), `task-1186` (p2, blocked on the unknown-reconcile worker), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
 - **Blocked on external input (cannot be closed by code):** Legal C1–C4 conditions + B3 re-check (Legal/Gonzalo), ARCA NC (contador [NO VERIFICADO]), sandbox refund E2E (MP sandbox credentials), #1005 ACS step-1 deploy (Gonzalo), #971/#748/#741/#1074/#757 prod gates (Gonzalo/prod), plus the **prod deploy itself** (master→Azure, approval on `production`).
 - **Deployment itself** (master → Azure, approval on `production`) stays with Gonzalo/DevOps; this board only guarantees the code side is gated and flag-safe.
 
@@ -102,6 +102,8 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 - #1248 (#974 invoice outbox worker): **merged** into `dev` at `48bd0d5e` (head `ef24411b`). Flags untouched.
 - #1249 (board refresh-19): **merged** into `dev` at `b09d9388`.
 - #1250 (board remaining-work refresh-20): **merged** into `dev` at `22915e81` (head `e3eb6ae0`). Parallel-mode top section, monotributo tripwire in progress, new leaves `task-1165-followup-lows` / `task-1204-deferred-lows`; #1221 Reviewer nits folded.
+- #1251 (board remaining-work refresh-21): **merged** into `dev` at `2bd86b36` (head `a7054b3d`). Manual-cae ARCA-verify revise; receptor deadline + SPEC path; monotributo A+K; issuer CUIT decision (no number).
+- #1252 (#1188 drop redundant attempts InvoiceId index): **merged** into `dev` at `3fe5cfa2` (head `f5280522`). Data leaf done; issue #1188 stays OPEN pending Gonzalo close OK.
 - #1199: held for prod.
 
 ## Decisions recorded (2026-11-09)
@@ -109,14 +111,19 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 - **Issuer identity:** Gonzalo confirmed Nov 9, 2026 ~17:16 ART (via Agent Lead): ArggonStores invoices (Factura C) are issued under Gonzalo's personal CUIT as a monotributista, not a company CUIT. (Do not record the CUIT number.) Also noted on `task-974-arca-factura-c-impl`, `task-974-rece-wsfe-adapter`, and `docs/billing/monotributo-tripwire.md`.
 - **Trial → paid:** 2-step flow — invoice (receptor) data first, then payment (~17:11 ART).
 - **Monotributo tripwire:** starts at categoría **A**; services ceiling **K**; H-default retired.
-- **Receptor Designer SPEC:** done at box `/workspace/arggonstores-ux/task974-receptor-doc/` (needs small update for two-step + Legal answers: runtime condition IDs, no "No Responsable").
+- **Receptor Designer SPEC rev 3:** done (two-step, Legal answers, Engineer Q8/Q9). Summary in-repo: [`docs/billing/receptor-doc-spec-summary.md`](billing/receptor-doc-spec-summary.md); full source box `/workspace/arggonstores-ux/task974-receptor-doc/`.
 
 ## Waiting on Gonzalo
 - ACS step 1: waiting on his what-if OK.
 - #757, #1074, #971: prod gates and decisions.
+- **#1188 ready to close, pending Gonzalo's OK** (code merged #1252; issue verified OPEN with `gh`).
 - The contador pack stays **DRAFT and unsent** until he decides. Legal's draft is at box path `/workspace/compliance/counsel-brief-974-factura-c.md` §6 (not in the repo — name only here).
 - ACS: an open decision.
 - Also open: closing #972, and moving #989 out of D2.
+
+## External blockers (receptor / contador)
+
+- **Contador Q1 — signed `CondicionIVAReceptorId` table** for Factura C (live homologation `FEParamGetCondicionIvaReceptor(ClaseCmp="C")`, re-check before prod). Until signed, `ConditionSeed` stays empty and the receptor UI fails closed — **blocks saving receptor data**, and therefore automated issuing readiness before **2026-12-01**. Tracked on `task-974-receptor-doc-required` and SPEC §12 Q1.
 
 ## Engineer backlog (do not start until Agent Lead assigns; current assignments at top)
 
@@ -131,7 +138,7 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 - ~~task-1219-refund-attempt-column-freeze~~ **done** #1231
 - ~~task-973-s2c~~ **done** #1226; ~~task-973-s2b-followup-mutate-surfaces~~ **done** #1227; ~~task-973-s2b-followup-ops-mutate-surfaces~~ **done** #1229
 - ~~#1191 gating (head e7534e2d, build 1171 green)~~ **done** — PR #1191 merged `4e8ed794` (2026-11-04); no gate needed.
-- #1188 drop redundant index (`task-1188-drop-redundant-attempts-invoiceid-index`, Data p3) — **assigned to Data** 2026-11-09
+- ~~#1188 drop redundant index~~ **done** #1252 (`f5280522` / `3fe5cfa2`) — **ready to close, pending Gonzalo's OK**; follow-up `task-1188-followup-down-invalid-test` (p3)
 - #1203 send-record retention — needs Legal retention period (see Parallel-ready)
 - #1204 deferred lows — leaf `task-1204-deferred-lows` (p3, todo)
 - #1168 Security P3 leaf (`task-1168-followup-lows`, p2)
@@ -277,9 +284,18 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 
 - Dev @ `22915e81` (includes #1250 refresh-20 head `e3eb6ae0`). This refresh is board-only.
 - **`task-974-manual-record-cae-admin` revised in place** (same id): ARCA-verified PlatformAdmin "Verificar en ARCA" via `FECompConsultar` + `UnknownReconcileXmlGuard.RecordConsult`; **no hand-typed CAE**. **Blocked** on `task-974-rece-wsfe-adapter`. Security design **PASS** 2026-11-09 ~17:07 ART; implementation still Security-gated. Priority **p0** kept. Gates: Reviewer + Security + Data + QA (+ Designer UI).
-- **`task-974-receptor-doc-required`:** deadline-critical **2026-12-01** (WSFEv1 rejects CAE without `CondicionIVAReceptorId` — Legal, verified Nov 9). Trial→paid is a 2-step flow (invoice/receptor data first, then payment — Gonzalo ~17:11 ART). Engineer's **next after** `task-973-access-invalidate-on-403`. **Designer SPEC done** (box `/workspace/arggonstores-ux/task974-receptor-doc/`; needs small update for two-step + Legal answers: runtime condition IDs, no "No Responsable"). Priority **p0**.
+- **`task-974-receptor-doc-required`:** deadline-critical **2026-12-01** (WSFEv1 rejects CAE without `CondicionIVAReceptorId` — Legal, verified Nov 9). Trial→paid is a 2-step flow (invoice/receptor data first, then payment — Gonzalo ~17:11 ART). Engineer's **next after** `task-973-access-invalidate-on-403`. **Designer SPEC done** (box `/workspace/arggonstores-ux/task974-receptor-doc/`; SPEC rev 3). Priority **p0**.
 - **Issuer identity decided:** Gonzalo confirmed Nov 9, 2026 ~17:16 ART (via Agent Lead): Factura C under Gonzalo's personal CUIT as a monotributista, not a company CUIT (number not recorded).
 - **`task-974-monotributo-tripwire`:** services ceiling = **K**; Gonzalo starts at **categoría A**; two tracks (recategorization on configurable current cap starting A + K regime-exit). H-as-default / H-vs-K open items **resolved**. Caps A..K from Finance/`docs/billing/monotributo-tripwire.md` (no invented intermediates).
 - #1250 Reviewer nits folded: doc title → Nov 9 parallel mode (path unchanged); older dated status blocks that said #1219 **OPEN** marked *(superseded)*.
 - Issue states verified with `gh issue view` this turn: #1207/#1210/#1219/#1220 **CLOSED**; #974/#973/#745/#1184/#1186/#1188/#1203/#1204 **OPEN**.
+- All flags stay **OFF**; merges need Gonzalo's OK.
+
+## Status update (2026-11-09 ~18:45 ART) — refresh-22
+
+- Dev @ `2bd86b36` (includes #1251 refresh-21 head `a7054b3d` and #1252 merge `3fe5cfa2`).
+- **`task-1188-drop-redundant-attempts-invoiceid-index` DONE** via #1252 (`f5280522` / `3fe5cfa2`). Issue #1188 verified **OPEN** with `gh` — **ready to close, pending Gonzalo's OK**. New leaf `task-1188-followup-down-invalid-test` (Data, p3) for the Down-path INVALID leftover index test.
+- **Receptor SPEC rev 3** applied on the board: removed stale "needs small update" notes. Contador **Q1** (signed CondicionIVAReceptorId table) recorded as the save-blocker before 2026-12-01. In-repo summary: `docs/billing/receptor-doc-spec-summary.md` (box SPEC remains full source).
+- Reviewer nits: monotributo §3 label example `H 2026-08` → `A 2026-08`; arca-factura-c-impl slice **2b** marked done via #1248 (`48bd0d5e`, verified with `gh`).
+- Issue states verified: #1188 **OPEN**; #1207/#1210/#1219/#1220 **CLOSED**; #974/#973/#745/#1184/#1186/#1203/#1204 **OPEN**.
 - All flags stay **OFF**; merges need Gonzalo's OK.
