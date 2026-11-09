@@ -214,4 +214,54 @@ public sealed class BillingOptions
     /// <c>https://www.arca.gob.ar/fe/qr/</c> default (design-974 §6).
     /// </summary>
     public string? PlatformInvoicingQrBaseUrl { get; set; }
+
+
+    /// <summary>
+    /// When false (default), the #974 monotributo tripwire daily job is a no-op.
+    /// When true, evaluates rolling/annualized Factura C − NC C on two independent tracks
+    /// (recategorization A + regime-exit K) and writes alert + audit only.
+    /// </summary>
+    public bool MonotributoTripwireEnabled { get; set; }
+
+    /// <summary>
+    /// Recategorization-track cap ARS (Billing:MonotributoCapArs). Configurable; default
+    /// categoría A = 12.009.410,45 (Finance 2026-11-09). No auto-scrape.
+    /// </summary>
+    public decimal MonotributoCapArs { get; set; } = 12_009_410.45m;
+
+    /// <summary>Recategorization-track label. Default <c>A 2026-08</c>.</summary>
+    public string MonotributoCapLabel { get; set; } = "A 2026-08";
+
+    /// <summary>
+    /// Regime-exit-track cap ARS (Billing:MonotributoExitCapArs). Configurable; default
+    /// categoría K = 126.610.838,75. Set ≤ 0 to disable the exit track.
+    /// </summary>
+    public decimal MonotributoExitCapArs { get; set; } = 126_610_838.75m;
+
+    /// <summary>Regime-exit-track label. Default <c>K 2026-08</c>.</summary>
+    public string MonotributoExitCapLabel { get; set; } = "K 2026-08";
+
+    /// <summary>Watch threshold as a fraction of each track cap (default 0.70).</summary>
+    public decimal MonotributoWatchRatio { get; set; } = 0.70m;
+
+    /// <summary>Urgent threshold as a fraction of each track cap (default 0.85).</summary>
+    public decimal MonotributoUrgentRatio { get; set; } = 0.85m;
+
+    /// <summary>
+    /// When true (default), emit soft FYI when paying MRR×12 trips the same thresholds.
+    /// Labeled <b>projection</b> — never the compliance figure.
+    /// </summary>
+    public bool MonotributoTripwireProjectionEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Goods-only unit-price max (Billing:MonotributoUnitPriceMaxArs). Default 716.840,77.
+    /// SaaS services are N/A — see <see cref="MonotributoUnitPriceCheckEnabled"/>.
+    /// </summary>
+    public decimal MonotributoUnitPriceMaxArs { get; set; } = 716_840.77m;
+
+    /// <summary>
+    /// When false (default), the unit-price hook is inert. Even when true, services resolve to
+    /// N/A and never block issuance.
+    /// </summary>
+    public bool MonotributoUnitPriceCheckEnabled { get; set; }
 }
