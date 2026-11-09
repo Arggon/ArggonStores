@@ -5,7 +5,7 @@
 **Created:** 2026-11-03 (America/Buenos_Aires) · **Revised:** 2026-11-09 — default cap changed H → **A** (see §0)  
 **Status:** Finance recommendation. Not a purchase, billing change, or tax filing. Contador decides category changes and any exit to Responsable Inscripto / SAS. Legal owns tax interpretation.
 
-**CUIT context (relayed, not Gonzalo-direct):** SaaS subscription fees are planned to be invoiced as Factura C under Gonzalo’s personal monotributo CUIT. Marked `[RELAYED]` until Gonzalo confirms.
+**CUIT context (confirmed):** Gonzalo confirmed Nov 9, 2026 ~17:16 ART (via Agent Lead): ArggonStores invoices (Factura C) are issued under Gonzalo's personal CUIT as a monotributista, not a company CUIT. (Do not record the CUIT number in this doc.) Previously `[RELAYED]`; now confirmed.
 
 **Band fees (ARS / month, final under monotributo Factura C):** B0 19.999 · B1 44.999 · B2 99.999 · B3 199.999 · B4 349.999, indexed quarterly by INDEC IPC per product policy. Sources for band amounts: Finance `sales-bands-proposal.md` / pricing model (agent-relayed prices).
 
@@ -42,7 +42,7 @@ Cap stays **configurable**; Ops/Finance bump it on recategorización (contador-c
 2. **Projection signal becomes more useful.** With a low cap, turn on the optional `projected_12m = paying MRR × 12` FYI (§3.5) by default.
 3. **Recategorize, don't wait for breach.** Recategorización windows are **February and August** on the last 12 months `[VERIFICADO: ARCA recategorizacion.asp, accessed 2026-11-03]`. Finance advice: at the **Watch (70%)** alert, ask the contador whether to move up at the next window; at **Urgent (85%)** the move should be planned for the next window. Exceeding A itself is **not** regime exclusion (that is K); it means paying the higher categoría's monthly tax from recategorización `[NO VERIFICADO tax reading]`. Monthly impuesto integrado rises by category — budget it in cost-sheet when the contador names the target category.
 4. **Prior registration cancelled after 1–2 months.** Whether a past baja or any exclusion affects re-registration is `[NO VERIFICADO]` → contador/Legal.
-5. **"New company" wording.** Monotributo is for persons (and certain small entities); an SAS does not invoice under monotributo `[NO VERIFICADO]`. Spec assumes Factura C under **Gonzalo's personal monotributo CUIT** as previously relayed. If billing moves to a company CUIT, this tripwire must be re-scoped → Legal.
+5. **"New company" wording.** Monotributo is for persons (and certain small entities); an SAS does not invoice under monotributo `[NO VERIFICADO]`. **Confirmed 2026-11-09:** Factura C under Gonzalo's personal monotributo CUIT (not a company CUIT). If billing later moves to a company CUIT, this tripwire must be re-scoped → Legal.
 
 ### 0.3 Addendum 2026-11-09 17:13 — two alert tracks (A + K)
 
