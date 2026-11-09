@@ -1,18 +1,34 @@
 # ArggonStores D2: remaining work (Nov 5, 2026)
 
-Work resumes **one task at a time**. All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, **#1219 post-insert money-path hardening** (#1231), **#1184 blockers 7 and 8** (#1233, #1235), **the remaining money-path flag-on blocker** (#1237) and **#1103 Finance N1** (#1239), **#1104 hostile `returnUrl` matrix** (#1241) and **#1189 store-GUC guard on DEFINER attempt purges** (#1243) are merged; the R3 Legal re-check and the QA 976c re-run stay **held** on the deferred flag-on items below. **Next coding task: `task-1186-reconcile-sanitize-keep-previous`** (see below). Nothing else starts until Agent Lead assigns it. Nothing gets merged without Gonzalo's OK.
+**Work now runs in PARALLEL** (Gonzalo's direction, relayed by Agent Lead on 2026-11-09): independent leaves run at the same time, and this doc is refreshed on a board-only PR after **each** completed task (two merges that land close together may share one refresh). All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, and the money-path / #1184 / #1103 / #1104 / #1189 items and the #974 invoice outbox worker (#1248) are merged. **Merges still need Gonzalo's OK.** All flags stay **off**. Flag-on items stay **deferred** (Legal C1–C4, the #1219 follow-on residuals, ARCA NC, sandbox E2E) and the R3 Legal re-check and QA 976c re-run stay held on them. Current assignments are below; nothing else starts until Agent Lead assigns it.
 
-## Next coding task (Agent Lead, 2026-11-05)
+## Current assignments (parallel mode, Agent Lead 2026-11-09)
 
-- **`task-974-pdf-qr-persistence`** (p0) — persist the ARCA CAE archive/XML, QR payload and PDF blob from authorized fields (schema + worker now on dev); Legal MUST for the fiscal archive. Codeable now (fake renderer/storage until the real PDF pipeline lands). Flags stay off.
-- Then: `task-974-receptor-doc-required` (p0, external-AI-review/contador-labeled), `task-974-monotributo-tripwire` (p0, Finance thresholds), `task-974-followup-outbox-hardening` (p1), `task-974-worker-issue-sla` (p1), `task-1188` (p3).
+- **Engineer (in parallel):** `task-974-pdf-qr-persistence` (p0), `task-973-access-invalidate-on-403` (p2) **and** `task-974-monotributo-tripwire` (p0, in progress since 2026-11-09; Finance spec summarized on the leaf). **Then:** `task-974-followup-outbox-hardening` (p1), `task-974-worker-issue-sla` (p1).
+- **Data:** `task-1188-drop-redundant-attempts-invoiceid-index` (#1188, p3).
 - **Externally blocked:** `task-974-worker-unknown-reconcile` (p0 → `task-974-rece-wsfe-adapter`: contador answers + homologación creds; HARD never-received code confirmation), and `task-1186` (on that worker).
 - **Flag-on gates (not coding tasks):** `task-1103-followup-trial-start-gates`, money-path app-state authority residuals, ARCA/MP sandbox, ACS step-1, Legal.
+- Merges need Gonzalo's OK; flags stay off.
 
-## D2 deployment readiness (code side, as of 2026-11-06 ~15:45 ART)
+## Parallel-ready (PM codeability check, 2026-11-09)
+
+Checked against leaf/issue text and file areas on `dev` @ `b09d9388`. "Overlap" means shared files with the assignments above.
+
+| Item | Codeable now? | Missing input | Owner | Overlap with in-flight |
+|---|---|---|---|---|
+| `task-1168-followup-lows` (#1168 PR lows) | **Yes**, **best next parallel candidate** | none | Engineer (Reviewer + Security + Architect gates) | **None**: band job files (`BandEvaluationProcessor`, `BandGmvMath`, `SaleStoreVolumeSnapshotSource`, their tests) |
+| `task-974-monotributo-tripwire` | **In progress** (Engineer, 2026-11-09) | none for code; contador confirms the registered categoría later as a config value (H default `[ASSUMPTION]`); H vs K and the goods-only unit-price reading stay `[NO VERIFICADO]` (Legal + contador) | Engineer (+ Finance FYI) | Low: new metric/alert code; reads issued invoices/NCs; shares DI/options registration only |
+| [`task-1165-followup-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1165-followup-lows.md) (#1165 residual lows, p2) | **Yes** | none | Engineer | **None**: `RequestSelfServiceCancel.cs`, `design-745-boton-de-baja.md` |
+| [`task-1204-deferred-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1204-deferred-lows.md) (#1204 code/test lows, p3) | **Yes** (code/test lows only) | none for the leaf; enabling delivery stays on #1204 (ACS + Legal/counsel + Gonzalo OK) | Engineer | **None**: email send-record / acuse files |
+| `task-974-receptor-doc-required` | **Partly**: the worker already fails closed (`RECEIVER_CUIT_MISSING`, #1248) | Product Designer spec for the onboarding/billing-profile UI; the manual path waits on `task-974-manual-record-cae-admin` (blocked: Designer sign-off); contador confirms DocTipo 96 / `CondicionIVAReceptorId` values | Engineer + Designer | Low: `StoreDetails` pages (possible overlap with access-invalidate if that touches page code) |
+| #1203 send-record retention | **No** | Legal-agreed retention period for `EmailSendRecords` and delivery metadata (AC 1); none documented in the personal-data inventory | Data + Engineer | Would add a migration (`PosDbContextModelSnapshot.cs`, same as #1188) |
+
+**Recommended next parallel task:** `task-1168-followup-lows` (no overlap). After it: `task-1165-followup-lows`, then `task-1204-deferred-lows` (no overlap with each other or with in-flight work). Keep migrations serialized with Data's #1188 (shared model snapshot).
+
+## D2 deployment readiness (code side, as of 2026-11-09 ~16:55 ART)
 
 - **Ready on `dev` (flags off):** R3 code blockers (#1206/#1207/#1208/#1210), the #973 Slice 2 access UX series (S2a/S2b/S2c + both follow-ups), #1219 post-insert refund-attempt hardening (#1231), #1184 blockers 7 (#1233) and 8 (#1235), the remaining money-path flag-on blocker (#1237), #1103 Finance N1 (#1239), #1104 hostile `returnUrl` matrix (#1241) and #1189 store-GUC guard on DEFINER attempt purges (#1243); dev is deployable to a non-money environment with all billing/refund flags off.
-- **Code still needed before flag-on / money movement:** `task-1186-reconcile-sanitize-keep-previous` (next, p2), `task-1188` (p3), `task-1169`/`task-1168` (p2), #974 worker/persistence leaves (partly gated), `task-973-access-invalidate-on-403` (p2), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
+- **Code still needed before flag-on / money movement:** `task-974-pdf-qr-persistence` (p0, in progress), `task-973-access-invalidate-on-403` (p2, in progress), `task-974-monotributo-tripwire` (p0, in progress), `task-1188` (p3, Data, in progress), `task-974-followup-outbox-hardening` / `task-974-worker-issue-sla` (p1, queued), `task-1169`/`task-1168` (p2), other #974 leaves (partly gated), `task-1186` (p2, blocked on the unknown-reconcile worker), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
 - **Blocked on external input (cannot be closed by code):** Legal C1–C4 conditions + B3 re-check (Legal/Gonzalo), ARCA NC (contador [NO VERIFICADO]), sandbox refund E2E (MP sandbox credentials), #1005 ACS step-1 deploy (Gonzalo), #971/#748/#741/#1074/#757 prod gates (Gonzalo/prod), plus the **prod deploy itself** (master→Azure, approval on `production`).
 - **Deployment itself** (master → Azure, approval on `production`) stays with Gonzalo/DevOps; this board only guarantees the code side is gated and flag-safe.
 
@@ -44,8 +60,8 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - Also on the board: dedicated MP refund webhook reconcile (`task-1210-mp-refund-worker`) and `task-1210-mp-refund-security-review`.
 
 ## #1184 flag-on blockers
-- Blocker 7: the decided-at fix, leaf task-745-constancia-decided-at-nullable (Data, p0). On `dev` via #1205.
-- Blocker 8: the retry-query bound, leaf task-745-acuse-retry-query-bound (Data, p1). ListFailedForRetryAsync's DISTINCT ON has no bound, and notBeforeUtc is never used.
+- Blocker 7: the decided-at fix, leaf task-745-constancia-decided-at-nullable (Data, p0). **Done** via #1233 (`d4fff1ab`).
+- Blocker 8: the retry-query bound, leaf task-745-acuse-retry-query-bound (Data, p1). **Done** via #1235 (`400c77a6`).
 
 ## PRs
 - #1205 (board): **merged** into `dev` at `88eaf16e` (head `5ac8b348`). Brought this doc and the #1210 MP auto-refund leaves onto `dev`.
@@ -76,6 +92,13 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - #1241 (#1104 hostile returnUrl matrix): **merged** into `dev` at `376396da` (head `9c6a857e`). **Test-only** (no `src/` change): 23 hostile cases rejected with `return_url_forbidden` + zero MP calls, 5 normalization cases, 3 omitted-returnUrl cases. Reviewer + QA PASS (StartPreapprovalTests 40/40, Billing 398/398, full Api 2925/2925, format green).
 - #1242 (board refresh-14): **merged** into `dev` at `4f875e94`.
 - #1243 (#1189 store-GUC guard on attempt purges): **merged** into `dev` at `f45d505c` (head `f2e6fdd1`). Reviewer + Data + QA PASS after the gates' ART-date flake fix; **CI build 1289 green** (`ci` 7m7s, `e2e` 5m15s) before merge. Migration `20261106180058` (raw SQL, no model change); `Down` restores pre-guard bodies; EXECUTE still withheld (guard is mistake-proofing, not authz).
+- #1244 (board refresh-15): **merged** into `dev` at `bde466f3`.
+- #930 / #838 / #843: **merged** into `dev` at `e15ce441` / `07d0cb52` / `67ade7b5`.
+- #1245 (board refresh-16): **merged** into `dev` at `32acde02`.
+- #1246 (board refresh-17): **merged** into `dev` at `d90fbe4e`.
+- #1247 (board refresh-18): **merged** into `dev` at `91e88e41`.
+- #1248 (#974 invoice outbox worker): **merged** into `dev` at `48bd0d5e` (head `ef24411b`). Flags untouched.
+- #1249 (board refresh-19): **merged** into `dev` at `b09d9388`.
 - #1199: held for prod.
 
 ## Waiting on Gonzalo
@@ -85,9 +108,10 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - ACS: an open decision.
 - Also open: closing #972, and moving #989 out of D2.
 
-## Engineer backlog (not started; from 2026-11-05 stop; do not start until Agent Lead assigns)
+## Engineer backlog (do not start until Agent Lead assigns; current assignments at top)
 
-- task-1186-reconcile-sanitize-keep-previous (NEXT — see “Next coding task”)
+- task-1186-reconcile-sanitize-keep-previous — **blocked** on `task-974-worker-unknown-reconcile` (guard side already on dev)
+- ~~task-974-worker-invoice-outbox~~ **done** #1248
 - ~~task-1189-cn-attempts-purge-store-guard~~ **done** #1243
 - ~~task-1104-hostile-returnurl-tests~~ **done** #1241
 - task-1103-followup-trial-start-gates (p1 — flag-on gates: C4 detector, MP sandbox matrix, copy/spec reconcile)
@@ -97,27 +121,14 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - ~~task-1219-refund-attempt-column-freeze~~ **done** #1231
 - ~~task-973-s2c~~ **done** #1226; ~~task-973-s2b-followup-mutate-surfaces~~ **done** #1227; ~~task-973-s2b-followup-ops-mutate-surfaces~~ **done** #1229
 - ~~#1191 gating (head e7534e2d, build 1171 green)~~ **done** — PR #1191 merged `4e8ed794` (2026-11-04); no gate needed.
-- #1188 drop redundant index (`task-1188-drop-redundant-attempts-invoiceid-index`, Data p3)
-- #1189 store-scoped purge (`task-1189-cn-attempts-purge-store-guard`, Data p2)
-- #1203 send-record retention
-- #1204 deferred lows
+- #1188 drop redundant index (`task-1188-drop-redundant-attempts-invoiceid-index`, Data p3) — **assigned to Data** 2026-11-09
+- #1203 send-record retention — needs Legal retention period (see Parallel-ready)
+- #1204 deferred lows — leaf `task-1204-deferred-lows` (p3, todo)
 - #1168 Security P3 leaf (`task-1168-followup-lows`, p2)
-- #1165 follow-ups
+- #1165 follow-ups — leaf `task-1165-followup-lows` (p2, todo)
 - #1045 verified-email claim — issue #1045 **CLOSED** (completed)
-- #930/#838 stale e2e tests
+- ~~#930/#838 stale e2e tests~~ **merged** 2026-11-06 (`e15ce441`, `07d0cb52`)
 - 974 reconcile worker must call `UnknownReconcileXmlGuard.RecordConsult` (API landed in #1211 / `20f64391`)
-
-## CI / status update (2026-11-05 ~13:02 ART)
-
-- Dev @ `fb706524` (includes #1215). Prior board refresh #1214 merged as `df30f306`.
-- #1205: **merged** (`88eaf16e`).
-- #1211 (#1186): **merged** (`20f64391`).
-- #1212: **merged** (`0ff40827`).
-- #1206 / #1213: **merged** (`356916f3`).
-- #1214: **merged** (`df30f306`).
-- #1215: **merged** (`fb706524` / head `31f4b77c`). #1216 **CLOSED**; #1207 still **OPEN**; #1208 **CLOSED** (AC2 → #1210).
-- R3 still open on **#1210 only**. Held until this remaining-work board PR merges; then Agent Lead assigns.
-- ACS pass 1 still waits on Gonzalo what-if/create + domainVerificationRecords (DevOps idle).
 
 ## Status update (2026-11-05 ~15:10 ART)
 
@@ -241,3 +252,13 @@ Work resumes **one task at a time**. All four R3 code blockers are merged (#1210
 - **#1248 (`task-974-worker-invoice-outbox`, p0) merged `48bd0d5e`** (head `ef24411b`): claim/lease Pending `SubscriptionInvoiceHook` rows (`FOR UPDATE SKIP LOCKED`, 300s lease on `UpdatedAt`), manual mode → `PendingManual` with no gateway, automated mode → issuer resolver + last-authorized + reserved `CbteNro` before ARCA + bounded gateway call; Authorized persists CAE+QR via DEFINER, Rejected releases number+attempt, Unknown keeps number and parks; amount only from claimed hook (Security P3); uniques + convergence prevent double-issue; no DB transaction held across ARCA; default-off. 25 tests; gates Reviewer PASS, Security PASS (FYI Lows), QA PASS after clearing 2 compiler warnings; CI build 1306 fully green (`ci` 7m16s, `e2e` 5m57s).
 - **Follow-up `task-974-followup-outbox-hardening` (p1)** captures batch lease sizing, crash/shutdown windows + Failed→Issued, fiscal period/`CbteFch` ART snapshot, missing timeout/release-trigger tests, DEFINER `mark_authorized` store scoping, null-tenant fail-closed, adapter exception-log scrubbing and terminal fail-closed requeue.
 - **Next coding task: `task-974-pdf-qr-persistence`** (p0); unknown-reconcile worker + #1186 remain externally blocked (contador/homologación). All flags off.
+
+## Status update (2026-11-09 ~16:55 ART) — parallel mode
+
+- Dev @ `b09d9388` (refresh-19 #1249; latest code merge #1248 `48bd0d5e`). No other PRs merged into `dev` since; open PRs: #1199 (held for prod), #945 (rollout/identity-gated).
+- **Mode change:** work runs in **parallel** per Gonzalo (via Agent Lead); doc refreshed after each completed task. Assignments: Engineer → `task-974-pdf-qr-persistence` + `task-973-access-invalidate-on-403` + `task-974-monotributo-tripwire` (leaf set `in_progress`, Finance spec copied), then `task-974-followup-outbox-hardening`, `task-974-worker-issue-sla`; Data → `task-1188`.
+- #1222 / `task-973-s2a-pos-redirect` was already recorded **done** (refresh-5); no change.
+- Story checklist reconciled with leaf + issue states (#1207 and #1219 **CLOSED**; #1210 children: data-model/api-client done, worker blocked, security-review/arca-nc/sandbox-e2e deferred; `task-1186` blocked). Stale 2026-11-05 ~13:02 CI block removed.
+- Issue states verified with `gh issue view`: #1207, #1210, #1219 **CLOSED**; #974, #973, #745, #1184, #1186, #1188, #1203, #1204 **OPEN**.
+- All flags stay **OFF**; merges need Gonzalo's OK; flag-on items deferred.
+- New leaves: `task-1165-followup-lows` (p2) and `task-1204-deferred-lows` (p3), both Engineer/todo and linked from the story. Best next parallel candidate: `task-1168-followup-lows`.
