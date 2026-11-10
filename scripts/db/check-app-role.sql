@@ -69,9 +69,15 @@
 -- chain, or a SET ROLE membership chain). -v app_member_execute=<role> accepts only that role's
 -- DIRECT inheriting membership in arggon_app (and prints a NOTICE naming it). Prod does not set
 -- it before PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
+-- -v admin_set_role=<role> accepts ONLY SET ROLE membership paths starting at exactly that role
+-- (NOTICE lists them, or says none matched) and FAILs if that role equals app_member_execute,
+-- is a superuser, owns a DEFINER (other than as -v migrator), or can EXECUTE one without SET
+-- ROLE. Clone re-baseline: rehearsaladmin. Prod: the ops admin identity from #1291 step 3,
+-- never the API login.
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
 --   SELECT set_config('arggon.check_app_member_execute', '<role>', false);  -- optional, see above
+--   SELECT set_config('arggon.check_admin_set_role', '<role>', false);      -- optional, see above
 -- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
 \set ON_ERROR_STOP on
 \if :{?migrator}
@@ -84,6 +90,11 @@ SELECT set_config('arggon.check_app_member_execute', :'app_member_execute', fals
 \else
 SELECT set_config('arggon.check_app_member_execute', '', false) AS check_app_role_app_member_execute \gset
 \endif
+\if :{?admin_set_role}
+SELECT set_config('arggon.check_admin_set_role', :'admin_set_role', false) AS check_app_role_admin_set_role \gset
+\else
+SELECT set_config('arggon.check_admin_set_role', '', false) AS check_app_role_admin_set_role \gset
+\endif
 -- psql-preamble:end
 DO $$
 DECLARE
@@ -94,11 +105,21 @@ DECLARE
     v_app_oid oid;
     v_exempt oid;  -- the migrator's accepted ADMIN-only membership (PG16+), else NULL
     v_app_member text := coalesce(current_setting('arggon.check_app_member_execute', true), '');
+    v_admin text := coalesce(current_setting('arggon.check_admin_set_role', true), '');
+    v_admin_matched text[];
     v_edge text;
     v_set_edge text;
     v_exec_search_path text;
     v_exec_problems text[];
+    v_app_member_direct boolean;
+    v_script_search_path text;
 BEGIN
+    -- Pin search_path for the whole check (Reviewer L2 on d887fc4d): every catalog name below must
+    -- resolve to pg_catalog, never to a shadowing object in public. The script names public objects
+    -- schema-qualified. Transaction-local; restored before the pass NOTICEs. The strict block's
+    -- (and #1286's M3) own save/pin/restore run sequentially inside it, each restoring this value.
+    v_script_search_path := pg_catalog.current_setting('search_path');
+    PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
     -- #1196 QA LOW / Security: do not silently skip DEFINER-superuser checks as a
     -- bootstrap superuser. Prod must run as non-superuser; CI sets arggon.check_ci=1.
     IF current_setting('is_superuser') = 'on' AND v_ci <> '1' THEN
@@ -512,6 +533,14 @@ BEGIN
     -- its SET ROLE twin on the same direct edge too). Nested chains, any other role and any other
     -- path of that role still FAIL. Empty or unset accepts nothing. Prod does NOT set it before
     -- PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
+    -- -v admin_set_role=<role> (GUC arggon.check_admin_set_role) accepts ONLY SET ROLE paths
+    -- (set_option chains) that START at exactly that role. Empty or unset accepts none; there is
+    -- no blanket exemption (azure_pg_admin members included). It FAILs when it equals
+    -- app_member_execute, is a superuser, owns a DEFINER (other than as the -v migrator, R-D2),
+    -- or can EXECUTE any DEFINER without SET ROLE (inherit chain, direct/PUBLIC grant, or a
+    -- platform-implicit privilege: has_function_privilege is true). A NOTICE names it and lists
+    -- the matched paths, or says nothing matched. Clone re-baseline: rehearsaladmin. Prod: the
+    -- dedicated ops admin identity from #1291 step 3, never the API login.
     -- The long-purge rule above (arggon_app must not EXECUTE while the flags are off) is unchanged.
     -- Pin search_path for this block (Reviewer L2): catalog names and regprocedure text must not
     -- depend on the caller's search_path or on shadowing objects in public (output is
@@ -607,7 +636,9 @@ BEGIN
                            ELSE format(' (%%I can EXECUTE)', t.rolname) END AS how,
                    (cardinality(sc.path) = 2 AND t.rolname = 'arggon_app'
                     AND %3$L <> '' AND r.rolname = %3$L
-                    AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = t.oid)) AS accepted
+                    AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = t.oid))
+                   OR (%4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L) AS accepted,
+                   (%4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L) AS admin_ok
             FROM defs d
             JOIN set_chain sc ON cardinality(sc.path) > 1
             JOIN pg_roles r ON r.oid = sc.start_role
@@ -636,7 +667,7 @@ BEGIN
             FROM roles_fn f LEFT JOIN all_paths p ON p.oid = f.oid AND p.role_oid = f.role_oid
             GROUP BY f.oid, f.fn, f.role_oid, f.rolname
         )
-        SELECT coalesce(array_agg(msg ORDER BY msg COLLATE "C"), ARRAY[]::text[]) FROM (
+        SELECT (SELECT coalesce(array_agg(msg ORDER BY msg COLLATE "C"), ARRAY[]::text[]) FROM (
             SELECT format('SECURITY DEFINER %%s is executable by %%I via %%s (only arggon_app and the owner may EXECUTE)',
                           v.fn, v.rolname, v.bad) AS msg
             FROM verdict v WHERE v.bad IS NOT NULL
@@ -647,13 +678,40 @@ BEGIN
             UNION ALL
             SELECT format('SECURITY DEFINER %%s is executable by PUBLIC via PUBLIC proacl entry (only arggon_app and the owner may EXECUTE)', d.fn)
             FROM defs d WHERE EXISTS (SELECT 1 FROM acl x WHERE x.oid = d.oid AND x.grantee = 0)
-        ) s
-    $exec$, v_edge, v_set_edge, v_app_member) INTO v_exec_problems;
+        ) s),
+               (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
+                FROM (SELECT DISTINCT format('%%s via %%s', sp.fn, sp.how) AS m FROM set_paths sp WHERE sp.admin_ok) am)
+    $exec$, v_edge, v_set_edge, v_app_member, v_admin) INTO v_exec_problems, v_admin_matched;
+    IF v_admin <> '' THEN
+        IF v_admin = v_app_member THEN
+            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals -v app_member_execute: the admin SET ROLE exception must never be the app/API login', v_admin);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_admin AND rolsuper) THEN
+            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I is a superuser (a non-SET path: superusers bypass EXECUTE ACLs)', v_admin);
+        END IF;
+        v_exec_problems := v_exec_problems || ARRAY(
+            SELECT q.msg FROM (SELECT CASE WHEN ap.proowner = ar.oid
+                        THEN format('SECURITY DEFINER %s is owned by -v admin_set_role=%I (only the -v migrator''s R-D2 ownership is accepted)', ap.oid::regprocedure, v_admin)
+                        ELSE format('SECURITY DEFINER %s is executable by -v admin_set_role=%I without SET ROLE (non-SET path: inherit membership, direct or PUBLIC grant, or a platform-implicit privilege); only SET ROLE paths are accepted for it', ap.oid::regprocedure, v_admin) END AS msg
+            FROM pg_proc ap JOIN pg_roles ar ON ar.rolname = v_admin
+            WHERE ap.pronamespace = 'public'::regnamespace AND ap.prosecdef AND NOT ar.rolsuper
+              AND ((ap.proowner = ar.oid AND v_admin IS DISTINCT FROM v_migrator)
+                   OR (ap.proowner <> ar.oid AND has_function_privilege(ar.oid, ap.oid, 'EXECUTE')))) q
+            ORDER BY q.msg COLLATE "C");
+        IF cardinality(v_admin_matched) > 0 THEN
+            RAISE NOTICE 'strict DEFINER EXECUTE: admin SET ROLE exception % accepted % SET ROLE path(s) (SET-only; -v admin_set_role): %', quote_ident(v_admin), cardinality(v_admin_matched), array_to_string(v_admin_matched, '; ');
+        ELSE
+            RAISE NOTICE 'strict DEFINER EXECUTE: -v admin_set_role=% matched no SET ROLE path; nothing accepted', quote_ident(v_admin);
+        END IF;
+    END IF;
     IF v_app_member <> '' THEN
-        IF EXISTS (SELECT 1 FROM pg_auth_members m
-                   WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = v_app_member)
-                     AND m.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'arggon_app')
-                     AND (current_setting('server_version_num')::int < 160000 OR m.inherit_option)) THEN
+        -- Version-aware (Reviewer L1): v_edge is m.inherit_option on PG16+, mr.rolinherit on PG < 16;
+        -- static SQL naming inherit_option would fail to parse on PG15.
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles mr ON mr.oid = m.member
+                        WHERE mr.rolname = $1 AND m.roleid = (SELECT oid FROM pg_roles WHERE rolname = %L) AND %s)',
+                       'arggon_app', v_edge)
+            USING v_app_member INTO v_app_member_direct;
+        IF v_app_member_direct THEN
             RAISE NOTICE 'strict DEFINER EXECUTE: accepted app member % (direct inheriting membership in arggon_app only; -v app_member_execute, set by PR-B under Security''s gate)', quote_ident(v_app_member);
         ELSE
             RAISE NOTICE 'strict DEFINER EXECUTE: -v app_member_execute=% is not a direct inheriting member of arggon_app; nothing accepted', quote_ident(v_app_member);
@@ -1141,6 +1199,7 @@ BEGIN
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;
+    PERFORM pg_catalog.set_config('search_path', v_script_search_path, true);
 
     IF v_exempt IS NOT NULL THEN
         RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator''s admin-only membership (%)', quote_ident(pg_get_userbyid(v_exempt));

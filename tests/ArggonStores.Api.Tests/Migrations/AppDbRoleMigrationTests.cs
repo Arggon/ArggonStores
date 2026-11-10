@@ -1269,7 +1269,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     private string AppLoginName => "app_" + _fixture.DatabaseName[..Math.Min(20, _fixture.DatabaseName.Length)];
 
     private static async Task DisableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
-        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '', false);");
+        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '', false), set_config('arggon.check_app_member_execute', '', false);");
 
     private async Task ExecCheckAppRoleAsync(NpgsqlConnection connection, string script)
     {

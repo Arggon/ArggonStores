@@ -370,6 +370,168 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         });
     }
 
+    // Security CHANGES at d887fc4d: -v admin_set_role=<exact role> accepts ONLY SET ROLE paths that
+    // start at that role (clone: rehearsaladmin; prod: the #1291 step 3 ops admin, never the api).
+    private static string Admin(string role) => $"-v admin_set_role={role}";
+
+    [Fact]
+    public async Task NamedAdmin_SetOnly_Passes()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (strictExit, strict) = await RunCheckAsync(db, "");
+                Assert.True(strictExit == 3, strict);
+                Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {o} (function owner) {Rule}", strict);
+
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 0, output);
+                Assert.DoesNotContain("is executable by", output);
+                Assert.Contains($"strict DEFINER EXECUTE: admin SET ROLE exception {adm} accepted 1 SET ROLE path(s) (SET-only; -v admin_set_role): {FnText} via SET ROLE membership {adm} -> {o} (function owner)", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_PrintsNotice_WhenNothingMatches()
+    {
+        var db = await DatabaseAsync();
+        var (exit, output) = await RunCheckAsync(db, Admin("dex_nobody"));
+        Assert.True(exit == 0, output);
+        Assert.Contains("strict DEFINER EXECUTE: -v admin_set_role=dex_nobody matched no SET ROLE path; nothing accepted", output);
+    }
+
+    [Fact]
+    public async Task AnotherAdmin_SetOnly_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var other = NewRole("oth");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm, other], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE; GRANT {o} TO {other} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {other} via SET ROLE membership {other} -> {o} (function owner) {Rule}", output);
+                Assert.DoesNotContain($"is executable by {adm} ", output);
+                Assert.Contains($"admin SET ROLE exception {adm} accepted 1 SET ROLE path(s)", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetChainThroughAnotherRole_StartsAtTheAdmin_AndAnotherStartFails()
+    {
+        // The exception keys on the START of the SET chain: x -> adm -> o is x's path, not adm's.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var x = NewRole("x");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm, x], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE; GRANT {adm} TO {x} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {x} via SET ROLE membership {x} -> {adm} -> {o} (function owner) {Rule}", output);
+                Assert.DoesNotContain($"is executable by {adm} ", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_WithInherit_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT TRUE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"SECURITY DEFINER {FnText} is executable by {adm} via membership {adm} -> {o} (function owner) {Rule}", output);
+                Assert.Contains($"SECURITY DEFINER {FnText} is executable by -v admin_set_role={adm} without SET ROLE (non-SET path", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_WithDirectGrant_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        await WithRolesAsync(db, [adm], [], $"GRANT EXECUTE ON FUNCTION {Fn} TO {adm};", $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {adm};", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, Admin(adm));
+            Assert.True(exit == 3, output);
+            Assert.Contains($"is executable by {adm} via direct proacl entry {Rule}", output);
+            Assert.Contains($"is executable by -v admin_set_role={adm} without SET ROLE", output);
+            Assert.Contains($"-v admin_set_role={adm} matched no SET ROLE path; nothing accepted", output);
+        });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_OwningADefiner_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        await WithRolesAsync(db, [], [adm], $"ALTER FUNCTION {Fn} OWNER TO {adm};", $"ALTER FUNCTION {Fn} OWNER TO postgres;", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, Admin(adm));
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is owned by -v admin_set_role={adm} (only the -v migrator's R-D2 ownership is accepted)", output);
+        });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_EqualToAppMember_Fails()
+    {
+        var db = await DatabaseAsync();
+        var x = NewRole("eq");
+        await WithRolesAsync(db, [x], [], $"GRANT arggon_app TO {x};", $"REVOKE arggon_app FROM {x};", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{Named(x)} {Admin(x)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"-v admin_set_role={x} equals -v app_member_execute: the admin SET ROLE exception must never be the app/API login", output);
+        });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_Superuser_Fails()
+    {
+        var db = await DatabaseAsync();
+        var s = NewRole("asu");
+        await WithRolesAsync(db, [s], [], $"ALTER ROLE {s} SUPERUSER;", "", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, Admin(s));
+            Assert.True(exit == 3, output);
+            Assert.Contains($"-v admin_set_role={s} is a superuser (a non-SET path: superusers bypass EXECUTE ACLs)", output);
+        });
+    }
+
+    [Fact]
+    public async Task SetOnlyMembership_IntoSuperuser_Fails()
+    {
+        var db = await DatabaseAsync();
+        var x = NewRole("ssu");
+        var su = NewRole("su");
+        await WithRolesAsync(db, [x], [su], $"ALTER ROLE {su} SUPERUSER; GRANT {su} TO {x} WITH INHERIT FALSE, SET TRUE;", "", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, "");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {x} via SET ROLE membership {x} -> {su} (superuser) {Rule}", output);
+            Assert.DoesNotContain($"is executable by {su} ", output);
+        });
+    }
+
     private static string NewRole(string prefix) => $"dex_{prefix}_{Guid.NewGuid():N}"[..20];
 
     private static string Q(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
@@ -392,7 +554,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         {
             // Every step runs even if an earlier one throws, so roles never leak into later tests.
             var errors = new List<Exception>();
-            foreach (var sql in new[] { cleanup }.Concat(logins.Concat(groups).Select(r => $"DROP OWNED BY {Q(r)}; DROP ROLE IF EXISTS {Q(r)};")))
+            foreach (var sql in new[] { cleanup }.Where(c => c.Length > 0).Concat(logins.Concat(groups).Select(r => $"DROP OWNED BY {Q(r)}; DROP ROLE IF EXISTS {Q(r)};")))
             {
                 try
                 {
