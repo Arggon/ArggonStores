@@ -28,13 +28,17 @@ Deploy smoke: the CORS preflight runs from every allowed origin; the storefront 
 (appsettings, root, blazor.js, /login) always use the SWA default host, so they don't depend on
 custom-domain DNS.
 
-### Order (CORS never breaks)
-1. Merge and deploy with `PUBLIC_ORIGIN` set **before** the apex DNS goes live: the API then
-   accepts both `https://arggonstores.com` and the SWA origin. MP return pages point to the apex
-   from this deploy on, so the apex must be serving within the same window (or set
-   `PUBLIC_ORIGIN` only once the SWA custom domain shows Ready).
-2. Add the SWA custom domain + DNS, wait for Ready (cert issued).
-3. Keep the SWA origin allowed until the apex has been stable for 1–2 weeks.
+### Order (CORS never breaks for real users)
+1. Merge this change: with `PUBLIC_ORIGIN` unset nothing changes.
+2. Add the SWA custom domain `arggonstores.com` + DNS and wait for **Ready** (cert issued).
+   The apex now serves the SPA but its API calls are still CORS-blocked; it isn't announced
+   yet, and the SWA URL keeps working fully.
+3. Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). From this
+   revision the API allows both origins, and MP return pages / OAuth return go to the apex,
+   which already serves (step 2). Don't set `PUBLIC_ORIGIN` before step 2 is Ready, or MP
+   buyers would be sent back to a host that doesn't resolve yet.
+4. Smoke from the apex (login, catalog, a checkout), then announce.
+5. Keep the SWA origin allowed until the apex has been stable for 1–2 weeks.
 
 Rollback: remove `PUBLIC_ORIGIN` from the variable group and redeploy (or reactivate the
 previous `api` revision); the SWA default host never stops working.
