@@ -462,24 +462,41 @@ or as the first Day C observations, and fix the code before any cutover if eithe
      if `<prev>` is still active it then **refuses to deactivate** (exit 1) unless the run sets
      `DROP_ENTRY_REVERIFIED=<prev>` (the exact previous revision name; `yes` or another revision
      is refused) **and** `DROP_ENTRY_BEFORE` / `DROP_ENTRY_BEFORE_SHA` from run 1.
-   - **Kept before-state (Architect P-1, Security P3-C):** before the PATCH, run 1 writes its
-     secret-stripped before-state (all of `properties.configuration` except `ingress.traffic`,
-     so the full ingress values; `properties.template`; `latestRevisionName`; the traffic list
-     minus `<prev>` with labels; hostname bindings; active revisions) to a file, mode 600, in
-     `DROP_ENTRY_KEEP_DIR` (default `~/drop-entry-keep`, mode 700, never the trap-cleaned temp
-     dir). It prints only `DROP_ENTRY_BEFORE=<path> DROP_ENTRY_BEFORE_SHA=<sha256>`, never the
-     content. On the acked re-run the helper fails closed if either is missing, the file is not
-     a regular readable file, is not mode 600 or not yours, or the sha256 differs. It then diffs
-     the app now against the file; any difference apart from the removed entry is `STOP`, exit 1,
-     with field names only, never values.
+   - **Kept before-state (Architect P-1/H2/H4, Security P3-C/P2-1):** before the PATCH, run 1
+     writes its before-state (all of `properties.configuration` except `ingress.traffic`, so
+     every ingress field; `properties.template`; `latestRevisionName`; the traffic list minus
+     `<prev>` with labels; hostname bindings; active revisions) to a file. **No literal value is
+     stored:** every scalar leaf (env values, probe headers, scale-rule metadata, ports, names,
+     ...) is replaced by `sha256:<hex>` of a per-file random salt plus the value, so the structure
+     and field names stay and a leaf-by-leaf diff still names the field. The plain header holds
+     `schema` 2, `prev`, `new`, `apiVersion`, `subscription`, `resourceGroup`, `appId` and the
+     salt. The file is created exclusively (noclobber, so a planted file or symlink fails the
+     run), mode 600 from creation, in `DROP_ENTRY_KEEP_DIR` (default `~/drop-entry-keep`, mode
+     700, yours, never the trap-cleaned temp dir). The keep dir is refused when its resolved path
+     is under `/workspace` or inside a git work tree. The helper prints only `DROP_ENTRY_BEFORE=<path>
+     DROP_ENTRY_BEFORE_SHA=<sha256>`, never the content. On the acked re-run it fails closed if
+     either is missing, the file is not a regular readable file, is not mode 600 or not yours;
+     it then copies the file into its private temp dir and hashes and reads only that copy,
+     refusing a sha256 mismatch, another prev/new/api-version, or a header whose subscription,
+     resource group or app id is not the current target. It then diffs the app now (hashed with
+     the file's salt) against the file; any difference apart from the removed entry is `STOP`,
+     exit 1, with field names only, never values (all differences are counted; the first 40 are
+     listed, then `+N more`).
+   - **Deleted once done (Architect H3, Security P2-1):** once the PATCH is verified (by run 1
+     itself, or by the acked re-run's diff) and `<prev>` is inactive, the helper deletes the kept
+     file and prints `Before-state deleted ... Record DROP_ENTRY_BEFORE_SHA=<sha256> in the
+     decision.` Record that sha256 in the decision. A run that stops earlier leaves the file for
+     the re-run. After the bake window closes, delete whatever is left (`rm -f --
+     ~/drop-entry-keep/drop-entry-*.json`, then `rmdir ~/drop-entry-keep`).
    - **Check by hand against baselines from before the PATCH (Reviewer 5847913507),** not only
      the live `az containerapp show` (it would also be empty if the PATCH had dropped a binding):
      run 1's kept before-state file and its sha256, and the hold / Day C `az containerapp
      hostname list` output in that run's log (prod: `api.arggonstores.com`) against the hostname
      list now. The refuse message names both.
-   - **Decision order (Architect P-1):** keep run 1's output and the kept file. Attach both when
-     asking for the Architect's decision, and record the decision before the acked run. Dev
-     first (rehearsal step 7d); the prod run needs Gonzalo's OK.
+   - **Decision order (Architect P-1, Security P2-1):** keep run 1's output. When asking for the
+     Architect's decision, share only the kept file's path and sha256 (plus any `STOP` field
+     names), never the file itself, and record the decision before the acked run. Dev first
+     (rehearsal step 7d); the prod run needs Gonzalo's OK.
    - **Per-run, interactive only (Architect H-a, Security P3-D):** the ack and the two BEFORE
      variables go on the command line of that one run, from an interactive terminal. They are
      never set in the variable group, a pipeline variable, a profile or a file. The helper refuses

@@ -54,10 +54,13 @@
 #                                          with DROP_ENTRY_REVERIFIED=<prev> plus run 1's kept
 #                                          before-state (DROP_ENTRY_BEFORE/_SHA, diffed in full;
 #                                          per-run operator inputs from a tty, refused under CI).
-#                                          Run 1 keeps that file (mode 600) before the PATCH in
-#                                          DROP_ENTRY_KEEP_DIR (default ~/drop-entry-keep, mode 700,
-#                                          outside any checkout). Prints a no-parallel-changes
-#                                          warning first (no If-Match between GET and PATCH).
+#                                          Run 1 keeps that file (mode 600, every value a salted
+#                                          sha256, never a literal) before the PATCH in
+#                                          DROP_ENTRY_KEEP_DIR (default ~/drop-entry-keep, mode 700;
+#                                          refused inside a git work tree or under /workspace), and
+#                                          deletes it once the PATCH is verified and <prev> is
+#                                          inactive (its sha stays in the log). Prints a
+#                                          no-parallel-changes warning first (no If-Match).
 #
 # Never disables ingress (that would drop customDomains). Every failure prints the restore command.
 # Inputs: AZURE_RESOURCE_GROUP (required). Test seam (scripts/tests/api-revision-rollout.test.sh):
@@ -269,9 +272,11 @@ case "$cmd" in
     nw="$(weight_of "$new")"; pw="$(weight_of "$prev")"
     [ "$nw" = 100 ] && [ "$pw" = 0 ] || err "Not touching $prev: the split is new $new=$nw%, previous $prev=$pw% (want 100/0). $nodeact"
     id="$("$AZ" containerapp show -g "$RG" -n "$APP" --query id -o tsv 2>/dev/null | tr -d '\r' || true)"
-    [[ "$id" =~ ^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/([A-Za-z0-9._()-]{1,90})/providers/Microsoft\.App/containerApps/api$ ]] \
-      && [ "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")" = "$(tr '[:upper:]' '[:lower:]' <<<"$RG")" ] \
+    [[ "$id" =~ ^/subscriptions/([0-9a-fA-F-]{36})/resourceGroups/([A-Za-z0-9._()-]{1,90})/providers/Microsoft\.App/containerApps/api$ ]] \
+      && [ "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[2]}")" = "$(tr '[:upper:]' '[:lower:]' <<<"$RG")" ] \
       || err "Could not read the resource id of Container App $APP in $RG (or it is in another resource group). $nodeact"
+    # Architect H4 / Security P3-1: the kept before-state is bound to this target (header, checked on re-run).
+    sub="$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")"
     url="https://management.azure.com${id}?api-version=${ACA_API_VERSION}"
     # Security P3-2: the snapshots live in a private temp dir, removed on any exit. Secret values are
     # dropped before anything is written (names only), and no snapshot content is ever printed.
@@ -307,28 +312,50 @@ case "$cmd" in
     }
     doms='[.properties.configuration.ingress.customDomains // [] | .[] | {name, bindingType, certificateId}] | sort_by(.name)'
     proj="{secrets: ([.properties.configuration.secrets[]?.name] | sort), registries: ([.properties.configuration.registries[]? | {server, identity, passwordSecretRef}] | sort_by(.server)), activeRevisionsMode: .properties.configuration.activeRevisionsMode, customDomains: ($doms), containers: ([.properties.template.containers[]? | {name, image, env: ([.env[]? | {name, secretRef}] | sort_by(.name))}] | sort_by(.name)), latestRevisionName: .properties.latestRevisionName}"
-    # Architect P-1: run 1's before-state, secret-stripped: rest_of (configuration minus traffic, so
-    # the FULL ingress values, secrets by name; template; latestRevisionName), the traffic list minus
-    # <prev> (labels included), hostname bindings, active revisions. Never printed (the template has
-    # plain env values): only its path and sha256.
-    state_of() { # <prefix> <traffic: minus|all>
+    # Architect P-1 / Security P2-1: run 1's before-state: rest_of (configuration minus traffic, so
+    # every ingress field; template; latestRevisionName), the traffic list minus <prev> (labels
+    # included), hostname bindings, active revisions. Every scalar leaf is replaced by
+    # "sha256:<hex>" of the run's salt + its JSON encoding, so the file holds no literal value (env
+    # values, probe headers, scale-rule metadata, ...) yet a leaf-by-leaf diff still names the field.
+    # The header (schema, prev, new, apiVersion, subscription, resourceGroup, appId, salt) stays plain.
+    hash_leaves() { # <in.json> <out.json>: every scalar leaf -> sha256 of "$salt\n<its JSON>"
+      local line h
+      jq -r 'paths(scalars) as $p | ($p | tojson) + "\t" + (getpath($p) | tojson)' "$1" > "$1.leaves" || return 1
+      while IFS= read -r line; do
+        h="$(printf '%s\n%s' "$salt" "${line#*$'\t'}" | sha256sum)"; printf '%s\t%s\n' "${line%%$'\t'*}" "${h%% *}"
+      done < "$1.leaves" > "$1.hashed" || return 1
+      jq -S -n -R --slurpfile d "$1" 'reduce (inputs | split("\t")) as [$p, $h] ($d[0]; setpath($p | fromjson; "sha256:" + $h))' < "$1.hashed" > "$2"
+    }
+    state_of() { # <prefix> <traffic: minus|all> <out file>
       local tr
       if [ "$2" = minus ]; then tr="$(traffic_minus "$1.app.json")"; else tr="$(jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json")"; fi
-      jq -n -S --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" --argjson rest "$(rest_of "$1.app.json")" --argjson traffic "$tr" \
+      jq -n -S --argjson rest "$(rest_of "$1.app.json")" --argjson traffic "$tr" \
         --argjson hosts "$(cat "$tmp/$1.hosts")" --argjson active "$(jq -R . "$tmp/$1.active" | jq -s .)" \
-        '{schema: 1, prev: $p, new: $n, apiVersion: $v, rest_of: $rest, traffic: $traffic, hosts: $hosts, active: $active}'
+        '{rest_of: $rest, traffic: $traffic, hosts: $hosts, active: $active}' > "$tmp/state.plain" \
+        && hash_leaves "$tmp/state.plain" "$tmp/state.hashed" \
+        && jq -S --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" --arg s "$sub" --arg g "$RG" --arg i "$id" --arg salt "$salt" \
+          '{schema: 2, prev: $p, new: $n, apiVersion: $v, subscription: $s, resourceGroup: $g, appId: $i, salt: $salt} + .' "$tmp/state.hashed" > "$3" \
+        && rm -f "$tmp/state.plain" "$tmp/state.plain.leaves" "$tmp/state.plain.hashed" "$tmp/state.hashed"
     }
-    diff_paths() { # <a.json> <b.json>: the differing leaf paths (names and indexes only, never values)
+    diff_paths() { # <a.json> <b.json>: ALL differing leaf paths (names and indexes only, never values)
       jq -n -r --slurpfile a "$1" --slurpfile b "$2" '$a[0] as $x | $b[0] as $y
         | ([$x, $y] | map([paths((type != "object" and type != "array") or length == 0)]) | add | unique)
         | map(. as $q | select(($x | try getpath($q) catch "<absent>") != ($y | try getpath($q) catch "<absent>")))
-        | map(map(tostring) | join(".")) | .[]' | tr -cd 'A-Za-z0-9._\n-' | head -n 40
+        | map(map(tostring) | join(".")) | .[]' | tr -cd 'A-Za-z0-9._\n-'
+    }
+    first40() { # <lines>: the first 40, then "+N more"; counted first, no pipe a SIGPIPE could stop (Security P3-3)
+      local all="$1" c
+      [ -n "$all" ] || return 0
+      c="$(grep -c '' <<<"$all")"
+      head -n 40 <<<"$all" | tr '\n' ' '
+      [ "$c" -le 40 ] || printf '+%s more' "$((c - 40))"
     }
     rest_is_100() { jq -e --arg p "$prev" '([.properties.configuration.ingress.traffic[]? | select(.revisionName != $p) | .weight // 0] | add // 0) == 100' "$tmp/$1" >/dev/null; }
     # Security P3-B: there is no If-Match/ETag between the GET and the PATCH.
     echo "WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App $APP may run while drop-entry runs (the GET and the PATCH use no If-Match/ETag; a parallel change could be overwritten)." >&2
     wait_succeeded "$url" "Before the fallback" "$nodeact"
     snap before
+    kept=""; kept_sha=""; salt=""
     n="$(entries_of before.app.json)"
     if [ "$n" = 0 ]; then
       # Architect M1: the entry is already gone, so an earlier PATCH was applied, but this run did not
@@ -364,12 +391,25 @@ case "$cmd" in
       [ "$keep_dir" != /drop-entry-keep ] || err "Set HOME or DROP_ENTRY_KEEP_DIR for the before-state file. PATCH not sent. $nodeact"
       ( umask 077; mkdir -p "$keep_dir" ) && [ -d "$keep_dir" ] && [ ! -L "$keep_dir" ] && [ "$(stat -c %a "$keep_dir")" = 700 ] && [ "$(stat -c %u "$keep_dir")" = "$(id -u)" ] \
         || err "The keep dir for the before-state ($keep_dir, DROP_ENTRY_KEEP_DIR) must be a directory you own with mode 700. PATCH not sent. $nodeact"
+      # Architect H2 / Security P3-2: never where an artifact upload or `git add` could pick it up.
+      keep_real="$(realpath -e -- "$keep_dir" 2>/dev/null || true)"
+      [ -n "$keep_real" ] || err "Could not resolve the keep dir $keep_dir. PATCH not sent. $nodeact"
+      case "$keep_real/" in /workspace/*) err "The keep dir for the before-state ($keep_dir -> $keep_real) is under /workspace; use one outside any checkout or workspace (default ~/drop-entry-keep). PATCH not sent. $nodeact" ;; esac
+      command -v git >/dev/null || err "git is needed to check that the keep dir $keep_dir is not inside a git work tree. PATCH not sent. $nodeact"
+      [ "$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$keep_real" rev-parse --is-inside-work-tree 2>/dev/null || true)" != true ] \
+        || err "The keep dir for the before-state ($keep_dir -> $keep_real) is inside a git work tree; use one outside any checkout (default ~/drop-entry-keep). PATCH not sent. $nodeact"
       kept="$keep_dir/drop-entry-$prev-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
-      [ ! -e "$kept" ] || err "$kept already exists. PATCH not sent. $nodeact"
-      ( umask 077; state_of before minus > "$kept" ) && chmod 600 "$kept" \
-        || err "Could not write the before-state file $kept. PATCH not sent. $nodeact"
-      kept_sha="$(sha256sum "$kept" | cut -d' ' -f1)"
-      echo "Before-state kept (content not printed; keep this file and this output for the Architect): DROP_ENTRY_BEFORE=$kept DROP_ENTRY_BEFORE_SHA=$kept_sha" >&2
+      [ ! -e "$kept" ] && [ ! -L "$kept" ] || err "$kept already exists. PATCH not sent. $nodeact"
+      salt="$(head -c 32 /dev/urandom | sha256sum | cut -c1-64)"
+      [[ "$salt" =~ ^[0-9a-f]{64}$ ]] || err "Could not make a salt for the before-state. PATCH not sent. $nodeact"
+      state_of before minus "$tmp/kept.json" || err "Could not build the before-state. PATCH not sent. $nodeact"
+      kept_sha="$(sha256sum "$tmp/kept.json" | cut -d' ' -f1)"
+      # Reviewer nit: exclusive create (noclobber: O_EXCL, a planted file or symlink makes it fail),
+      # 600 from creation (umask 077), then the written file must hash to what was printed.
+      ( umask 077; set -C; cat "$tmp/kept.json" > "$kept" ) 2>/dev/null && [ -f "$kept" ] && [ ! -L "$kept" ] && chmod 600 "$kept" \
+        && [ "$(sha256sum "$kept" | cut -d' ' -f1)" = "$kept_sha" ] \
+        || err "Could not create the before-state file $kept exclusively. PATCH not sent. $nodeact"
+      echo "Before-state kept (no literal values, every value hashed; content not printed): DROP_ENTRY_BEFORE=$kept DROP_ENTRY_BEFORE_SHA=$kept_sha. Share only this path and sha256 (and any STOP field names) with the Architect, never the file." >&2
       # PATCH body: the ingress object of the SAME GET with only that one entry filtered out.
       jq --arg p "$prev" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' "$tmp/before.app.json" > "$tmp/patch.json"
       echo "Removing the traffic entry of $prev (weight 0) with az rest PATCH at api-version $ACA_API_VERSION" >&2
@@ -388,30 +428,51 @@ case "$cmd" in
       echo "customDomains before: $(jq -r "[$doms | .[].name] | join(\" \")" "$tmp/before.app.json" | tr -cd 'A-Za-z0-9. -' ) | after: $(jq -r "[$doms | .[].name] | join(\" \")" "$tmp/after.app.json" | tr -cd 'A-Za-z0-9. -')" >&2
       echo "PATCH verified: only the traffic entry of $prev was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)" >&2
     fi
+    # Architect H3 / Security P2-1: once the PATCH is verified (this run, or the acked re-run's diff)
+    # and <prev> is inactive, the before-state is no longer needed: delete it, print its sha for the
+    # decision record.
+    drop_kept() {
+      [ -n "$kept" ] || return 0
+      if rm -f -- "$kept" && [ ! -e "$kept" ]; then
+        echo "Before-state deleted ($prev inactive, PATCH verified): $kept. Record DROP_ENTRY_BEFORE_SHA=$kept_sha in the decision." >&2
+      else
+        warn "Could not delete the before-state $kept; delete it by hand (rm -- '$kept') and record DROP_ENTRY_BEFORE_SHA=$kept_sha in the decision."
+      fi
+    }
     if grep -qxF -- "$prev" "$tmp/before.active"; then
       if [ "$n" = 0 ]; then
         # Reviewer nit (5847913507): name the out-of-band baselines, not just the live show (which
         # would also be empty if the PATCH had dropped a binding).
-        refuse_rerun() { err "Refusing to deactivate $prev on a re-run: $*. $prev was NOT deactivated. Check by hand against baselines from BEFORE the PATCH, not only the live az containerapp show: (1) run 1's kept before-state file ${before_file:-(the DROP_ENTRY_BEFORE=<path> run 1 printed, under ${DROP_ENTRY_KEEP_DIR:-~/drop-entry-keep})} and its sha256; (2) the hold / Day C 'az containerapp hostname list -g $RG -n $APP' output in that run's log (prod: api.arggonstores.com) vs the hostname list now. Keep run 1's output and its before-state file, attach both when asking the Architect, record the decision, then re-run with DROP_ENTRY_REVERIFIED=$prev DROP_ENTRY_BEFORE=<run 1 file> DROP_ENTRY_BEFORE_SHA=<run 1 sha256> set for that one run only (never in a variable group, pipeline or file)."; }
+        refuse_rerun() { err "Refusing to deactivate $prev on a re-run: $*. $prev was NOT deactivated. Check by hand against baselines from BEFORE the PATCH, not only the live az containerapp show: (1) run 1's kept before-state file ${before_file:-(the DROP_ENTRY_BEFORE=<path> run 1 printed, under ${DROP_ENTRY_KEEP_DIR:-~/drop-entry-keep})} and its sha256; (2) the hold / Day C 'az containerapp hostname list -g $RG -n $APP' output in that run's log (prod: api.arggonstores.com) vs the hostname list now. Keep run 1's output and its before-state file; share only the path and sha256 (and any STOP field names) when asking the Architect, never the file; record the decision, then re-run with DROP_ENTRY_REVERIFIED=$prev DROP_ENTRY_BEFORE=<run 1 file> DROP_ENTRY_BEFORE_SHA=<run 1 sha256> set for that one run only (never in a variable group, pipeline or file)."; }
         [ "$reverified" = 1 ] || refuse_rerun "this run did not send or verify the PATCH (no DROP_ENTRY_REVERIFIED=$prev)"
         [ -n "$before_file" ] && [ -n "$before_sha" ] || refuse_rerun "DROP_ENTRY_BEFORE and DROP_ENTRY_BEFORE_SHA (run 1's kept before-state) are both required"
         [ -f "$before_file" ] && [ ! -L "$before_file" ] && [ -r "$before_file" ] || refuse_rerun "DROP_ENTRY_BEFORE is not a readable regular file"
         [ "$(stat -c %a "$before_file")" = 600 ] && [ "$(stat -c %u "$before_file")" = "$(id -u)" ] || refuse_rerun "DROP_ENTRY_BEFORE must be mode 600 and owned by you"
-        [ "$(sha256sum "$before_file" | cut -d' ' -f1)" = "$before_sha" ] || refuse_rerun "the sha256 of DROP_ENTRY_BEFORE does not match DROP_ENTRY_BEFORE_SHA (file changed or wrong file)"
-        jq -e --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" '.schema == 1 and .prev == $p and .new == $n and .apiVersion == $v' "$before_file" >/dev/null 2>&1 \
-          || refuse_rerun "DROP_ENTRY_BEFORE is not a drop-entry before-state for $prev / $new at api-version $ACA_API_VERSION"
-        state_of before all > "$tmp/now.state"
-        jq -S 'del(.schema, .prev, .new, .apiVersion)' "$before_file" > "$tmp/kept.state"; jq -S 'del(.schema, .prev, .new, .apiVersion)' "$tmp/now.state" > "$tmp/now2.state"
-        changed="$(diff_paths "$tmp/kept.state" "$tmp/now2.state" | tr '\n' ' ')"
-        [ -z "$changed" ] || err "STOP: the app differs from run 1's before-state in (field names only, values not printed): $changed. $prev was NOT deactivated. $norerun"
-        echo "Re-run: run 1's before-state verified (sha256 ok); configuration incl. full ingress values, template, latestRevisionName, traffic with labels, hostname bindings and active revisions unchanged apart from the removed entry. Ack DROP_ENTRY_REVERIFIED=$prev." >&2
+        # Reviewer nit: hash exactly what is verified: a private copy, read from here on.
+        cp -- "$before_file" "$tmp/kept.copy" 2>/dev/null || refuse_rerun "DROP_ENTRY_BEFORE could not be copied for the check"
+        [ "$(sha256sum "$tmp/kept.copy" | cut -d' ' -f1)" = "$before_sha" ] || refuse_rerun "the sha256 of DROP_ENTRY_BEFORE does not match DROP_ENTRY_BEFORE_SHA (file changed or wrong file)"
+        jq -e --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" '.schema == 2 and .prev == $p and .new == $n and .apiVersion == $v' "$tmp/kept.copy" >/dev/null 2>&1 \
+          || refuse_rerun "DROP_ENTRY_BEFORE is not a drop-entry before-state for $prev / $new at api-version $ACA_API_VERSION (schema 2)"
+        jq -e --arg s "$sub" --arg g "$RG" --arg i "$id" '(.subscription | ascii_downcase) == $s and (.resourceGroup | ascii_downcase) == ($g | ascii_downcase) and (.appId | ascii_downcase) == ($i | ascii_downcase)' "$tmp/kept.copy" >/dev/null 2>&1 \
+          || refuse_rerun "DROP_ENTRY_BEFORE was kept for another target (its subscription / resource group / app id are not $sub / $RG / $id)"
+        salt="$(jq -r '.salt' "$tmp/kept.copy" 2>/dev/null || true)"
+        [[ "$salt" =~ ^[0-9a-f]{64}$ ]] || refuse_rerun "DROP_ENTRY_BEFORE has no valid salt"
+        state_of before all "$tmp/now.state" || err "Could not build the current state for the diff. $prev was NOT deactivated. $norerun"
+        jq -S 'del(.schema, .prev, .new, .apiVersion, .subscription, .resourceGroup, .appId, .salt)' "$tmp/kept.copy" > "$tmp/kept.state"
+        jq -S 'del(.schema, .prev, .new, .apiVersion, .subscription, .resourceGroup, .appId, .salt)' "$tmp/now.state" > "$tmp/now2.state"
+        changed="$(diff_paths "$tmp/kept.state" "$tmp/now2.state")" || err "Could not diff against run 1's before-state. $prev was NOT deactivated. $norerun"
+        [ -z "$changed" ] || err "STOP: the app differs from run 1's before-state in (field names only, values not printed): $(first40 "$changed"). $prev was NOT deactivated. $norerun"
+        echo "Re-run: run 1's before-state verified (sha256 ok, same subscription / resource group / app id); configuration incl. full ingress values, template, latestRevisionName, traffic with labels, hostname bindings and active revisions unchanged apart from the removed entry. Ack DROP_ENTRY_REVERIFIED=$prev." >&2
+        kept="$before_file"; kept_sha="$before_sha"
       fi
       "$AZ" containerapp revision deactivate -g "$RG" -n "$APP" --revision "$prev" -o none \
         || err "Could not deactivate $prev after removing its traffic entry; run: az containerapp revision deactivate -g $RG -n $APP --revision $prev"
       ! active_revisions | grep -qxF -- "$prev" || err "$prev is still active after deactivate; check 'az containerapp revision list -g $RG -n $APP'."
       echo "Dropped the traffic entry of $prev and deactivated it ($new keeps 100%)"
+      drop_kept
     else
       echo "$prev has no traffic entry and is already inactive; nothing to do ($new keeps 100%)"
+      [ "$n" = 0 ] || drop_kept
     fi ;;
   *)
     echo "usage: api-revision-rollout.sh current | label <prev> | held | commit-of <rev> | shift <new> <prev> | retire <prev> <new> | abort <new> <prev> | drop-entry <prev> <new>" >&2; exit 2 ;;

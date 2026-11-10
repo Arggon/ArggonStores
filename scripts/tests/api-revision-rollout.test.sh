@@ -200,10 +200,10 @@ _x() {
   "$@" </dev/null
 }
 # The helper on its own.
-rr() { reset; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
+rr() { reset; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 # rk: like rr, but keeps $STATE (a re-run against the state the previous run left).
-rk() { : > "$T/log"; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
+rk() { : > "$T/log"; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 # The whole deploy-prod.sh run (explicit local deploy, migrations acknowledged + verified).
 dp() { reset; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" TMPDIR="$T/tmp" \
@@ -288,26 +288,77 @@ check "drop-entry (R2): customDomains shown before and after (names only)" 0 "$r
 APP_DONE="$(jq -c --arg o "$OLD" '.properties.configuration.ingress.traffic |= map(select(.revisionName != $o))' <<<"$APP_JSON0")"
 # Architect P-1 / Security P3-C: run 1 keeps its secret-stripped before-state (mode 600, 700 dir,
 # outside the temp dir) BEFORE the PATCH and prints only its path and sha256.
-kept_of() { KB="$(sed -n 's/.*DROP_ENTRY_BEFORE=\([^ ]*\) DROP_ENTRY_BEFORE_SHA=.*/\1/p' "$T/stdout")"; KS="$(sed -n 's/.*DROP_ENTRY_BEFORE_SHA=\([0-9a-f]*\).*/\1/p' "$T/stdout")"; ACK=("DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$KB" "DROP_ENTRY_BEFORE_SHA=$KS"); }
+kept_of() { KB="$(sed -n 's/.*DROP_ENTRY_BEFORE=\([^ ]*\) DROP_ENTRY_BEFORE_SHA=.*/\1/p' "$T/stdout")"; KS="$(sed -n 's/.*DROP_ENTRY_BEFORE_SHA=\([0-9a-f]*\).*/\1/p' "$T/stdout")"; ACK=("DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$KB" "DROP_ENTRY_BEFORE_SHA=$KS"); [ ! -f "$KB" ] || cp -p "$KB" "$T/kb.bak"; }
+# A successful acked re-run deletes the kept file (Architect H3); put run 1's copy back for the next case.
+kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
 mkdir -p "$T/tmp/k1"; rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1 TMPDIR="$T/tmp/k1"); kept_of
 [ "$rc" = 1 ] && [ -f "$KB" ] && [ "$(dirname "$KB")" = "$T/keep" ] && [ -z "$(ls -A "$T/tmp/k1")" ] && grep -q "^az rest --method patch" "$T/log" \
   && ok "drop-entry (P-1/P3-C): run 1 writes the before-state file before the PATCH, outside the trap-cleaned temp dir (kept even when the PATCH fails)" || ko "drop-entry (P-1/P3-C): kept before-state file"
 [ "$(stat -c %a "$KB")" = 600 ] && [ "$(stat -c %a "$T/keep")" = 700 ] && ok "drop-entry (P-1/P3-C): before-state file mode 600 in a mode-700 dir" || ko "drop-entry (P-1/P3-C): file/dir mode"
 [ "$(sha256sum "$KB" | cut -d' ' -f1)" = "$KS" ] && ok "drop-entry (P-1/P3-C): printed sha256 = the file's sha256" || ko "drop-entry (P-1/P3-C): printed sha256"
-jq -e --arg o "$OLD" '.schema == 1 and .prev == $o and .rest_of.configuration.ingress.targetPort == 8080 and (.traffic | map(.revisionName) | index($o) == null) and (.hosts | length == 1) and (.traffic | length == 2)' "$KB" >/dev/null \
-  && ! grep -q SEKRET "$KB" && ok "drop-entry (P-1/P3-C): file holds full ingress values, traffic minus <prev> (labels kept), bindings; secret values stripped" || ko "drop-entry (P-1/P3-C): file content"
+jq -e --arg o "$OLD" --arg n "$NEW" --arg i "$APP_ID" '.schema == 2 and .prev == $o and .new == $n and .subscription == "00000000-0000-0000-0000-000000000000" and .resourceGroup == "rg" and .appId == $i and (.salt | test("^[0-9a-f]{64}$"))
+    and (.rest_of.configuration.ingress.targetPort | test("^sha256:[0-9a-f]{64}$")) and (.hosts | length == 1) and (.traffic | length == 2)
+    and ([del(.schema, .prev, .new, .apiVersion, .subscription, .resourceGroup, .appId, .salt) | paths(scalars) as $p | getpath($p) | tostring | test("^sha256:[0-9a-f]{64}$") | not] | any | not)' "$KB" >/dev/null \
+  && ! grep -qE "SEKRET|img:1|$HEAD_SHA|8080|api.arggonstores.com|/certs/c|x.azurecr.io" "$KB" && ok "drop-entry (P2-1/P-1): every leaf hashed (sha256:<hex>, structure and field names kept), header = schema 2, prev/new, subscription, RG, app id, salt; no literal value" || ko "drop-entry (P2-1/P-1): file content"
 ! grep -qE "SEKRET|img:1|$HEAD_SHA|targetPort" "$T/out" && ok "drop-entry (P-1/P3-C): file content never printed (path and sha256 only)" || ko "drop-entry (P-1/P3-C): file content printed"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open" PATCH_EXIT=1); mkdir -p "$T/keep-open"; chmod 755 "$T/keep-open"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open"); check "drop-entry (P-1/P3-C): keep dir not mode 700 -> stops before the PATCH" 1 "$rc" 'must be a directory you own with mode 700. PATCH not sent' "$PATCH|revision deactivate"
-# A real run 1 on the fixture (PATCH OK) whose kept file the re-run tests below use.
-rc=$(rr "$DE" "${DW[@]}"); kept_of
+# Security P2-1: seeded literals (plain env value, probe header, KEDA scale-rule metadata) never reach the kept file.
+LIT="$(jq -c '.properties.template.containers[0].env += [{"name":"CONN","value":"Host=h;Password=FAKESECRET_LITERALENV"}]
+  | .properties.template.containers[0].probes = [{"type":"Liveness","httpGet":{"path":"/health","port":8080,"httpHeaders":[{"name":"Authorization","value":"Bearer FAKESECRET_PROBEHDR"}]}}]
+  | .properties.template.scale = {"minReplicas":1,"maxReplicas":3,"rules":[{"name":"q","custom":{"type":"azure-servicebus","metadata":{"queueName":"FAKESECRET_SCALEMETA","messageCount":"5"}}}]}' <<<"$APP_JSON0")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$LIT" DEACT_EXIT=1); kept_of; LB="$KB"; LS="$KS"
+[ "$rc" = 1 ] && [ -f "$LB" ] && ! grep -qE 'FAKESECRET|LITERALENV|PROBEHDR|SCALEMETA|Bearer|Password|servicebus' "$LB" && ! grep -q FAKESECRET "$T/out" \
+  && jq -e '.rest_of.template.containers[0].env[1].value | test("^sha256:[0-9a-f]{64}$")' "$LB" >/dev/null \
+  && jq -e '.rest_of.template.containers[0].probes[0].httpGet.httpHeaders[0].value | test("^sha256:")' "$LB" >/dev/null \
+  && jq -e '.rest_of.template.scale.rules[0].custom.metadata.queueName | test("^sha256:")' "$LB" >/dev/null \
+  && ok "drop-entry (P2-1): seeded env value, probe header and scale-rule metadata never reach the kept file (each leaf is a sha256) or the output" || ko "drop-entry (P2-1): a literal reached the kept file"
+APP_LIT_DONE="$(jq -c --arg o "$OLD" '.properties.configuration.ingress.traffic |= map(select(.revisionName != $o))' <<<"$LIT")"
+A="$(jq -c '.properties.template.containers[0].probes[0].httpGet.httpHeaders[0].value = "Bearer FAKESECRET_OTHER"' <<<"$APP_LIT_DONE")"
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$A" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$LB" "DROP_ENTRY_BEFORE_SHA=$LS"); check "drop-entry (P2-1): hashed leaves still diff by field: a changed probe header -> STOP naming the field, no value, no deactivate" 1 "$rc" 'STOP: .*rest_of.template.containers.0.probes.0.httpGet.httpHeaders.0.value' "revision deactivate|FAKESECRET|Bearer"
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_LIT_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$LB" "DROP_ENTRY_BEFORE_SHA=$LS"); check "drop-entry (P2-1): unchanged literals hash the same with the kept salt -> verified, deactivates" 0 "$rc" 'before-state verified' "FAKESECRET"
+grep -q 'salt="$(head -c 32 /dev/urandom' "$ROOT/scripts/deploy/api-revision-rollout.sh" && ok "drop-entry (P2-1): per-file random salt for the leaf hashes" || ko "drop-entry (P2-1): salt"
+# Architect H2 / Security P3-2: no keep dir inside a git work tree or under /workspace (realpath resolved).
+git init -q "$T/repo" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/keep"); check "drop-entry (H2): keep dir inside a git work tree -> refused before the PATCH" 1 "$rc" 'is inside a git work tree.*PATCH not sent' "$PATCH|revision deactivate"
+mkdir -p "$T/repo/sub"; ln -sfn "$T/repo/sub" "$T/via-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/via-link/keep"); check "drop-entry (H2): keep dir reached through a symlinked parent into a work tree -> refused (realpath)" 1 "$rc" "-> $T/repo/sub/keep\\) is inside a git work tree" "$PATCH|revision deactivate"
+if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
+  ln -sfn "$WS" "$T/ws-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/ws-link/keep"); rm -rf -- "$WS"
+  check "drop-entry (H2): keep dir that resolves under /workspace -> refused before the PATCH" 1 "$rc" "-> /workspace/.* is under /workspace.*PATCH not sent" "$PATCH|revision deactivate"
+else ok "drop-entry (H2): /workspace not writable here; the under-/workspace refusal is covered by the static check below"; fi
+grep -qF 'case "$keep_real/" in /workspace/*) err' "$ROOT/scripts/deploy/api-revision-rollout.sh" && grep -qF 'keep_real="$(realpath -e -- "$keep_dir"' "$ROOT/scripts/deploy/api-revision-rollout.sh" \
+  && ok "drop-entry (H2): the /workspace check runs on the resolved realpath" || ko "drop-entry (H2): /workspace realpath check"
+# Reviewer nit: the run-1 file is created exclusively (noclobber): a symlink planted at its name after
+# the existence check (fake date records the name; fake sha256sum plants it while the state is
+# hashed) makes the write fail, and nothing is written through the link.
+mkdir -p "$T/bin-race"
+printf '#!/usr/bin/env bash\necho "%s" > "$STATE/kname"; echo 20260101T000000Z\n' '$PPID' > "$T/bin-race/date"
+cat > "$T/bin-race/sha256sum" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in */kept.json) [ -e "$STATE/planted" ] || { ln -s "$VICTIM" "$KEEP/drop-entry-$PREV-20260101T000000Z-$(cat "$STATE/kname").json"; : > "$STATE/planted"; } ;; esac
+exec /usr/bin/sha256sum "$@"
+SH
+chmod +x "$T/bin-race/"*; rm -f "$T/victim"
+rc=$(rr "$DE" "${DW[@]}" "PATH=$T/bin-race:$T/bin:/usr/bin:/bin" "VICTIM=$T/victim" "KEEP=$T/keep" "PREV=$OLD"); check "drop-entry (Reviewer nit): symlink planted at the run-1 name after the check -> exclusive create fails, no PATCH" 1 "$rc" 'Could not create the before-state file .* exclusively. PATCH not sent' "$PATCH|revision deactivate"
+[ -e "$T/state/planted" ] && [ ! -e "$T/victim" ] && ok "drop-entry (Reviewer nit): ... the race was planted and nothing was written through the link (noclobber / O_EXCL)" || ko "drop-entry (Reviewer nit): noclobber"
+rm -f "$T/keep/drop-entry-$OLD-20260101T000000Z-"*.json
+grep -qF '( umask 077; set -C; cat "$tmp/kept.json" > "$kept" )' "$ROOT/scripts/deploy/api-revision-rollout.sh" && ok "drop-entry (Reviewer nit): run-1 write uses set -C under umask 077" || ko "drop-entry (Reviewer nit): set -C"
+# Architect H3 / Security P2-1: once the PATCH is verified and <prev> is inactive the kept file is deleted, its sha printed.
+rm -rf "$T/keep-del"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-del"); DS="$(sed -n 's/.*DROP_ENTRY_BEFORE_SHA=\([0-9a-f]*\)\..*/\1/p' "$T/stdout" | head -1)"
+check "drop-entry (H3): run 1 OK -> kept file deleted, its sha printed for the decision" 0 "$rc" "Before-state deleted \\($OLD inactive, PATCH verified\\): $T/keep-del/drop-entry-$OLD-.*\\.json\\. Record DROP_ENTRY_BEFORE_SHA=$DS in the decision"
+[ -n "$DS" ] && [ -z "$(ls -A "$T/keep-del")" ] && ok "drop-entry (H3): ... the keep dir is empty afterwards" || ko "drop-entry (H3): kept file left behind"
+rm -rf "$T/keep-del"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-del" "ACTIVE=$NEW"); check "drop-entry (H3): run 1 OK with <prev> already inactive -> kept file deleted too" 0 "$rc" 'already inactive; nothing to do.*|Before-state deleted' ; [ -z "$(ls -A "$T/keep-del")" ] && ok "drop-entry (H3): ... keep dir empty" || ko "drop-entry (H3): kept file left (prev already inactive)"
+rm -rf "$T/keep-del"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-del" 'PATCH_SIDE=template'); [ "$rc" = 1 ] && [ -n "$(ls -A "$T/keep-del")" ] && ! grep -q 'Before-state deleted' "$T/out" && ok "drop-entry (H3): PATCH not verified -> kept file stays" || ko "drop-entry (H3): kept file deleted before verify"
+# A run 1 on the fixture whose PATCH is applied and verified but whose deactivate fails: its kept
+# file stays (deleted only once <prev> is inactive) and the re-run tests below use it.
+rc=$(rr "$DE" "${DW[@]}" DEACT_EXIT=1); kept_of
+[ "$rc" = 1 ] && [ -f "$KB" ] && grep -q 'PATCH verified' "$T/out" && ! grep -q 'Before-state deleted' "$T/out" && ok "drop-entry (H3): PATCH verified but deactivate failed -> exit 1, before-state kept for the re-run" || ko "drop-entry (H3): kept file after a failed deactivate"
 NORERUN='Do NOT re-run drop-entry blindly: check by hand .* and decide the next step with the Architect'
-rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE"); check "drop-entry (M1): re-run, entry gone, no ack -> re-checks, then refuses to deactivate (exit 1)" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run.*attach both when asking the Architect, record the decision, then re-run with DROP_ENTRY_REVERIFIED=api--0000041 DROP_ENTRY_BEFORE=' "$PATCH|revision deactivate"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE"); check "drop-entry (M1): re-run, entry gone, no ack -> re-checks, then refuses to deactivate (exit 1)" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run.*share only the path and sha256 \(and any STOP field names\) when asking the Architect, never the file; record the decision, then re-run with DROP_ENTRY_REVERIFIED=api--0000041 DROP_ENTRY_BEFORE=' "$PATCH|revision deactivate"
 check "drop-entry (M1): re-run repeats the checks it still can (gone, sum 100, show drift, customDomains, bindings)" 1 "$rc" 'Re-checked now: api--0000041 gone, the rest sums to 100 with api--0000042=100, ingress fields and customDomains match az containerapp show, hostname bindings = customDomains'
 check "drop-entry (Reviewer nit 5847913507): refuse message names the out-of-band baselines (kept before-state file, hold / Day C hostname list, prod domain)" 1 "$rc" "baselines from BEFORE the PATCH, not only the live az containerapp show: \\(1\\) run 1's kept before-state file \\(the DROP_ENTRY_BEFORE=<path> run 1 printed, under $T/keep\\).*\\(2\\) the hold / Day C 'az containerapp hostname list -g rg -n api' output .*\\(prod: api.arggonstores.com\\)"
 grep -q '^az containerapp show -g rg -n api -o json' "$T/log" && ok "drop-entry (M1): re-run re-reads az containerapp show for the drift check" || ko "drop-entry (M1): re-run drift check"
-rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "${ACK[@]}"); check "drop-entry (P-1/H-a): re-run with DROP_ENTRY_REVERIFIED=<prev> + run 1's file and sha, all checks and the diff pass -> no PATCH, deactivates" 0 "$rc" "before-state verified \\(sha256 ok\\).*Dropped the traffic entry of $OLD and deactivated it|Dropped the traffic entry of $OLD and deactivated it" "$PATCH"
-grep -q 'before-state verified (sha256 ok)' "$T/out" && ok "drop-entry (P-1): ... says the kept before-state was verified" || ko "drop-entry (P-1): verified message"
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "${ACK[@]}"); check "drop-entry (P-1/H-a): re-run with DROP_ENTRY_REVERIFIED=<prev> + run 1's file and sha, all checks and the diff pass -> no PATCH, deactivates" 0 "$rc" "before-state verified \\(sha256 ok, same subscription.*Dropped the traffic entry of $OLD and deactivated it|Dropped the traffic entry of $OLD and deactivated it" "$PATCH"
+grep -q 'before-state verified (sha256 ok, same subscription / resource group / app id)' "$T/out" && ok "drop-entry (P-1): ... says the kept before-state was verified" || ko "drop-entry (P-1): verified message"
 check "drop-entry (M1): ... deactivates the previous revision" 0 "$rc" "revision deactivate -g rg -n api --revision $OLD -o none"
 S="$(jq -c '.properties.configuration.ingress.customDomains = [] | .properties.configuration.secrets |= map({name})' <<<"$APP_DONE")"
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "SHOW_JSON=$S" "${ACK[@]}"); check "drop-entry (M1): re-run with ack but customDomains differ from show -> refuses" 1 "$rc" "customDomains differ.*$NORERUN" 'revision deactivate'
@@ -355,6 +406,24 @@ A="$(jq -c '.properties.configuration.ingress.targetPort = 9090 | .properties.te
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$A" "${ACK[@]}"); check "drop-entry (P-1): ingress value + template env value changed since run 1 -> STOP (exit 1), field names only, no deactivate" 1 "$rc" 'STOP: .*rest_of.configuration.ingress.targetPort.*rest_of.template.containers.0.env.0.value|STOP: .*rest_of.template.containers.0.env.0.value.*targetPort' "revision deactivate|PLAINVAL|9090|8080|$HEAD_SHA|SEKRET"
 A="$(jq -c '.properties.configuration.ingress.traffic += [{"revisionName":"api--0000043","weight":0,"label":"blue"}]' <<<"$APP_DONE")"
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$A" "${ACK[@]}"); check "drop-entry (P-1): extra labeled traffic entry since run 1 -> STOP, no deactivate" 1 "$rc" 'STOP: .*traffic\.2' "revision deactivate|blue"
+# Architect H4 / Security P3-1: the header binds the file to the subscription, RG and app id.
+for f in 'subscription = "11111111-1111-1111-1111-111111111111"' 'resourceGroup = "rg2"' 'appId = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.App/containerApps/api2"'; do
+  jq -S ".$f" "$KB" > "$T/keep/hdr.json"; chmod 600 "$T/keep/hdr.json"; HS="$(sha256sum "$T/keep/hdr.json" | cut -d' ' -f1)"
+  rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/hdr.json" "DROP_ENTRY_BEFORE_SHA=$HS"); check "drop-entry (H4): header $f (sha matching) -> refused: kept for another target" 1 "$rc" 'was kept for another target \(its subscription / resource group / app id are not 00000000-0000-0000-0000-000000000000 / rg / ' "revision deactivate"
+done
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "${ACK[@]}" "APP_ID=/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg/providers/Microsoft.App/containerApps/api"); check "drop-entry (H4): run 1's file used against an app in another subscription -> refused" 1 "$rc" 'was kept for another target' "revision deactivate"
+# Security P3-3: many differing fields -> all counted, the first 40 printed, then '+N more'; no silent pipefail stop.
+jq -S '.rest_of.template.extra = [range(55) | "sha256:x"]' "$KB" > "$T/keep/many.json"; chmod 600 "$T/keep/many.json"; MS="$(sha256sum "$T/keep/many.json" | cut -d' ' -f1)"
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/many.json" "DROP_ENTRY_BEFORE_SHA=$MS"); check "drop-entry (P3-3): 55 differing fields -> STOP lists 40 then '+15 more', exit 1, no deactivate" 1 "$rc" 'STOP: .*rest_of.template.extra.39 \+15 more\. api--0000041 was NOT deactivated' "revision deactivate|extra\.40"
+[ "$(grep -o 'rest_of\.template\.extra\.[0-9]*' "$T/stdout" | sort -u | wc -l)" = 40 ] && ok "drop-entry (P3-3): ... exactly 40 field names printed" || ko "drop-entry (P3-3): printed field count"
+! grep -qE 'head -n 40$|\| head -n 40' "$ROOT/scripts/deploy/api-revision-rollout.sh" && ok "drop-entry (P3-3): no '| head -n 40' left on a pipe" || ko "drop-entry (P3-3): head on a pipe"
+# Reviewer nit: the re-run hashes and reads a private copy, so a file changed after the check can't reach the diff.
+grep -qF 'cp -- "$before_file" "$tmp/kept.copy"' "$ROOT/scripts/deploy/api-revision-rollout.sh" && [ "$(grep -c 'before_file"' "$ROOT/scripts/deploy/api-revision-rollout.sh" | tr -d ' ')" -ge 1 ] \
+  && ! grep -E 'jq .*"\$before_file"|sha256sum "\$before_file"' "$ROOT/scripts/deploy/api-revision-rollout.sh" | grep -q . && ok "drop-entry (Reviewer nit): the sha and every jq read use the private copy, never DROP_ENTRY_BEFORE itself" || ko "drop-entry (Reviewer nit): hash a tmp copy"
+# Architect H3: a successful acked re-run deletes the given file and prints its sha.
+cp -p "$KB" "$T/keep/del-rerun.json"; rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/del-rerun.json" "DROP_ENTRY_BEFORE_SHA=$KS")
+check "drop-entry (H3): acked re-run OK -> the given before-state is deleted, its sha printed" 0 "$rc" "Before-state deleted \\($OLD inactive, PATCH verified\\): $T/keep/del-rerun.json\\. Record DROP_ENTRY_BEFORE_SHA=$KS in the decision"
+[ ! -e "$T/keep/del-rerun.json" ] && ok "drop-entry (H3): ... file gone" || ko "drop-entry (H3): re-run file left"
 # M1: "PATCH errored but ARM applied it, then re-run".
 rc=$(rr "$DE" "${DW[@]}" PATCH_APPLIED_EXIT=1); kept_of; check "drop-entry (M1): PATCH errors (but was applied) -> exit 1, no deactivate, says do NOT re-run blindly" 1 "$rc" "ARM may still have applied it.*$NORERUN" 'revision deactivate|re-run(ning)? (drop-entry )?(is )?safe'
 rc=$(rk "$DE" "${DW[@]}"); check "drop-entry (M1): ... re-run without the ack -> no PATCH, refuses to deactivate" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run' "$PATCH|revision deactivate"
