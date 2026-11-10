@@ -39,6 +39,9 @@ public class SubdomainMiddleware
     {
         if (host.Contains("localhost")) return true;
         if (host.StartsWith("www.")) return true;
+        // The API's own custom domain (api.arggonstores.com, domain step 2) is not a store:
+        // "api" is a reserved subdomain, so skip the per-request store lookup.
+        if (host.StartsWith("api.", StringComparison.OrdinalIgnoreCase)) return true;
         if (!host.EndsWith(BaseDomain) && !host.EndsWith($"localhost:") && !host.EndsWith("127.0.0.1")) return false;
         if (host.StartsWith("127.0.0.1") || host.Contains("localhost")) return true;
         var parts = host.Split('.');

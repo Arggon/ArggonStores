@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
+using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -74,6 +75,64 @@ var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:
 var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
     builder.Configuration["Parameters:cors-additional-origins"],
     allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
+// API custom domain (domain step 2, docs/runbooks/public-origin.md): optional
+// api-custom-domain (e.g. api.arggonstores.com) + api-custom-domain-certificate (name of the
+// managed certificate bound in the portal). OFF unless configured (same presence pattern as
+// taxes-enabled): declaring a custom domain makes ACA validate its DNS records and
+// certificate at deploy time, so it is only set once the portal shows the domain Secured.
+// When on, every `aspire deploy` re-declares the binding and the API's public base URL becomes
+// https://<domain>. When OFF, the generated Bicep has no customDomains, so a deploy REMOVES any
+// existing binding (portal-made too): once the domain is Secured, never deploy prod without
+// both values, and keep ConfigureCustomDomain across Aspire upgrades. Aspire does not create
+// the certificate: api-custom-domain-certificate names the existing portal managed certificate.
+// The default ACA FQDN keeps serving: ingress is unchanged and webhooks are host-agnostic.
+// Values are normalized in ONE place (deploy-prod.sh lowercases/validates); the AppHost
+// rejects anything not already normalized, so the Bicep parameter (raw config value) and
+// ARGGONSTORES_API_BASE_URL can never disagree.
+// Optional api-public-host (API_PUBLIC_HOST, rollback "keep binding" mode, runbook Step 2
+// rollback): when set to a host other than the custom domain (the Container App's
+// *.azurecontainerapps.io FQDN), the binding stays declared but the public API base URL
+// (webhook notification_url of new payments) goes back to the Container App endpoint.
+var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"];
+var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"];
+var apiPublicHostValue = builder.Configuration["Parameters:api-public-host"];
+IResourceBuilder<ParameterResource>? apiCustomDomain = null;
+IResourceBuilder<ParameterResource>? apiCustomDomainCertificate = null;
+var apiCustomDomainIsPublic = false;
+if (!string.IsNullOrEmpty(apiCustomDomainValue) || !string.IsNullOrEmpty(apiCustomDomainCertificateValue))
+{
+    if (string.IsNullOrEmpty(apiCustomDomainValue)
+        || string.IsNullOrEmpty(apiCustomDomainCertificateValue)
+        || !IsNormalizedHostName(apiCustomDomainValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain (a lowercase host name such as api.arggonstores.com) and " +
+            "Parameters:api-custom-domain-certificate (the managed certificate name) must be set together.");
+    }
+
+    if (!Regex.IsMatch(apiCustomDomainCertificateValue, "^[A-Za-z0-9][A-Za-z0-9._-]{0,259}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain-certificate must be the managed certificate resource name " +
+            "(letters, digits, '.', '_' or '-').");
+    }
+
+    apiCustomDomain = builder.AddParameter("api-custom-domain");
+    apiCustomDomainCertificate = builder.AddParameter("api-custom-domain-certificate");
+    apiCustomDomainIsPublic = string.IsNullOrEmpty(apiPublicHostValue) || apiPublicHostValue == apiCustomDomainValue;
+}
+
+if (!string.IsNullOrEmpty(apiPublicHostValue)
+    && apiPublicHostValue != apiCustomDomainValue
+    && (apiCustomDomain is null
+        || !IsNormalizedHostName(apiPublicHostValue)
+        || !apiPublicHostValue.EndsWith(".azurecontainerapps.io", StringComparison.Ordinal)))
+{
+    throw new InvalidOperationException(
+        "Parameters:api-public-host must be the API custom domain or, with a custom domain configured, " +
+        "the Container App's *.azurecontainerapps.io host (keep-binding rollback).");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -127,6 +186,11 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
             MinReplicas = 0,
             MaxReplicas = 10,
         };
+
+        if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+        {
+            containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+        }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
@@ -221,8 +285,17 @@ if (taxesEnabled is not null)
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
-// API base URL comes from the AppHost-managed endpoint
-api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+// API base URL comes from the AppHost-managed endpoint, or the custom domain when configured
+// (step 2): it builds the MercadoPago webhook notification_url of NEW payments. Payments created
+// before the switch keep their old-host notification_url, which still works.
+if (apiCustomDomainIsPublic)
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", $"https://{apiCustomDomainValue}");
+}
+else
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+}
 
 // ═══════════════════════════════════════════
 // DbScripts — one-time database operations (ACA manual job)
@@ -292,6 +365,12 @@ else
 builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
+
+// A lowercase, trimmed DNS host name with at least one dot (e.g. api.arggonstores.com).
+static bool IsNormalizedHostName(string value) =>
+    value == value.Trim().ToLowerInvariant()
+    && Uri.CheckHostName(value) == UriHostNameType.Dns
+    && value.Contains('.', StringComparison.Ordinal);
 
 // Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
 // lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
