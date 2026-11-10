@@ -168,6 +168,8 @@ public class PosLayoutTest : BunitContext
             access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(accessLoadGate.Task);
         }
 
+        access.Setup(a => a.RefreshAfterAccessDeniedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
         Services.AddSingleton(access.Object);
     }
 
