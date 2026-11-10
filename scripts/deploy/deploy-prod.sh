@@ -533,21 +533,55 @@ echo "== Verify admin account (no self-signup)"
 # the account via register.
 
 echo "== Login smoke test"
-body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,password:$p}')"
+# Keep the admin password off every command line (Reviewer L2 / Security P3-1):
+# jq reads it from the environment, curl reads the JSON body from stdin.
+export ADMIN_USERNAME ADMIN_PASSWORD
+body="$(jq -n '{username:env.ADMIN_USERNAME,password:env.ADMIN_PASSWORD}')"
 _login_dir="${TMPDIR:-/tmp}"
 mkdir -p "$_login_dir"
 _login_file="$(mktemp "$_login_dir/deploy-admin-login.XXXXXX")"
-code="$(curl -sS -o "$_login_file" -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/auth/login")"
+chmod 0600 "$_login_file"
+# Security P3-3: unlink the 0600 login temp file on any exit. Chain onto an
+# existing EXIT trap (labeled rollout's "traffic NOT shifted") so we don't
+# replace it. Reviewer L1: a curl transport failure must not leave the file.
+_login_prev_exit="$(trap -p EXIT || true)"
+_login_prev_body=""
+if [ -n "$_login_prev_exit" ]; then
+  _login_prev_body="${_login_prev_exit#trap -- \'}"
+  _login_prev_body="${_login_prev_body%\' EXIT}"
+fi
+_login_cleanup() {
+  _login_cleanup_rc=$?
+  rm -f "${_login_file:-}"
+  if [ -n "${_login_prev_body:-}" ]; then
+    set +e
+    (exit "$_login_cleanup_rc")
+    eval "$_login_prev_body"
+    set -e
+  fi
+}
+trap '_login_cleanup' EXIT
+code="$(curl -sS --connect-timeout 5 --max-time 15 -o "$_login_file" -w '%{http_code}' \
+  -X POST -H "Content-Type: application/json" --data-binary @- \
+  "https://${SMOKE_HOST}/api/auth/login" <<<"$body")" \
+  || {
+    rc=$?
+    rm -f "$_login_file"
+    echo "Admin login request failed (curl rc $rc: connection/TLS/timeout). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published), then re-run." >&2
+    exit 1
+  }
 if [ "$code" = "200" ] && grep -q '"accessToken"' "$_login_file"; then
   echo "Admin account already present; login smoke test passed"
   response="$(cat "$_login_file")"
   rm -f "$_login_file"
+  _login_file=""
 else
   echo "Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published), then re-run." >&2
   if [ "$code" != "200" ]; then
     cat "$_login_file" >&2
   fi
   rm -f "$_login_file"
+  _login_file=""
   exit 1
 fi
 
