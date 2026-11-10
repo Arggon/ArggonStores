@@ -65,12 +65,13 @@
 -- every member is walked (fail closed; prod is PG16).
 -- Strict DEFINER EXECUTE (follow-up to #1286): only arggon_app and the function owner may
 -- EXECUTE a SECURITY DEFINER function in public (superusers aside). Any other role FAILs with
--- the function, the role and the path (direct proacl entry, PUBLIC, or the membership chain).
--- -v allow_app_member_execute=1 accepts chains ending at arggon_app (post-PR-B shape, CI only
--- until Security approves it for prod); prod before PR-B runs without it.
+-- the function, the role and the path (direct proacl entry, PUBLIC, the inheriting membership
+-- chain, or a SET ROLE membership chain). -v app_member_execute=<role> accepts only that role's
+-- DIRECT inheriting membership in arggon_app (and prints a NOTICE naming it). Prod does not set
+-- it before PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
---   SELECT set_config('arggon.check_allow_app_member_execute', '1', false);  -- optional, see above
+--   SELECT set_config('arggon.check_app_member_execute', '<role>', false);  -- optional, see above
 -- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
 \set ON_ERROR_STOP on
 \if :{?migrator}
@@ -78,10 +79,10 @@ SELECT set_config('arggon.check_migrator', :'migrator', false) AS check_app_role
 \else
 SELECT set_config('arggon.check_migrator', '', false) AS check_app_role_migrator \gset
 \endif
-\if :{?allow_app_member_execute}
-SELECT set_config('arggon.check_allow_app_member_execute', :'allow_app_member_execute', false) AS check_app_role_allow_member_exec \gset
+\if :{?app_member_execute}
+SELECT set_config('arggon.check_app_member_execute', :'app_member_execute', false) AS check_app_role_app_member_execute \gset
 \else
-SELECT set_config('arggon.check_allow_app_member_execute', '', false) AS check_app_role_allow_member_exec \gset
+SELECT set_config('arggon.check_app_member_execute', '', false) AS check_app_role_app_member_execute \gset
 \endif
 -- psql-preamble:end
 DO $$
@@ -92,8 +93,10 @@ DECLARE
     v_migrator text := coalesce(current_setting('arggon.check_migrator', true), '');
     v_app_oid oid;
     v_exempt oid;  -- the migrator's accepted ADMIN-only membership (PG16+), else NULL
-    v_allow_member text := coalesce(current_setting('arggon.check_allow_app_member_execute', true), '');
+    v_app_member text := coalesce(current_setting('arggon.check_app_member_execute', true), '');
     v_edge text;
+    v_set_edge text;
+    v_exec_search_path text;
     v_exec_problems text[];
 BEGIN
     -- #1196 QA LOW / Security: do not silently skip DEFINER-superuser checks as a
@@ -488,24 +491,37 @@ BEGIN
     -- Strict DEFINER EXECUTE (release plan §3 item 7; follow-up to #1286; Security 2026-11-10).
     -- The B-0 prod-like clone showed the API login with EXECUTE on all 10 DEFINER helpers while
     -- the lab showed none. Only arggon_app and the function owner may EXECUTE a SECURITY DEFINER
-    -- function in public. Every other role that has_function_privilege(role, oid, 'EXECUTE') FAILs,
-    -- and the message names the function (regprocedure), the role and the PATH that grants it:
-    --   * "direct proacl entry"                      the role itself is a grantee in proacl
-    --   * "PUBLIC proacl entry"                      reported once per function as role PUBLIC
-    --   * "membership a -> b -> c (function owner)"  an inheriting pg_auth_members chain to the owner
-    --   * "membership a -> b (proacl entry for b)"   an inheriting chain to a grantee (incl. arggon_app)
+    -- function in public. Every other role that can run one FAILs, and the message names the
+    -- function (regprocedure), the role and every PATH that lets it:
+    --   * "direct proacl entry"                       the role itself is a grantee in proacl
+    --   * "PUBLIC proacl entry"                       reported once per function as role PUBLIC
+    --   * "membership a -> b -> c (function owner)"   an inheriting pg_auth_members chain to the owner
+    --   * "membership a -> b (proacl entry for b)"    an inheriting chain to a grantee (incl. arggon_app)
+    --   * "SET ROLE membership a -> b (...)"          a chain of set_option=t memberships into a role
+    --     that can EXECUTE it (owner, arggon_app, a grantee, or one inheriting from those): SET ROLE
+    --     b, then EXECUTE works even when has_function_privilege(a, ...) is false (inherit=f).
     -- Excluded: superusers (they bypass ACLs, so nothing can be revoked from them; in CI the
     -- bootstrap superuser owns the helpers under arggon.check_ci=1), the owner and arggon_app.
     -- Built-in pg_* roles are NOT excluded: GRANT EXECUTE ... TO pg_monitor (etc.) is possible.
-    -- Chains follow only edges that pass privileges (PG16+: inherit_option; PG < 16: the member's
-    -- rolinherit), plus the implicit database-owner -> pg_database_owner edge.
-    -- -v allow_app_member_execute=1 (GUC arggon.check_allow_app_member_execute) accepts chains
-    -- that end at arggon_app, for the post-PR-B shape where the API login is an arggon_app member
-    -- (CI models that shape). Prod before PR-B must NOT set it: no role may be an arggon_app member.
-    -- Any other path of the same role still FAILs. The long-purge rule above (arggon_app must not
-    -- EXECUTE while the flags are off) is separate and unchanged.
+    -- Inherit chains follow only edges that pass privileges (PG16+: inherit_option; PG < 16: the
+    -- member's rolinherit), plus the implicit database-owner -> pg_database_owner edge. SET chains
+    -- follow set_option=t edges (PG < 16: every edge). The a' ADMIN-only migrator membership in
+    -- arggon_app (admin=t, inherit=f, set=f) is neither, so it is never flagged here.
+    -- -v app_member_execute=<role> (GUC arggon.check_app_member_execute) accepts exactly ONE
+    -- path shape for exactly that role: the DIRECT edge <role> -> arggon_app (inherit_option=t;
+    -- its SET ROLE twin on the same direct edge too). Nested chains, any other role and any other
+    -- path of that role still FAIL. Empty or unset accepts nothing. Prod does NOT set it before
+    -- PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
+    -- The long-purge rule above (arggon_app must not EXECUTE while the flags are off) is unchanged.
+    -- Pin search_path for this block (Reviewer L2): catalog names and regprocedure text must not
+    -- depend on the caller's search_path or on shadowing objects in public (output is
+    -- schema-qualified: public.fn(args)). Restored right after; schema-qualified set_config.
+    v_exec_search_path := pg_catalog.current_setting('search_path');
+    PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
     v_edge := CASE WHEN current_setting('server_version_num')::int >= 160000
                    THEN 'm.inherit_option' ELSE 'mr.rolinherit' END;
+    v_set_edge := CASE WHEN current_setting('server_version_num')::int >= 160000
+                       THEN 'm.set_option' ELSE 'true' END;
     EXECUTE format($exec$
         WITH RECURSIVE
         defs AS (
@@ -522,11 +538,16 @@ BEGIN
         edges AS (
             SELECT m.member, m.roleid
             FROM pg_auth_members m JOIN pg_roles mr ON mr.oid = m.member
-            WHERE %s
+            WHERE %1$s
             UNION
             SELECT db.datdba, dbo.oid
             FROM pg_database db JOIN pg_roles dbo ON dbo.rolname = 'pg_database_owner'
             WHERE db.datname = current_database()
+        ),
+        set_edges AS (
+            SELECT DISTINCT m.member, m.roleid
+            FROM pg_auth_members m
+            WHERE %2$s
         ),
         chain AS (
             SELECT r.oid AS start_role, r.oid AS cur, ARRAY[r.oid] AS path
@@ -534,6 +555,14 @@ BEGIN
             UNION ALL
             SELECT c.start_role, e.roleid, c.path || e.roleid
             FROM chain c JOIN edges e ON e.member = c.cur
+            WHERE e.roleid <> ALL (c.path)
+        ),
+        set_chain AS (
+            SELECT r.oid AS start_role, r.oid AS cur, ARRAY[r.oid] AS path
+            FROM pg_roles r WHERE NOT r.rolsuper
+            UNION ALL
+            SELECT c.start_role, e.roleid, c.path || e.roleid
+            FROM set_chain c JOIN set_edges e ON e.member = c.cur
             WHERE e.roleid <> ALL (c.path)
         ),
         cand AS (
@@ -544,44 +573,93 @@ BEGIN
               AND r.rolname <> 'arggon_app'
               AND has_function_privilege(r.oid, d.oid, 'EXECUTE')
         ),
+        hops AS (
+            SELECT x.path, string_agg(quote_ident(pr.rolname), ' -> ' ORDER BY u.ord) AS txt
+            FROM (SELECT DISTINCT path FROM chain UNION SELECT DISTINCT path FROM set_chain) x
+            CROSS JOIN LATERAL unnest(x.path) WITH ORDINALITY AS u(roid, ord)
+            JOIN pg_roles pr ON pr.oid = u.roid
+            GROUP BY x.path
+        ),
         paths AS (
             SELECT c.oid, c.role_oid,
                    CASE
                        WHEN cardinality(ch.path) = 1 THEN 'direct proacl entry'
-                       ELSE 'membership '
-                            || (SELECT string_agg(quote_ident(pr.rolname), ' -> ' ORDER BY u.ord)
-                                FROM unnest(ch.path) WITH ORDINALITY AS u(roid, ord)
-                                JOIN pg_roles pr ON pr.oid = u.roid)
+                       ELSE 'membership ' || h.txt
                             || CASE WHEN ch.cur = c.proowner THEN ' (function owner)'
                                     ELSE format(' (proacl entry for %%I)', pg_get_userbyid(ch.cur)) END
                    END AS how,
-                   (cardinality(ch.path) > 1 AND ch.cur <> c.proowner
-                    AND pg_get_userbyid(ch.cur) = 'arggon_app' AND %L = '1') AS accepted
-            FROM cand c JOIN chain ch ON ch.start_role = c.role_oid
+                   (cardinality(ch.path) = 2 AND ch.cur <> c.proowner
+                    AND pg_get_userbyid(ch.cur) = 'arggon_app'
+                    AND %3$L <> '' AND c.rolname = %3$L) AS accepted
+            FROM cand c
+            JOIN chain ch ON ch.start_role = c.role_oid
+            JOIN hops h ON h.path = ch.path
             WHERE ch.cur = c.proowner
                OR EXISTS (SELECT 1 FROM acl x WHERE x.oid = c.oid AND x.grantee = ch.cur)
         ),
+        set_paths AS (
+            -- SET ROLE <target>, then EXECUTE: the target can run it (or is a superuser).
+            SELECT d.oid, d.fn, r.oid AS role_oid, r.rolname,
+                   'SET ROLE membership ' || h.txt
+                   || CASE WHEN t.oid = d.proowner THEN ' (function owner)'
+                           WHEN t.rolname = 'arggon_app' THEN ' (arggon_app can EXECUTE)'
+                           WHEN t.rolsuper THEN ' (superuser)'
+                           ELSE format(' (%%I can EXECUTE)', t.rolname) END AS how,
+                   (cardinality(sc.path) = 2 AND t.rolname = 'arggon_app'
+                    AND %3$L <> '' AND r.rolname = %3$L
+                    AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = t.oid)) AS accepted
+            FROM defs d
+            JOIN set_chain sc ON cardinality(sc.path) > 1
+            JOIN pg_roles r ON r.oid = sc.start_role
+            JOIN pg_roles t ON t.oid = sc.cur
+            JOIN hops h ON h.path = sc.path
+            WHERE r.oid <> d.proowner
+              AND r.rolname <> 'arggon_app'
+              AND (t.rolsuper OR has_function_privilege(t.oid, d.oid, 'EXECUTE'))
+        ),
+        roles_fn AS (
+            SELECT oid, fn, role_oid, rolname FROM cand
+            UNION
+            SELECT oid, fn, role_oid, rolname FROM set_paths
+        ),
+        all_paths AS (
+            SELECT oid, role_oid, how, accepted FROM paths
+            UNION ALL
+            SELECT oid, role_oid, how, accepted FROM set_paths
+        ),
         verdict AS (
-            SELECT c.fn, c.rolname,
-                   string_agg(p.how, ' | ' ORDER BY p.how) FILTER (WHERE NOT p.accepted) AS bad,
+            SELECT f.fn, f.rolname,
+                   string_agg(p.how, ' | ' ORDER BY p.how COLLATE "C") FILTER (WHERE NOT p.accepted) AS bad,
                    bool_or(p.accepted) AS any_accepted,
-                   EXISTS (SELECT 1 FROM acl x WHERE x.oid = c.oid AND x.grantee = 0) AS via_public
-            FROM cand c LEFT JOIN paths p ON p.oid = c.oid AND p.role_oid = c.role_oid
-            GROUP BY c.oid, c.fn, c.rolname
+                   EXISTS (SELECT 1 FROM acl x WHERE x.oid = f.oid AND x.grantee = 0) AS via_public,
+                   EXISTS (SELECT 1 FROM cand c WHERE c.oid = f.oid AND c.role_oid = f.role_oid) AS has_priv
+            FROM roles_fn f LEFT JOIN all_paths p ON p.oid = f.oid AND p.role_oid = f.role_oid
+            GROUP BY f.oid, f.fn, f.role_oid, f.rolname
         )
-        SELECT coalesce(array_agg(msg ORDER BY msg), ARRAY[]::text[]) FROM (
+        SELECT coalesce(array_agg(msg ORDER BY msg COLLATE "C"), ARRAY[]::text[]) FROM (
             SELECT format('SECURITY DEFINER %%s is executable by %%I via %%s (only arggon_app and the owner may EXECUTE)',
                           v.fn, v.rolname, v.bad) AS msg
             FROM verdict v WHERE v.bad IS NOT NULL
             UNION ALL
             SELECT format('SECURITY DEFINER %%s is executable by %%I via an unresolved path (only arggon_app and the owner may EXECUTE)',
                           v.fn, v.rolname)
-            FROM verdict v WHERE v.bad IS NULL AND NOT coalesce(v.any_accepted, false) AND NOT v.via_public
+            FROM verdict v WHERE v.bad IS NULL AND v.has_priv AND NOT coalesce(v.any_accepted, false) AND NOT v.via_public
             UNION ALL
             SELECT format('SECURITY DEFINER %%s is executable by PUBLIC via PUBLIC proacl entry (only arggon_app and the owner may EXECUTE)', d.fn)
             FROM defs d WHERE EXISTS (SELECT 1 FROM acl x WHERE x.oid = d.oid AND x.grantee = 0)
         ) s
-    $exec$, v_edge, v_allow_member) INTO v_exec_problems;
+    $exec$, v_edge, v_set_edge, v_app_member) INTO v_exec_problems;
+    IF v_app_member <> '' THEN
+        IF EXISTS (SELECT 1 FROM pg_auth_members m
+                   WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = v_app_member)
+                     AND m.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'arggon_app')
+                     AND (current_setting('server_version_num')::int < 160000 OR m.inherit_option)) THEN
+            RAISE NOTICE 'strict DEFINER EXECUTE: accepted app member % (direct inheriting membership in arggon_app only; -v app_member_execute, set by PR-B under Security''s gate)', quote_ident(v_app_member);
+        ELSE
+            RAISE NOTICE 'strict DEFINER EXECUTE: -v app_member_execute=% is not a direct inheriting member of arggon_app; nothing accepted', quote_ident(v_app_member);
+        END IF;
+    END IF;
+    PERFORM pg_catalog.set_config('search_path', v_exec_search_path, true);
     problems := problems || v_exec_problems;
 
     -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers

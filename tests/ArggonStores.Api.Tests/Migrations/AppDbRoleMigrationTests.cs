@@ -9,11 +9,11 @@ namespace ArggonStores.Tests.Migrations;
 /// non-owner group role <c>arggon_app</c>; the migrator (here the container superuser) owns
 /// the tables. These tests run as that real non-owner login.
 /// </summary>
-public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<AppDbRoleMigrationTests>>
+public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseFixture<AppDbRoleMigrationTests>>
 {
-    private readonly PostgreSqlDatabaseFixture<AppDbRoleMigrationTests> _fixture;
+    private readonly IsolatedPostgreSqlDatabaseFixture<AppDbRoleMigrationTests> _fixture;
 
-    public AppDbRoleMigrationTests(PostgreSqlDatabaseFixture<AppDbRoleMigrationTests> fixture)
+    public AppDbRoleMigrationTests(IsolatedPostgreSqlDatabaseFixture<AppDbRoleMigrationTests> fixture)
     {
         _fixture = fixture;
     }
@@ -704,7 +704,9 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
 
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN IN ROLE arggon_app;");
+        // A walked arggon_app member that gains no privileges through it (inherit=f, set=f), so the
+        // strict DEFINER EXECUTE rule (#1290) passes the baseline with only the app login named.
+        await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN; GRANT arggon_app TO {login} WITH INHERIT FALSE, SET FALSE;");
         try
         {
             await ExecCheckAppRoleAsync(owner, script);
@@ -1226,7 +1228,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     /// <summary>A login per test database (roles are cluster-wide), member of arggon_app only.</summary>
     private async Task<string> EnsureAppLoginAsync()
     {
-        var login = "app_" + _fixture.DatabaseName[..Math.Min(20, _fixture.DatabaseName.Length)];
+        var login = AppLoginName;
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecAsync(owner, $"""
@@ -1257,15 +1259,19 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     /// <summary>#1196: CI exemption for check-app-role when the session is a bootstrap superuser.</summary>
-    /// <remarks>Also accepts EXECUTE through arggon_app membership: these tests model the post-PR-B
-    /// shape (the app login is an arggon_app member). The strict rule is in CheckAppRoleDefinerExecuteTests.</remarks>
-    private static async Task EnableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
-        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '1', false); SELECT set_config('arggon.check_allow_app_member_execute', '1', false);");
+    /// <remarks>Also names this class's app login as the accepted <c>-v app_member_execute</c> role
+    /// (#1290): these tests model the post-PR-B shape, where the API login is a direct inheriting
+    /// member of arggon_app. The class runs in its own isolated cluster, so no other test class's
+    /// arggon_app member logins are visible. The strict rule is covered by CheckAppRoleDefinerExecuteTests.</remarks>
+    private async Task EnableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
+        await ExecAsync(connection, $"SELECT set_config('arggon.check_ci', '1', false); SELECT set_config('arggon.check_app_member_execute', '{AppLoginName}', false);");
+
+    private string AppLoginName => "app_" + _fixture.DatabaseName[..Math.Min(20, _fixture.DatabaseName.Length)];
 
     private static async Task DisableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
         await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '', false);");
 
-    private static async Task ExecCheckAppRoleAsync(NpgsqlConnection connection, string script)
+    private async Task ExecCheckAppRoleAsync(NpgsqlConnection connection, string script)
     {
         await EnableCheckAppRoleCiAsync(connection);
         await ExecAsync(connection, script);
