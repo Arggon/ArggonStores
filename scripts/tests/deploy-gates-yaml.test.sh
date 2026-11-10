@@ -22,5 +22,70 @@ grep -B0 -A1 "if eq(parameters.migrationDryRun, true)" "$Y" | grep -q "DRY_RUN: 
 cond="$(sed -n "${stage:-1},$((${stage:-1}+12))p" "$Y" | grep -m1 '^    condition:')"
 echo "$cond" | grep -q "eq(variables\['Build.Reason'\], 'Manual')" && echo "$cond" | grep -q "eq(variables\['Build.SourceBranch'\], 'refs/heads/master')" && ok "deploy stage runs only on a manual master run" || ko "deploy condition must require Build.Reason Manual on refs/heads/master"
 echo "$cond" | grep -Eq "IndividualCI|BatchedCI|ne\(variables\['Build.Reason'\]|or\(" && ko "deploy condition must not accept IndividualCI/BatchedCI (no deploy on merge)" || ok "deploy condition does not accept IndividualCI/BatchedCI"
+# #1280 zero-percent API rollout (Architect H1/H2): queue-time parameters, default off, mapped on deployProd.
+CR=$'\r'
+grep -A6 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -q 'type: string' && grep -A6 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -Eq "default: 'off'$CR?\$" && ok "apiRevisionRollout is a string runtime parameter, default off" || ko "apiRevisionRollout parameter/default"
+ar="$(grep -A9 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | sed -n '/values:/,/- name:/p')"
+grep -Eq "^      - 'labeled'$CR?\$" <<<"$ar" && grep -Eq "^      - 'cutover'$CR?\$" <<<"$ar" && grep -Eq "^      - 'off'$CR?\$" <<<"$ar" && [ "$(grep -cE "^      - " <<<"$ar")" = 3 ] && ok "apiRevisionRollout is a closed set (off, labeled, cutover)" || ko "apiRevisionRollout values"
+# #1280 S7: the cutover takes no free-text input (no revision/commit parameters at all).
+grep -qE -- "- name: api(Cutover|Held|New|Prev)(Revision|New|Prev|Commit)?$CR?\$" "$Y" && ko "no free-text cutover revision/commit parameter" || ok "cutover has no free-text revision/commit parameter"
+grep -A4 -E -- "- name: apiTrafficShift$CR?\$" "$Y" | grep -q 'type: boolean' && grep -A4 -E -- "- name: apiTrafficShift$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" && ok "apiTrafficShift is a boolean runtime parameter, default false" || ko "apiTrafficShift parameter/default"
+dpb="$(sed -n "${dp:-1},\$p" "$Y" | sed -n '1,/^ *- \(task\|bash\|stage\|job\):/p')"
+grep -q "API_REVISION_ROLLOUT: '\${{ parameters.apiRevisionRollout }}'" <<<"$dpb" && grep -q "API_TRAFFIC_SHIFT: '\${{ parameters.apiTrafficShift }}'" <<<"$dpb" && ok "deployProd maps API_REVISION_ROLLOUT / API_TRAFFIC_SHIFT from the parameters (quoted)" || ko "deployProd rollout env mapping"
+grep -q 'API_REVISION_ROLLOUT: \$(API_REVISION_ROLLOUT)' "$Y" && ko "API_REVISION_ROLLOUT must not come from the variable group" || ok "API_REVISION_ROLLOUT never mapped from a (sticky) variable"
+# #1280 S2: bake window + security-fix opt-in. Closed set / boolean, quoted, deployProd only, never a variable.
+grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | grep -q 'type: string' && grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | grep -Eq "default: '10'$CR?\$" && ok "apiPrevBakeMinutes is a string runtime parameter, default 10" || ko "apiPrevBakeMinutes parameter/default"
+[ "$(grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | sed -n '/values:/,/- name:/p' | grep -cE "^      - '(0|5|10|15)'$CR?\$")" = 4 ] && [ "$(grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | sed -n '/values:/,/- name:/p' | grep -cE "^      - ")" = 4 ] && ok "apiPrevBakeMinutes is a closed set (0, 5, 10, 15)" || ko "apiPrevBakeMinutes values"
+grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -q 'type: boolean' && grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" && ok "apiSecurityFix is a boolean runtime parameter, default false" || ko "apiSecurityFix parameter/default"
+grep -q "API_PREV_BAKE_MINUTES: '\${{ parameters.apiPrevBakeMinutes }}'" <<<"$dpb" && grep -q "API_SECURITY_FIX: '\${{ parameters.apiSecurityFix }}'" <<<"$dpb" && ok "deployProd maps API_PREV_BAKE_MINUTES / API_SECURITY_FIX from the parameters (quoted)" || ko "deployProd bake/security env mapping"
+for v in API_REVISION_ROLLOUT API_TRAFFIC_SHIFT API_PREV_BAKE_MINUTES API_SECURITY_FIX; do
+  [ "$(grep -cE "^ *$v:" "$Y")" = 1 ] && grep -qE "^ *$v:" <<<"$dpb" && ok "$v is mapped on deployProd only" || ko "$v mapped outside deployProd (or not at all)"
+  grep -qE "^ *$v: *\\\$\(" "$Y" && ko "$v must not come from the variable group" || ok "$v never mapped from a (sticky) variable"
+done
+grep -nE ': *\$\{\{ *parameters\.(apiRevisionRollout|apiTrafficShift|apiPrevBakeMinutes|apiSecurityFix) *\}\}' "$Y" | grep -q . && ko "unquoted API rollout parameter insertion" || ok "API rollout parameter insertions are quoted"
+awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" | grep -qE '\$\{\{ *parameters\.api' && ko "API rollout parameter interpolated into a script" || ok "no API rollout parameter is interpolated into a script body"
+# #1280 S6: migrateOnly + any rollout parameter -> a fixed-text warning step (no parameter value in it).
+mw="$(line 'name: migrateOnlyRolloutWarning')"
+[ -n "$mw" ] && sed -n "$((mw-2)),$((mw-1))p" "$Y" | grep -q "if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true)))" && ok "migrateOnly + rollout parameters inserts the warning step" || ko "migrateOnly rollout warning insertion"
+[ -n "$mw" ] && sed -n "$((mw-1))p" "$Y" | grep -q 'task.logissue type=warning\]migrateOnly=true ignores apiRevisionRollout' && ! sed -n "$((mw-1))p" "$Y" | grep -q '\${{' && ok "migrateOnly rollout warning is fixed text" || ko "migrateOnly rollout warning text"
+[ -n "$mw" ] && [ "$mw" -lt "$dp" ] && ok "migrateOnly rollout warning runs before deployProd" || ko "migrateOnly rollout warning order"
+# Architect (#1280): a hold (labeled, no shift) publishes no SPA. The SWA publish lives only in
+# publish-spa.sh, which deploy-prod.sh runs only after the hold exit (and, on a rollout, after the
+# shift). Security S7: no workstation cutover script, and the SWA token never on a command line.
+DP="$ROOT/scripts/deploy/deploy-prod.sh"; PS="$ROOT/scripts/deploy/publish-spa.sh"
+grep -qE 'swa deploy|staticwebapp secrets|dotnet publish src/blazor' "$DP" && ko "deploy-prod.sh must not publish the SPA itself (publish-spa.sh only)" || ok "deploy-prod.sh has no inline SPA publish"
+hx="$(grep -n 'Publish WASM POS: SKIPPED' "$DP" | head -1 | cut -d: -f1)"; px="$(grep -n 'scripts/deploy/publish-spa.sh' "$DP" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
+[ -n "$hx" ] && [ -n "$px" ] && [ "$hx" -lt "$px" ] && sed -n "$((hx-2)),$((hx+3))p" "$DP" | grep -q 'if \[ "$API_ROLLOUT" = 1 \] && \[ "$API_SHIFT" = 0 \]' && sed -n "$hx,$((hx+3))p" "$DP" | grep -q 'exit 0' \
+  && ok "labeled + no shift exits before the only SPA publish step" || ko "hold must exit before publish-spa.sh"
+sx="$(grep -n 'api-revision-rollout.sh shift' "$DP" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
+[ -n "$sx" ] && [ "$sx" -lt "$px" ] && ok "deploy-prod.sh: the shift precedes the SPA publish" || ko "shift before SPA publish"
+[ ! -e "$ROOT/scripts/deploy/api-cutover.sh" ] && ! grep -rq 'api-cutover.sh' "$ROOT/scripts/deploy" && ok "no workstation cutover script (api-cutover.sh removed)" || ko "workstation cutover path still present"
+grep -qE -- '--deployment-token' "$PS" "$DP" && ko "SWA token must not be passed on a command line" || ok "SWA token never on a command line (--deployment-token absent)"
+grep -q 'SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy' "$PS" && ok "SWA token reaches swa through its environment" || ko "SWA token env"
+# Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
+for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
+  IFS=: read -r pn pt pd <<<"$n"
+  # The CI checkout is CRLF (.gitattributes eol=crlf): allow an optional CR before end of line.
+  grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -q "type: $pt" && grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -Eq "default: $pd$CR?\$" && ok "$pn is a $pt runtime parameter, default $pd" || ko "$pn parameter/default"
+done
+mo="$(line 'name: migrateOnlyApply')"; rp="$(line 'name: runParameters')"
+[ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
+sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
+sed -n "$((mo-2)),$((mo-1))p" "$Y" | grep -q 'if eq(parameters.migrateOnly, true)' && ok "migrateOnly apply step is inserted only when migrateOnly=true" || ko "migrateOnly apply insertion"
+blk="$(sed -n "${mo:-1},$((${dp:-1}-1))p" "$Y")"
+grep -q 'apply-migrations.sh apply' <<<"$blk" && grep -q 'apply-migrations.sh verify' <<<"$blk" && ok "migrateOnly apply step applies then verifies" || ko "migrateOnly apply/verify"
+grep -qE 'aspire|deploy-prod\.sh' <<<"$blk" && ko "migrateOnly step must not run aspire deploy / deploy-prod.sh" || ok "migrateOnly step never runs aspire deploy"
+grep -q "MIGRATION_TARGET: '\${{ parameters.migrationTarget }}'" <<<"$blk" && ok "migrationTarget reaches the step only through env" || ko "migrationTarget env"
+sed -n "${pm:-1},${to:-1}p" "$Y" | grep -q "MIGRATION_TARGET: '\${{ parameters.migrationTarget }}'" && ok "pending-list gate gets the target (wave gate, #1278 H2)" || ko "pending-list gate target env"
+# #1278 H1: string parameters inserted into env are quoted scalars.
+grep -nE ': *\$\{\{ *parameters\.(migrationTarget|migrationCommandTimeout) *\}\}' "$Y" | grep -q . && ko "unquoted migrationTarget/migrationCommandTimeout insertion in env" || ok "migrationTarget/migrationCommandTimeout env insertions are quoted"
+# No parameter value may be interpolated into a script body (inlineScript / bash) anywhere.
+awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" | grep -qE '\$\{\{ *parameters\.(migrationTarget|migrationCommandTimeout)' && ko "parameter interpolated into a script" || ok "no release-prep parameter is interpolated into a script body"
+grep -qE -- '- bash: .*\$\{\{ *parameters\.' "$Y" && ko "parameter in a one-line bash step" || ok "no parameter in a one-line bash step"
+sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly, true)' | grep -q 'condition: false' && ok "deployProd (aspire deploy) is skipped when migrateOnly=true" || ko "deployProd skip"
+[ "$(grep -c 'deploy-prod.sh' <(grep -v '^ *#' "$Y"))" = 1 ] && ok "deploy-prod.sh runs only in deployProd" || ko "deploy-prod.sh referenced outside deployProd"
+for s in "$mo" "$dp"; do
+  sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
+done
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]

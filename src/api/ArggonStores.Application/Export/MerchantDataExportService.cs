@@ -171,29 +171,47 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         var eligibleAt = suspendedSince.AddDays(days);
 
         // #1143: DEFINER setter (create/re-arm/first-write + PlatformAudits). ActorTid is staff (Manager JWT).
-        var result = await _purge.MarkExportCompletedAsync(
-            storeId,
-            suspendedSince,
-            eligibleAt,
-            oid,
-            actorTid: "staff",
-            correlationId: Guid.NewGuid(),
-            cancellationToken).ConfigureAwait(false);
+        // Best-effort (Security / M57 / #1292): a marker failure, including 42501 after the
+        // api login loses EXECUTE, must not fail the export. The purge treats a missing
+        // marker as not exported.
+        try
+        {
+            var result = await _purge.MarkExportCompletedAsync(
+                storeId,
+                suspendedSince,
+                eligibleAt,
+                oid,
+                actorTid: "staff",
+                correlationId: Guid.NewGuid(),
+                cancellationToken).ConfigureAwait(false);
 
-        if (result.WasSet)
-        {
-            _logger.LogInformation(
-                "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId} Rearmed={Rearmed} AuditId={AuditId}",
-                storeId,
-                result.Rearmed,
-                result.AuditId);
+            if (result.WasSet)
+            {
+                _logger.LogInformation(
+                    "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId} Rearmed={Rearmed} AuditId={AuditId}",
+                    storeId,
+                    result.Rearmed,
+                    result.AuditId);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "ExportCompletedAt already set for current episode (first-write wins). StoreId={StoreId} ExportCompletedAt={ExportCompletedAt}",
+                    storeId,
+                    result.ExportCompletedAt);
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            _logger.LogInformation(
-                "ExportCompletedAt already set for current episode (first-write wins). StoreId={StoreId} ExportCompletedAt={ExportCompletedAt}",
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                "Export completion mark failed. StoreId={StoreId} SqlState={SqlState}",
                 storeId,
-                result.ExportCompletedAt);
+                ExportMarkMetrics.GetSqlState(ex));
+            ExportMarkMetrics.RecordFailure();
         }
     }
 

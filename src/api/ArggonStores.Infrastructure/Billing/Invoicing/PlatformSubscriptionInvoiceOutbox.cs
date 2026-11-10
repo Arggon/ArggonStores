@@ -25,7 +25,8 @@ namespace ArggonStores.Infrastructure.Billing.Invoicing;
 /// </para>
 /// <para>
 /// Claim runs under <c>RunAsPlatform</c> (cross-tenant sweep). Mark*/Renew run under the
-/// caller's <c>RunAs(storeId)</c> scope and are idempotent where noted.
+/// caller's <c>RunAs(storeId)</c> scope. Renew never shortens a still-held lease.
+/// <c>MarkNeedsReceptorAsync</c> is a CAS (Id + StoreId + Status + renewed lease).
 /// </para>
 /// </summary>
 public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInvoiceOutbox
@@ -136,7 +137,7 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         });
     }
 
-    public async Task<bool> RenewLeaseAsync(
+    public async Task<DateTime?> RenewLeaseAsync(
         Guid hookId,
         DateTime heldLeaseUntilUtc,
         CancellationToken cancellationToken = default)
@@ -144,12 +145,14 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var held = SubscriptionInvoiceHook.TruncateToMicroseconds(heldLeaseUntilUtc);
 
-        // Renewals use the configured per-hook lease (batch sizing applies only at claim time).
+        // Renewals use the configured per-hook lease (batch sizing applies only at claim
+        // time) but must never shorten a still-held batch-sized claim lease.
         var configured = _options.PlatformInvoicingLeaseSeconds <= 0
             ? 300
             : _options.PlatformInvoicingLeaseSeconds;
         var lease = TimeSpan.FromSeconds(Math.Clamp(configured, 1, 3600));
-        var leaseUntil = SubscriptionInvoiceHook.TruncateToMicroseconds(now + lease);
+        var candidate = SubscriptionInvoiceHook.TruncateToMicroseconds(now + lease);
+        var leaseUntil = candidate > held ? candidate : held;
 
         // M1 lease CAS (Architect): still Pending, lease unexpired (UpdatedAt > now — same
         // column/expiry claim uses), and still the lease this worker claimed (UpdatedAt =
@@ -163,7 +166,7 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
                 setters => setters.SetProperty(h => h.UpdatedAt, leaseUntil),
                 cancellationToken);
 
-        return affected == 1;
+        return affected == 1 ? leaseUntil : null;
     }
 
     public async Task MarkIssuedAsync(
@@ -197,21 +200,83 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task MarkNeedsReceptorAsync(
+    public async Task<bool> MarkNeedsReceptorAsync(
         Guid hookId,
+        Guid storeId,
         string errorCode,
+        DateTime renewedLeaseUntilUtc,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+        var code = errorCode.Trim();
+        if (code.Length > SubscriptionInvoiceHook.LastErrorCodeMaxLength)
+            throw new ArgumentOutOfRangeException(
+                nameof(errorCode),
+                $"LastErrorCode must be at most {SubscriptionInvoiceHook.LastErrorCodeMaxLength} characters.");
 
-        var hook = await LoadHookAsync(hookId, cancellationToken);
-        if (hook.Status == SubscriptionInvoiceHookStatus.NeedsReceptor)
-            return;
-        if (hook.Status != SubscriptionInvoiceHookStatus.Pending)
-            return;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var held = SubscriptionInvoiceHook.TruncateToMicroseconds(renewedLeaseUntilUtc);
 
-        hook.MarkNeedsReceptor(errorCode, _timeProvider.GetUtcNow().UtcDateTime);
-        await _db.SaveChangesAsync(cancellationToken);
+        // CAS: Id + StoreId + Status=Pending + the renewed lease token. 0 rows leaves
+        // Issued/Failed/NeedsReceptor (or a hook another worker already re-claimed) unchanged.
+        var affected = await _db.SubscriptionInvoiceHooks
+            .Where(h => h.Id == hookId
+                && h.StoreId == storeId
+                && h.Status == SubscriptionInvoiceHookStatus.Pending
+                && h.UpdatedAt == held)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(h => h.Status, SubscriptionInvoiceHookStatus.NeedsReceptor)
+                    .SetProperty(h => h.LastErrorCode, code)
+                    .SetProperty(h => h.UpdatedAt, now),
+                cancellationToken);
+
+        return affected == 1;
+    }
+
+    public async Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
+        TimeSpan sla,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        if (sla <= TimeSpan.Zero)
+            return [];
+
+        // Same fail-closed platform-scope rule as ClaimPendingAsync (cross-tenant raw SQL).
+        if (_tenant is null || !_tenant.IsPlatform)
+            throw new InvalidOperationException(
+                "PlatformSubscriptionInvoiceOutbox.ListPendingSlaBreachesAsync requires RunAsPlatform (cross-tenant sweep).");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var cutoff = now - sla;
+        var rows = await _db.Database
+            .SqlQuery<SlaBreachRow>(
+                $"""
+                SELECT h."Id" AS "HookId",
+                       h."StoreId" AS "StoreId",
+                       h."CreatedAt" AS "CreatedAtUtc"
+                FROM "SubscriptionInvoiceHooks" h
+                WHERE h."Status" = {(int)SubscriptionInvoiceHookStatus.Pending}
+                  AND h."CreatedAt" < {cutoff}
+                  AND (
+                      h."UpdatedAt" > {now}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM "PlatformSubscriptionInvoices" i
+                          WHERE i."SubscriptionInvoiceHookId" = h."Id"
+                            AND i."Status" IN (
+                                {(int)PlatformSubscriptionInvoiceStatus.Requesting},
+                                {(int)PlatformSubscriptionInvoiceStatus.Unknown})
+                      )
+                  )
+                ORDER BY h."CreatedAt"
+                LIMIT {IPlatformSubscriptionInvoiceOutbox.SlaBreachLimit}
+                """)
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new PlatformSubscriptionInvoiceSlaBreach(r.HookId, r.StoreId, r.CreatedAtUtc))
+            .ToList();
     }
 
     private async Task<SubscriptionInvoiceHook> LoadHookAsync(
@@ -221,5 +286,12 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         return await _db.SubscriptionInvoiceHooks.SingleOrDefaultAsync(h => h.Id == hookId, cancellationToken)
             ?? throw new InvalidOperationException(
                 $"SubscriptionInvoiceHook {hookId} was not found in the current store scope.");
+    }
+
+    private sealed class SlaBreachRow
+    {
+        public Guid HookId { get; set; }
+        public Guid StoreId { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
     }
 }
