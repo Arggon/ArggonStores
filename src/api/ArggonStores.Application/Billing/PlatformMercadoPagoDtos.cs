@@ -138,19 +138,58 @@ public static class PlatformRefundAmountGuard
     public const decimal AmountToleranceArs = 0.01m;
 
     /// <summary>
-    /// When MP already has refunds on the payment: full coverage → AlreadyRefunded;
-    /// partial coverage → Failed (not success). Zero/unknown → null (caller continues).
+    /// Opaque error when in-flight refunds (pending / in_process / authorized) are
+    /// needed to cover the charge. The client must not POST and must not settle.
+    /// </summary>
+    public const string InFlightUnknownErrorCode = "mp-refund-in-flight";
+
+    /// <summary>
+    /// Opaque error when remaining refundable amount is non-positive but approved
+    /// rows did not already classify as <see cref="PlatformRefundOutcome.AlreadyRefunded"/>.
+    /// Fail closed — do not settle.
+    /// </summary>
+    public const string NonPositiveRemainingErrorCode = "mp-refund-remaining-unknown";
+
+    /// <summary>
+    /// Settle only when approved rows alone cover the charge. Any in-flight total
+    /// while approved is still short → Unknown (do not POST, re-list later). When
+    /// nothing is in flight, null means the caller may POST charge minus approved.
+    /// A proven zero (empty list) → null. A non-empty counted total that is &lt;= 0
+    /// is Unknown (Security P2 #1281).
     /// </summary>
     public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
         decimal chargeAmountArs,
-        decimal refundedTotalArs)
+        decimal refundedTotalArs,
+        bool hasCountedRefunds = false) =>
+        ClassifyExistingRefundTotal(
+            chargeAmountArs,
+            approvedTotalArs: refundedTotalArs,
+            inFlightTotalArs: 0m,
+            hasCountedRefunds);
+
+    public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
+        decimal chargeAmountArs,
+        decimal approvedTotalArs,
+        decimal inFlightTotalArs,
+        bool hasCountedRefunds = false)
     {
-        if (chargeAmountArs <= 0 || refundedTotalArs <= 0)
+        if (chargeAmountArs <= 0)
             return null;
-        if (refundedTotalArs + AmountToleranceArs >= chargeAmountArs)
+        var counted = approvedTotalArs + inFlightTotalArs;
+        if (counted <= 0)
+            return hasCountedRefunds ? PlatformRefundOutcome.Unknown : null;
+        if (approvedTotalArs + AmountToleranceArs >= chargeAmountArs)
             return PlatformRefundOutcome.AlreadyRefunded;
-        return PlatformRefundOutcome.Failed;
+        if (inFlightTotalArs > 0m)
+            return PlatformRefundOutcome.Unknown;
+        return null;
     }
+
+    /// <summary>
+    /// Defensive: a non-positive remaining amount is not proof of approved coverage.
+    /// </summary>
+    public static PlatformRefundOutcome ClassifyNonPositiveRemaining() =>
+        PlatformRefundOutcome.Unknown;
 
     public static decimal RemainingRefundableArs(decimal chargeAmountArs, decimal refundedTotalArs)
     {

@@ -91,6 +91,16 @@ public sealed class BillingOptions
     public int ArrepentimientoRefundMaxFailures { get; set; } = 12;
 
     /// <summary>
+    /// Hours an attempt may stay Unknown because in-flight MP refunds
+    /// (pending / in_process / authorized) cover the charge before the tracker
+    /// emits an ops alert (same path as the #1218 retry cap). Default 168 (7 days),
+    /// measured from <c>RequestedAt</c> when set, otherwise <c>CreatedAt</c>.
+    /// The charge stays RefundPending and later sweeps keep re-listing. Code default
+    /// only — not set in prod, ADO, or Azure config.
+    /// </summary>
+    public int ArrepentimientoRefundInFlightUnknownHours { get; set; } = 168;
+
+    /// <summary>
     /// Second latch for live (non-sandbox) MP refunds (#1220 / Security P2). Default false.
     /// Even with <see cref="ArrepentimientoAutoRefundEnabled"/> on, production refunds require this
     /// true <b>or</b> <c>PlatformMercadoPago:UseSandbox=true</c>. Stays off until sandbox E2E + Legal PASS.

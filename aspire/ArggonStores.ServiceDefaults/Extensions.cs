@@ -36,11 +36,13 @@ public static class Extensions
                 // #748c: export MercadoPago order-reconcile counters/gauge (meter name must match
                 // MercadoPagoOrderReconcileService / MercadoPagoOrderReconciler).
                 // #1273: export monotributo tripwire skip/alert counters (shared constant).
+                // #1276: export arrepentimiento refund unknown / in-flight stale / overdue / retry-cap counters.
                 // #1292: export best-effort merchant-export purge-marker failure counters.
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddMeter("ArggonStores.MercadoPago.Reconcile")
                     .AddMeter(MonotributoTripwireMeters.Name)
+                    .AddMeter(ArrepentimientoRefundMeters.Name)
                     .AddMeter(ExportMarkMeters.Name)
                     .AddOtlpExporter();
             })
