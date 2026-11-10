@@ -156,6 +156,30 @@ if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
     apiPreviousRevision = builder.AddParameter("api-previous-revision");
 }
 
+// Release commit of a labeled deploy (#1280 Security S7): recorded on the new revision as env
+// ARGGON_RELEASE_COMMIT, so the pipeline cutover (apiRevisionRollout=cutover) can prove the held
+// revision was deployed from its own commit before it shifts traffic and publishes the SPA. Only
+// with api-previous-revision (deploy-prod.sh passes both on a labeled run); unset = no env, so an
+// off deploy is unchanged.
+var apiReleaseCommitValue = builder.Configuration["Parameters:api-release-commit"];
+IResourceBuilder<ParameterResource>? apiReleaseCommit = null;
+if (!string.IsNullOrEmpty(apiReleaseCommitValue))
+{
+    if (!Regex.IsMatch(apiReleaseCommitValue, "^[0-9a-f]{40}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit must be a full 40-character lowercase git commit sha.");
+    }
+
+    if (apiPreviousRevision is null)
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit is only for a zero-percent rollout (with api-previous-revision).");
+    }
+
+    apiReleaseCommit = builder.AddParameter("api-release-commit");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -392,6 +416,11 @@ api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.
+if (apiReleaseCommit is not null)
+{
+    api.WithEnvironment("ARGGON_RELEASE_COMMIT", apiReleaseCommit);
+}
+
 if (builder.Environment.EnvironmentName != "Development")
 {
     api.WithEnvironment("ASPNETCORE_URLS", "http://+:8080");

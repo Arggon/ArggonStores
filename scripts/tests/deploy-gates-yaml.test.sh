@@ -25,7 +25,10 @@ echo "$cond" | grep -Eq "IndividualCI|BatchedCI|ne\(variables\['Build.Reason'\]|
 # #1280 zero-percent API rollout (Architect H1/H2): queue-time parameters, default off, mapped on deployProd.
 CR=$'\r'
 grep -A6 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -q 'type: string' && grep -A6 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -Eq "default: 'off'$CR?\$" && ok "apiRevisionRollout is a string runtime parameter, default off" || ko "apiRevisionRollout parameter/default"
-grep -A8 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -Eq "^      - 'labeled'$CR?\$" && [ "$(grep -A8 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | grep -cE "^      - '")" = 2 ] && ok "apiRevisionRollout is a closed set (off, labeled)" || ko "apiRevisionRollout values"
+ar="$(grep -A9 -E -- "- name: apiRevisionRollout$CR?\$" "$Y" | sed -n '/values:/,/- name:/p')"
+grep -Eq "^      - 'labeled'$CR?\$" <<<"$ar" && grep -Eq "^      - 'cutover'$CR?\$" <<<"$ar" && grep -Eq "^      - 'off'$CR?\$" <<<"$ar" && [ "$(grep -cE "^      - " <<<"$ar")" = 3 ] && ok "apiRevisionRollout is a closed set (off, labeled, cutover)" || ko "apiRevisionRollout values"
+# #1280 S7: the cutover takes no free-text input (no revision/commit parameters at all).
+grep -qE -- "- name: api(Cutover|Held|New|Prev)(Revision|New|Prev|Commit)?$CR?\$" "$Y" && ko "no free-text cutover revision/commit parameter" || ok "cutover has no free-text revision/commit parameter"
 grep -A4 -E -- "- name: apiTrafficShift$CR?\$" "$Y" | grep -q 'type: boolean' && grep -A4 -E -- "- name: apiTrafficShift$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" && ok "apiTrafficShift is a boolean runtime parameter, default false" || ko "apiTrafficShift parameter/default"
 dpb="$(sed -n "${dp:-1},\$p" "$Y" | sed -n '1,/^ *- \(task\|bash\|stage\|job\):/p')"
 grep -q "API_REVISION_ROLLOUT: '\${{ parameters.apiRevisionRollout }}'" <<<"$dpb" && grep -q "API_TRAFFIC_SHIFT: '\${{ parameters.apiTrafficShift }}'" <<<"$dpb" && ok "deployProd maps API_REVISION_ROLLOUT / API_TRAFFIC_SHIFT from the parameters (quoted)" || ko "deployProd rollout env mapping"
@@ -47,16 +50,18 @@ mw="$(line 'name: migrateOnlyRolloutWarning')"
 [ -n "$mw" ] && sed -n "$((mw-1))p" "$Y" | grep -q 'task.logissue type=warning\]migrateOnly=true ignores apiRevisionRollout' && ! sed -n "$((mw-1))p" "$Y" | grep -q '\${{' && ok "migrateOnly rollout warning is fixed text" || ko "migrateOnly rollout warning text"
 [ -n "$mw" ] && [ "$mw" -lt "$dp" ] && ok "migrateOnly rollout warning runs before deployProd" || ko "migrateOnly rollout warning order"
 # Architect (#1280): a hold (labeled, no shift) publishes no SPA. The SWA publish lives only in
-# publish-spa.sh, which deploy-prod.sh runs only after the hold exit; api-cutover.sh runs it only
-# after the shift.
-DP="$ROOT/scripts/deploy/deploy-prod.sh"; CU="$ROOT/scripts/deploy/api-cutover.sh"
+# publish-spa.sh, which deploy-prod.sh runs only after the hold exit (and, on a rollout, after the
+# shift). Security S7: no workstation cutover script, and the SWA token never on a command line.
+DP="$ROOT/scripts/deploy/deploy-prod.sh"; PS="$ROOT/scripts/deploy/publish-spa.sh"
 grep -qE 'swa deploy|staticwebapp secrets|dotnet publish src/blazor' "$DP" && ko "deploy-prod.sh must not publish the SPA itself (publish-spa.sh only)" || ok "deploy-prod.sh has no inline SPA publish"
-hx="$(grep -n 'Publish WASM POS: SKIPPED' "$DP" | head -1 | cut -d: -f1)"; px="$(grep -n 'scripts/deploy/publish-spa.sh' "$DP" | grep -v '^ *[0-9]*: *#' | head -1 | cut -d: -f1)"
+hx="$(grep -n 'Publish WASM POS: SKIPPED' "$DP" | head -1 | cut -d: -f1)"; px="$(grep -n 'scripts/deploy/publish-spa.sh' "$DP" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
 [ -n "$hx" ] && [ -n "$px" ] && [ "$hx" -lt "$px" ] && sed -n "$((hx-2)),$((hx+3))p" "$DP" | grep -q 'if \[ "$API_ROLLOUT" = 1 \] && \[ "$API_SHIFT" = 0 \]' && sed -n "$hx,$((hx+3))p" "$DP" | grep -q 'exit 0' \
   && ok "labeled + no shift exits before the only SPA publish step" || ko "hold must exit before publish-spa.sh"
-[ "$(grep -c 'publish-spa.sh' <(grep -v '^ *#' "$DP"))" = 1 ] && ok "deploy-prod.sh calls publish-spa.sh once" || ko "publish-spa.sh call count"
-cs="$(grep -n 'api-revision-rollout.sh shift' "$CU" | head -1 | cut -d: -f1)"; cp="$(grep -n 'scripts/deploy/publish-spa.sh' "$CU" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
-[ -n "$cs" ] && [ -n "$cp" ] && [ "$cs" -lt "$cp" ] && ok "api-cutover.sh: shift before the SPA publish" || ko "api-cutover.sh order"
+sx="$(grep -n 'api-revision-rollout.sh shift' "$DP" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
+[ -n "$sx" ] && [ "$sx" -lt "$px" ] && ok "deploy-prod.sh: the shift precedes the SPA publish" || ko "shift before SPA publish"
+[ ! -e "$ROOT/scripts/deploy/api-cutover.sh" ] && ! grep -rq 'api-cutover.sh' "$ROOT/scripts/deploy" && ok "no workstation cutover script (api-cutover.sh removed)" || ko "workstation cutover path still present"
+grep -qE -- '--deployment-token' "$PS" "$DP" && ko "SWA token must not be passed on a command line" || ok "SWA token never on a command line (--deployment-token absent)"
+grep -q 'SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy' "$PS" && ok "SWA token reaches swa through its environment" || ko "SWA token env"
 # Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
 for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
   IFS=: read -r pn pt pd <<<"$n"

@@ -314,9 +314,15 @@ parameters of the manual master run, mapped only on `deployProd` (quoted env).
 | Parameter | Default | Effect |
 |---|---|---|
 | `apiRevisionRollout` | `off` | `off` = today's behavior (Single revision mode, 100% to the new revision at once, SPA published, no rollout command). `labeled` = the new `api` revision lands at 0% traffic behind label `rel` (pinned to it **by name**), is smoked on its label URL, and the run **stops there**: the previous revision keeps 100% and the SPA is **not** published. |
+| `apiRevisionRollout` = `cutover` | | The Day C cutover after a hold, as **its own pipeline run of the held commit** (same `arggonstores-prod-azure` service connection and `production` approval). No migrations apply, no `aspire deploy`, no db-scripts. It reads the held revision (`rel` pinned by name) and the one at 100% from Azure (no free-text input), refuses before anything changes unless the held revision's `ARGGON_RELEASE_COMMIT` equals this run's `BUILD_SOURCEVERSION`, re-runs the label smokes, shifts by name, checks the public hosts, publishes the SPA built in this run, then bakes and retires. |
 | `apiTrafficShift` | `false` | Only with `labeled` (otherwise the deploy stops before anything changes). After the label smokes pass, shift 100% to the new revision by name, run the public-host checks, then publish the SPA, in the same run. |
 | `apiPrevBakeMinutes` | `10` | `0`, `5`, `10` or `15` (the deploy job has a 55-minute timeout). After a shift, how long the previous revision stays active (instant rollback) once the SPA is published; then it is deactivated. |
 | `apiSecurityFix` | `false` | For a release that fixes a vulnerability: deactivate the previous revision right after the public-host smokes, before the SPA publish, with no bake window. |
+
+A labeled deploy records its commit on the new revision: the AppHost sets env
+`ARGGON_RELEASE_COMMIT=<BUILD_SOURCEVERSION>` on `api` (only with `api-previous-revision`; an off
+deploy has no such env). Revision templates are immutable, so this binds the held revision to the
+commit it was built from.
 
 `migrateOnly=true` never deploys, so these parameters do nothing there; a run that sets any of
 them with `migrateOnly` gets a warning step (`migrateOnly=true ignores apiRevisionRollout, ...`).
@@ -350,8 +356,9 @@ How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
      and the abort command. It still runs the custom-domain checks, the fallback check and waits for
      the db-scripts job, then **skips the SPA publish** (`Publish WASM POS: SKIPPED`) and exits 0.
      Nothing user-facing changes: the public hosts and the storefront keep the old API and old SPA.
-   - **Shift** (`apiTrafficShift=true`): `api-revision-rollout.sh shift <new> <prev>` (below),
-     the public-host checks (step 6), then the SPA publish, then the bake window and retire.
+   - **Shift** (`apiTrafficShift=true`, or a later `apiRevisionRollout=cutover` run):
+     `api-revision-rollout.sh shift <new> <prev>` (below), the public-host checks (step 6), then
+     the SPA publish, then the bake window and retire.
 6. **Public hosts after the shift:** health on the FQDN, the revision check, CORS on the FQDN
    and the custom domain, OAuth callback and webhook on the FQDN, the hostname list again, then the
    existing custom-domain checks. MercadoPago OAuth callbacks and webhooks always reach the
@@ -385,7 +392,32 @@ revision URL (`api--<suffix>.<env domain>`) whatever its weight, against the pro
 - with `apiSecurityFix=true` (or `API_SECURITY_FIX=true` on the cutover) `<prev>` is retired right
   after the public-host checks, before the SPA, with no bake window;
 - if a retire fails or the job times out during the bake, deactivate by hand:
-  `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`.
+  `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`;
+- if the **SPA publish fails after the shift** (Security S8), the run fails and prints
+  `retire it with ... api-revision-rollout.sh retire <prev> <new>` (or the API rollback): `<prev>`
+  stays active and publicly reachable until you do one of the two. Decide right away (roll back, or
+  retire and fix forward); the SPA goes out with the next deploy of that commit.
+
+**Required before the first prod labeled run (Architect H2).** Two Azure behaviours are only
+simulated by the harness. Prove both, either in the dev rehearsal
+([api-revision-rollout-dev-rehearsal.md](api-revision-rollout-dev-rehearsal.md), needs Gonzalo's OK)
+or as the first Day C observations, and fix the code before any cutover if either differs:
+1. **`revision label add` moves `rel` off the AppHost's `latestRevision` entry.** After the hold,
+   `az containerapp ingress traffic show -g ArggonStoresProd -n api -o json` must show `rel` on the
+   entry with `"revisionName": "<new>"` only (the `latestRevision` entry without a label). If not,
+   the hold already failed closed (`label` stops; `<prev>` keeps 100%).
+2. **`az containerapp revision deactivate` accepts a 0% revision that still has a traffic entry**
+   (clean-up, `retire`, `abort`). After the cutover and retire,
+   `az containerapp revision list -g ArggonStoresProd -n api --query "[?properties.active].name" -o tsv`
+   must show only `<new>`. **Fallback** if Azure refuses: remove the old revision's traffic entry
+   first, then deactivate it. `ingress traffic set` only changes weights of listed entries, so
+   rewrite the traffic list from the **full current ingress object** (a partial ingress PATCH
+   could drop `customDomains`, #1268): save `az containerapp show ... --query
+   properties.configuration.ingress -o json`, keep every field and set `traffic` to the entries
+   without `<prev>`, PATCH it back (exact commands and checks: dev rehearsal plan, step F), confirm
+   `traffic show` and `hostname list`, then
+   `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`. Run the
+   fallback on dev first; on prod it needs Gonzalo's OK like any manual ingress change.
 
 `DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic, labels
 or revisions. Ingress is never disabled (that would drop `customDomains`).
@@ -394,38 +426,41 @@ or revisions. Ingress is never disabled (that would drop `customDomains`).
 
 1. **Hold run:** manual master run with `apiRevisionRollout=labeled`, `apiTrafficShift=false`
    (`apiSecurityFix=true` if the release fixes a vulnerability). The run ends green with
-   `HOLDING at 0%` and the SPA unchanged.
-2. **Confirm the label smokes passed in that run's log** before anything else: the
-   `deployProd` step is green and shows `Label smokes PASSED for <new> on https://api---rel...`
-   and `HOLDING at 0%`. Copy the `Cutover (...)` line from that same log (it carries `<new>`,
-   `<prev>`, the commit and the SPA settings of that run). Do not build the command by hand from
-   another run. The cutover script does **not** re-check the smokes (see above).
+   `HOLDING at 0%`, `Publish WASM POS: SKIPPED` and the SPA unchanged. Note the commit it prints
+   (`Held revision <new> records release commit <sha>`).
+2. **Confirm the label smokes passed in that run's log**: the `deployProd` step is green and shows
+   `Label smokes PASSED for <new> on https://api---rel...` and `HOLDING at 0%`. Check the two
+   required Azure behaviours above (item 1 here: `rel` on the entry naming `<new>`).
 3. **Hold window (Security S4):** during the hold the label URL publicly serves code that is not
    approved yet, against the prod DB. Keep the hold to the Day C window (go/no-go #2 the same
    day, at most 4 hours). If go/no-go #2 is not reached in time or is a no-go, end the hold:
    ```bash
    AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh abort <new> <prev>
    ```
-   (only with `<new>`=0 / `<prev>`=100: removes `rel` and deactivates `<new>`; traffic unchanged).
+   (only with `<new>`=0 / `<prev>`=100: removes `rel` and deactivates `<new>`; traffic unchanged;
+   az only, no build and no SWA token).
 4. **Go/no-go #2** (FLAGS-OFF re-read on `api` and the `rel` revision, check-app-role vs the B-0
    baseline) and Gonzalo's OK.
-5. **Cutover**, from a clean checkout of the printed commit, under an az login that can change
-   the `api` ingress and read the SWA deployment token, with the .NET SDK (global.json), Node and
-   jq installed:
-   ```bash
-   git checkout --detach <commit>
-   AZURE_RESOURCE_GROUP=ArggonStoresProd API_FQDN=... SPA_API_BASE=... POS_ORIGIN=... SWA_ORIGIN=... \
-     API_CUSTOM_DOMAIN=... API_PREV_BAKE_MINUTES=10 API_SECURITY_FIX=false \
-     scripts/deploy/api-cutover.sh <new> <prev> <commit>      # the exact line printed by the hold run
-   ```
-   Order (Architect): it refuses unless `HEAD` is `<commit>` with no local changes under `src/`;
-   then `shift` (the checks above, by name); then the public-host checks (health, revision,
-   CORS from both origins on the FQDN and the custom domain, OAuth callback, unsigned webhook,
-   binding); then (security fix only) retire `<prev>`; then **the SPA publish from that commit**
-   (`publish-spa.sh`, same steps and storefront smoke as the deploy); then the bake window and
-   retire `<prev>`. A failure before the SPA step never publishes the SPA. If the SPA publish
-   fails, the API is already on `<new>` with the old SPA: re-run `publish-spa.sh` from the same
-   commit (same env) or roll the API back.
+5. **Cutover run (Security S7):** queue a manual run of the pipeline on `master` **at the held
+   commit** (Run pipeline > branch `master`; if master moved since the hold, pick that commit) with
+   `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
+   `apiSecurityFix`. It needs the same checks 13/14/15 and `production` approval as any deploy.
+   Nothing pending is expected: if the release's expected pending list is set (`EXPECTED_PENDING`
+   in the group or `release/expected-pending.txt`), the read-only pending-list gate fails closed
+   on a cutover run, so clear it after the hold (Gonzalo's change). The run, in order:
+   - refuses (exit 1, nothing changed) unless the held revision's `ARGGON_RELEASE_COMMIT` equals
+     `BUILD_SOURCEVERSION` and the checkout is that commit;
+   - `apply-migrations.sh verify` (read-only: nothing pending for this commit);
+   - re-runs the label smokes on `https://api---rel...` (it does **not** re-pin the label);
+   - `shift` with the S1 checks above (pinned by name, still latest, active + Healthy, split
+     100/0), by name; clean-up of older revisions;
+   - the public-host checks (step 6); a failure prints the rollback, and the SPA is not published;
+   - (security fix) retire `<prev>`; then **the SPA publish built by this run from this commit**
+     (`publish-spa.sh`; the SWA token goes to the CLI through `SWA_CLI_DEPLOYMENT_TOKEN`, never
+     argv); then the bake window and retire `<prev>`.
+
+   There is no workstation cutover: the hold prints only these pipeline instructions.
+6. Check the second required Azure behaviour (only `<new>` active after the retire).
 
 **Rollback after the shift** (while `<prev>` is still active, i.e. during the bake window):
 ```bash
@@ -442,8 +477,14 @@ any revision rollback (prod-deploy-strategy.md §8): the previous image must wor
 migrations already applied. A later run with `apiRevisionRollout=off` makes that deploy Single
 mode, and ACA deactivates the older revisions.
 
-**Open (not changed here):** a hold run still starts the db-scripts job (Security S5); the
-Architect rules on it separately.
+**db-scripts during a hold (Security S5, Architect ruling):** stays as it is. The deploy starts
+`az containerapp job start --name db-scripts` with no command or args, and
+`ArggonStores.DbScripts` with no command prints usage and exits 0 before it builds the host or
+opens a DB connection; its real commands (`check-missing-store-prices`, `backfill-payment-ids`) are
+only started by hand. Migrations and grants are applied and verified before `aspire deploy`, the
+same on a hold, a shift or off. **Rule:** if the deploy ever starts db-scripts with a real command
+(any write, migration or grant), that start must be gated on the shift or moved to `migrateOnly`,
+and the change needs a new Architect gate. A cutover run does not start db-scripts.
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
 `set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),
@@ -455,4 +496,5 @@ first and synchronous),
 `PaymentPageScriptIntegrityTests` and the API_CUSTOM_DOMAIN / binding guard / API_PUBLIC_HOST
 cases in the apply-migrations harness; zero-percent rollout:
 `AppHostPublishApiZeroPercentRolloutTests`, `scripts/tests/api-revision-rollout.test.sh` (helper, deploy flow,
-`api-cutover.sh`) and `scripts/tests/deploy-gates-yaml.test.sh` (parameters, no SPA publish on a hold).
+the pipeline cutover) and `scripts/tests/deploy-gates-yaml.test.sh` (parameters, no SPA publish on a hold, no
+workstation cutover, no SWA token on a command line).

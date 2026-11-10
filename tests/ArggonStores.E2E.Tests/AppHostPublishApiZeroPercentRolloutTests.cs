@@ -14,6 +14,7 @@ namespace ArggonStores.E2E.Tests;
 public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
 {
     private const string PreviousRevision = "api--0000042";
+    private const string ReleaseCommit = "0123456789abcdef0123456789abcdef01234567";
 
     private readonly string _outputPath =
         Path.Combine(Path.GetTempPath(), "arggon-apphost-rollout-" + Guid.NewGuid().ToString("N"));
@@ -50,6 +51,37 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
     }
 
     [Fact]
+    public async Task Publish_WithReleaseCommit_RecordsItOnTheRevisionAsEnv()
+    {
+        // #1280 S7: the pipeline cutover reads ARGGON_RELEASE_COMMIT from the held revision.
+        var flat = await PublishApiBicepAsync(
+            $"Parameters:api-previous-revision={PreviousRevision}",
+            $"Parameters:api-release-commit={ReleaseCommit}");
+
+        Assert.Contains("param api_release_commit", flat);
+        Assert.Matches(@"name: 'ARGGON_RELEASE_COMMIT' value: api_release_commit\w*", flat);
+    }
+
+    [Theory]
+    [InlineData("Parameters:api-release-commit=0123456789ABCDEF0123456789ABCDEF01234567")]
+    [InlineData("Parameters:api-release-commit=abc123")]
+    [InlineData("Parameters:api-release-commit=0123456789abcdef0123456789abcdef01234567' }")]
+    public async Task InvalidReleaseCommit_FailsBeforePublishing(string config)
+    {
+        var ex = await Assert.ThrowsAnyAsync<Exception>(
+            () => PublishApiBicepAsync($"Parameters:api-previous-revision={PreviousRevision}", config));
+
+        var inner = ex is AggregateException agg ? agg.Flatten().InnerExceptions.First() : ex;
+        while (inner is not InvalidOperationException && inner.InnerException is not null)
+        {
+            inner = inner.InnerException;
+        }
+        Assert.IsType<InvalidOperationException>(inner);
+        Assert.Contains("api-release-commit", inner.Message);
+        Assert.False(File.Exists(Path.Combine(_outputPath, "api", "api.bicep")));
+    }
+
+    [Fact]
     public async Task Publish_WithPreviousRevisionAndCustomDomain_KeepsTheBinding()
     {
         var flat = await PublishApiBicepAsync(
@@ -77,6 +109,7 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
         Assert.DoesNotContain("traffic:", flat);
         Assert.DoesNotContain("api_previous_revision", flat);
         Assert.DoesNotContain("label: 'rel'", flat);
+        Assert.DoesNotContain("ARGGON_RELEASE_COMMIT", flat);
         Assert.Contains("customDomains: [ { name: api_custom_domain", flat);
     }
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Publish the WASM POS (SPA) to the Static Web App and smoke the storefront. Moved out of
-# deploy-prod.sh unchanged so the Day C cutover (api-cutover.sh) publishes the SPA the same way,
-# after the API traffic shift (Architect: nothing user-facing changes during a hold).
+# deploy-prod.sh so every path publishes it the same way: an off deploy, a labeled run with
+# apiTrafficShift, and the pipeline cutover (apiRevisionRollout=cutover), always after the API
+# traffic shift (Architect: nothing user-facing changes during a hold). Runs only inside the deploy
+# job (deployProd), so the SPA is built by that pipeline run from its own commit.
 # Inputs (env, non-secret): AZURE_RESOURCE_GROUP, SPA_API_BASE (the SPA's ApiBaseUrl, with the
 # trailing slash), POS_ORIGIN and SWA_ORIGIN (https origins; when they differ the canonical-host
 # redirect is switched on, #1267 B1). Optional SPA_PUBLISH_DIR (default bin/publish/pos; test seam).
-# Run from the repo root of the commit being released. The SWA deployment token is read here and
-# never echoed.
+# Run from the repo root of the commit being released. The SWA deployment token is read here, never
+# echoed and never passed on a command line.
 set -euo pipefail
 : "${AZURE_RESOURCE_GROUP:?}" "${SPA_API_BASE:?}" "${POS_ORIGIN:?}" "${SWA_ORIGIN:?}"
 RG="$AZURE_RESOURCE_GROUP"
@@ -30,7 +32,10 @@ echo "== Deploy WASM to Static Web Apps"
 npm install -g @azure/static-web-apps-cli@2.0.10
 token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "properties.apiKey" -o tsv)"
 [ -n "$token" ] || { echo "SWA deployment token not found" >&2; exit 1; }
-swa deploy "$OUT/wwwroot" --env production --deployment-token "$token"
+# Security S7: the token goes to the SWA CLI through its environment (SWA_CLI_DEPLOYMENT_TOKEN), never
+# argv, so it is not in the process list.
+SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy "$OUT/wwwroot" --env production
+unset token
 
 echo "== Smoke test storefront over HTTPS"
 swa_host="${SWA_ORIGIN%/}"; expected="$SPA_API_BASE"

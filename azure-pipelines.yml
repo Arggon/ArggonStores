@@ -35,19 +35,24 @@ parameters:
   # Zero-percent API rollout (docs/runbooks/public-origin.md): per run only, never the variable
   # group (Architect H1). 'labeled' lands the new api revision at 0% behind label rel, smokes it on
   # the label URL and stops with the previous revision at 100%. apiTrafficShift (labeled only) is
-  # the separate opt-in to shift 100% to it after the label smokes pass.
+  # the separate opt-in to shift 100% to it after the label smokes pass. 'cutover' (#1280 S7) is the
+  # Day C cutover after a hold, as its own run of the HELD commit: no migrations apply, no aspire
+  # deploy; it refuses unless the held revision records this run's commit, re-smokes it, shifts by
+  # name, checks the public hosts and publishes the SPA built in this run. No free-text inputs:
+  # the held and previous revisions are read from Azure.
   - name: apiRevisionRollout
-    displayName: 'API rollout: off (new revision gets 100%) or labeled (new revision at 0%, label rel, hold)'
+    displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
     default: 'off'
     values:
       - 'off'
       - 'labeled'
+      - 'cutover'
   - name: apiTrafficShift
     displayName: 'API rollout (labeled only): shift 100% to the new revision after its label smokes pass'
     type: boolean
     default: false
-  # After a shift (this run or the printed api-cutover.sh) every older revision is deactivated
+  # After a shift (this run or a later apiRevisionRollout=cutover run) every older revision is deactivated
   # (Security S2); the previous one after this bake window (minutes, once the SPA is published),
   # or right after the public-host smokes with apiSecurityFix (a release that fixes a vulnerability).
   # Closed sets, per run only, mapped on deployProd. The job timeout is 55 min: keep the bake short.
