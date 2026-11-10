@@ -110,13 +110,14 @@ case "$m" in
     [ "${GET_EXIT:-0}" = 0 ] || exit "$GET_EXIT"; cat "$app"; exit 0 ;;
   patch)
     cp "$body" "$STATE/patch.json"; [ "${PATCH_EXIT:-0}" = 0 ] || exit "$PATCH_EXIT"
+    # PATCH_APPLIED_EXIT: ARM applies the PATCH but az rest still returns this error (Architect M1).
     jq --slurpfile b "$body" '.properties.configuration.ingress = $b[0].properties.configuration.ingress' "$app" > "$app.n"
     case "${PATCH_SIDE:-}" in
       domains) jq '.properties.configuration.ingress.customDomains = []' "$app.n" > "$app" ;;
       template) jq '.properties.template.containers[0].image = "img:2"' "$app.n" > "$app" ;;
       secret) jq '.properties.configuration.secrets += [{"name":"other"}]' "$app.n" > "$app" ;;
       *) mv "$app.n" "$app" ;;
-    esac; exit 0 ;;
+    esac; [ -z "${PATCH_APPLIED_EXIT:-}" ] || exit "$PATCH_APPLIED_EXIT"; exit 0 ;;
 esac
 echo "UNEXPECTED az rest $*" >> "$LOG"; exit 9
 SH
@@ -192,6 +193,9 @@ reset() { : > "$T/log"; rm -rf "$T/state"; mkdir -p "$T/state"; }
 # The helper on its own.
 rr() { reset; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+# rk: like rr, but keeps $STATE (a re-run against the state the previous run left).
+rk() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" "${@:2}" \
+  bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 # The whole deploy-prod.sh run (explicit local deploy, migrations acknowledged + verified).
 dp() { reset; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" TMPDIR="$T/tmp" \
   LBL_HOST="$LBL" FQDN_HOST="$FQDN" LIST_STDOUT="$LAST" DEPLOY_ENV=local MIGRATIONS_APPLIED=yes SMOKE_POLL_SECONDS=0 \
@@ -265,10 +269,43 @@ grep -q SEKRET "$T/out" "$T/state/patch.json" && ko "drop-entry (Reviewer): a se
 [ "$(first "$PATCH")" -lt "$(first 'revision deactivate')" ] && ok "drop-entry: PATCH before deactivate" || ko "drop-entry: order"
 mkdir -p "$T/tmp/de"; rc=$(rr "$DE" "${DW[@]}" TMPDIR="$T/tmp/de"); [ "$rc" = 0 ] && [ -z "$(ls -A "$T/tmp/de")" ] && ok "drop-entry (P3-2): temp dir cleaned up (trap)" || ko "drop-entry (P3-2): temp dir left behind"
 grep -q 'tmp="$(mktemp -d)"; chmod 700 "$tmp"; trap '"'"'rm -rf "$tmp"'"'"' EXIT' "$ROOT/scripts/deploy/api-revision-rollout.sh" && ok "drop-entry (P3-2): mktemp -d + chmod 700 + trap cleanup" || ko "drop-entry (P3-2): temp dir handling"
-# N4: re-run after a successful PATCH -> no second PATCH, straight to deactivate.
+# Security P3-B: no If-Match between GET and PATCH -> the no-parallel-changes warning, before any az rest.
+rc=$(rr "$DE" "${DW[@]}"); check "drop-entry (P3-B): warns that no parallel deploy or ingress edit may run" 0 "$rc" 'WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App api may run while drop-entry runs \(the GET and the PATCH use no If-Match/ETag'
+w="$(grep -n 'WARNING: no other deploy' "$T/stdout" | head -1 | cut -d: -f1)"; [ "$w" = 1 ] && ok "drop-entry (P3-B): the warning is the first thing printed (before the GET/PATCH)" || ko "drop-entry (P3-B): warning order"
+# Architect R2: customDomains cross-checked against az containerapp show again after the PATCH, and shown.
+check "drop-entry (R2): customDomains shown before and after (names only)" 0 "$rc" '^customDomains before: api.arggonstores.com \| after: api.arggonstores.com$'
+[ "$(grep -c '^az containerapp show -g rg -n api -o json' "$T/log")" = 2 ] && [ "$(lastl '^az containerapp show -g rg -n api -o json')" -gt "$(first "$PATCH")" ] && ok "drop-entry (R2): az containerapp show re-read after the PATCH" || ko "drop-entry (R2): show after the PATCH"
+# M1/N4: re-run after a PATCH -> no second PATCH; re-checks, deactivate only with the ack.
 APP_DONE="$(jq -c --arg o "$OLD" '.properties.configuration.ingress.traffic |= map(select(.revisionName != $o))' <<<"$APP_JSON0")"
-rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE"); check "drop-entry (N4): re-run after a successful PATCH -> no PATCH, straight to deactivate" 0 "$rc" 'already removed .*skipping the PATCH, going to deactivate' "$PATCH"
-check "drop-entry (N4): ... and deactivates the previous revision" 0 "$rc" "revision deactivate -g rg -n api --revision $OLD -o none"
+NORERUN='Do NOT re-run drop-entry blindly: check by hand .* and decide the next step with the Architect'
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE"); check "drop-entry (M1): re-run, entry gone, no ack -> re-checks, then refuses to deactivate (exit 1)" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run.*DROP_ENTRY_REVERIFIED=yes' "$PATCH|revision deactivate"
+check "drop-entry (M1): re-run repeats the checks it still can (gone, sum 100, show drift, customDomains, bindings)" 1 "$rc" 'Re-checked now: api--0000041 gone, the rest sums to 100 with api--0000042=100, ingress fields and customDomains match az containerapp show, hostname bindings = customDomains'
+grep -q '^az containerapp show -g rg -n api -o json' "$T/log" && ok "drop-entry (M1): re-run re-reads az containerapp show for the drift check" || ko "drop-entry (M1): re-run drift check"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): re-run with DROP_ENTRY_REVERIFIED=yes and all checks passing -> no PATCH, deactivates" 0 "$rc" "Dropped the traffic entry of $OLD and deactivated it" "$PATCH"
+check "drop-entry (M1): ... deactivates the previous revision" 0 "$rc" "revision deactivate -g rg -n api --revision $OLD -o none"
+S="$(jq -c '.properties.configuration.ingress.customDomains = [] | .properties.configuration.secrets |= map({name})' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "SHOW_JSON=$S" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): re-run with ack but customDomains differ from show -> refuses" 1 "$rc" "customDomains differ.*$NORERUN" 'revision deactivate'
+S="$(jq -c '.properties.configuration.ingress.additionalPortMappings = [{"targetPort":9090}] | .properties.configuration.secrets |= map({name})' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "SHOW_JSON=$S" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): re-run with ack but an ingress field drifted -> refuses" 1 "$rc" 'lacks ingress fields.*additionalPortMappings' 'revision deactivate'
+rc=$(rr "$DE" PRE_NEW_W=100 PRE_OLD_W=0 HOSTS_JSON=[] DEACT_TRACK=1 "APP_JSON=$APP_DONE" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): re-run with ack but a hostname binding is gone -> refuses" 1 "$rc" 'hostname bindings .* are not the customDomains' 'revision deactivate'
+A="$(jq -c --arg n "$NEW" '.properties.configuration.ingress.traffic = [{"revisionName":$n,"weight":60},{"revisionName":"api--0000043","weight":40}]' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$A" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): re-run with ack but the new revision is not the 100% entry -> refuses" 1 "$rc" "$NEW is not on exactly one entry at weight 100" 'revision deactivate'
+S="$(jq -c '.properties.template.containers[0].image = "img:9" | .properties.configuration.secrets |= map({name})' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "SHOW_JSON=$S" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (Reviewer M): re-run with ack but the rest_of projection differs from show -> refuses, values not printed" 1 "$rc" 'configuration/template projection .* differs' 'revision deactivate|img:'
+S="$(jq -c '.properties.configuration.secrets = [] ' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "SHOW_JSON=$S" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (Reviewer M): re-run with ack but a secret name is missing in show -> refuses" 1 "$rc" 'projection .* differs' 'revision deactivate|SEKRET'
+A="$(jq -c '.properties.latestRevisionName = "api--0000043"' <<<"$APP_DONE")"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$A" "SHOW_JSON=$(jq -c '.properties.configuration.secrets |= map({name})' <<<"$A")" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (Reviewer M): re-run with ack but latestRevisionName moved -> refuses" 1 "$rc" 'latestRevisionName is not api--0000042' 'revision deactivate'
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE"); w1="$(grep -n 'Re-checked now' "$T/stdout" | cut -d: -f1)"; w2="$(grep -n 'Refusing to deactivate' "$T/stdout" | cut -d: -f1)"
+[ -n "$w1" ] && [ -n "$w2" ] && [ "$w1" -lt "$w2" ] && ok "drop-entry (Reviewer M): the full re-verify runs BEFORE the DROP_ENTRY_REVERIFIED check" || ko "drop-entry: re-verify before the ack check"
+for v in YES true 1 'yes '; do
+  rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$v"); check "drop-entry (M1): DROP_ENTRY_REVERIFIED='$v' (not exactly yes) -> usage error, nothing read" 2 "$rc" "must be exactly 'yes'" '^az '
+done
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" DROP_ENTRY_REVERIFIED=yes TF_BUILD=True); check "drop-entry (M1): DROP_ENTRY_REVERIFIED in a pipeline run (TF_BUILD) -> refused" 2 "$rc" 'refused in a pipeline run' '^az '
+# M1: "PATCH errored but ARM applied it, then re-run".
+rc=$(rr "$DE" "${DW[@]}" PATCH_APPLIED_EXIT=1); check "drop-entry (M1): PATCH errors (but was applied) -> exit 1, no deactivate, says do NOT re-run blindly" 1 "$rc" "ARM may still have applied it.*$NORERUN" 'revision deactivate|re-run(ning)? (drop-entry )?(is )?safe'
+rc=$(rk "$DE" "${DW[@]}"); check "drop-entry (M1): ... re-run without the ack -> no PATCH, refuses to deactivate" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run' "$PATCH|revision deactivate"
+rc=$(rk "$DE" "${DW[@]}" DROP_ENTRY_REVERIFIED=yes); check "drop-entry (M1): ... re-run with DROP_ENTRY_REVERIFIED=yes, checks pass -> deactivates, no second PATCH" 0 "$rc" "Dropped the traffic entry of $OLD and deactivated it" "$PATCH"
 rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "ACTIVE=$NEW"); check "drop-entry (N4): entry gone and already inactive -> nothing to do, exit 0" 0 "$rc" 'already inactive; nothing to do' "$PATCH|revision deactivate"
 # Assert (P3-2): exits non-zero and stops the run, no PATCH, no deactivate.
 for bad in 'weight = 5' 'label = "rel"'; do
@@ -296,12 +333,13 @@ rc=$(rr "$DE" "${DW[@]}" PROV=InProgress ROLLOUT_WAIT_TRIES=3); check "drop-entr
 rc=$(rr "$DE" "${DW[@]}" PROV=Failed); check "drop-entry: provisioningState Failed before the PATCH -> stops at once" 1 "$rc" 'provisioningState is Failed' "$PATCH|revision deactivate|^sleep"
 rc=$(rr "$DE" "${DW[@]}" 'PROV=Succeeded InProgress Failed'); check "drop-entry: Failed after the PATCH -> stops, no deactivate" 1 "$rc" 'After the PATCH: Container App api provisioningState is Failed.*NOT deactivated' 'revision deactivate'
 rc=$(rr "$DE" "${DW[@]}" 'PROV=Succeeded InProgress' ROLLOUT_WAIT_TRIES=4); check "drop-entry: never Succeeded after the PATCH -> stops at the cap, no deactivate" 1 "$rc" 'After the PATCH: .*still InProgress after 4 checks' 'revision deactivate'
+check "drop-entry (M1): wait cap after the PATCH says do NOT re-run blindly (no 're-run safe')" 1 "$rc" "$NORERUN" 're-run safe'
 rc=$(rr "$DE" "${DW[@]}" 'PROV=InProgress InProgress Succeeded'); check "drop-entry: waits for Succeeded within the cap, then continues" 0 "$rc" 'Dropped the traffic entry'
 rc=$(rr "$DE" "${DW[@]}" ROLLOUT_WAIT_TRIES=0); check "drop-entry: invalid wait cap -> usage error" 2 "$rc" 'ROLLOUT_WAIT_TRIES must be' '^az '
-rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1); check "drop-entry: PATCH fails -> stops, no deactivate, re-run safe" 1 "$rc" 'The ingress PATCH failed.*re-running drop-entry is safe' 'revision deactivate'
+rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1); check "drop-entry (M1): PATCH errors -> stops, no deactivate, says do NOT re-run blindly" 1 "$rc" "returned an error; ARM may still have applied it.*$NORERUN" 'revision deactivate|re-run(ning)? (drop-entry )?(is )?safe'
 # Nothing but that entry may change; the message names sections, never values.
 for side in domains template secret; do
-  rc=$(rr "$DE" "${DW[@]}" PATCH_SIDE=$side); check "drop-entry: PATCH also changed $side -> stops, no deactivate" 1 "$rc" 'After the PATCH these changed \(values not printed\)' 'revision deactivate|SEKRET|img:'
+  rc=$(rr "$DE" "${DW[@]}" PATCH_SIDE=$side); check "drop-entry: PATCH also changed $side -> exit 1, no deactivate, do NOT re-run blindly" 1 "$rc" "After the PATCH these changed \\(values not printed\\).*Stopped \\(exit 1\\).*$NORERUN" 'revision deactivate|SEKRET|img:'
 done
 rc=$(rr "$DE" "${DW[@]}" "HOSTS_JSON=$HOSTS0"); check "drop-entry: hostname bindings checked before and after" 0 "$rc" 'hostname list -g rg -n api -o json'
 rc=$(rr "$DE" "${DW[@]}" DEACT_EXIT=1); check "drop-entry: deactivate fails after the PATCH -> exit 1 with the command" 1 "$rc" "Could not deactivate $OLD after removing its traffic entry"

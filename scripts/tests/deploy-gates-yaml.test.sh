@@ -133,5 +133,17 @@ RH="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
 grep -nE '^\s*(until |while true|while :)' "$RH" | grep -q . && ko "rehearsal doc has an unbounded wait loop (until/while true)" || ok "rehearsal doc: no unbounded wait loop"
 grep -vE '^\s*#' "$RR" | grep -nE '^\s*(until |while true)' | grep -q . && ko "rollout helper has an unbounded loop" || ok "rollout helper: only the capped wait loop"
 grep -q 'rest_of() { jq' "$RH" && ko "rehearsal doc still defines its own rest_of (secret values could print)" || ok "rehearsal doc uses the helper's drop-entry (secrets by name, nothing printed)"
+# Architect M1 / Reviewer 5847502466: DROP_ENTRY_REVERIFIED is a per-run operator ack only, never
+# from the pipeline, a variable group or a file; and no message invites a blind re-run.
+grep -q 'DROP_ENTRY_REVERIFIED' "$Y" && ko "DROP_ENTRY_REVERIFIED must never appear in azure-pipelines.yml" || ok "DROP_ENTRY_REVERIFIED never set or mapped by the pipeline"
+[ "$(grep -vE '^\s*#' "$RR" | grep -c 'DROP_ENTRY_REVERIFIED:-')" = 1 ] && ! grep -vE '^\s*#' "$RR" | grep -qE '^\s*(source|\.) ' \
+  && ok "rollout helper reads DROP_ENTRY_REVERIFIED once from its environment, sources no file" || ko "DROP_ENTRY_REVERIFIED read path"
+grep -A3 'case "${DROP_ENTRY_REVERIFIED:-}" in' "$RR" | grep -q 'TF_BUILD' && ok "DROP_ENTRY_REVERIFIED refused under TF_BUILD" || ko "DROP_ENTRY_REVERIFIED TF_BUILD refusal"
+grep -viE '^\s*#' "$RR" | grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|\(re-run safe\)' && ko "rollout helper still says a re-run is safe" || ok "rollout helper never says a re-run is safe"
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  ! grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|Re-run safe' "$ROOT/$f" && grep -q 'DROP_ENTRY_REVERIFIED=yes' "$ROOT/$f" && grep -q 'If-Match' "$ROOT/$f" \
+    && ok "$f: documents DROP_ENTRY_REVERIFIED and the no-If-Match warning, no 're-run safe'" || ko "$f: M1/P3-B docs"
+done
+grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]

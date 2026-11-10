@@ -441,9 +441,28 @@ or as the first Day C observations, and fix the code before any cutover if eithe
    - Only then `az containerapp revision deactivate` on `<prev>`, checked with the revision list.
    - The snapshots are kept in a `mktemp -d` directory (mode 700), removed on exit. Secret values
      are dropped before anything is written.
-   - **Re-run safe (N4):** if the entry is already gone (an earlier PATCH succeeded), the helper
-     skips the PATCH and goes straight to deactivate. If `<prev>` is already inactive, it does
-     nothing.
+   - **No parallel changes (Security P3-B):** the GET and the PATCH use no If-Match/ETag, so a
+     deploy, pipeline run or ingress/traffic edit on `api` during `drop-entry` could be
+     overwritten. Run nothing else on the app meanwhile. The helper prints this warning before
+     its first GET.
+   - **customDomains before and after (Architect R2, Reviewer 5847502466):** after the PATCH the
+     cross-check against `az containerapp show` runs again, and the helper prints `customDomains
+     before: ... | after: ...` (names only).
+   - **Failures: do NOT re-run blindly (Architect M1, Reviewer 5847502466):** every failure after
+     the PATCH was sent exits 1 and says "Do NOT re-run drop-entry blindly: check by hand ... and
+     decide the next step with the Architect". That covers a PATCH that returned an error (ARM may
+     still have applied it), a Failed state or the wait cap after the PATCH, and `After the PATCH
+     these changed`.
+   - **Re-run (N4/M1):** if the entry is already gone, there is no second PATCH. The helper repeats
+     every check it still can: the entry is gone, the rest sums to 100 with `<new>`=100, the
+     ingress-field and `customDomains` checks against `az containerapp show`, hostname bindings =
+     customDomains, the configuration/template projection (secret names, registries, revision mode,
+     containers and env by name/secretRef) against `az containerapp show`, and `latestRevisionName`
+     = `<new>`. If `<prev>` is still active it then **refuses to deactivate** (exit 1) unless the
+     run sets `DROP_ENTRY_REVERIFIED=yes`. That is a per-run operator ack on the command line
+     only, given after checking by hand and deciding with the Architect. It is never set in the
+     variable group, a pipeline variable, a profile or a file, and the helper refuses it under
+     `TF_BUILD`. If `<prev>` is already inactive, the re-run does nothing.
 
    Run the fallback on dev first; on prod it needs Gonzalo's OK like any manual ingress change.
 
