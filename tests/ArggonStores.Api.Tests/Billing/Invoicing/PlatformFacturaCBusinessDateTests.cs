@@ -1,4 +1,6 @@
+using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Infrastructure.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
@@ -36,5 +38,19 @@ public class PlatformFacturaCBusinessDateTests
         var now = new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc); // ART 2026-11-20
         var exactly11 = new DateOnly(2026, 11, 9);
         Assert.False(PlatformFacturaCBusinessDate.IsWithinServiceWindow(exactly11, now, windowDays: 10));
+    }
+
+    [Fact]
+    public void ComputeLeaseSeconds_SizesToBatch_OverConfiguredFloor()
+    {
+        var options = new BillingOptions
+        {
+            PlatformInvoicingLeaseSeconds = 300,
+            PlatformInvoicingGatewayTimeoutSeconds = 30,
+        };
+        // batch 25 × (2×30 + 30) + 60 = 2310
+        Assert.Equal(2310, PlatformSubscriptionInvoiceOutbox.ComputeLeaseSeconds(options, 25));
+        // small batch keeps configured floor
+        Assert.Equal(300, PlatformSubscriptionInvoiceOutbox.ComputeLeaseSeconds(options, 1));
     }
 }

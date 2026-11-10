@@ -8,10 +8,22 @@ public interface IPlatformSubscriptionInvoiceOutbox
 {
     /// <summary>
     /// Claims up to <paramref name="maxCount"/> Pending hooks (DB implementations use
-    /// <c>FOR UPDATE SKIP LOCKED</c> or equivalent).
+    /// <c>FOR UPDATE SKIP LOCKED</c> or equivalent). The lease is sized to the batch so a
+    /// sequential slow-gateway sweep cannot expire before the tail runs.
     /// </summary>
     Task<IReadOnlyList<PlatformSubscriptionInvoiceHookClaim>> ClaimPendingAsync(
         int maxCount,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim lease on a still-Pending hook while the worker is mid-batch.
+    /// Single conditional UPDATE: Status=Pending AND UpdatedAt &gt; now (lease still live)
+    /// AND UpdatedAt = heldLeaseUntilUtc (still the lease this worker claimed). Returns
+    /// false when 0 rows change — caller must abort (no process / MarkIssued / MarkFailed).
+    /// </summary>
+    Task<bool> RenewLeaseAsync(
+        Guid hookId,
+        DateTime heldLeaseUntilUtc,
         CancellationToken cancellationToken = default);
 
     Task MarkIssuedAsync(

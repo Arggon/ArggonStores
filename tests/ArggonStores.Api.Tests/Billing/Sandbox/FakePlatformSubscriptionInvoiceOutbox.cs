@@ -15,6 +15,7 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         public Guid? FiscalDocumentId { get; set; }
         public string? LastErrorCode { get; set; }
         public bool Locked { get; set; }
+        public int RenewCount { get; set; }
     }
 
     public void Enqueue(PlatformSubscriptionInvoiceHookClaim claim)
@@ -33,6 +34,12 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
     {
         lock (_gate)
             return _hooks.Select(h => (h.Claim.HookId, h.Status, h.FiscalDocumentId, h.LastErrorCode)).ToArray();
+    }
+
+    public int RenewCountFor(Guid hookId)
+    {
+        lock (_gate)
+            return _hooks.Single(h => h.Claim.HookId == hookId).RenewCount;
     }
 
     public Task<IReadOnlyList<PlatformSubscriptionInvoiceHookClaim>> ClaimPendingAsync(
@@ -56,16 +63,38 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         }
     }
 
+    public Task<bool> RenewLeaseAsync(
+        Guid hookId,
+        DateTime heldLeaseUntilUtc,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var row = _hooks.Single(h => h.Claim.HookId == hookId);
+            // Mirror PG CAS: still Pending, still locked by this claim, lease token matches.
+            if (row.Status != "Pending"
+                || !row.Locked
+                || row.Claim.LeaseUntilUtc != heldLeaseUntilUtc)
+                return Task.FromResult(false);
+            row.RenewCount++;
+            return Task.FromResult(true);
+        }
+    }
+
     public Task MarkIssuedAsync(Guid hookId, Guid fiscalDocumentId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-            if (row.Status is "Issued" or "Failed")
+            if (row.Status == "Issued")
+                return Task.CompletedTask; // idempotent
+            if (row.Status is not ("Pending" or "Failed"))
                 throw new InvalidOperationException($"Hook {hookId} is already {row.Status}.");
             row.Status = "Issued";
             row.FiscalDocumentId = fiscalDocumentId;
+            row.LastErrorCode = null;
             row.Locked = false;
             return Task.CompletedTask;
         }

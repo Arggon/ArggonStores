@@ -16,6 +16,11 @@ namespace ArggonStores.Api.Services;
 /// waits on ARCA (design-974 §3), so a slow or failing gateway cannot block access.
 /// </para>
 /// <para>
+/// Hardening (#974 follow-up / #1259): batch-sized claim lease + per-hook
+/// <c>RenewLeaseAsync</c> (lease CAS) so a sequential slow-gateway sweep cannot expire the
+/// tail mid-batch. Loop order: renew, then SLA, then CbteFch gate, then process.
+/// </para>
+/// <para>
 /// SLA (#974 worker-issue-sla): ART <c>CbteFch</c> window gate via
 /// <see cref="PlatformCbteFchWindow"/> (never backdate — park <c>NeedsReceptor</c> with
 /// <c>OUTSIDE_CBTEFCH_WINDOW</c>) only when no invoice row exists yet (Authorized re-claim
@@ -105,10 +110,60 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     var outbox = claimScope.ServiceProvider
                         .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
                     claims = await outbox.ClaimPendingAsync(batchSize, stoppingToken);
+                }
+            }
 
-                    // Cross-tenant SLA: stuck Pending (held lease or Requesting/Unknown invoice).
-                    // Runs even when this sweep claimed nothing so Requesting/Unknown backlog alerts.
-                    // Loop order (Architect): renew (#1259, not yet on this base) → SLA → gate → process.
+            // renew → SLA → gate → process. Renew first so a mid-batch expiry cannot
+            // drop a claimed hook before the SLA sweep and the window gate run.
+            var retained = new List<PlatformSubscriptionInvoiceHookClaim>();
+            if (claims.Count > 0)
+            {
+                _logger.LogInformation("Platform invoice outbox claimed {Count} Pending hook(s)", claims.Count);
+                foreach (var claim in claims)
+                {
+                    stoppingToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var renewScope = _scopeFactory.CreateScope();
+                        var tenant = renewScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                        using (tenant.RunAs(claim.StoreId, StoreIssueReason))
+                        {
+                            var outbox = renewScope.ServiceProvider
+                                .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
+                            // M1: renew is a lease CAS — 0 rows means another worker stole the hook
+                            // after expiry; abort without ProcessAsync / MarkIssued / MarkFailed.
+                            if (!await outbox.RenewLeaseAsync(
+                                    claim.HookId, claim.LeaseUntilUtc, stoppingToken))
+                            {
+                                _logger.LogWarning(
+                                    "Platform invoice outbox hook {HookId} lost claim lease on renew; aborting",
+                                    claim.HookId);
+                                continue;
+                            }
+
+                            retained.Add(claim);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+                    {
+                        _logger.LogError(ex, "Platform invoice outbox failed for hook {HookId}", claim.HookId);
+                    }
+                }
+            }
+
+            // Cross-tenant SLA: stuck Pending (held lease or Requesting/Unknown invoice).
+            // Runs even when this sweep claimed nothing so Requesting/Unknown backlog alerts.
+            using (var slaScope = _scopeFactory.CreateScope())
+            {
+                var options = slaScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
+                if (!options.PlatformInvoicingEnabled)
+                    return;
+
+                var tenant = slaScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                using (tenant.RunAsPlatform(PlatformClaimReason))
+                {
+                    var outbox = slaScope.ServiceProvider
+                        .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
                     var breaches = await outbox.ListPendingSlaBreachesAsync(
                         TimeSpan.FromHours(slaHours),
                         stoppingToken);
@@ -125,13 +180,11 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                 }
             }
 
-            if (claims.Count == 0)
+            if (retained.Count == 0)
                 return;
 
-            _logger.LogInformation("Platform invoice outbox claimed {Count} Pending hook(s)", claims.Count);
-
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            foreach (var claim in claims)
+            foreach (var claim in retained)
             {
                 stoppingToken.ThrowIfCancellationRequested();
                 try
@@ -144,9 +197,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                             .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
                         var store = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceStore>();
-
-                        // RenewLeaseAsync lands with #1259; insert as the first call in this
-                        // loop (renew → SLA already ran above → gate → process).
 
                         // Never backdate CbteFch: gate only when no invoice row exists yet.
                         // Reuses #1266 PlatformCbteFchWindow (ART date, official ±10 service window).
