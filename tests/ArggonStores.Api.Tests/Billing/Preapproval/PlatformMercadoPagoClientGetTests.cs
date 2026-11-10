@@ -671,7 +671,7 @@ public class PlatformMercadoPagoClientGetTests
     [InlineData("pending")]
     [InlineData("in_process")]
     [InlineData("authorized")]
-    public async Task RefundPaymentAsync_PartialInFlight_LowersPostAmount(string status)
+    public async Task RefundPaymentAsync_PartialInFlight_ReturnsUnknown_WithoutPost(string status)
     {
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
@@ -682,9 +682,49 @@ public class PlatformMercadoPagoClientGetTests
 
         var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
 
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_PartialApprovedNoInFlight_PostsRemainder()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":40,"status":"approved"}]""",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: """{"id":99,"payment_id":123456789,"amount":60,"status":"approved"}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
         Assert.Equal(PlatformRefundOutcome.Succeeded, result.Outcome);
         Assert.Equal(60m, result.RequestedAmountArs);
         Assert.Equal(1, handler.RefundPosts);
+    }
+
+    [Theory]
+    [InlineData("authorized")]
+    [InlineData(" AUTHORIZED ")]
+    [InlineData("pending")]
+    [InlineData("in_process")]
+    [InlineData("In_Process")]
+    public async Task RefundPaymentAsync_PostInFlightStatus_ReturnsUnknown(string status)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: "[]",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: $$"""{"id":99,"payment_id":123456789,"amount":100,"status":"{{status}}"}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.StartsWith("refund-status-", result.ErrorCode);
+        Assert.Equal(1, handler.RefundPosts);
+        Assert.Equal(100m, result.RequestedAmountArs);
     }
 
     [Fact]

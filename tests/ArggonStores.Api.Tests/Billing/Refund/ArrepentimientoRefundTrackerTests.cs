@@ -273,15 +273,15 @@ public sealed class ArrepentimientoRefundTrackerTests
     }
 
     [Fact]
-    public async Task Sweep_PartialPriorRefund_Fails_KeepsPending()
+    public async Task Sweep_PartialApprovedNoInFlight_PostsRemainder_AndSettles()
     {
         var storeId = Guid.NewGuid();
         var subId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
         var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
         var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 15000m, "pay-partial", now, refundPending: true);
-        var fakeMp = new FakePlatformMercadoPagoClient();
+        var fakeMp = new FakePlatformMercadoPagoClient { NextRefundOutcome = PlatformRefundOutcome.Succeeded };
         fakeMp.PriorRefundedTotalByPaymentId["pay-partial"] = 5000m;
-        fakeMp.NextRefundOutcome = PlatformRefundOutcome.AlreadyRefunded;
 
         var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
         SetupPendingBatch(attempts, charge);
@@ -291,15 +291,24 @@ public sealed class ArrepentimientoRefundTrackerTests
         attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
             .Callback<SubscriptionChargeRefundAttempt, CancellationToken>((a, _) => attempt = a)
             .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
+        attempts.Setup(a => a.HasOtherRefundPendingAsync(subId, charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
         attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
 
-        var sut = CreateTracker(attempts.Object, fakeMp, Mock.Of<ISubscriptionConstanciaRepository>(),
-            Mock.Of<IConstanciaViewDelivery>(), new LegalConstanciaTemplateRenderer(), now, flagOn: true);
+        var template = new LegalConstanciaTemplateRenderer();
+        var prior = CreatePendingConstancia(template, storeId, subId, cancelId, now);
+        var (constancias, appended) = SetupConstancias(prior, cancelId);
+        var view = new Mock<IConstanciaViewDelivery>(MockBehavior.Loose);
+        view.Setup(v => v.MarkAvailableAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object, view.Object, template, now, flagOn: true);
         await sut.SweepAsync();
-        Assert.True(charge.RefundPending);
-        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Failed, attempt!.Status);
-        Assert.Equal("partial-prior-refund", attempt.ErrorCode);
+        Assert.False(charge.RefundPending);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attempt!.Status);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+        Assert.NotNull(appended.Value);
     }
 
     [Fact]
@@ -413,7 +422,7 @@ public sealed class ArrepentimientoRefundTrackerTests
         Assert.Equal(0, attempt.FailureCount);
         Assert.Contains(logger.Entries, e =>
             e.Level == LogLevel.Error
-            && e.Message.Contains("unknown or missing MP status", StringComparison.Ordinal));
+            && e.Message.Contains("unknown or malformed list-refunds outcome", StringComparison.Ordinal));
         Assert.True(unknownAdds >= 1);
         constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -504,11 +513,237 @@ public sealed class ArrepentimientoRefundTrackerTests
         constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Sweep_InFlightUnknownYoungerThanLimit_DoesNotRaiseStaleAlert()
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-10T18:00:00Z").ToUniversalTime();
+        var requestedAt = now.AddHours(-24);
+        var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 100m, "pay-young", requestedAt, refundPending: true);
+        var existing = SubscriptionChargeRefundAttempt.CreatePending(
+            storeId, charge.Id, charge.ProviderPaymentId!, charge.AmountArs, requestedAt);
+        existing.MarkRequested(requestedAt);
+        existing.MarkUnknown(PlatformRefundAmountGuard.InFlightUnknownErrorCode, requestedAt);
+
+        var fakeMp = new FakePlatformMercadoPagoClient
+        {
+            NextRefundOutcome = PlatformRefundOutcome.Unknown,
+            NextRefundErrorCode = PlatformRefundAmountGuard.InFlightUnknownErrorCode,
+        };
+        fakeMp.PriorInFlightTotalByPaymentId["pay-young"] = 40m;
+        var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
+        SetupPendingBatch(attempts, charge);
+        attempts.Setup(a => a.FindByChargeIdAsync(charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
+
+        var constancias = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        var logger = new CapturingLogger<ArrepentimientoRefundTracker>();
+        long staleAdds = 0;
+        using var listener = ListenTo("billing.arrep_refund.in_flight_stale", v => staleAdds += v);
+
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object,
+            Mock.Of<IConstanciaViewDelivery>(), new LegalConstanciaTemplateRenderer(), now, flagOn: true, logger: logger);
+        await sut.SweepAsync();
+
+        Assert.True(charge.RefundPending);
+        Assert.Equal(0, existing.FailureCount);
+        Assert.Equal(0, fakeMp.RefundPostCalls);
+        Assert.DoesNotContain(logger.Entries, e =>
+            e.Level == LogLevel.Warning && e.Message.Contains("ops alert", StringComparison.Ordinal));
+        Assert.Equal(0, staleAdds);
+        constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Sweep_MalformedUnknown_LogsError_KeepsRefundPending_NoCreditNote()
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
+        var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 100m, "pay-malformed", now, refundPending: true);
+        var fakeMp = new FakePlatformMercadoPagoClient
+        {
+            NextListUnknownErrorCode = "mp-list-refunds-malformed",
+        };
+        var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
+        SetupPendingBatch(attempts, charge);
+        SubscriptionChargeRefundAttempt? attempt = null;
+        attempts.Setup(a => a.FindByChargeIdAsync(charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => attempt);
+        attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionChargeRefundAttempt, CancellationToken>((a, _) => attempt = a)
+            .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
+        attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
+
+        var constancias = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        var logger = new CapturingLogger<ArrepentimientoRefundTracker>();
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object,
+            Mock.Of<IConstanciaViewDelivery>(), new LegalConstanciaTemplateRenderer(), now, flagOn: true, logger: logger);
+        await sut.SweepAsync();
+
+        Assert.True(charge.RefundPending);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, attempt!.Status);
+        Assert.Equal(0, attempt.FailureCount);
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains("unknown or malformed list-refunds outcome", StringComparison.Ordinal)
+            && e.Message.Contains("mp-list-refunds-malformed", StringComparison.Ordinal));
+        constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("authorized")]
+    [InlineData("pending")]
+    [InlineData("in_process")]
+    public async Task Sweep_PostInFlightStatus_KeepsRefundPending_NoCreditNote(string status)
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
+        var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 100m, "pay-post-" + status, now, refundPending: true);
+        var fakeMp = new FakePlatformMercadoPagoClient
+        {
+            NextRefundOutcome = PlatformRefundOutcome.Unknown,
+            NextRefundErrorCode = "refund-status-" + status,
+        };
+        var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
+        SetupPendingBatch(attempts, charge);
+        SubscriptionChargeRefundAttempt? attempt = null;
+        attempts.Setup(a => a.FindByChargeIdAsync(charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => attempt);
+        attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionChargeRefundAttempt, CancellationToken>((a, _) => attempt = a)
+            .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
+        attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
+
+        var constancias = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object,
+            Mock.Of<IConstanciaViewDelivery>(), new LegalConstanciaTemplateRenderer(), now, flagOn: true);
+        await sut.SweepAsync();
+
+        Assert.True(charge.RefundPending);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, attempt!.Status);
+        Assert.Equal(0, attempt.FailureCount);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+        constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Sweep_PostAuthorizedThenListedApproved_SettlesOnNextSweep()
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
+        var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 100m, "pay-auth-then-ok", now, refundPending: true);
+        var fakeMp = new FakePlatformMercadoPagoClient
+        {
+            NextRefundOutcome = PlatformRefundOutcome.Unknown,
+            NextRefundErrorCode = "refund-status-authorized",
+        };
+
+        var (attempts, attemptBox) = SetupFilterableCharge(charge, subId);
+        var template = new LegalConstanciaTemplateRenderer();
+        var prior = CreatePendingConstancia(template, storeId, subId, cancelId, now);
+        var (constancias, appended) = SetupConstancias(prior, cancelId);
+        var view = new Mock<IConstanciaViewDelivery>(MockBehavior.Loose);
+        view.Setup(v => v.MarkAvailableAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object, view.Object, template, now, flagOn: true);
+        await sut.SweepAsync();
+        Assert.True(charge.RefundPending);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, attemptBox.Value!.Status);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+
+        fakeMp.PriorRefundedTotalByPaymentId["pay-auth-then-ok"] = 100m;
+        fakeMp.NextRefundOutcome = PlatformRefundOutcome.Succeeded;
+        await sut.SweepAsync();
+
+        Assert.False(charge.RefundPending);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attemptBox.Value.Status);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+        Assert.NotNull(appended.Value);
+    }
+
+    [Fact]
+    public async Task Sweep_InFlight40ThenRejected_NextSweepPosts100()
+    {
+        var (charge, fakeMp, attempts, attemptBox, sut, constancias, _) =
+            CreateInFlight40Fixture();
+
+        await sut.SweepAsync();
+        Assert.True(charge.RefundPending);
+        Assert.Equal(0, fakeMp.RefundPostCalls);
+        Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, attemptBox.Value!.ErrorCode);
+
+        fakeMp.PriorInFlightTotalByPaymentId.Remove(charge.ProviderPaymentId!);
+        fakeMp.NextRefundOutcome = PlatformRefundOutcome.Succeeded;
+        await sut.SweepAsync();
+
+        Assert.False(charge.RefundPending);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attemptBox.Value.Status);
+        constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Sweep_InFlight40ThenApproved_NextSweepPosts60_AndSettles()
+    {
+        var (charge, fakeMp, attempts, attemptBox, sut, constancias, appended) =
+            CreateInFlight40Fixture();
+
+        await sut.SweepAsync();
+        Assert.True(charge.RefundPending);
+        Assert.Equal(0, fakeMp.RefundPostCalls);
+
+        fakeMp.PriorInFlightTotalByPaymentId.Remove(charge.ProviderPaymentId!);
+        fakeMp.PriorRefundedTotalByPaymentId[charge.ProviderPaymentId!] = 40m;
+        fakeMp.NextRefundOutcome = PlatformRefundOutcome.Succeeded;
+        await sut.SweepAsync();
+
+        Assert.False(charge.RefundPending);
+        Assert.Equal(1, fakeMp.RefundPostCalls);
+        // Fake adds the POSTed remainder (60) onto the approved 40.
+        Assert.Equal(100m, fakeMp.PriorRefundedTotalByPaymentId[charge.ProviderPaymentId!]);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attemptBox.Value!.Status);
+        Assert.NotNull(appended.Value);
+    }
+
+    [Fact]
+    public async Task Sweep_InFlight40StillInFlight_DoesNotPost()
+    {
+        var (charge, fakeMp, _, attemptBox, sut, constancias, _) =
+            CreateInFlight40Fixture();
+
+        await sut.SweepAsync();
+        await sut.SweepAsync();
+
+        Assert.True(charge.RefundPending);
+        Assert.Equal(0, fakeMp.RefundPostCalls);
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, attemptBox.Value!.Status);
+        Assert.Equal(0, attemptBox.Value.FailureCount);
+        constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void ClassifyNonPositiveRemaining_ReturnsUnknown()
+    {
+        Assert.Equal(PlatformRefundOutcome.Unknown, PlatformRefundAmountGuard.ClassifyNonPositiveRemaining());
+        Assert.Equal("mp-refund-remaining-unknown", PlatformRefundAmountGuard.NonPositiveRemainingErrorCode);
+    }
+
     [Theory]
     [InlineData(15000, 0, 15000, PlatformRefundOutcome.Unknown)]
     [InlineData(15000, 4000, 11000, PlatformRefundOutcome.Unknown)]
     [InlineData(15000, 15000, 0, PlatformRefundOutcome.AlreadyRefunded)]
-    [InlineData(15000, 0, 4000, null)]
+    [InlineData(15000, 0, 4000, PlatformRefundOutcome.Unknown)]
+    [InlineData(15000, 5000, 0, null)]
     public void ClassifyExistingRefundTotal_ApprovedVsInFlight(
         decimal charge, decimal approved, decimal inFlight, PlatformRefundOutcome? expected)
     {
@@ -531,7 +766,7 @@ public sealed class ArrepentimientoRefundTrackerTests
 
     [Theory]
     [InlineData(15000, 15000, PlatformRefundOutcome.AlreadyRefunded)]
-    [InlineData(15000, 5000, PlatformRefundOutcome.Failed)]
+    [InlineData(15000, 5000, null)]
     [InlineData(15000, 0, null)]
     public void ClassifyExistingRefundTotal_MatchesFinanceN3(decimal charge, decimal prior, PlatformRefundOutcome? expected)
     {
@@ -553,6 +788,63 @@ public sealed class ArrepentimientoRefundTrackerTests
     {
         attempts.Setup(a => a.ListRefundPendingChargesAsync(It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<SubscriptionCharge>)new List<SubscriptionCharge> { charge });
+    }
+
+    private static (Mock<ISubscriptionChargeRefundAttemptRepository> attempts, StrongBox<SubscriptionChargeRefundAttempt?> attempt)
+        SetupFilterableCharge(SubscriptionCharge charge, Guid subId)
+    {
+        var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
+        var box = new StrongBox<SubscriptionChargeRefundAttempt?>(null);
+        attempts.Setup(a => a.ListRefundPendingChargesAsync(It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid? after, int take, CancellationToken _) =>
+            {
+                if (!charge.RefundPending)
+                    return (IReadOnlyList<SubscriptionCharge>)Array.Empty<SubscriptionCharge>();
+                var q = new[] { charge }.AsEnumerable();
+                if (after is { } cursor)
+                    q = q.Where(c => c.Id.CompareTo(cursor) > 0);
+                return (IReadOnlyList<SubscriptionCharge>)q.Take(take).ToList();
+            });
+        attempts.Setup(a => a.FindByChargeIdAsync(charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => box.Value);
+        attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionChargeRefundAttempt, CancellationToken>((a, _) => box.Value = a)
+            .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
+        attempts.Setup(a => a.HasOtherRefundPendingAsync(subId, charge.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
+        return (attempts, box);
+    }
+
+    private static (
+        SubscriptionCharge charge,
+        FakePlatformMercadoPagoClient fakeMp,
+        Mock<ISubscriptionChargeRefundAttemptRepository> attempts,
+        StrongBox<SubscriptionChargeRefundAttempt?> attemptBox,
+        ArrepentimientoRefundTracker sut,
+        Mock<ISubscriptionConstanciaRepository> constancias,
+        StrongBox<SubscriptionConstancia?> appended)
+        CreateInFlight40Fixture()
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
+        var charge = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 100m, "pay-40-inflight", now, refundPending: true);
+        var fakeMp = new FakePlatformMercadoPagoClient();
+        fakeMp.PriorInFlightTotalByPaymentId["pay-40-inflight"] = 40m;
+
+        var (attempts, attemptBox) = SetupFilterableCharge(charge, subId);
+        var template = new LegalConstanciaTemplateRenderer();
+        var prior = CreatePendingConstancia(template, storeId, subId, cancelId, now);
+        var (constancias, appended) = SetupConstancias(prior, cancelId);
+        var view = new Mock<IConstanciaViewDelivery>(MockBehavior.Loose);
+        view.Setup(v => v.MarkAvailableAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var sut = CreateTracker(attempts.Object, fakeMp, constancias.Object, view.Object, template, now, flagOn: true);
+        return (charge, fakeMp, attempts, attemptBox, sut, constancias, appended);
     }
 
     private static (Mock<ISubscriptionConstanciaRepository> mock, StrongBox<SubscriptionConstancia?> appended)

@@ -596,29 +596,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-        if (classified == PlatformRefundOutcome.Failed)
-        {
-            // Finance N3 / Legal: partial prior refund is not success.
-            return new PlatformRefundResult
-            {
-                Outcome = PlatformRefundOutcome.Failed,
-                RefundId = existing.LatestRefundId,
-                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ErrorCode = "partial-prior-refund",
-                RefundedTotalArs = existing.TotalArs,
-                RequestedAmountArs = chargeAmount,
-            };
-        }
-
-        // Finance N1: clamp to remaining refundable amount.
-        var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, existing.TotalArs);
+        // Nothing in flight: POST charge minus approved. Remaining uses approved only.
+        var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, existing.ApprovedTotalArs);
         if (remaining <= 0m)
         {
+            // Defensive: classify should already have returned AlreadyRefunded when
+            // approved covers the charge. Do not settle from a non-positive remainder.
             return new PlatformRefundResult
             {
-                Outcome = PlatformRefundOutcome.AlreadyRefunded,
-                RefundId = existing.LatestRefundId ?? "existing-refund",
+                Outcome = PlatformRefundAmountGuard.ClassifyNonPositiveRemaining(),
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ErrorCode = PlatformRefundAmountGuard.NonPositiveRemainingErrorCode,
                 RefundedTotalArs = existing.TotalArs,
                 RequestedAmountArs = chargeAmount,
             };
@@ -632,15 +620,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
             var status = refund.Status ?? "";
             var refundId = refund.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (string.Equals(status, "approved", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(status, "authorized", StringComparison.OrdinalIgnoreCase))
+            // Only an approved POST may settle. authorized / pending / in_process stay Unknown
+            // so the next sweep re-lists with the same idempotency key.
+            if (status.Trim().Equals("approved", StringComparison.OrdinalIgnoreCase))
             {
                 return new PlatformRefundResult
                 {
                     Outcome = PlatformRefundOutcome.Succeeded,
                     RefundId = refundId,
                     PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    RefundedTotalArs = existing.TotalArs + remaining,
+                    RefundedTotalArs = existing.ApprovedTotalArs + remaining,
                     RequestedAmountArs = remaining,
                 };
             }
@@ -743,18 +732,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     };
                 }
 
-                if (afterClass == PlatformRefundOutcome.Failed)
-                {
-                    return new PlatformRefundResult
-                    {
-                        Outcome = PlatformRefundOutcome.Failed,
-                        RefundId = afterConflict.LatestRefundId,
-                        PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        ErrorCode = "partial-prior-refund",
-                        RefundedTotalArs = afterConflict.TotalArs,
-                        RequestedAmountArs = chargeAmount,
-                    };
-                }
             }
 
             _logger.LogWarning(

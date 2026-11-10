@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using ArggonStores.Application.Billing.Constancia;
+using ArggonStores.Shared.Billing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -23,8 +24,9 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
 {
     public const string PlatformSweepReason = "arrepentimiento-auto-refund";
     public const int DefaultBatchSize = 50;
+    public const string MeterName = ArrepentimientoRefundMeters.Name;
 
-    private static readonly Meter Meter = new("ArggonStores.Billing.ArrepentimientoRefund", "1.0.0");
+    private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> SucceededCounter = Meter.CreateCounter<long>("billing.arrep_refund.succeeded");
     private static readonly Counter<long> FailedCounter = Meter.CreateCounter<long>("billing.arrep_refund.failed");
     private static readonly Counter<long> UnknownCounter = Meter.CreateCounter<long>("billing.arrep_refund.unknown");
@@ -198,10 +200,11 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 attempt.MarkUnknown(result.ErrorCode, now);
                 await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 UnknownCounter.Add(1);
-                if (string.Equals(result.ErrorCode, "mp-list-refunds-unknown-status", StringComparison.Ordinal))
+                if (string.Equals(result.ErrorCode, "mp-list-refunds-unknown-status", StringComparison.Ordinal)
+                    || string.Equals(result.ErrorCode, "mp-list-refunds-malformed", StringComparison.Ordinal))
                 {
                     _logger.LogError(
-                        "Arrepentimiento refund unknown or missing MP status attempt={AttemptId} store={StoreId} error={ErrorCode} — left retryable, FailureCount unchanged",
+                        "Arrepentimiento refund unknown or malformed list-refunds outcome attempt={AttemptId} store={StoreId} error={ErrorCode} — left retryable, FailureCount unchanged",
                         attempt.Id,
                         attempt.StoreId,
                         result.ErrorCode);
