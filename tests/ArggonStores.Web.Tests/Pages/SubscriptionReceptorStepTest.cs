@@ -176,6 +176,92 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.Equal("true", cut.Find("[data-testid=subscription-payment-cta]").GetAttribute("aria-disabled"));
     }
 
+    private void SetStatus(string status)
+    {
+        _billing.Setup(b => b.GetStoreSubscriptionAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreSubscriptionDto
+            {
+                StoreId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+                Status = status,
+                PlanCode = "B0",
+                PlanDisplayName = "Emprendedor",
+                PlanAmountArs = 19999m,
+                TrialStartedAt = DateTime.UtcNow.AddDays(-5),
+                TrialEndsAt = DateTime.UtcNow.AddDays(25),
+            });
+    }
+
+    [Theory]
+    [InlineData("Trial")]
+    [InlineData("AwaitingPaymentMethod")]
+    public void PaymentLock_Incomplete_LocksTrialAndAwaitingPaymentMethod(string status)
+    {
+        SetStatus(status);
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile());
+        var cut = RenderPage();
+
+        var cta = cut.Find("[data-testid=subscription-payment-cta]");
+        Assert.Equal("true", cta.GetAttribute("aria-disabled"));
+        Assert.Null(cta.GetAttribute("href"));
+        Assert.NotEmpty(cut.FindAll("[data-testid=receptor-stepper]"));
+        Assert.Contains(ReceptorCopy.Step1, cut.Find("[data-testid=receptor-stepper]").TextContent);
+    }
+
+    [Theory]
+    [InlineData("Active")]
+    [InlineData("PastDue")]
+    [InlineData("ReadOnly")]
+    [InlineData("Suspended")]
+    public void PaymentLock_Incomplete_DoesNotLockActivePastDueReadOnlyOrSuspended(string status)
+    {
+        SetStatus(status);
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile());
+        var cut = RenderPage();
+
+        Assert.Empty(cut.FindAll("[data-testid=receptor-stepper]"));
+        var ctas = cut.FindAll("[data-testid=subscription-payment-cta]");
+        foreach (var cta in ctas)
+        {
+            Assert.Null(cta.GetAttribute("aria-disabled"));
+            Assert.Equal("/inventory/store-settings", cta.GetAttribute("href"));
+        }
+    }
+
+    [Fact]
+    public void PaymentLock_CompleteProfile_UnlocksTrial()
+    {
+        SetStatus("Trial");
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.CompleteProfile());
+        var cut = RenderPage();
+
+        var cta = cut.Find("[data-testid=subscription-payment-cta]");
+        Assert.Equal("/inventory/store-settings", cta.GetAttribute("href"));
+        Assert.Null(cta.GetAttribute("aria-disabled"));
+        Assert.Empty(cut.FindAll("[data-testid=receptor-stepper]"));
+    }
+
+    [Fact]
+    public void AC14_CanMutateCatalogFalse_CanUseBillingTrue_SectionEditable()
+    {
+        _access.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        _access.SetupGet(a => a.CanUseBilling).Returns(true);
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile());
+        var cut = RenderPage();
+        Assert.NotEmpty(cut.FindAll("[data-testid=receptor-save]"));
+        Assert.Empty(cut.FindAll("[data-testid=receptor-readonly-note]"));
+    }
+
+    [Fact]
+    public void AC17_ManagerWithoutCanUseBilling_ReadOnlyNoSave()
+    {
+        _access.SetupGet(a => a.CanUseBilling).Returns(false);
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.CompleteProfile());
+        var cut = RenderPage();
+        Assert.Empty(cut.FindAll("[data-testid=receptor-save]"));
+        Assert.Empty(cut.FindAll("[data-testid=receptor-edit]"));
+        Assert.Equal(ReceptorCopy.ReadOnlyNote, cut.Find("[data-testid=receptor-readonly-note]").TextContent.Trim());
+    }
+
     /// <summary>Text a reader hears: aria-hidden icon ligatures are excluded.</summary>
     private static string VisibleText(AngleSharp.Dom.IElement element)
     {

@@ -2,7 +2,7 @@ namespace ArggonStores.Application.Billing.Receptor;
 
 /// <summary>
 /// Persistence port for the receptor billing profile (columns on <c>Stores</c>) and the
-/// receptor re-queue of <c>SubscriptionInvoiceHooks</c>. Implemented in Infrastructure; every
+/// NeedsReceptor promotion of <c>SubscriptionInvoiceHooks</c>. Implemented in Infrastructure; every
 /// method runs under the caller's tenant scope (request <c>RunAs(storeId)</c>).
 /// </summary>
 public interface IReceptorProfileRepository
@@ -20,26 +20,33 @@ public interface IReceptorProfileRepository
         DateTime utcNow,
         CancellationToken cancellationToken = default);
 
-    /// <summary>True when ≥1 hook of the store is Failed with <c>RECEIVER_CUIT_MISSING</c> (not yet issued).</summary>
+    /// <summary>True when ≥1 hook of the store is <c>NeedsReceptor</c> (not yet issued).</summary>
     Task<bool> HasPendingReceptorFailureAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-    /// <summary>Failed <c>RECEIVER_CUIT_MISSING</c> hooks never touched by the receptor re-queue.</summary>
+    /// <summary>NeedsReceptor hooks for this store (promotable or already flagged for review).</summary>
     Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Failed → Pending (claimable now) and stamps <c>ReceptorRequeuedAt</c>, only if the hook is
-    /// still Failed/<c>RECEIVER_CUIT_MISSING</c> and was never re-queued. Returns false when another
-    /// request already handled it (idempotent).
+    /// Compare-and-swap: NeedsReceptor → Pending, only when <paramref name="storeId"/> matches,
+    /// the status is still NeedsReceptor, and the hook's ART CreatedAt is inside the services
+    /// CbteFch window. Requires exactly one row affected. Wrong-store / terminal / already
+    /// promoted / outside-window updates match nothing.
     /// </summary>
-    Task<bool> TryRequeueAsync(Guid hookId, DateTime utcNow, CancellationToken cancellationToken = default);
+    Task<bool> TryPromoteAsync(
+        Guid storeId,
+        Guid hookId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Keeps the hook Failed, switches its code to <paramref name="manualReviewCode"/> and stamps
-    /// <c>ReceptorRequeuedAt</c> (same once-only guard as <see cref="TryRequeueAsync"/>).
+    /// Compare-and-swap: stays NeedsReceptor, stamps the manual-review code and
+    /// <c>ReceptorRequeuedAt</c>, only when <paramref name="storeId"/> matches and the status is
+    /// still NeedsReceptor. Requires exactly one row affected.
     /// </summary>
     Task<bool> TryFlagManualReviewAsync(
+        Guid storeId,
         Guid hookId,
         string manualReviewCode,
         DateTime utcNow,

@@ -1725,6 +1725,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("CondicionIvaReceptorId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ReceiverName")
                         .IsRequired()
                         .HasMaxLength(256)

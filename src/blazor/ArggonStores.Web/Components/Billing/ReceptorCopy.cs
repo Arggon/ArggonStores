@@ -26,6 +26,7 @@ public static class ReceptorCopy
     public const string DniHelp = "Solo números. Podés escribirlo con o sin puntos.";                             // R-11d
     public const string NameLabel = "Nombre o razón social";                                                      // R-11e
     public const string NameHelp = "Tal como figura en ARCA.";                                                    // R-11f
+    public const string CuitOrDniLabel = "CUIT o DNI";                                                              // R-11g
     public const string StepLocked = "Primero completá tus datos para la factura. Después conectás el medio de pago."; // R-12
     public const string Step1 = "Paso 1 de 2 · Datos para tu factura";                                            // R-12a
     public const string Step2 = "Paso 2 de 2 · Medio de pago";                                                    // R-12a
@@ -77,7 +78,7 @@ public static class ReceptorCopy
     public static IReadOnlyList<string> All { get; } =
     [
         Heading, Lead, Loading, LoadError, Retry, Empty, Prefilled, Saving, Saved, ConditionLegend, DniOptionHelp,
-        DocTypeLabel, CuitLabel, CuitHelp, DniLabel, DniHelp, NameLabel, NameHelp, StepLocked, Step1, Step2,
+        DocTypeLabel, CuitLabel, CuitHelp, DniLabel, DniHelp, NameLabel, NameHelp, CuitOrDniLabel, StepLocked, Step1, Step2,
         StepUnlocked, FailedTitle, FailedBody, FailedBodyAlt, FailedCta, SavedAfterFailure, SavedAfterFailureAlt,
         LayoutBanner, LayoutBannerCta, Edit, Cancel, Save, ConditionRequired, CuitRequired, CuitInvalid, DniRequired,
         NameRequired, NameTooLong, SaveError, Conflict, Reload, ReadOnlyNote, ReadOnlyEmpty, StoreDetailsHelperLead,

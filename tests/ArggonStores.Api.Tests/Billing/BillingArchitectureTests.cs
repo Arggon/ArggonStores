@@ -175,4 +175,42 @@ public class BillingArchitectureTests
         Assert.DoesNotContain("volumeOverride", ifaceText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("SetTestVolumeOverride", ifaceText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void IReceptorConditionSource_LivesInApplication_AndBillingDoesNotReferenceWsfeAdapters()
+    {
+        var source = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "Receptor", "ReceptorConditionSource.cs");
+        Assert.True(File.Exists(source), source);
+        Assert.Contains("interface IReceptorConditionSource", File.ReadAllText(source), StringComparison.Ordinal);
+        Assert.Contains("class ConfigSeedReceptorConditionSource", File.ReadAllText(source), StringComparison.Ordinal);
+
+        var billingDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing");
+        var forbidden = new[]
+        {
+            "using ArggonStores.Infrastructure",
+            "ArggonStores.Infrastructure.Billing.Invoicing",
+            "FakePlatformWsfeGateway",
+            "IPlatformWsfeGateway",
+            "WsaaLogin",
+        };
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(billingDir, "*.cs", SearchOption.AllDirectories))
+        {
+            foreach (var line in File.ReadLines(file))
+            {
+                var trimmed = line.TrimStart();
+                if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("///", StringComparison.Ordinal))
+                    continue;
+                foreach (var token in forbidden)
+                {
+                    if (line.Contains(token, StringComparison.Ordinal))
+                        violations.Add($"{Path.GetFileName(file)}: {token}");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "Application.Billing must not bypass IReceptorConditionSource or reference WSFE adapters:\n  - " +
+            string.Join("\n  - ", violations));
+    }
 }

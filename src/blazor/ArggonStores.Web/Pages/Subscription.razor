@@ -488,7 +488,9 @@
     private RenderFragment RenderStateActions() => __builder =>
     {
         var s = _sub!.Status;
-        if (s is "Trial" or "AwaitingPaymentMethod" or "PastDue" or "ReadOnly" or "Suspended")
+        // Payment lock is Trial / AwaitingPaymentMethod only (M2/F2). Active, PastDue,
+        // ReadOnly, Suspended, Cancelled and any other status are not blocked by the receptor step.
+        if (s is "Trial" or "AwaitingPaymentMethod")
         {
             var paymentLocked = !Receptor.IsComplete;
             if (paymentLocked || _receptorStepUnlocked)
@@ -496,7 +498,7 @@
                 @* SPEC D2 / §2 B: trial → paid is two steps; payment stays locked until the receptor is saved. *@
                 <ol class="flex flex-wrap gap-2 text-sm min-w-0" data-testid="receptor-stepper">
                     <li class="inline-flex items-center gap-1 rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-primary-fixed text-on-primary-fixed font-semibold" : "bg-surface-container-high text-on-surface-variant")"
-                        aria-current="@(paymentLocked ? "true" : null)">
+                        aria-current="@(paymentLocked ? "step" : null)">
                         @if (!paymentLocked)
                         {
                             <span class="material-symbols-outlined text-[1rem]" aria-hidden="true">check_circle</span>
@@ -504,7 +506,7 @@
                         @ReceptorCopy.Step1
                     </li>
                     <li class="inline-flex items-center rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-surface-container-high text-on-surface-variant" : "bg-primary-fixed text-on-primary-fixed font-semibold")"
-                        aria-current="@(paymentLocked ? null : "true")">
+                        aria-current="@(paymentLocked ? null : "step")">
                         @ReceptorCopy.Step2
                     </li>
                 </ol>
@@ -534,13 +536,38 @@
                         Conectar Mercado Pago y continuar
                     </a>
                 }
-                @if (s is "AwaitingPaymentMethod" or "ReadOnly" or "Suspended" or "PastDue")
+                @if (s is "AwaitingPaymentMethod")
                 {
                     <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
                             disabled title="Exportación: endpoint pendiente">
                         Exportar datos de mi tienda
                     </button>
                 }
+            </div>
+            @if (s == "AwaitingPaymentMethod" && _sub.AccessMode != "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Días 0–7 con acceso completo después del trial. Desde el día 7: solo lectura. Desde el día 14: Suspendida. Sin cobro automático.
+                </p>
+            }
+            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5).
+                </p>
+            }
+        }
+        else if (s is "PastDue" or "ReadOnly" or "Suspended")
+        {
+            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
+                <a href="/inventory/store-settings" data-testid="subscription-payment-cta"
+                   class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium [overflow-wrap:anywhere]">
+                    Conectar Mercado Pago y continuar
+                </a>
+                <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
+                        disabled title="Exportación: endpoint pendiente">
+                    Exportar datos de mi tienda
+                </button>
             </div>
             @if (s == "ReadOnly")
             {
@@ -552,18 +579,6 @@
             {
                 <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
                     La tienda no está visible para compradores. Seguís pudiendo iniciar sesión y exportar. Conservamos la cuenta 90 días desde la suspensión; aviso ≥7 días antes del borrado.
-                </p>
-            }
-            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode != "BillingOnly")
-            {
-                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                    Días 0–7 con acceso completo después del trial. Desde el día 7: solo lectura. Desde el día 14: Suspendida. Sin cobro automático.
-                </p>
-            }
-            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
-            {
-                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5).
                 </p>
             }
         }

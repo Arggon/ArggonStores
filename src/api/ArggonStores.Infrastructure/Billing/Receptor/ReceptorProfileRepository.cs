@@ -1,4 +1,3 @@
-using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -7,10 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ArggonStores.Infrastructure.Billing.Receptor;
 
 /// <summary>
-/// PostgreSQL persistence for the #974 receptor profile (<c>Stores.Receptor*</c> columns) and the
-/// once-only receptor re-queue on <c>SubscriptionInvoiceHooks</c>. Every write is a single
-/// conditional UPDATE, so concurrent saves are safe: the version check and the
-/// "never re-queued" guard run inside the database.
+/// PostgreSQL persistence for the #974 receptor profile (<c>Stores.Receptor*</c> columns) and
+/// NeedsReceptor promotion on <c>SubscriptionInvoiceHooks</c>. Every write is a single
+/// conditional UPDATE, so concurrent saves are safe: the version check and the promotion
+/// compare-and-swap (Id + StoreId + Status + CbteFch window) run inside the database.
 /// </summary>
 public sealed class ReceptorProfileRepository : IReceptorProfileRepository
 {
@@ -79,8 +78,7 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
             .AsNoTracking()
             .AnyAsync(
                 h => h.StoreId == storeId
-                     && h.Status == SubscriptionInvoiceHookStatus.Failed
-                     && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
+                     && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor,
                 cancellationToken);
 
     public async Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(
@@ -89,28 +87,44 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
         await _db.SubscriptionInvoiceHooks
             .AsNoTracking()
             .Where(h => h.StoreId == storeId
-                        && h.Status == SubscriptionInvoiceHookStatus.Failed
-                        && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing
-                        && h.ReceptorRequeuedAt == null)
+                        && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor)
             .OrderBy(h => h.CreatedAt)
             .Select(h => new ReceptorRequeueCandidate(h.Id, h.CreatedAt))
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> TryRequeueAsync(Guid hookId, DateTime utcNow, CancellationToken cancellationToken = default)
+    public async Task<bool> TryPromoteAsync(
+        Guid storeId,
+        Guid hookId,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
     {
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        // Pending + UpdatedAt = now → claimable on the next sweep (UpdatedAt is the claim lease).
-        var rows = await RequeueGuard(hookId)
-            .ExecuteUpdateAsync(set => set
-                    .SetProperty(h => h.Status, SubscriptionInvoiceHookStatus.Pending)
-                    .SetProperty(h => h.LastErrorCode, (string?)null)
-                    .SetProperty(h => h.ReceptorRequeuedAt, now)
-                    .SetProperty(h => h.UpdatedAt, now),
-                cancellationToken);
+        var windowDays = PlatformCbteFchWindow.ServiceWindowDays;
+        var pending = (int)SubscriptionInvoiceHookStatus.Pending;
+        var needsReceptor = (int)SubscriptionInvoiceHookStatus.NeedsReceptor;
+        // ART calendar dates, same basis as PlatformCbteFchWindow.ToIssueDate / the auto-issue path.
+        // StoreId is required in the WHERE (Security P3 / Architect H2) even under RunAs(storeId).
+        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            UPDATE "SubscriptionInvoiceHooks"
+            SET "Status" = {pending},
+                "LastErrorCode" = NULL,
+                "ReceptorRequeuedAt" = {now},
+                "UpdatedAt" = {now}
+            WHERE "Id" = {hookId}
+              AND "StoreId" = {storeId}
+              AND "Status" = {needsReceptor}
+              AND ABS(
+                    ("CreatedAt" AT TIME ZONE 'America/Argentina/Buenos_Aires')::date
+                    - ({now} AT TIME ZONE 'America/Argentina/Buenos_Aires')::date
+                  ) <= {windowDays}
+            """,
+            cancellationToken);
         return rows == 1;
     }
 
     public async Task<bool> TryFlagManualReviewAsync(
+        Guid storeId,
         Guid hookId,
         string manualReviewCode,
         DateTime utcNow,
@@ -118,19 +132,18 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(manualReviewCode);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        var rows = await RequeueGuard(hookId)
-            .ExecuteUpdateAsync(set => set
-                    .SetProperty(h => h.LastErrorCode, manualReviewCode)
-                    .SetProperty(h => h.ReceptorRequeuedAt, now)
-                    .SetProperty(h => h.UpdatedAt, now),
-                cancellationToken);
+        var needsReceptor = (int)SubscriptionInvoiceHookStatus.NeedsReceptor;
+        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            UPDATE "SubscriptionInvoiceHooks"
+            SET "LastErrorCode" = {manualReviewCode},
+                "ReceptorRequeuedAt" = {now},
+                "UpdatedAt" = {now}
+            WHERE "Id" = {hookId}
+              AND "StoreId" = {storeId}
+              AND "Status" = {needsReceptor}
+            """,
+            cancellationToken);
         return rows == 1;
     }
-
-    private IQueryable<Domain.Entities.SubscriptionInvoiceHook> RequeueGuard(Guid hookId) =>
-        _db.SubscriptionInvoiceHooks.Where(h =>
-            h.Id == hookId
-            && h.Status == SubscriptionInvoiceHookStatus.Failed
-            && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing
-            && h.ReceptorRequeuedAt == null);
 }

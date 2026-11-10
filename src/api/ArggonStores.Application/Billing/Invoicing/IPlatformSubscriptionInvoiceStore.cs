@@ -64,6 +64,15 @@ public interface IPlatformSubscriptionInvoiceStore
     Task AddAttemptAsync(
         PlatformSubscriptionInvoiceAttempt attempt,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Latest Authorized <c>CbteFch</c> for the same PtoVta and CbteTipo from our stored platform
+    /// invoices (AFIP error 10016). Cross-tenant: the platform issuer's numbering is shared.
+    /// </summary>
+    Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        int ptoVta,
+        int cbteTipo,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Receiver snapshot + billing-cycle dates needed to build the Factura C.</summary>

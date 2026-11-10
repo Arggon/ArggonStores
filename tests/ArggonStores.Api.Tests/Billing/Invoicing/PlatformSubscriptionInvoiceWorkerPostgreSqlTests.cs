@@ -3,6 +3,7 @@ using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Billing.Receptor;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Billing.Sandbox;
 using ArggonStores.Tests.Common;
@@ -139,7 +140,7 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         {
             var hook = await db.SubscriptionInvoiceHooks.AsNoTracking()
                 .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
-            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+            Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, hook.Status);
             Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, hook.LastErrorCode);
             Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hook.Id));
         }
@@ -152,7 +153,15 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         await using (var db = _fixture.CreateContext())
         {
             await db.Database.ExecuteSqlRawAsync(
-                "UPDATE \"Stores\" SET \"ReceptorConditionKey\" = NULL, \"ReceptorDocNro\" = NULL, \"ReceptorName\" = NULL WHERE \"Id\" = {0}",
+                """
+                UPDATE "Stores"
+                SET "ReceptorConditionKey" = NULL,
+                    "ReceptorCondicionIvaId" = NULL,
+                    "ReceptorDocTipo" = NULL,
+                    "ReceptorDocNro" = NULL,
+                    "ReceptorName" = NULL
+                WHERE "Id" = {0}
+                """,
                 StoreId);
         }
         _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.ManualComprobantesEnLinea));
@@ -166,9 +175,58 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         {
             var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking()
                 .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
-            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+            Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, hook.Status);
             Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, hook.LastErrorCode);
         }
+    }
+
+    [Fact]
+    public async Task NeedsReceptor_AfterPromote_SweepIssuesFacturaC()
+    {
+        await using (var db = _fixture.CreateContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                UPDATE "Stores"
+                SET "ReceptorConditionKey" = NULL,
+                    "ReceptorCondicionIvaId" = NULL,
+                    "ReceptorDocTipo" = NULL,
+                    "ReceptorDocNro" = NULL,
+                    "ReceptorName" = NULL
+                WHERE "Id" = {0}
+                """,
+                StoreId);
+        }
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+
+        await SweepAsync();
+
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+        Guid hookId;
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using (var verify = _fixture.CreateContext(tenant))
+        using (tenant.RunAs(StoreId, "test-verify-needs-receptor"))
+        {
+            var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, hook.Status);
+            hookId = hook.Id;
+            Assert.False(await verify.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hook.Id));
+        }
+
+        await SetReceptorProfileAsync("Monotributo", 91, 80, "20111111112", "974d Store SA");
+        await using (var db = _fixture.CreateContext())
+        {
+            var repo = new ReceptorProfileRepository(db);
+            Assert.True(await repo.TryPromoteAsync(StoreId, hookId, Now));
+        }
+
+        await SweepAsync();
+
+        Assert.Equal(1, _gateway.RequestCaeCalls);
+        var (issued, invoice, _) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, issued.Status);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
     }
 
     private async Task SetReceptorProfileAsync(string key, int id, int docTipo, string docNro, string name)

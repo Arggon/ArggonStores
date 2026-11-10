@@ -157,10 +157,10 @@ public class BillingReceptorApiPostgreSqlTests
     }
 
     [Fact]
-    public async Task ValidSave_InWindowRequeuedOnce_OutOfWindowManualReview_Idempotent()
+    public async Task ValidSave_InWindowPromoted_OutOfWindowFlagged_SecondSavePromotesAgain()
     {
-        var inside = await SeedFailedHookAsync("pay-974f-in", DateTime.UtcNow.AddDays(-2));
-        var outside = await SeedFailedHookAsync("pay-974f-out", DateTime.UtcNow.AddDays(-40));
+        var inside = await SeedNeedsReceptorHookAsync("pay-974f-in", DateTime.UtcNow.AddDays(-2));
+        var outside = await SeedNeedsReceptorHookAsync("pay-974f-out", DateTime.UtcNow.AddDays(-40));
         using var client = Client(NewFactory(seed: true));
         var before = await client.GetFromJsonAsync<ReceptorProfileDto>("/api/billing/receptor");
         Assert.True(before!.HasPendingReceptorFailure);
@@ -169,31 +169,33 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var saved = await put.Content.ReadFromJsonAsync<ReceptorProfileDto>();
         Assert.True(saved!.ReceptorRequeueEnabled);
-        Assert.False(saved.HasPendingReceptorFailure);
+        // The outside-window hook stays NeedsReceptor, so fail-closed remains true.
+        Assert.True(saved.HasPendingReceptorFailure);
 
-        var requeued = await LoadHookAsync(inside);
-        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, requeued.Status);
-        Assert.Null(requeued.LastErrorCode);
-        Assert.NotNull(requeued.ReceptorRequeuedAt);
-        Assert.True(requeued.UpdatedAt <= DateTime.UtcNow.AddSeconds(5)); // claimable now
+        var promoted = await LoadHookAsync(inside);
+        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, promoted.Status);
+        Assert.Null(promoted.LastErrorCode);
+        Assert.NotNull(promoted.ReceptorRequeuedAt);
+        Assert.True(promoted.UpdatedAt <= DateTime.UtcNow.AddSeconds(5));
 
         var flagged = await LoadHookAsync(outside);
-        Assert.Equal(SubscriptionInvoiceHookStatus.Failed, flagged.Status);
+        Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, flagged.Status);
         Assert.Equal(ReceptorProfileService.ManualReviewErrorCode, flagged.LastErrorCode);
+        Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, flagged.LastErrorCode);
         Assert.NotNull(flagged.ReceptorRequeuedAt);
 
-        // Worker fails it again for the receptor → a second save never re-queues it (once per hook).
+        // Promotion is repeatable: a later NeedsReceptor (not Failed) is promoted again.
         await using (var db = _fixture.CreateContext())
         {
             await db.Database.ExecuteSqlRawAsync(
-                "UPDATE \"SubscriptionInvoiceHooks\" SET \"Status\" = 2, \"LastErrorCode\" = 'RECEIVER_CUIT_MISSING' WHERE \"Id\" = {0}",
+                "UPDATE \"SubscriptionInvoiceHooks\" SET \"Status\" = 3, \"LastErrorCode\" = 'RECEIVER_CUIT_MISSING' WHERE \"Id\" = {0}",
                 inside);
         }
         var second = await client.PutAsJsonAsync("/api/billing/receptor", DniBody(version: 1));
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         var again = await LoadHookAsync(inside);
-        Assert.Equal(SubscriptionInvoiceHookStatus.Failed, again.Status);
-        Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, again.LastErrorCode);
+        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, again.Status);
+        Assert.Null(again.LastErrorCode);
     }
 
     private WebApplicationFactory<Program> NewFactory(bool seed, bool subscriptionsEnabled = true)
@@ -235,12 +237,13 @@ public class BillingReceptorApiPostgreSqlTests
             .ToDictionary(p => p.Name, p => p.Value.Clone(), StringComparer.Ordinal);
     }
 
-    private async Task<Guid> SeedFailedHookAsync(string paymentId, DateTime createdAtUtc)
+    private async Task<Guid> SeedNeedsReceptorHookAsync(string paymentId, DateTime createdAtUtc, Guid? storeId = null)
     {
+        var sid = storeId ?? StoreId;
         await using var db = _fixture.CreateContext();
-        var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == StoreId).Select(s => s.Id).SingleAsync();
-        var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscriptionId, paymentId, 19999m, createdAtUtc);
-        hook.MarkFailed(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, createdAtUtc);
+        var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == sid).Select(s => s.Id).SingleAsync();
+        var hook = SubscriptionInvoiceHook.CreatePending(sid, subscriptionId, paymentId, 19999m, createdAtUtc);
+        hook.MarkNeedsReceptor(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, createdAtUtc);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
         return hook.Id;

@@ -29,6 +29,10 @@ public sealed class ReceptorBillingClient(IApiClient api) : IReceptorBillingClie
         {
             return new ReceptorSaveOutcome(ReceptorSaveStatus.Conflict);
         }
+        catch (ApiException ex) when (ex.StatusCode == 403)
+        {
+            return new ReceptorSaveOutcome(ReceptorSaveStatus.Forbidden);
+        }
         catch (ApiException ex) when (ex.StatusCode == 400)
         {
             var errors = ParseFieldErrors(ex.ResponseBody);

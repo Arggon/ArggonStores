@@ -435,4 +435,18 @@ public class ReceptorBillingSectionTest : BunitContext
         var dni = cut.Find("#receptor-condition-ConsumidorFinal");
         Assert.Equal(ReceptorCopy.DniOptionHelp, cut.Find("#" + dni.GetAttribute("aria-describedby")).TextContent.Trim());
     }
+
+    [Fact]
+    public async Task AC12_FocusFirstEmptyField_DocNroThenName()
+    {
+        Empty();
+        var cut = RenderSection();
+        // Default condition is Consumidor final, so the first empty field is the document number.
+        await cut.InvokeAsync(cut.Instance.FocusFirstEmptyField);
+        cut.WaitForAssertion(() => Assert.Equal(RefId(cut.Find("#receptor-doc-nro")), LastFocusedRefId()));
+
+        cut.Find("#receptor-doc-nro").Input("12345678");
+        await cut.InvokeAsync(cut.Instance.FocusFirstEmptyField);
+        cut.WaitForAssertion(() => Assert.Equal(RefId(cut.Find("#receptor-name")), LastFocusedRefId()));
+    }
 }

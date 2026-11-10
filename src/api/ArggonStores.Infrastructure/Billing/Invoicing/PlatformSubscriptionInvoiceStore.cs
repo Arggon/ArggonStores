@@ -187,6 +187,31 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             cancellationToken);
     }
 
+    public async Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        int ptoVta,
+        int cbteTipo,
+        CancellationToken cancellationToken = default)
+    {
+        // Raw SQL on purpose: the platform issuer's PtoVta/CbteTipo sequence is shared across
+        // stores (WSFEv1 10016). This is the same cross-tenant pattern as the outbox claim query;
+        // it does not use IgnoreQueryFilters (allowlist stays empty).
+        var authorized = (int)PlatformSubscriptionInvoiceStatus.Authorized;
+        var dates = await _db.Database
+            .SqlQuery<DateOnly>(
+                $"""
+                SELECT i."CbteFch" AS "Value"
+                FROM "PlatformSubscriptionInvoices" i
+                WHERE i."Status" = {authorized}
+                  AND i."PtoVta" = {ptoVta}
+                  AND i."CbteTipo" = {cbteTipo}
+                  AND i."CbteFch" IS NOT NULL
+                ORDER BY i."CbteFch" DESC
+                LIMIT 1
+                """)
+            .ToListAsync(cancellationToken);
+        return dates.Count == 0 ? null : dates[0];
+    }
+
     private async Task<PlatformSubscriptionInvoice> LoadAsync(
         Guid invoiceId,
         CancellationToken cancellationToken) =>

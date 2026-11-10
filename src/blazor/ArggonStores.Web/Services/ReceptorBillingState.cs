@@ -3,9 +3,26 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public sealed class ReceptorBillingState(IReceptorBillingClient client) : IReceptorBillingState
+/// <summary>
+/// Scoped holder of the receptor profile. In WASM, Scoped lives for the app lifetime, so this
+/// instance is reset when <see cref="IAuthState"/> changes store or authentication (B1).
+/// </summary>
+public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
 {
+    private readonly IReceptorBillingClient _client;
+    private readonly IAuthState _auth;
     private Task? _profileLoad;
+    private string? _boundStoreId;
+    private bool _boundAuthenticated;
+
+    public ReceptorBillingState(IReceptorBillingClient client, IAuthState auth)
+    {
+        _client = client;
+        _auth = auth;
+        _boundStoreId = auth.StoreId;
+        _boundAuthenticated = auth.IsAuthenticated;
+        _auth.OnChange += OnAuthChanged;
+    }
 
     public ReceptorLoadStatus? ProfileStatus { get; private set; }
     public ReceptorProfileDto? Profile { get; private set; }
@@ -25,6 +42,7 @@ public sealed class ReceptorBillingState(IReceptorBillingClient client) : IRecep
 
     public Task EnsureProfileAsync(CancellationToken ct = default)
     {
+        ResetIfAuthScopeChanged();
         if (ProfileStatus is not null && ProfileStatus != ReceptorLoadStatus.Error)
             return Task.CompletedTask;
         return _profileLoad ??= LoadProfileCoreAsync(ct);
@@ -32,19 +50,21 @@ public sealed class ReceptorBillingState(IReceptorBillingClient client) : IRecep
 
     public Task ReloadProfileAsync(CancellationToken ct = default)
     {
+        ResetIfAuthScopeChanged();
         _profileLoad = LoadProfileCoreAsync(ct);
         return _profileLoad;
     }
 
     public async Task LoadOptionsAsync(CancellationToken ct = default)
     {
+        ResetIfAuthScopeChanged();
         if (OptionsLoading)
             return;
         OptionsLoading = true;
         Notify();
         try
         {
-            var result = await client.GetOptionsAsync(ct);
+            var result = await _client.GetOptionsAsync(ct);
             OptionsStatus = result.Status;
             Options = result.Value;
         }
@@ -57,8 +77,9 @@ public sealed class ReceptorBillingState(IReceptorBillingClient client) : IRecep
 
     public async Task<ReceptorSaveOutcome> SaveAsync(UpdateReceptorProfileRequest request, CancellationToken ct = default)
     {
+        ResetIfAuthScopeChanged();
         var hadFailure = HasPendingFailure || SavedAfterFailure;
-        var outcome = await client.SaveAsync(request, ct);
+        var outcome = await _client.SaveAsync(request, ct);
         if (outcome is { Status: ReceptorSaveStatus.Ok, Profile: { } saved })
         {
             Profile = saved;
@@ -69,13 +90,52 @@ public sealed class ReceptorBillingState(IReceptorBillingClient client) : IRecep
         return outcome;
     }
 
+    public void Dispose()
+    {
+        _auth.OnChange -= OnAuthChanged;
+    }
+
+    private void OnAuthChanged()
+    {
+        if (!AuthScopeChanged())
+            return;
+        ClearCachedState();
+        Notify();
+    }
+
+    private void ResetIfAuthScopeChanged()
+    {
+        if (!AuthScopeChanged())
+            return;
+        ClearCachedState();
+        Notify();
+    }
+
+    private bool AuthScopeChanged() =>
+        _auth.IsAuthenticated != _boundAuthenticated
+        || !string.Equals(_auth.StoreId, _boundStoreId, StringComparison.Ordinal);
+
+    private void ClearCachedState()
+    {
+        _profileLoad = null;
+        ProfileStatus = null;
+        Profile = null;
+        ProfileLoading = false;
+        OptionsStatus = null;
+        Options = null;
+        OptionsLoading = false;
+        SavedAfterFailure = false;
+        _boundStoreId = _auth.StoreId;
+        _boundAuthenticated = _auth.IsAuthenticated;
+    }
+
     private async Task LoadProfileCoreAsync(CancellationToken ct)
     {
         ProfileLoading = true;
         Notify();
         try
         {
-            var result = await client.GetProfileAsync(ct);
+            var result = await _client.GetProfileAsync(ct);
             ProfileStatus = result.Status;
             Profile = result.Value;
         }

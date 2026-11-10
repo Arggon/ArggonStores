@@ -152,8 +152,8 @@
 
     private bool IsDni => string.Equals(SelectedDocLabel, ReceptorCopy.DniLabel, StringComparison.Ordinal);
 
-    private int DniMin => Receptor.Options?.Dni.MinDigits ?? 7;
-    private int DniMax => Receptor.Options?.Dni.MaxDigits ?? 8;
+    private int DniMin => Receptor.Options?.Dni.MinDigits ?? ReceptorDocRules.DefaultDniMinDigits;
+    private int DniMax => Receptor.Options?.Dni.MaxDigits ?? ReceptorDocRules.DefaultDniMaxDigits;
 
     private bool SavedConditionNotOffered =>
         OptionsReady && Receptor.Profile?.Condition is { } saved && !Offered.Any(o => string.Equals(o.Key, saved, StringComparison.Ordinal));
@@ -348,12 +348,12 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
                 <Input @ref="_docInput"
-                       Label="@(IsDni ? ReceptorCopy.DniLabel : ReceptorCopy.CuitLabel)"
+                       Label="@(SelectedDocLabel is null ? ReceptorCopy.CuitOrDniLabel : IsDni ? ReceptorCopy.DniLabel : ReceptorCopy.CuitLabel)"
                        Value="@_docNro"
                        ValueChanged="OnDocNroChanged"
                        OnBlur="OnDocNroBlur"
                        Error="@_errors.GetValueOrDefault(FieldDocNro)"
-                       Help="@(IsDni ? ReceptorCopy.DniHelp : ReceptorCopy.CuitHelp)"
+                       Help="@(SelectedDocLabel is null ? null : IsDni ? ReceptorCopy.DniHelp : ReceptorCopy.CuitHelp)"
                        HelpId="receptor-doc-nro-help"
                        Required="true"
                        Disabled="@_saving"
@@ -587,6 +587,10 @@
                 case ReceptorSaveStatus.Conflict:
                     _formError = ReceptorCopy.Conflict;
                     _conflict = true;
+                    _pendingFocus = "save";
+                    break;
+                case ReceptorSaveStatus.Forbidden:
+                    _formError = ReceptorCopy.ReadOnlyNote;
                     _pendingFocus = "save";
                     break;
                 default:

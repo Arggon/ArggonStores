@@ -344,7 +344,7 @@ public class ReceptorProfileServiceTests
     public async Task InvalidSave_NeverRequeues()
     {
         var (service, repo, _) = NewHarness();
-        repo.AddFailedHook(Now.AddDays(-1));
+        repo.AddNeedsReceptorHook(Now.AddDays(-1));
 
         Assert.IsType<ReceptorSaveResult.Invalid>(await service.SaveAsync(StoreId, new UpdateReceptorProfileRequest
         {
@@ -358,29 +358,68 @@ public class ReceptorProfileServiceTests
     }
 
     [Fact]
-    public async Task ValidSave_InWindowRequeuedOnce_OutOfWindowFlaggedForManualReview()
+    public async Task ValidSave_InWindowPromoted_OutOfWindowFlagged_SecondSavePromotesAgain()
     {
-        // AC-24: this build includes the re-queue → the API reports receptorRequeueEnabled=true.
+        // Promotion is repeatable while the hook is still NeedsReceptor and inside the window.
         var (service, repo, _) = NewHarness();
-        var inside = repo.AddFailedHook(Now.AddDays(-3));
-        var outside = repo.AddFailedHook(Now.AddDays(-40));
+        var inside = repo.AddNeedsReceptorHook(Now.AddDays(-3));
+        var outside = repo.AddNeedsReceptorHook(Now.AddDays(-40));
 
         var ok = Assert.IsType<ReceptorSaveResult.Ok>(await service.SaveAsync(StoreId, Dni()));
 
         Assert.True(ok.Profile.ReceptorRequeueEnabled);
         Assert.Equal("Pending", repo.Hooks[inside].Status);
         Assert.Null(repo.Hooks[inside].Code);
-        Assert.Equal("Failed", repo.Hooks[outside].Status);
+        Assert.Equal("NeedsReceptor", repo.Hooks[outside].Status);
         Assert.Equal(ReceptorProfileService.ManualReviewErrorCode, repo.Hooks[outside].Code);
-        Assert.False(ok.Profile.HasPendingReceptorFailure);
+        Assert.True(ok.Profile.HasPendingReceptorFailure); // outside hook is still parked
 
-        // The worker fails the requeued hook again (e.g. key withdrawn): a second save must NOT
-        // re-queue it again — once per hook.
-        repo.Hooks[inside] = repo.Hooks[inside] with { Status = "Failed", Code = PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing };
+        // The worker finds the profile incomplete again and parks NeedsReceptor: a later save
+        // must promote the in-window hook again (not a one-shot).
+        repo.Hooks[inside] = repo.Hooks[inside] with
+        {
+            Status = "NeedsReceptor",
+            Code = PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
+        };
         Assert.IsType<ReceptorSaveResult.Ok>(await service.SaveAsync(StoreId, Dni(version: 1)));
-        Assert.Equal("Failed", repo.Hooks[inside].Status);
-        Assert.Equal(1, repo.RequeueCalls);
-        Assert.Equal(1, repo.ManualReviewCalls);
+        Assert.Equal("Pending", repo.Hooks[inside].Status);
+        Assert.Equal(2, repo.RequeueCalls);
+        Assert.Equal(2, repo.ManualReviewCalls); // outside hook is flagged again (still NeedsReceptor)
+    }
+
+    [Fact]
+    public void CbteFchWindow_UsesArtDate_UtcMidnightEdge()
+    {
+        // 2026-11-10 02:30 UTC is still 2026-11-09 23:30 ART. The issue date and the window
+        // must use ART, not the UTC calendar date (Legal C1 / board leaf task-1260-cbtefch-art-date).
+        var createdUtc = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
+        var nowUtc = new DateTime(2026, 11, 20, 3, 30, 0, DateTimeKind.Utc);
+        Assert.Equal(new DateOnly(2026, 11, 9), PlatformCbteFchWindow.ToIssueDate(createdUtc));
+        Assert.NotEqual(DateOnly.FromDateTime(createdUtc), PlatformCbteFchWindow.ToIssueDate(createdUtc));
+        // 2026-11-20 03:30 UTC is 2026-11-20 00:30 ART. 9 Nov ART → 20 Nov ART is 11 days, outside ±10.
+        Assert.False(PlatformCbteFchWindow.IsWithin(PlatformFacturaCMoney.ConceptoServicios, createdUtc, nowUtc));
+        // UTC date would have been 10 Nov → 20 Nov = 10 days, incorrectly inside.
+        Assert.True(PlatformFacturaCBusinessDate.IsWithinServiceWindow(DateOnly.FromDateTime(createdUtc), nowUtc, 10));
+    }
+
+    [Fact]
+    public void ResolveIssueDate_BumpsToLastAuthorized_WhenInsideWindow_ElseNull()
+    {
+        var hookCreated = new DateTime(2026, 11, 10, 15, 0, 0, DateTimeKind.Utc); // 10 Nov ART
+        var now = new DateTime(2026, 11, 18, 15, 0, 0, DateTimeKind.Utc);
+        var lastAuth = new DateOnly(2026, 11, 12);
+        Assert.Equal(lastAuth, PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, now));
+
+        var lastAuthTooOld = new DateOnly(2026, 11, 1);
+        // max(10 Nov, 1 Nov) = 10 Nov, and 10→18 is 8 days, inside. Still 10 Nov.
+        Assert.Equal(new DateOnly(2026, 11, 10), PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuthTooOld, now));
+
+        var nowLate = new DateTime(2026, 11, 22, 15, 0, 0, DateTimeKind.Utc);
+        // max(10 Nov, 12 Nov) = 12 Nov; 12→22 is 10 days, inside.
+        Assert.Equal(lastAuth, PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, nowLate));
+        var nowTooLate = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
+        // 12→23 is 11 days, park.
+        Assert.Null(PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, nowTooLate));
     }
 
     [Fact]
@@ -424,6 +463,8 @@ public class ReceptorProfileServiceTests
             ],
         }).Succeeded);
         Assert.False(validator.Validate(null, new BillingReceptorOptions { ExentoDocTipo = 99 }).Succeeded);
+        Assert.False(validator.Validate(null, new BillingReceptorOptions { ExentoDocTipo = 86 }).Succeeded);
+        Assert.False(validator.Validate(null, new BillingReceptorOptions { ExentoDocTipo = 87 }).Succeeded);
         Assert.False(validator.Validate(null, new BillingReceptorOptions { SupportedConditions = ["NoResponsable"] }).Succeeded);
     }
 
@@ -446,7 +487,7 @@ public class ReceptorProfileServiceTests
         public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 
-    internal sealed record FakeHook(DateTime CreatedAt, string Status, string? Code, DateTime? RequeuedAt);
+    internal sealed record FakeHook(DateTime CreatedAt, string Status, string? Code, DateTime? RequeuedAt, Guid StoreId);
 
     /// <summary>Mirrors the SQL guards of <c>ReceptorProfileRepository</c> (version check, once-only re-queue).</summary>
     internal sealed class FakeReceptorRepository : IReceptorProfileRepository
@@ -459,10 +500,13 @@ public class ReceptorProfileServiceTests
         public int RequeueCalls { get; private set; }
         public int ManualReviewCalls { get; private set; }
 
-        public Guid AddFailedHook(DateTime createdAt)
+        public Guid StoreId { get; set; } = ReceptorProfileServiceTests.StoreId;
+        public Guid OtherStoreId { get; } = Guid.NewGuid();
+
+        public Guid AddNeedsReceptorHook(DateTime createdAt, Guid? storeId = null)
         {
             var id = Guid.NewGuid();
-            Hooks[id] = new FakeHook(createdAt, "Failed", PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, null);
+            Hooks[id] = new FakeHook(createdAt, "NeedsReceptor", PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, null, storeId ?? StoreId);
             return id;
         }
 
@@ -487,40 +531,39 @@ public class ReceptorProfileServiceTests
         }
 
         public Task<bool> HasPendingReceptorFailureAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Hooks.Values.Any(h => h.Status == "Failed"
-                && h.Code == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing));
+            Task.FromResult(Hooks.Values.Any(h => h.StoreId == storeId && h.Status == "NeedsReceptor"));
 
         public Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(Guid storeId, CancellationToken cancellationToken = default)
         {
             RequeueListCalls++;
             IReadOnlyList<ReceptorRequeueCandidate> list = Hooks
-                .Where(h => IsCandidate(h.Value))
+                .Where(h => h.Value.StoreId == storeId && h.Value.Status == "NeedsReceptor")
                 .Select(h => new ReceptorRequeueCandidate(h.Key, h.Value.CreatedAt))
                 .ToList();
             return Task.FromResult(list);
         }
 
-        public Task<bool> TryRequeueAsync(Guid hookId, DateTime utcNow, CancellationToken cancellationToken = default)
+        public Task<bool> TryPromoteAsync(Guid storeId, Guid hookId, DateTime utcNow, CancellationToken cancellationToken = default)
         {
-            if (!IsCandidate(Hooks[hookId]))
+            if (!Hooks.TryGetValue(hookId, out var hook)
+                || hook.StoreId != storeId
+                || hook.Status != "NeedsReceptor"
+                || !PlatformCbteFchWindow.IsWithin(PlatformFacturaCMoney.ConceptoServicios, hook.CreatedAt, utcNow))
                 return Task.FromResult(false);
             RequeueCalls++;
-            Hooks[hookId] = Hooks[hookId] with { Status = "Pending", Code = null, RequeuedAt = utcNow };
+            Hooks[hookId] = hook with { Status = "Pending", Code = null, RequeuedAt = utcNow };
             return Task.FromResult(true);
         }
 
-        public Task<bool> TryFlagManualReviewAsync(Guid hookId, string manualReviewCode, DateTime utcNow, CancellationToken cancellationToken = default)
+        public Task<bool> TryFlagManualReviewAsync(Guid storeId, Guid hookId, string manualReviewCode, DateTime utcNow, CancellationToken cancellationToken = default)
         {
-            if (!IsCandidate(Hooks[hookId]))
+            if (!Hooks.TryGetValue(hookId, out var hook)
+                || hook.StoreId != storeId
+                || hook.Status != "NeedsReceptor")
                 return Task.FromResult(false);
             ManualReviewCalls++;
-            Hooks[hookId] = Hooks[hookId] with { Code = manualReviewCode, RequeuedAt = utcNow };
+            Hooks[hookId] = hook with { Code = manualReviewCode, RequeuedAt = utcNow };
             return Task.FromResult(true);
         }
-
-        private static bool IsCandidate(FakeHook h) =>
-            h.Status == "Failed"
-            && h.Code == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing
-            && h.RequeuedAt is null;
     }
 }

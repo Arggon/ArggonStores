@@ -21,8 +21,9 @@ public sealed class BillingReceptorOptionsValidator : IValidateOptions<BillingRe
             failures.Add("Billing:Receptor:Dni requires 1 <= MinDigits <= MaxDigits <= 11.");
         }
 
-        if (!ReceptorDocRules.IsSupportedDocTipo(options.ExentoDocTipo))
-            failures.Add("Billing:Receptor:ExentoDocTipo must be 80, 86, 87 or 96.");
+        // Keep Exento on CUIT (80) until the contador answers Q3/Q4. 86/87 (CUIL/CDI) stay off.
+        if (options.ExentoDocTipo != ReceptorDocRules.DocTipoCuit)
+            failures.Add("Billing:Receptor:ExentoDocTipo must be 80 (CUIT) until the contador answers Q3/Q4.");
 
         if (options.DefaultCondition is { Length: > 0 } def && !ReceptorDocRules.IsKnownKey(def))
             failures.Add($"Billing:Receptor:DefaultCondition '{def}' is not a known receptor condition.");

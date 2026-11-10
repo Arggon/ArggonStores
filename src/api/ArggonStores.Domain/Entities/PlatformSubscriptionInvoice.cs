@@ -30,6 +30,8 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public string ReceiverDocNro { get; private set; } = string.Empty;
     public string ReceiverName { get; private set; } = string.Empty;
     public string ReceiverIvaCondition { get; private set; } = string.Empty;
+    /// <summary>ARCA CondicionIVAReceptorId snapshotted at park/issue (manual Comprobantes en línea + automated).</summary>
+    public int? CondicionIvaReceptorId { get; private set; }
     public int? CbteTipo { get; private set; }
     public int? PtoVta { get; private set; }
     public long? CbteNro { get; private set; }
@@ -133,6 +135,14 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
             RetainUntil = retainUntil,
             CreditedAmountArs = 0m,
         };
+    }
+
+    /// <summary>Persists the numeric ARCA receptor IVA condition so ops can pick it in Comprobantes en línea.</summary>
+    public void SnapshotReceptorConditionId(int condicionIvaReceptorId)
+    {
+        if (condicionIvaReceptorId <= 0)
+            throw new DomainValidationException("CondicionIvaReceptorId must be positive.");
+        CondicionIvaReceptorId = condicionIvaReceptorId;
     }
 
     /// <summary>Allocate / persist ARCA number before FECAESolicitar (design-974 §5.1).</summary>

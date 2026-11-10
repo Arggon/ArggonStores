@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Shared.Billing;
 using ArggonStores.Shared.Store;
@@ -35,10 +36,10 @@ public abstract record ReceptorSaveResult
 public sealed class ReceptorProfileService : IReceptorProfileService
 {
     /// <summary>
-    /// Code for invoices the re-queue refuses to re-send because their <c>CbteFch</c> is outside the
-    /// ARCA window — the same code PR #1260's worker gate uses, so ops sees one manual-review queue.
+    /// Alias of <see cref="PlatformCbteFchWindow.ErrorOutsideCbteFchWindow"/> so existing tests
+    /// and logs keep a single name. #1260 should switch to the window type's constant.
     /// </summary>
-    public const string ManualReviewErrorCode = "OUTSIDE_CBTEFCH_WINDOW";
+    public const string ManualReviewErrorCode = PlatformCbteFchWindow.ErrorOutsideCbteFchWindow;
 
     internal const string ConditionMissingMessage = "Elegí tu condición frente al IVA.";
     internal const string ConditionNotOfferedMessage =
@@ -56,6 +57,11 @@ public sealed class ReceptorProfileService : IReceptorProfileService
     private readonly IOptionsMonitor<BillingReceptorOptions> _options;
     private readonly TimeProvider _time;
     private readonly ILogger<ReceptorProfileService> _logger;
+
+    public const string MeterName = "ArggonStores.Billing.Receptor";
+    private static readonly Meter Meter = new(MeterName, "1.0.0");
+    private static readonly Counter<long> RequeueFailedCounter =
+        Meter.CreateCounter<long>("billing.receptor.requeue_failed");
 
     public ReceptorProfileService(
         IReceptorProfileRepository repository,
@@ -192,7 +198,7 @@ public sealed class ReceptorProfileService : IReceptorProfileService
             option.Key,
             saved);
 
-        await RequeueFailedInvoicesAsync(storeId, now, cancellationToken);
+        await PromoteNeedsReceptorHooksAsync(storeId, now, cancellationToken);
 
         return new ReceptorSaveResult.Ok(await GetProfileAsync(storeId, cancellationToken));
     }
@@ -204,32 +210,30 @@ public sealed class ReceptorProfileService : IReceptorProfileService
     public const bool RequeueShipped = true;
 
     /// <summary>
-    /// SPEC §8.3 (Q8): once per hook, idempotent. Inside the services <c>CbteFch</c> window → back to
-    /// Pending for the worker; outside → stays Failed, flagged for manual review, never re-sent.
-    /// The save already committed, so a failure here is logged and retried on the next save.
+    /// After a committed complete save: CAS-promote each NeedsReceptor hook that is still inside
+    /// the services CbteFch window (repeatable). Outside the window the hook stays NeedsReceptor
+    /// with the shared <see cref="ManualReviewErrorCode"/> marker. A throw after the profile
+    /// commit is logged and metered; the next save retries.
     /// </summary>
-    private async Task RequeueFailedInvoicesAsync(Guid storeId, DateTime now, CancellationToken cancellationToken)
+    private async Task PromoteNeedsReceptorHooksAsync(Guid storeId, DateTime now, CancellationToken cancellationToken)
     {
         try
         {
             var candidates = await _repository.ListRequeueCandidatesAsync(storeId, cancellationToken);
             foreach (var candidate in candidates)
             {
-                if (PlatformCbteFchWindow.IsWithin(PlatformFacturaCMoney.ConceptoServicios, candidate.CreatedAtUtc, now))
+                if (await _repository.TryPromoteAsync(storeId, candidate.HookId, now, cancellationToken))
                 {
-                    if (await _repository.TryRequeueAsync(candidate.HookId, now, cancellationToken))
-                    {
-                        _logger.LogInformation(
-                            "Receptor re-queue: hook {HookId} (store {StoreId}) back to Pending after receptor save",
-                            candidate.HookId,
-                            storeId);
-                    }
+                    _logger.LogInformation(
+                        "Receptor promote: hook {HookId} (store {StoreId}) NeedsReceptor → Pending after receptor save",
+                        candidate.HookId,
+                        storeId);
                 }
                 else if (await _repository.TryFlagManualReviewAsync(
-                             candidate.HookId, ManualReviewErrorCode, now, cancellationToken))
+                             storeId, candidate.HookId, ManualReviewErrorCode, now, cancellationToken))
                 {
                     _logger.LogWarning(
-                        "Receptor re-queue: hook {HookId} (store {StoreId}) is outside the CbteFch window; flagged {Code} for manual review",
+                        "Receptor promote: hook {HookId} (store {StoreId}) is outside the CbteFch window; flagged {Code} for manual review",
                         candidate.HookId,
                         storeId,
                         ManualReviewErrorCode);
@@ -238,7 +242,8 @@ public sealed class ReceptorProfileService : IReceptorProfileService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Receptor re-queue failed for store {StoreId}; the next save retries", storeId);
+            RequeueFailedCounter.Add(1);
+            _logger.LogError(ex, "Receptor promote failed for store {StoreId}; the next save retries", storeId);
         }
     }
 

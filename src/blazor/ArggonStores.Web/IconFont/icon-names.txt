@@ -102,6 +102,7 @@ shopping_bag
 shopping_basket
 shopping_cart
 start
+step
 store
 storefront
 switch

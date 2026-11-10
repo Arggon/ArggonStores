@@ -38,6 +38,7 @@ public enum ReceptorSaveStatus
     Invalid,
     Conflict,
     Error,
+    Forbidden,
 }
 
 /// <summary>Result of a PUT. <see cref="FieldErrors"/> is keyed by the server field keys (<see cref="ReceptorProfileErrorFields"/>).</summary>
