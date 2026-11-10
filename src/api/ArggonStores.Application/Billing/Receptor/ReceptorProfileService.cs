@@ -110,7 +110,7 @@ public sealed class ReceptorProfileService : IReceptorProfileService
             DefaultCondition = DefaultIfOffered(catalog, options),
             Version = profile?.Version ?? 0,
             HasPendingReceptorFailure = hasFailure,
-            ReceptorRequeueEnabled = options.RequeueEnabled,
+            ReceptorRequeueEnabled = RequeueShipped,
         };
 
         if (profile?.ConditionKey is { Length: > 0 } key)
@@ -192,11 +192,16 @@ public sealed class ReceptorProfileService : IReceptorProfileService
             option.Key,
             saved);
 
-        if (options.RequeueEnabled)
-            await RequeueFailedInvoicesAsync(storeId, now, cancellationToken);
+        await RequeueFailedInvoicesAsync(storeId, now, cancellationToken);
 
         return new ReceptorSaveResult.Ok(await GetProfileAsync(storeId, cancellationToken));
     }
+
+    /// <summary>
+    /// This build includes the §8.3 re-queue, so the profile reports <c>receptorRequeueEnabled=true</c>
+    /// (SPEC AC-24: "the flag is true only in builds that include it"). Not configuration.
+    /// </summary>
+    public const bool RequeueShipped = true;
 
     /// <summary>
     /// SPEC §8.3 (Q8): once per hook, idempotent. Inside the services <c>CbteFch</c> window → back to

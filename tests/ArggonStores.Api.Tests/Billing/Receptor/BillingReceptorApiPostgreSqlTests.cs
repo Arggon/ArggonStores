@@ -93,7 +93,7 @@ public class BillingReceptorApiPostgreSqlTests
 
         var profile = await client.GetFromJsonAsync<ReceptorProfileDto>("/api/billing/receptor");
         Assert.False(profile!.IsComplete);
-        Assert.False(profile.ReceptorRequeueEnabled);
+        Assert.True(profile.ReceptorRequeueEnabled);
     }
 
     [Fact]
@@ -157,30 +157,13 @@ public class BillingReceptorApiPostgreSqlTests
     }
 
     [Fact]
-    public async Task RequeueOff_FailedHookStays_FailureReported()
-    {
-        var hookId = await SeedFailedHookAsync("pay-974f-off", DateTime.UtcNow.AddDays(-1));
-        using var client = Client(NewFactory(seed: true));
-
-        var before = await client.GetFromJsonAsync<ReceptorProfileDto>("/api/billing/receptor");
-        Assert.True(before!.HasPendingReceptorFailure);
-
-        var put = await client.PutAsJsonAsync("/api/billing/receptor", DniBody());
-        var saved = await put.Content.ReadFromJsonAsync<ReceptorProfileDto>();
-        Assert.False(saved!.ReceptorRequeueEnabled);
-        Assert.True(saved.HasPendingReceptorFailure);
-
-        var hook = await LoadHookAsync(hookId);
-        Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
-        Assert.Null(hook.ReceptorRequeuedAt);
-    }
-
-    [Fact]
-    public async Task RequeueOn_InWindowOnce_OutOfWindowManualReview_Idempotent()
+    public async Task ValidSave_InWindowRequeuedOnce_OutOfWindowManualReview_Idempotent()
     {
         var inside = await SeedFailedHookAsync("pay-974f-in", DateTime.UtcNow.AddDays(-2));
         var outside = await SeedFailedHookAsync("pay-974f-out", DateTime.UtcNow.AddDays(-40));
-        using var client = Client(NewFactory(seed: true, requeue: true));
+        using var client = Client(NewFactory(seed: true));
+        var before = await client.GetFromJsonAsync<ReceptorProfileDto>("/api/billing/receptor");
+        Assert.True(before!.HasPendingReceptorFailure);
 
         var put = await client.PutAsJsonAsync("/api/billing/receptor", DniBody());
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -213,12 +196,11 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, again.LastErrorCode);
     }
 
-    private WebApplicationFactory<Program> NewFactory(bool seed, bool requeue = false, bool subscriptionsEnabled = true)
+    private WebApplicationFactory<Program> NewFactory(bool seed, bool subscriptionsEnabled = true)
     {
         var config = new Dictionary<string, string?>
         {
             ["Billing:SubscriptionsEnabled"] = subscriptionsEnabled ? "true" : "false",
-            ["Billing:Receptor:RequeueEnabled"] = requeue ? "true" : "false",
         };
         if (seed)
         {

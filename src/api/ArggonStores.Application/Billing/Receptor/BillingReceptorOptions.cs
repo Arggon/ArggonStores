@@ -47,15 +47,6 @@ public sealed class BillingReceptorOptions
     /// </summary>
     public int ExentoDocTipo { get; set; } = ReceptorDocRules.DocTipoCuit;
 
-    /// <summary>
-    /// When false (default), saving a complete profile does <b>not</b> re-queue invoices that
-    /// failed with <c>RECEIVER_CUIT_MISSING</c>, and the API reports
-    /// <c>receptorRequeueEnabled=false</c> so Web shows the no-promise copy (SPEC AC-24).
-    /// When true, the first complete save re-queues each such invoice once (idempotent per hook)
-    /// inside the <c>CbteFch</c> window and flags out-of-window ones for manual review.
-    /// </summary>
-    public bool RequeueEnabled { get; set; }
-
     public IReadOnlyList<string> EffectiveSupportedConditions =>
         SupportedConditions is { Length: > 0 } configured ? configured : DefaultSupportedConditions;
 }

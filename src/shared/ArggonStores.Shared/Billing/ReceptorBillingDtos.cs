@@ -62,9 +62,9 @@ public sealed class ReceptorProfileDto
     public bool HasPendingReceptorFailure { get; set; }
 
     /// <summary>
-    /// True only when the server re-queues failed invoices after a valid save
-    /// (<c>Billing:Receptor:RequeueEnabled</c>). Web switches R-15/R-16 vs the -alt copy on this
-    /// field only (AC-24).
+    /// True only in API builds that include the once-only re-queue after a valid save (SPEC §8.3).
+    /// It is a capability report, not a feature gate. Web switches R-15/R-16 vs the -alt copy on
+    /// this field only (AC-24); a missing field means false.
     /// </summary>
     public bool ReceptorRequeueEnabled { get; set; }
 }

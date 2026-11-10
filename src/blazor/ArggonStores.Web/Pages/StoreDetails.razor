@@ -77,6 +77,9 @@
                     Se imprimen en el ticket solo si los completás. El ticket del POS no es una factura:
                     la factura electrónica (CAE) o el controlador fiscal se emiten por separado.
                 </p>
+                <p class="text-xs text-on-surface-variant mb-3 [overflow-wrap:anywhere]" data-testid="store-fiscal-receptor-hint">
+                    @ReceptorCopy.StoreDetailsHelperLead<a href="@ReceptorCopy.SectionHref" class="font-semibold text-primary underline underline-offset-2">@ReceptorCopy.StoreDetailsHelperLink</a>.
+                </p>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Input Disabled="@(!CanMutateCatalog)" Label="CUIT (11 dígitos)"
                            Value="@cuit"

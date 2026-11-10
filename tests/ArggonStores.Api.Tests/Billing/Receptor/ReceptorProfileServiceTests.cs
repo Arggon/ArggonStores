@@ -78,7 +78,6 @@ public class ReceptorProfileServiceTests
     {
         var defaults = new BillingReceptorOptions();
         Assert.Empty(defaults.ConditionSeed);
-        Assert.False(defaults.RequeueEnabled);
         Assert.Equal(ReceptorDocRules.ConsumidorFinal, defaults.DefaultCondition);
         Assert.Equal(7, defaults.Dni.MinDigits);
         Assert.Equal(8, defaults.Dni.MaxDigits);
@@ -342,23 +341,27 @@ public class ReceptorProfileServiceTests
     }
 
     [Fact]
-    public async Task RequeueFlagOff_SaveDoesNotTouchHooks_AndReportsFlagFalse()
+    public async Task InvalidSave_NeverRequeues()
     {
-        // AC-24: copy switches only when the re-queue exists; flag OFF by default.
         var (service, repo, _) = NewHarness();
         repo.AddFailedHook(Now.AddDays(-1));
 
-        var ok = Assert.IsType<ReceptorSaveResult.Ok>(await service.SaveAsync(StoreId, Dni()));
+        Assert.IsType<ReceptorSaveResult.Invalid>(await service.SaveAsync(StoreId, new UpdateReceptorProfileRequest
+        {
+            Condition = ReceptorDocRules.ConsumidorFinal,
+            DocNro = "12",
+            Name = "Ana",
+        }));
 
-        Assert.False(ok.Profile.ReceptorRequeueEnabled);
-        Assert.True(ok.Profile.HasPendingReceptorFailure);
         Assert.Equal(0, repo.RequeueListCalls);
+        Assert.Equal(0, repo.RequeueCalls);
     }
 
     [Fact]
-    public async Task RequeueOn_InWindowRequeuedOnce_OutOfWindowFlaggedForManualReview()
+    public async Task ValidSave_InWindowRequeuedOnce_OutOfWindowFlaggedForManualReview()
     {
-        var (service, repo, _) = NewHarness(o => o.RequeueEnabled = true);
+        // AC-24: this build includes the re-queue → the API reports receptorRequeueEnabled=true.
+        var (service, repo, _) = NewHarness();
         var inside = repo.AddFailedHook(Now.AddDays(-3));
         var outside = repo.AddFailedHook(Now.AddDays(-40));
 
