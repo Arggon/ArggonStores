@@ -18,7 +18,49 @@ covers moving the public origin to `https://arggonstores.com` without breaking C
 the preapproval origin check all read the whole `Cors:AllowedOrigins` array.
 
 **Unset `PUBLIC_ORIGIN` = unchanged behavior:** pos-origin stays the SWA default origin, no
-extra CORS origin is passed, and the published `api` template is identical to before.
+extra CORS origin is passed, the published `api` template is identical to before (verified by
+diffing a local `aspire publish` of `dev` and this branch), no apex gate runs and the SPA's
+canonical-host meta stays empty (redirect off).
+
+Not changed by `PUBLIC_ORIGIN`: the MercadoPago OAuth **callback** (`MERCADOPAGO_REDIRECT_URI`,
+an API URL). An explicit value is passed through untouched; empty keeps the API-FQDN default
+(harness-tested). Moving the callback to `api.arggonstores.com` is step 2.
+
+### Canonical host redirect (SWA default host → public origin)
+Browser storage is per origin, so two live hosts would split sessions, carts and guest order
+tokens. With `PUBLIC_ORIGIN` set, the same deploy turns on a client-side redirect:
+
+- `wwwroot/index.html` ships `<meta name="arggon-canonical-origin" content="" data-redirect-from="" />`
+  (empty = off) and loads `js/canonical-host.js` synchronously, first in `<head>`, before
+  Blazor boots (an external file because the CSP has no `'unsafe-inline'`).
+- deploy-prod.sh runs `scripts/deploy/set-canonical-origin.sh` on the published wwwroot: it
+  fills the meta with `PUBLIC_ORIGIN` and the exact SWA default host, fails unless the empty
+  placeholder is there exactly once, and deletes `index.html.br/.gz` (stale pre-compressed copies).
+  The value is in the HTML itself: no fetch, no race.
+- The script calls `location.replace(PUBLIC_ORIGIN + path + query + hash)` only when
+  `location.hostname` equals that exact host. localhost, the apex itself and SWA preview
+  environments (`lively-rock-0b3899b0f-<n>.7.azurestaticapps.net`, `<name>-<env>.<region>...`)
+  never match, so they never redirect. `staticwebapp.config.json` can't do this (SWA routes
+  can't match on host).
+- Deploy smoke: the SWA host serves the filled meta and the apex serves the SPA.
+
+**Pre-deploy gate (fails closed).** With `PUBLIC_ORIGIN` set, deploy-prod.sh first requires
+`https://$PUBLIC_ORIGIN/` to answer **200 over a certificate curl verifies** with the SPA root
+(`<div id="app">`), before migrations or anything else (also in `DRY_RUN`). Otherwise the deploy
+stops: redirecting the SWA host, MP returns and OAuth returns to a host without a valid cert
+would strand users.
+
+**One-time effect of the switch (announce it):** everything the SPA keeps in the SWA origin's
+`localStorage` stays behind on the old host:
+- staff/POS sessions and customer-account sessions: everyone logs in again once on the apex;
+- carts in progress;
+- guest order tokens (`order_token_<orderId>`). A buyer whose MercadoPago return lands after the
+  switch (their preference still has the SWA `back_url`; the redirect keeps path + query) gets
+  the neutral **"No encontramos este pedido"** view (`StorefrontOrderNotFound`, from
+  `Storefront.razor.cs` when no saved token resolves the order) with links to the store and to
+  **Mis pedidos** (`/account/orders`, needs a customer login). The payment itself is not
+  affected: the MP webhook updates the order server-side and the seller sees it as usual. A pure
+  guest has no self-service view of that order afterwards; the seller confirms it.
 
 Validation: `PUBLIC_ORIGIN` must be `https://host[:port]` (no path, query, user info or
 trailing slash; it is lowercased); anything else fails the deploy before migrations run. The
@@ -33,16 +75,24 @@ custom-domain DNS.
 2. Add the SWA custom domain `arggonstores.com` + DNS and wait for **Ready** (cert issued).
    The apex now serves the SPA but its API calls are still CORS-blocked; it isn't announced
    yet, and the SWA URL keeps working fully.
-3. Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). From this
-   revision the API allows both origins, and MP return pages / OAuth return go to the apex,
-   which already serves (step 2). Don't set `PUBLIC_ORIGIN` before step 2 is Ready, or MP
-   buyers would be sent back to a host that doesn't resolve yet.
-4. Smoke from the apex (login, catalog, a checkout), then announce.
-5. Keep the SWA origin allowed until the apex has been stable for 1–2 weeks.
+3. **Gate before the deploy (manual + automatic):** `https://arggonstores.com/` answers 200 in a
+   browser with a valid certificate (no warning). The deploy re-checks this and fails closed.
+4. Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). This one deploy
+   ships the API origins (both allowed), MP returns / OAuth return on the apex AND the SWA-host
+   redirect. Don't set `PUBLIC_ORIGIN` before step 2 is Ready.
+5. Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
+   apex with the same path), then announce, including the one-time re-login.
+6. Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
+   already in flight, MP returns on old preferences).
 
 Rollback: remove `PUBLIC_ORIGIN` from the variable group and redeploy (or reactivate the
-previous `api` revision); the SWA default host never stops working.
+previous `api` revision and redeploy the SPA); the SWA default host never stops serving, and an
+SPA deploy without `PUBLIC_ORIGIN` ships the empty meta (redirect off). Sessions made on the apex
+are lost again on the way back.
 
-Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side),
+Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
+`set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),
+`tests/ArggonStores.Web.Tests/IndexHtmlCanonicalHostTest.cs` (placeholder off by default, script
+first and synchronous),
 `tests/ArggonStores.E2E.Tests/AppHostPublishCorsOriginsTests.cs` (published bicep) and
 `MercadoPagoOAuthStateTests` (two allowed origins at runtime).

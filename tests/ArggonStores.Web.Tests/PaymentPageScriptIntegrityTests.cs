@@ -20,6 +20,7 @@ public class PaymentPageScriptIntegrityTests
     /// </summary>
     private static readonly string[] AuthorizedIndexScriptPaths =
     [
+        "js/canonical-host.js",
         "js/iconFont.js",
         "_framework/blazor.webassembly.js",
         "js/scrollHeader.js",
