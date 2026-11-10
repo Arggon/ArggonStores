@@ -381,7 +381,6 @@ A rollback past this migration is **app-only** (keep the migration and roll back
 
 This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the receptor flags stay off until separately signed.
 
-<<<<<<< HEAD
 ## #1291 step 1: non-app EXECUTE on the DEFINER helpers (M57)
 
 `20261110140000_RevokeNonAppDefinerExecute1291` (D3, last in W4, Day C) runs as the migrator, which owns the 10 SECURITY DEFINER helpers and is the `defaclrole`. Root cause: the D1 owner transfer (2026-10-27) set `ALTER DEFAULT PRIVILEGES FOR ROLE <migrator> IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO <api login>`, so every function the migrator created, the helpers included, got a direct EXECUTE entry for the API login.
@@ -404,10 +403,9 @@ SELECT defaclrole::regrole, defaclnamespace::regnamespace, defaclobjtype, defacl
 SELECT p.oid::regprocedure, has_function_privilege('<api login>', p.oid, 'EXECUTE') AS api_exec
 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef ORDER BY 1;
 ```
-=======
+
 ## Export marker after M57 and before PR-B (#1293)
 
 After M57 plus #1291 step 3, and before PR-B, every Suspended or Cancelled store's merchant export hits `42501` when writing `purge_state_mark_export_completed`. Nothing gets marked, so nothing gets purged (fail-safe). The ops signal is the `retention.export_mark.failed` meter plus the Error-log alert.
 
 A Manager who exports in that window needs a re-export after PR-B, or an ops/DEFINER path, before any purge. The alert on the meter and the Error log is how ops sees the window. A pre-flag-on check of suspended stores with an export audit but no marker is a follow-up, not this change.
->>>>>>> origin/dev
