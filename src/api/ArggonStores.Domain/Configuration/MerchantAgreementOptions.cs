@@ -48,6 +48,13 @@ public sealed class MerchantAgreementOptions
     /// change, and Gonzalo's OK relayed by Agent Lead. Never edit the existing draft seeds and
     /// never commit <c>true</c>. Runbook: <c>docs/runbooks/merchant-agreement-published-gate.md</c>.
     /// </para>
+    /// <para>
+    /// Accepted values: <c>true</c> or <c>false</c> (any case). <b>Absent means closed</b>
+    /// (<c>false</c>). An <b>empty</b> value is not the same as absent: it, like <c>1</c>,
+    /// <c>yes</c> or any other non-boolean, fails host startup (ValidateOnStart in
+    /// <c>MerchantAgreementOptionsRegistration</c>) so the revision never serves traffic.
+    /// To close the gate, remove the setting or set it to <c>false</c>; never set it to empty.
+    /// </para>
     /// </summary>
     public bool Published { get; set; }
 

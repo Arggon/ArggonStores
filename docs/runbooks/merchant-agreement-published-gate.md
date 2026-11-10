@@ -10,7 +10,7 @@ Source: Legal on #1299 (conditions 1, 2 and 4, and M1), leaf
 | Config key | `MerchantAgreement:Published` |
 | Env var (api Container App) | `MerchantAgreement__Published` |
 | Default | `false` (key absent = closed) |
-| Type | bool. Only `true` opens it; anything else must be treated as a mistake and removed. |
+| Type | bool: `true` or `false`, any case. **Absent means closed.** An empty value is not absent: it, like `1`, `yes` or any other non-bool, fails the API at startup (`ValidateOnStart`, Security P2-1), so that revision never takes traffic. To close, remove the setting or set `false`; never set it to empty. |
 | Replaced key | `MerchantAgreement:SelfSignupEnabled` (from #1299). It is **no longer read**: setting it opens nothing. |
 | Code | `MerchantAgreementOptions.Published` (`src/api/ArggonStores.Domain/Configuration/MerchantAgreementOptions.cs`) |
 
@@ -31,8 +31,10 @@ gate: the server refuses on its own.
 
 Standing rules while the versions are drafts: no re-accept UI, and no acceptance of a draft
 through any endpoint. Never commit `true` in any `appsettings*.json`, `infra/`, `aspire/`,
-`azure-pipelines*.yml` or `scripts/deploy/` file. `SelfSignupGateConfigTests` pins the shipped
-`appsettings*.json` files and the deploy-side files it scans.
+`azure-pipelines*.yml`, `scripts/`, `.github/` or `launchSettings.json` file.
+`SelfSignupGateConfigTests` fails the build if one of those files mentions the key (any case, `:`
+or `__` form, or the legacy `SelfSignupEnabled` name), or if a shipped `appsettings*.json` sets it
+to anything but `false`.
 
 ## Who flips it, and the approval chain
 
@@ -64,7 +66,7 @@ Before:
 
 Flip:
 - [ ] Set `MerchantAgreement__Published=true` on the api Container App (new revision).
-- [ ] The revision starts healthy.
+- [ ] The revision starts healthy (an empty or non-bool value would fail startup).
 
 After, both paths:
 - [ ] **Signup:** `GET /api/stores/agreement-versions` returns `"selfSignupOpen": true`, and
@@ -79,7 +81,7 @@ After, both paths:
 
 Read-only. Nothing here writes data.
 
-1. `MerchantAgreement__Published` is **absent or `false`** on the api Container App, and
+1. `MerchantAgreement__Published` is **absent or exactly `false`** on the api Container App (match the name case-insensitively; config keys ignore case), and
    `MerchantAgreement__SelfSignupEnabled` is absent (it is ignored anyway).
 2. `GET /api/stores/agreement-versions?locale=es-AR` returns `"selfSignupOpen": false` (a JSON
    bool).

@@ -133,7 +133,12 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     [Theory]
     [InlineData(null, false)]
     [InlineData("false", false)]
+    [InlineData("False", false)]
+    [InlineData("FALSE", false)]
     [InlineData("true", true)]
+    [InlineData("True", true)]
+    [InlineData("TRUE", true)]
+    [InlineData(" true ", true)]
     public async Task AgreementVersions_ReportsSelfSignupOpen_FromTheGate(string? configValue, bool expected)
     {
         await _fixture.ResetDatabaseAsync();
@@ -193,12 +198,138 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         Assert.False(versions!.SelfSignupOpen);
         Assert.Equal(before, await CountRowsAsync(factory));
     }
+
+    /// <summary>
+    /// Security P2-1: a present-but-non-boolean value (empty is NOT absent) must stop the host
+    /// at startup, never serve 500s on every store / public-store / storefront request. The error
+    /// names the key and does not echo the configured value or any other config.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("1")]
+    [InlineData("0")]
+    [InlineData("yes")]
+    [InlineData("on")]
+    [InlineData("\"true\"")]
+    [InlineData(MalformedSentinel)]
+    public void Startup_MalformedPublished_FailsStartup_WithClearKeyOnlyError(string configValue)
+    {
+        using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue });
+
+        var thrown = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var validation = FindOptionsValidationException(thrown);
+        Assert.NotNull(validation);
+        Assert.Equal(typeof(ArggonStores.Domain.Configuration.MerchantAgreementOptions), validation!.OptionsType);
+        var message = validation.Message;
+        Assert.Contains("MerchantAgreement:Published", message);
+        Assert.Contains("MerchantAgreement__Published", message);
+        Assert.Contains("not the same as absent", message);
+        Assert.DoesNotContain(MalformedSentinel, message);
+        Assert.DoesNotContain("Failed to convert", message);
+        Assert.DoesNotContain(_fixture.ConnectionString, message);
+        Assert.DoesNotContain("SuperSecret", message);
+    }
+
+    private const string MalformedSentinel = "garbage-Sentinel-7f3a";
+
+    private static Microsoft.Extensions.Options.OptionsValidationException? FindOptionsValidationException(Exception? ex)
+    {
+        while (ex is not null)
+        {
+            if (ex is Microsoft.Extensions.Options.OptionsValidationException ove)
+                return ove;
+            if (ex is AggregateException agg)
+            {
+                foreach (var inner in agg.InnerExceptions)
+                {
+                    var found = FindOptionsValidationException(inner);
+                    if (found is not null)
+                        return found;
+                }
+                return null;
+            }
+            ex = ex.InnerException;
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// Unit-level pins for <see cref="ArggonStores.Api.Options.MerchantAgreementOptionsRegistration"/>
+/// (Security P2-1): the bool is validated at startup (ValidateOnStart), absent binds to false.
+/// </summary>
+public class MerchantAgreementOptionsRegistrationTests
+{
+    private static ServiceProvider BuildProvider(string? published, bool present = true)
+    {
+        var values = new Dictionary<string, string?> { ["MerchantAgreement:TermsVersion"] = "t-1" };
+        if (present)
+            values["MerchantAgreement:Published"] = published;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.AddMerchantAgreementOptions(services, configuration);
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public void Absent_BindsClosed_AndPassesStartupValidation()
+    {
+        using var provider = BuildProvider(null, present: false);
+
+        provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ArggonStores.Domain.Configuration.MerchantAgreementOptions>>().Value;
+
+        Assert.False(options.Published);
+        Assert.Equal("t-1", options.TermsVersion);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("TRUE", true)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    [InlineData("FALSE", false)]
+    [InlineData("False", false)]
+    public void BooleanValues_AnyCase_Bind(string value, bool expected)
+    {
+        using var provider = BuildProvider(value);
+
+        provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
+
+        Assert.Equal(expected, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ArggonStores.Domain.Configuration.MerchantAgreementOptions>>().Value.Published);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1")]
+    [InlineData("yes")]
+    [InlineData("garbage-Sentinel-7f3a")]
+    public void MalformedValues_FailStartupValidation_NamingOnlyTheKey(string value)
+    {
+        using var provider = BuildProvider(value);
+
+        var ex = Assert.ThrowsAny<Exception>(
+            () => provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate());
+
+        var validation = ex as Microsoft.Extensions.Options.OptionsValidationException
+            ?? (ex as AggregateException)?.InnerExceptions.OfType<Microsoft.Extensions.Options.OptionsValidationException>().FirstOrDefault();
+        Assert.NotNull(validation);
+        Assert.Equal(
+            ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.InvalidPublishedMessage,
+            Assert.Single(validation!.Failures));
+        Assert.DoesNotContain("garbage", validation.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("t-1", validation.Message);
+    }
 }
 
 /// <summary>
 /// Committed config never opens the gate: prod (and every other shipped environment file)
-/// leaves <c>MerchantAgreement:Published</c> off, and no IaC / AppHost sets it (nor the legacy
-/// <c>SelfSignupEnabled</c> key).
+/// leaves <c>MerchantAgreement:Published</c> off, and no IaC, AppHost, script, pipeline,
+/// workflow or launchSettings file sets it, nor the legacy <c>SelfSignupEnabled</c> key (Security P3-2).
 /// </summary>
 public class SelfSignupGateConfigTests
 {
@@ -221,28 +352,101 @@ public class SelfSignupGateConfigTests
             .AddJsonFile(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", fileName), optional: false)
             .Build();
 
-        Assert.False(config.GetValue<bool>("MerchantAgreement:Published"));
+        // Absent (closed) or exactly false. Empty or malformed would fail startup (P2-1); true opens the gate.
+        var raw = config["MerchantAgreement:Published"];
+        Assert.True(
+            raw is null || (bool.TryParse(raw, out var enabled) && !enabled),
+            $"{fileName} must leave MerchantAgreement:Published absent or false.");
         Assert.Null(config["MerchantAgreement:SelfSignupEnabled"]);
     }
 
-    [Fact]
-    public void InfraAndAppHost_DoNotSetSelfSignupGate()
+    /// <summary>
+    /// Config keys are case-insensitive and env vars use <c>__</c>, so match the key in any case
+    /// and in both the <c>:</c> and <c>__</c> forms, plus the legacy <c>SelfSignupEnabled</c> name.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex GateKey = new(
+        @"MerchantAgreement(?::|__)Published|SelfSignupEnabled",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Renamed key (MerchantAgreement:Published) plus the legacy key; the scan's scope is
-        // unchanged from #1299 (its widening lands on the #1299 head).
-        var tokens = new[] { "MerchantAgreement__Published", "MerchantAgreement:Published", "SelfSignupEnabled" };
-        var roots = new[] { "infra", "aspire" }
-            .Select(r => Path.Combine(RepoRoot, r))
-            .Where(Directory.Exists);
-        var offenders = roots
-            .SelectMany(r => Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .Where(f =>
+        "bin", "obj", "node_modules", ".git", "backup",
+    };
+
+    private static IEnumerable<string> EnumerateFiles(string root)
+    {
+        if (!Directory.Exists(root))
+            yield break;
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var dir = pending.Pop();
+            foreach (var f in Directory.EnumerateFiles(dir))
+                yield return f;
+            foreach (var d in Directory.EnumerateDirectories(dir))
             {
-                var text = File.ReadAllText(f);
-                return tokens.Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
-            })
+                if (!SkippedDirectories.Contains(Path.GetFileName(d)))
+                    pending.Push(d);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every deploy surface that could set the gate: IaC, the AppHost, deploy/CI scripts,
+    /// GitHub workflows, every pipeline YAML (root <c>azure-pipelines.yml</c> and any other
+    /// <c>*.yml</c>/<c>*.yaml</c> outside <c>backup/</c>), and every <c>launchSettings.json</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> GuardedFiles()
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dir in new[] { "infra", "aspire", "scripts", ".github" })
+            files.UnionWith(EnumerateFiles(Path.Combine(RepoRoot, dir)));
+        foreach (var f in EnumerateFiles(RepoRoot))
+        {
+            var name = Path.GetFileName(f);
+            if (name.Equals("launchSettings.json", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
+                files.Add(f);
+        }
+        return files.ToList();
+    }
+
+    [Fact]
+    public void GuardedFiles_IncludeEveryDeploySurface()
+    {
+        var relative = GuardedFiles()
+            .Select(f => Path.GetRelativePath(RepoRoot, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .ToList();
+
+        Assert.Contains("azure-pipelines.yml", relative);
+        Assert.Contains("src/api/ArggonStores.Api/Properties/launchSettings.json", relative);
+        Assert.Contains(relative, f => f.StartsWith("scripts/deploy/", StringComparison.Ordinal));
+        Assert.Contains(relative, f => f.StartsWith(".github/", StringComparison.Ordinal));
+        Assert.Contains(relative, f => f.StartsWith("infra/", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("MerchantAgreement__Published=true")]
+    [InlineData("merchantagreement__published=true")]
+    [InlineData("\"MERCHANTAGREEMENT:PUBLISHED\": \"true\"")]
+    [InlineData("name: 'MerchantAgreement__Published'")]
+    [InlineData("--MerchantAgreement:published=True")]
+    // The legacy key (#1299) is not read any more, but setting it deploy-side is still flagged.
+    [InlineData("MerchantAgreement__SelfSignupEnabled=true")]
+    [InlineData("--MerchantAgreement:selfSignupEnabled=True")]
+    public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
+    {
+        Assert.Matches(GateKey, line);
+    }
+
+    [Fact]
+    public void DeploySurfaces_DoNotSetSelfSignupGate()
+    {
+        var offenders = GuardedFiles()
+            .Where(f => GateKey.IsMatch(File.ReadAllText(f)))
+            .Select(f => Path.GetRelativePath(RepoRoot, f))
             .ToList();
 
         Assert.Empty(offenders);
