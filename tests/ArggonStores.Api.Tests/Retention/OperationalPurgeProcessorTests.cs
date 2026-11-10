@@ -152,6 +152,38 @@ public class OperationalPurgeProcessorTests
         }
     }
 
+    [Fact]
+    public async Task RealPurge_WithoutExportMarker_DoesNotDelete()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var now = DateTime.UtcNow;
+        var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: false, legalHold: false, withInventory: true);
+        await SeedAuthorizationAsync(storeId, now);
+
+        var opts = Options.Create(new RetentionOptions
+        {
+            OperationalPurgeEnabled = true,
+            OperationalPurgeDryRun = false,
+            OperationalPurgeDaysAfterSuspend = 90,
+            FiscalArchiveYears = 10,
+        });
+        await RunProcessorAsync(storeId, now, opts);
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "assert"))
+        {
+            Assert.Equal(1, await ctx.StoreInventories.CountAsync(i => i.StoreId == storeId));
+            var state = await ctx.StoreOperationalPurgeStates.SingleOrDefaultAsync(s => s.StoreId == storeId);
+            Assert.Null(state?.ExportCompletedAt);
+            Assert.NotEqual(OperationalPurgeStatus.Purged, state?.Status);
+            Assert.True(await ctx.OperationalPurgeStepAudits.AnyAsync(a =>
+                a.StoreId == storeId
+                && a.Step == OperationalPurgeStepAudit.Steps.GateCheck
+                && !a.Success
+                && a.ErrorCode == OperationalPurgeStepAudit.ErrorCodes.ExportMissing));
+        }
+    }
 
     [Fact]
     public async Task StaleEpisodeExport_Blocks_Purge()
