@@ -375,7 +375,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     private static string Admin(string role) => $"-v admin_set_role={role}";
 
     [Fact]
-    public async Task NamedAdmin_SetOnly_Passes()
+    public async Task NamedAdmin_SetIntoOwner_Passes()
     {
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
@@ -392,7 +392,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 var (exit, output) = await RunCheckAsync(db, Admin(adm));
                 Assert.True(exit == 0, output);
                 Assert.DoesNotContain("is executable by", output);
-                Assert.Contains($"strict DEFINER EXECUTE: admin SET ROLE exception {adm} accepted 1 SET ROLE path(s) (SET-only; -v admin_set_role): {FnText} via SET ROLE membership {adm} -> {o} (function owner)", output);
+                Assert.Contains($"strict DEFINER EXECUTE: admin SET ROLE exception {adm} accepted 1 SET ROLE path(s) (owner-only, SET-only; -v admin_set_role): {FnText} via SET ROLE membership {adm} -> {o} (function owner)", output);
             });
     }
 
@@ -402,7 +402,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         var db = await DatabaseAsync();
         var (exit, output) = await RunCheckAsync(db, Admin("dex_nobody"));
         Assert.True(exit == 0, output);
-        Assert.Contains("strict DEFINER EXECUTE: -v admin_set_role=dex_nobody matched no SET ROLE path; nothing accepted", output);
+        Assert.Contains("strict DEFINER EXECUTE: -v admin_set_role=dex_nobody matched no owner-only SET ROLE path; nothing accepted", output);
     }
 
     [Fact]
@@ -445,6 +445,182 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             });
     }
 
+    // Reviewer MEDIUM at d825113c: the admin exception is owner-only. SET from the named admin into
+    // a superuser, arggon_app or a direct grantee fails with the normal message.
+    [Fact]
+    public async Task NamedAdmin_SetIntoSuperuser_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var su = NewRole("su");
+        await WithRolesAsync(db, [adm], [su], $"ALTER ROLE {su} SUPERUSER; GRANT {su} TO {adm} WITH INHERIT FALSE, SET TRUE;", "", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, Admin(adm));
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {adm} via SET ROLE membership {adm} -> {su} (superuser) {Rule}", output);
+            Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+        });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetIntoArggonApp_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        await WithRolesAsync(db, [adm], [], $"GRANT arggon_app TO {adm} WITH INHERIT FALSE, SET TRUE;", $"REVOKE arggon_app FROM {adm};", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, Admin(adm));
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {adm} via SET ROLE membership {adm} -> arggon_app (arggon_app can EXECUTE) {Rule}", output);
+            Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+        });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetIntoDirectGrantee_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var g = NewRole("g");
+        await WithRolesAsync(db, [adm], [g],
+            $"GRANT EXECUTE ON FUNCTION {Fn} TO {g}; GRANT {g} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {g};",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {g} ({g} can EXECUTE) {Rule}", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetIntoOwnerThroughASuperuserHop_Fails()
+    {
+        // adm -> su -> o: the owner target is not enough when a hop is a superuser.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var su = NewRole("su");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm], [su, o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; ALTER ROLE {su} SUPERUSER; GRANT {o} TO {su} WITH INHERIT FALSE, SET TRUE; GRANT {su} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"SET ROLE membership {adm} -> {su} -> {o} (function owner)", output);
+                Assert.Contains($"SET ROLE membership {adm} -> {su} (superuser)", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetIntoRoleThatInheritsExecute_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var m = NewRole("m");
+        var g = NewRole("g");
+        await WithRolesAsync(db, [adm], [m, g],
+            $"GRANT EXECUTE ON FUNCTION {Fn} TO {g}; GRANT {g} TO {m} WITH INHERIT TRUE, SET FALSE; GRANT {m} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {g};",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {m} ({m} can EXECUTE) {Rule}", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_ChainThroughNonMigratorIntermediate_Fails()
+    {
+        // adm -> hop -> owner with every edge SET-only, but hop is not the -v migrator.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var hop = NewRole("hop");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm, mig], [hop, o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {hop} WITH INHERIT FALSE, SET TRUE; GRANT {hop} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {hop} -> {o} (function owner) {Rule}", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_SetIntoMigrator_ThenMigratorIntoMintOwner_Passes()
+    {
+        // #1196 shape: the DEFINER owner is a mint-owner role, the migrator has a SET-only edge into
+        // it, and the admin has a SET-only edge into the migrator.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var mo = NewRole("mo");
+        await WithRolesAsync(db, [adm, mig], [mo],
+            $"ALTER FUNCTION {Fn} OWNER TO {mo}; GRANT {mo} TO {mig} WITH INHERIT FALSE, SET TRUE; GRANT {mig} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (bareExit, bare) = await RunCheckAsync(db, $"-v migrator={mig}");
+                Assert.True(bareExit == 3, bare);
+                Assert.Contains($"is executable by {mig} via SET ROLE membership {mig} -> {mo} (function owner) {Rule}", bare);
+
+                var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)}");
+                Assert.True(exit == 0, output);
+                Assert.DoesNotContain("is executable by", output);
+                Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s) (owner-only, SET-only; -v admin_set_role): ", output);
+                Assert.Contains($"{FnText} via SET ROLE membership {adm} -> {mig} -> {mo} (function owner)", output);
+                Assert.Contains($"{FnText} via SET ROLE membership {mig} -> {mo} (function owner) [R-D2 migrator hop of the admin path]", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_MigratorHopWithInherit_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var mo = NewRole("mo");
+        await WithRolesAsync(db, [adm, mig], [mo],
+            $"ALTER FUNCTION {Fn} OWNER TO {mo}; GRANT {mo} TO {mig} WITH INHERIT TRUE, SET TRUE; GRANT {mig} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"SET ROLE membership {adm} -> {mig} -> {mo} (function owner)", output);
+                Assert.Contains($"is executable by {mig} via SET ROLE membership {mig} -> {mo} (function owner) | membership {mig} -> {mo} (function owner) {Rule}", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
+    [Fact]
+    public async Task NamedAdmin_PathThroughAzurePgAdmin_Fails()
+    {
+        // azure_pg_admin is never an accepted hop, even when it is named as the migrator.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm], ["azure_pg_admin", o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO azure_pg_admin WITH INHERIT FALSE, SET TRUE; GRANT azure_pg_admin TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"-v migrator=azure_pg_admin {Admin(adm)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> azure_pg_admin -> {o} (function owner) {Rule}", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            });
+    }
+
     [Fact]
     public async Task NamedAdmin_WithInherit_Fails()
     {
@@ -458,7 +634,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             {
                 var (exit, output) = await RunCheckAsync(db, Admin(adm));
                 Assert.True(exit == 3, output);
-                Assert.Contains($"SECURITY DEFINER {FnText} is executable by {adm} via membership {adm} -> {o} (function owner) {Rule}", output);
+                Assert.Contains($"SECURITY DEFINER {FnText} is executable by {adm} via SET ROLE membership {adm} -> {o} (function owner) | membership {adm} -> {o} (function owner) {Rule}", output);
                 Assert.Contains($"SECURITY DEFINER {FnText} is executable by -v admin_set_role={adm} without SET ROLE (non-SET path", output);
             });
     }
@@ -474,7 +650,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             Assert.True(exit == 3, output);
             Assert.Contains($"is executable by {adm} via direct proacl entry {Rule}", output);
             Assert.Contains($"is executable by -v admin_set_role={adm} without SET ROLE", output);
-            Assert.Contains($"-v admin_set_role={adm} matched no SET ROLE path; nothing accepted", output);
+            Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
         });
     }
 

@@ -75,7 +75,9 @@ when any role besides `arggon_app` or the owner can EXECUTE a SECURITY DEFINER h
 the path (including `SET ROLE` memberships). Don't pass `-v app_member_execute=<role>` in prod
 before PR-B; PR-B's release sets it to the API login's exact name under Security's gate (see the
 same runbook). An admin's SET ROLE membership into the owner is accepted only with
-`-v admin_set_role=<exact role>`: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
+`-v admin_set_role=<exact role>`, and only **owner-only**: `admin -> owner` or `admin -> <-v migrator> -> owner`, every hop SET-only
+(set=t, inherit=f), a non-superuser owner, and no superuser / `arggon_app` / `azure_pg_admin` /
+app-member / api-like role on the path (see app-db-role.md). Every other SET path fails. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
 and on prod the ops admin identity from #1291 step 3, never the API login. A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
