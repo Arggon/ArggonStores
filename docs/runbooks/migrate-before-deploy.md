@@ -253,11 +253,9 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
 
 `Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.
 
-Rolling back while those rows exist would strand NeedsReceptor hooks (the previous revision does not understand Status 3) and drop the invoice receptor-condition snapshot used for manual issuance. Receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped when Down is allowed; that PII cannot be restored from this migration.
+Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks have no supported product path out of Status 3, and `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
 
-Before `Down`, either:
+1. An app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The columns, Status 3 rows, and invoice snapshots stay in place.
+2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point.
 
-1. Promote or resolve every `SubscriptionInvoiceHooks` row with `Status = 3` (re-queue in-window hooks, or finish a manual review so no Status 3 remains), and `UPDATE` `PlatformSubscriptionInvoices` so `CondicionIvaReceptorId` is NULL only after the snapshot is exported and no longer needed, then run `Down`; or
-2. Keep the migration and roll back only the app (see [Rollback](#rollback)): redeploy the previous revision. The columns and Status 3 rows stay in place.
-
-Do not drop Status 3 hooks or invoice snapshots by hand to force a rollback. Gonzalo's explicit OK is required for any destructive loss of those rows.
+If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.
