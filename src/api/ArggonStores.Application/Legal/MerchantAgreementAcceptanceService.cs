@@ -47,8 +47,9 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
             DpaSha256 = dpa.Sha256,
             CheckboxLabelVersion = _options.CheckboxLabelVersion,
             // Release gate (task-release-merchant-agreement-draft-gate): lets Create Store show
-            // the closed notice up front instead of failing on submit.
-            SelfSignupOpen = _options.SelfSignupEnabled,
+            // the closed notice up front instead of failing on submit. Driven by
+            // MerchantAgreement:Published, the same switch that gates acceptances.
+            SelfSignupOpen = _options.Published,
             TermsDocumentPath = loc == MerchantAgreementDocument.LocaleEn
                 ? "docs/en/legal/merchant-agreement.md"
                 : "docs/es-AR/legal/acuerdo-con-el-comercio.md",
@@ -111,6 +112,17 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
+        // Release gate (Legal M1 on #1299): while MerchantAgreement:Published is off (the
+        // default) the Terms/DPA are drafts, so nobody may accept them. Checked first, before any
+        // read or write: a closed gate never writes a MerchantAgreementAcceptances row.
+        if (!_options.Published)
+        {
+            return Error.Validation(
+                MerchantAgreementErrorCodes.AcceptanceClosed,
+                "La aceptación del Acuerdo con el Comercio y su Anexo A (DPA) está cerrada: son borradores y no están vigentes.",
+                new Dictionary<string, object>());
+        }
+
         if (!request.AcceptTerms && !request.AcceptDpa)
         {
             return Error.Validation(
@@ -167,6 +179,14 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
+        // Defense in depth: RegisterAsync already refuses while the gate is closed, so this
+        // only throws if a future caller skips that check. Fail closed, never record a draft.
+        if (!_options.Published)
+        {
+            throw new InvalidOperationException(
+                "Merchant Agreement acceptances are closed (MerchantAgreement:Published is off).");
+        }
+
         var loc = ResolveLocale(locale);
         var terms = await RequireDocumentAsync(MerchantAgreementDocumentType.Terms, _options.TermsVersion, loc, cancellationToken);
         var dpa = await RequireDocumentAsync(MerchantAgreementDocumentType.Dpa, _options.DpaVersion, loc, cancellationToken);

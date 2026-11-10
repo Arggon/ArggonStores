@@ -27,7 +27,8 @@ public class MerchantAgreementAcceptanceServiceTests
         var docs = new Mock<IMerchantAgreementDocumentRepository>();
         var uow = new Mock<IUnitOfWork>();
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-10-28T18:00:00Z"));
-        var opts = options ?? new MerchantAgreementOptions();
+        // Most cases exercise the open path; the default-off gate is pinned in the Gate* tests below.
+        var opts = options ?? new MerchantAgreementOptions { Published = true };
 
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, opts.TermsVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
@@ -327,5 +328,58 @@ public class MerchantAgreementAcceptanceServiceTests
             .ReturnsAsync(doc);
 
         Assert.Null(await sut.GetAcceptedTermsDocumentAsync(storeId));
+    }
+
+    // ── Release gate (Legal M1 on #1299): MerchantAgreement:Published default-off ──
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task AcceptCurrent_GateClosed_RefusesBeforeAnyReadOrWrite(bool terms, bool dpa)
+    {
+        var (sut, repo, docs, uow, _) = Create(new MerchantAgreementOptions());
+
+        var result = await sut.AcceptCurrentAsync(
+            Guid.NewGuid(), Guid.NewGuid(), UserRole.Manager,
+            new AcceptMerchantAgreementDto { AcceptTerms = terms, AcceptDpa = dpa, Locale = "es-AR" },
+            "203.0.113.9", "UA");
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorOr.ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.AcceptanceClosed, result.FirstError.Code);
+        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
+        Assert.NotNull(result.FirstError.Metadata);
+        repo.Verify(r => r.GetLatestByStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        repo.Verify(r => r.Add(It.IsAny<MerchantAgreementAcceptance>()), Times.Never);
+        docs.Verify(
+            d => d.GetAsync(It.IsAny<MerchantAgreementDocumentType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RecordSignupAcceptances_GateClosed_ThrowsAndAddsNothing()
+    {
+        var (sut, repo, _, uow, clock) = Create(new MerchantAgreementOptions());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RecordSignupAcceptancesAsync(
+            Guid.NewGuid(), Guid.NewGuid(), UserRole.Manager, "es-AR", clock.GetUtcNow().UtcDateTime, null, null));
+
+        repo.Verify(r => r.Add(It.IsAny<MerchantAgreementAcceptance>()), Times.Never);
+        uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetCurrentVersions_SelfSignupOpen_FollowsPublished(bool published)
+    {
+        var (sut, _, _, _, _) = Create(new MerchantAgreementOptions { Published = published });
+
+        var dto = await sut.GetCurrentVersionsAsync("es-AR");
+
+        Assert.Equal(published, dto.SelfSignupOpen);
     }
 }

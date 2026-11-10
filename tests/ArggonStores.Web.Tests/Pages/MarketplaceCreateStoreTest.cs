@@ -120,10 +120,22 @@ public class MarketplaceCreateStoreTest : BunitContext
         var cut = Render<CreateStore>();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
-        Assert.Contains("El alta de tiendas todavía no está abierta", cut.Markup);
-        Assert.Contains("todavía son borradores y no están vigentes", cut.Markup);
+        // Legal condition 5 (#1299): the h1 states the closed state, and the body makes no
+        // promise that final versions are coming (no "Hasta que…"), with a single "todavía" (N3).
+        Assert.Equal("El alta de tiendas todavía no está abierta", cut.Find("h1").TextContent.Trim());
+        Assert.Single(cut.FindAll("h1"));
+        Assert.DoesNotContain("Creá tu tienda", cut.Markup);
+        Assert.Contains(
+            "El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.",
+            cut.Find("[data-testid=signup-closed]").TextContent);
+        Assert.DoesNotContain("Hasta que", cut.Markup);
+        Assert.DoesNotContain("todavía son borradores", cut.Markup);
         Assert.Contains(@"href=""/acuerdo""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
+        // Designer N4: both new-tab links carry a screen-reader cue.
+        foreach (var link in cut.FindAll("[data-testid=signup-closed] a[target=_blank]"))
+            Assert.Contains("(se abre en otra pestaña)", link.QuerySelector(".sr-only")?.TextContent);
+        Assert.Equal(2, cut.FindAll("[data-testid=signup-closed] a[target=_blank]").Count);
         Assert.Empty(cut.FindAll("input"));
         Assert.Empty(cut.FindAll("button"));
         Assert.DoesNotContain("Información de la tienda", cut.Markup);
@@ -153,6 +165,7 @@ public class MarketplaceCreateStoreTest : BunitContext
         var cut = Render<CreateStore>();
 
         Assert.Empty(cut.FindAll("[data-testid=signup-closed]"));
+        Assert.Empty(cut.FindAll("[data-testid=signup-gate-loading]"));
         Assert.Contains("Información de la tienda", cut.Markup);
     }
 
@@ -172,6 +185,49 @@ public class MarketplaceCreateStoreTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
         Assert.DoesNotContain("cerrado", cut.Find("[data-testid=signup-closed]").TextContent);
+        // Designer N2: the submit button is gone, so focus moves to the notice heading.
+        var h1 = cut.Find("h1");
+        Assert.Equal("-1", h1.GetAttribute("tabindex"));
+        cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
+    }
+
+    [Fact]
+    public void Render_ShowsLoadingLine_UntilGateStatusLoads_ThenTheForm()
+    {
+        // Designer N1: no first-paint flash of the form (or the notice) while the gate is unknown.
+        var pending = new TaskCompletionSource<MerchantAgreementCurrentVersionsDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+
+        var cut = Render<CreateStore>();
+
+        Assert.NotNull(cut.Find("[data-testid=signup-gate-loading]"));
+        Assert.Empty(cut.FindAll("input"));
+        Assert.Empty(cut.FindAll("[data-testid=signup-closed]"));
+        Assert.DoesNotContain("Información de la tienda", cut.Markup);
+
+        pending.SetResult(new MerchantAgreementCurrentVersionsDto { TermsVersion = "t", DpaVersion = "d", SelfSignupOpen = true });
+
+        cut.WaitForAssertion(() => Assert.Contains("Información de la tienda", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid=signup-gate-loading]"));
+    }
+
+    [Fact]
+    public void Render_ShowsLoadingLine_ThenClosedNotice_WhenGateClosed()
+    {
+        var pending = new TaskCompletionSource<MerchantAgreementCurrentVersionsDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+
+        var cut = Render<CreateStore>();
+        Assert.NotNull(cut.Find("[data-testid=signup-gate-loading]"));
+        Assert.Empty(cut.FindAll("input"));
+
+        pending.SetResult(new MerchantAgreementCurrentVersionsDto { TermsVersion = "t", DpaVersion = "d", SelfSignupOpen = false });
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
+        Assert.Empty(cut.FindAll("input"));
+        Assert.Empty(cut.FindAll("[data-testid=signup-gate-loading]"));
     }
 
     [Fact]

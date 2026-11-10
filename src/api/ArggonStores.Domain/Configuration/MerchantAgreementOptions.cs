@@ -23,17 +23,33 @@ public sealed class MerchantAgreementOptions
     public string DefaultLocaleCode { get; set; } = DefaultLocale;
 
     /// <summary>
-    /// Release gate on the self-signup / Merchant Agreement acceptance step
-    /// (task-release-merchant-agreement-draft-gate, release plan O6 / G-7).
-    /// Config key <c>MerchantAgreement:SelfSignupEnabled</c> (env
-    /// <c>MerchantAgreement__SelfSignupEnabled</c>). <b>Default off</b>: while false,
-    /// <c>POST /api/stores/register</c> refuses every self-signup before it reads or writes
-    /// anything, so nobody can accept the draft Terms/DPA. Turning it on needs the lawyer
-    /// review of the Terms and DPA plus Gonzalo's OK, and ships with the final texts as a new
-    /// forward-only seed migration and a <see cref="TermsVersion"/> / <see cref="DpaVersion"/>
-    /// config change. Never edit the existing draft seeds.
+    /// Config key of the release gate, <see cref="Published"/>. Env var
+    /// <c>MerchantAgreement__Published</c>.
     /// </summary>
-    public bool SelfSignupEnabled { get; set; }
+    public const string PublishedConfigKey = SectionName + ":" + nameof(Published);
+
+    /// <summary>
+    /// Release gate on every Merchant Agreement acceptance path
+    /// (task-release-merchant-agreement-draft-gate, release plan O6 / G-7; Legal M1 on #1299).
+    /// Config key <c>MerchantAgreement:Published</c> (env <c>MerchantAgreement__Published</c>).
+    /// It replaces the earlier <c>MerchantAgreement:SelfSignupEnabled</c> key, which is no
+    /// longer read: setting the old key does not open anything (fail-closed).
+    /// <para>
+    /// <b>Default off</b>. While false, the server refuses, before it reads or writes anything:
+    /// <c>POST /api/stores/register</c> (400 <c>MerchantAgreement.SelfSignupClosed</c>) and
+    /// <c>POST /api/stores/{id}/agreement-acceptance</c> (400
+    /// <c>MerchantAgreement.AcceptanceClosed</c>). So nobody can accept the draft Terms/DPA and
+    /// no acceptance row is written. <c>GET /api/stores/agreement-versions</c> reports it as
+    /// <c>selfSignupOpen</c>.
+    /// </para>
+    /// <para>
+    /// Turning it on needs the lawyer review of the Terms and DPA, the final texts as a new
+    /// forward-only seed migration plus a <see cref="TermsVersion"/> / <see cref="DpaVersion"/>
+    /// change, and Gonzalo's OK relayed by Agent Lead. Never edit the existing draft seeds and
+    /// never commit <c>true</c>. Runbook: <c>docs/runbooks/merchant-agreement-published-gate.md</c>.
+    /// </para>
+    /// </summary>
+    public bool Published { get; set; }
 
     public string VersionFor(Enums.MerchantAgreementDocumentType documentType) =>
         documentType switch

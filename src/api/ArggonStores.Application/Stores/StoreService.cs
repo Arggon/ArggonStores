@@ -127,11 +127,11 @@ public class StoreService : IStoreService
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
         // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
-        // stays closed while MerchantAgreement:SelfSignupEnabled is off (the default), because the
+        // stays closed while MerchantAgreement:Published is off (the default), because the
         // Terms/DPA are still unreviewed drafts. Checked first, before any lookup or write, so a
         // closed signup never records an acceptance and never reveals whether a subdomain or
         // username exists.
-        if (!_merchantAgreementOptions.SelfSignupEnabled)
+        if (!_merchantAgreementOptions.Published)
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.SelfSignupClosed,

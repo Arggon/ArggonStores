@@ -25,7 +25,7 @@ public class NewStoreIsolationReproTests : IClassFixture<PostgreSqlDatabaseFixtu
     public NewStoreIsolationReproTests(PostgreSqlDatabaseFixture<NewStoreIsolationReproTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
+        _factory = new IntegrationTestFactory(fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
     }
 
     public async Task InitializeAsync()

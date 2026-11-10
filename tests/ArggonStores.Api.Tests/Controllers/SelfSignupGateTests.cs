@@ -13,8 +13,10 @@ namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
 /// task-release-merchant-agreement-draft-gate (release plan O6 / G-7): prod self-signup stays
-/// CLOSED through the default-off <c>MerchantAgreement:SelfSignupEnabled</c> gate until a lawyer
-/// reviews the Terms and DPA. Pins gate off (default, no config key) and gate on, over HTTP.
+/// CLOSED through the default-off <c>MerchantAgreement:Published</c> gate (formerly
+/// <c>MerchantAgreement:SelfSignupEnabled</c>) until a lawyer reviews the Terms and DPA. Pins
+/// gate off (default, no config key) and gate on, over HTTP. The acceptance endpoint's side of
+/// the same switch is pinned in <c>AgreementAcceptanceGateTests</c>.
 /// </summary>
 public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfSignupGateTests>>
 {
@@ -57,7 +59,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOffByDefault_Returns400SelfSignupClosed_AndWritesNothing()
     {
         await _fixture.ResetDatabaseAsync();
-        // No MerchantAgreement:SelfSignupEnabled key at all: the shipped default.
+        // No MerchantAgreement:Published key at all: the shipped default.
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var before = await CountRowsAsync(factory);
@@ -78,7 +80,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         await _fixture.ResetDatabaseAsync();
         using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
-            new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = "false" });
+            new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "false" });
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("gatefalsestore"));
@@ -91,7 +93,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOff_DoesNotRevealExistingSubdomain()
     {
         await _fixture.ResetDatabaseAsync();
-        using (var open = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig))
+        using (var open = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig))
         using (var openClient = open.CreateClient())
         {
             var created = await openClient.PostAsJsonAsync("/api/stores/register", ValidRequest("takenstore"));
@@ -112,7 +114,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOn_Returns201_AndRecordsBothAcceptances()
     {
         await _fixture.ResetDatabaseAsync();
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
         var before = await CountRowsAsync(factory);
 
@@ -137,7 +139,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         await _fixture.ResetDatabaseAsync();
         var extra = configValue is null
             ? null
-            : new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = configValue };
+            : new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue };
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString, extra);
         using var client = factory.CreateClient();
 
@@ -147,11 +149,56 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         Assert.NotNull(versions);
         Assert.Equal(expected, versions!.SelfSignupOpen);
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task AgreementVersions_WireFormat_SelfSignupOpenIsRawCamelCaseJsonBool(string? configValue, bool expected)
+    {
+        await _fixture.ResetDatabaseAsync();
+        var extra = configValue is null
+            ? null
+            : new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue };
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, extra);
+        using var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/api/stores/agreement-versions?locale=es-AR");
+
+        // Raw contract (Reviewer Low on #1299): the property is camelCase `selfSignupOpen` and a
+        // JSON true/false, never a string, so the runbook read-back and older clients agree.
+        using var doc = JsonDocument.Parse(body);
+        Assert.True(doc.RootElement.TryGetProperty("selfSignupOpen", out var open), body);
+        Assert.Equal(expected ? JsonValueKind.True : JsonValueKind.False, open.ValueKind);
+        Assert.False(doc.RootElement.TryGetProperty("SelfSignupOpen", out _));
+    }
+
+    [Fact]
+    public async Task LegacySelfSignupEnabledKey_NoLongerOpensAnything()
+    {
+        await _fixture.ResetDatabaseAsync();
+        // The pre-rename key is not read: setting it must not open signup (fail-closed).
+        using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = "true" });
+        using var client = factory.CreateClient();
+        var before = await CountRowsAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("legacykeystore"));
+        var versions = await client.GetFromJsonAsync<MerchantAgreementCurrentVersionsDto>(
+            "/api/stores/agreement-versions?locale=es-AR", JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(MerchantAgreementErrorCodes.SelfSignupClosed, await response.Content.ReadAsStringAsync());
+        Assert.False(versions!.SelfSignupOpen);
+        Assert.Equal(before, await CountRowsAsync(factory));
+    }
 }
 
 /// <summary>
 /// Committed config never opens the gate: prod (and every other shipped environment file)
-/// leaves <c>MerchantAgreement:SelfSignupEnabled</c> off, and no IaC / AppHost sets it.
+/// leaves <c>MerchantAgreement:Published</c> off, and no IaC / AppHost sets it (nor the legacy
+/// <c>SelfSignupEnabled</c> key).
 /// </summary>
 public class SelfSignupGateConfigTests
 {
@@ -174,12 +221,16 @@ public class SelfSignupGateConfigTests
             .AddJsonFile(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", fileName), optional: false)
             .Build();
 
-        Assert.False(config.GetValue<bool>("MerchantAgreement:SelfSignupEnabled"));
+        Assert.False(config.GetValue<bool>("MerchantAgreement:Published"));
+        Assert.Null(config["MerchantAgreement:SelfSignupEnabled"]);
     }
 
     [Fact]
     public void InfraAndAppHost_DoNotSetSelfSignupGate()
     {
+        // Renamed key (MerchantAgreement:Published) plus the legacy key; the scan's scope is
+        // unchanged from #1299 (its widening lands on the #1299 head).
+        var tokens = new[] { "MerchantAgreement__Published", "MerchantAgreement:Published", "SelfSignupEnabled" };
         var roots = new[] { "infra", "aspire" }
             .Select(r => Path.Combine(RepoRoot, r))
             .Where(Directory.Exists);
@@ -187,7 +238,11 @@ public class SelfSignupGateConfigTests
             .SelectMany(r => Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
                 && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .Where(f => File.ReadAllText(f).Contains("SelfSignupEnabled", StringComparison.OrdinalIgnoreCase))
+            .Where(f =>
+            {
+                var text = File.ReadAllText(f);
+                return tokens.Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
+            })
             .ToList();
 
         Assert.Empty(offenders);

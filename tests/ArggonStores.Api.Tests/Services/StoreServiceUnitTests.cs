@@ -26,7 +26,7 @@ public class StoreServiceUnitTests
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<IPasswordHasher> passwordHasher,
-        bool selfSignupEnabled = true)
+        bool published = true)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -44,7 +44,7 @@ public class StoreServiceUnitTests
             new Mock<IMerchantAgreementAcceptanceRepository>().Object,
             docs.Object,
             unitOfWork.Object,
-            Options.Create(new MerchantAgreementOptions()));
+            Options.Create(new MerchantAgreementOptions { Published = published }));
 
         var tenant = new Mock<ITenantContext>();
         tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
@@ -60,7 +60,7 @@ public class StoreServiceUnitTests
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
             tenant.Object,
-            Options.Create(new MerchantAgreementOptions { SelfSignupEnabled = selfSignupEnabled }));
+            Options.Create(new MerchantAgreementOptions { Published = published }));
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -82,9 +82,9 @@ public class StoreServiceUnitTests
     // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
 
     [Fact]
-    public void MerchantAgreementOptions_SelfSignupEnabled_DefaultsOff()
+    public void MerchantAgreementOptions_Published_DefaultsOff()
     {
-        Assert.False(new MerchantAgreementOptions().SelfSignupEnabled);
+        Assert.False(new MerchantAgreementOptions().Published);
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class StoreServiceUnitTests
     {
         var service = CreateService(
             out var storeRepository, out var userRepository, out var settingsRepository, out var unitOfWork, out _,
-            selfSignupEnabled: false);
+            published: false);
         var request = BuildRequest();
         request.AcceptTerms = terms;
         request.AcceptDpa = dpa;

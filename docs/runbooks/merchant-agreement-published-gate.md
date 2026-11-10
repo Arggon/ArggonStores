@@ -1,0 +1,96 @@
+# Merchant Agreement publication gate (`MerchantAgreement:Published`)
+
+One switch closes every path that records a Merchant Agreement (Terms) or DPA acceptance. It is
+**off by default** and stays off while the Terms and DPA are drafts ("Borrador — no vigente").
+Source: Legal on #1299 (conditions 1, 2 and 4, and M1), leaf
+`task-release-merchant-agreement-draft-gate` (#1031), release plan O6 / G-7.
+
+| | |
+|---|---|
+| Config key | `MerchantAgreement:Published` |
+| Env var (api Container App) | `MerchantAgreement__Published` |
+| Default | `false` (key absent = closed) |
+| Type | bool. Only `true` opens it; anything else must be treated as a mistake and removed. |
+| Replaced key | `MerchantAgreement:SelfSignupEnabled` (from #1299). It is **no longer read**: setting it opens nothing. |
+| Code | `MerchantAgreementOptions.Published` (`src/api/ArggonStores.Domain/Configuration/MerchantAgreementOptions.cs`) |
+
+## What it gates
+
+While the switch is off, the server refuses these before it reads or writes anything. No store,
+user or `MerchantAgreementAcceptances` row is written.
+
+| Path | Refusal while closed |
+|---|---|
+| `POST /api/stores/register` (anonymous self-signup) | 400 ProblemDetails, `code: "MerchantAgreement.SelfSignupClosed"` |
+| `POST /api/stores/{id}/agreement-acceptance` (Manager re-acceptance) | 400 ProblemDetails, `code: "MerchantAgreement.AcceptanceClosed"` |
+| `GET /api/stores/agreement-versions` (public) | not refused; reports `"selfSignupOpen": false` |
+
+The Create Store page (`/marketplace/create-store`) reads `selfSignupOpen` and shows the
+"El alta de tiendas todavía no está abierta" notice instead of the form. The page is not the
+gate: the server refuses on its own.
+
+Standing rules while the versions are drafts: no re-accept UI, and no acceptance of a draft
+through any endpoint. Never commit `true` in any `appsettings*.json`, `infra/`, `aspire/`,
+`azure-pipelines*.yml` or `scripts/deploy/` file. `SelfSignupGateConfigTests` pins the shipped
+`appsettings*.json` files and the deploy-side files it scans.
+
+## Who flips it, and the approval chain
+
+The switch is turned on **only** after all of these, in this order:
+
+1. A licensed lawyer has reviewed the final Terms and DPA (es-AR is authoritative; en follows).
+2. The final texts ship as a **new forward-only seed migration** (new `MerchantAgreementDocuments`
+   rows with their pinned SHA-256), plus new `MerchantAgreement:TermsVersion` /
+   `MerchantAgreement:DpaVersion` values (or new `MerchantAgreementOptions` defaults). The
+   existing draft seeds (M10/M17/M20 and the `Published/*draft*` snapshots) are append-only and
+   are **never** edited. The final docs drop the "Borrador — no vigente" banner. That PR is gated
+   by Legal, Reviewer, Security and QA and merged with Gonzalo's OK.
+3. **Gonzalo's explicit OK** to open self-signup and acceptance, relayed by Agent Lead in the
+   task. No agent flips it on its own reading of a review or a PR.
+4. DevOps sets `MerchantAgreement__Published=true` on the prod api Container App as a reviewed
+   prod config change (Gonzalo's OK via Agent Lead covers it), not as a committed default.
+
+Turning it back off (closing) needs no approval chain: removing the env var or setting it to
+`false` fails closed. Report it to Agent Lead.
+
+## Flip checklist (covers BOTH signup and acceptance)
+
+Before:
+- [ ] Steps 1–3 above are done and linked (lawyer review, final-version seed migration merged and
+      applied in prod, Gonzalo's OK via Agent Lead).
+- [ ] `GET /api/stores/agreement-versions?locale=es-AR` returns the **final** `termsVersion` /
+      `dpaVersion` (not a `*-draft-*` id), and `/acuerdo` and `/dpa` show no draft banner.
+- [ ] Read-back while still closed (below) passes.
+
+Flip:
+- [ ] Set `MerchantAgreement__Published=true` on the api Container App (new revision).
+- [ ] The revision starts healthy.
+
+After, both paths:
+- [ ] **Signup:** `GET /api/stores/agreement-versions` returns `"selfSignupOpen": true`, and
+      Create Store shows the form. One controlled test signup (an internal store) returns 201 and
+      writes two acceptance rows (Terms + DPA) at the final versions.
+- [ ] **Acceptance:** a Manager `POST /api/stores/{id}/agreement-acceptance` with
+      `{"acceptTerms":true,"acceptDpa":true}` returns 200 with `allCurrent: true`; it no longer
+      returns `MerchantAgreement.AcceptanceClosed`.
+- [ ] Report the revision, the read-back output and the test store to Agent Lead.
+
+## Read-back while closed (Day B precheck, before the Day C deploy, and any time)
+
+Read-only. Nothing here writes data.
+
+1. `MerchantAgreement__Published` is **absent or `false`** on the api Container App, and
+   `MerchantAgreement__SelfSignupEnabled` is absent (it is ignored anyway).
+2. `GET /api/stores/agreement-versions?locale=es-AR` returns `"selfSignupOpen": false` (a JSON
+   bool).
+3. `POST /api/stores/register` returns 400 with `code: "MerchantAgreement.SelfSignupClosed"`. Use
+   a throwaway subdomain; nothing is written, and the answer does not reveal whether it exists.
+   Each attempt uses a Register rate-limit permit.
+4. Where a Manager session exists, `POST /api/stores/{id}/agreement-acceptance` returns 400 with
+   `code: "MerchantAgreement.AcceptanceClosed"`, and `GET /api/stores/{id}/agreement-acceptance`
+   shows no new accepted version.
+
+Known gap: `scripts/deploy/deploy-prod.sh` provisions the admin account through
+`POST /api/stores/register`, so it gets `SelfSignupClosed` while the gate is closed. That is the
+correct refusal. Admin provisioning needs its own path (DevOps), which must not record draft
+acceptances and must not turn this switch on.

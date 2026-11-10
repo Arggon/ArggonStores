@@ -6,31 +6,40 @@
 @inject ISubscriptionBillingClient Billing
 @inject NavigationManager Navigation
 
-<PageTitle>Crear tienda - ArggonStores</PageTitle>
+<PageTitle>@(_signupClosed ? ClosedHeading : "Crear tienda") - ArggonStores</PageTitle>
 
 <section class="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-10 min-w-0">
-    <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere]">Creá tu tienda</h1>
-
-    @if (_signupClosed)
+    @if (!_gateLoaded)
     {
-        @* Release gate (task-release-merchant-agreement-draft-gate): MerchantAgreement:SelfSignupEnabled is off. *@
+        @* Designer N1: hold the first paint until the gate state is known, so neither the form nor the notice flashes. *@
+        <div class="mt-6 bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 flex items-center gap-3 min-w-0" role="status" data-testid="signup-gate-loading">
+            <LoadingSpinner Color="primary" />
+            <span class="text-sm text-on-surface-variant">Cargando…</span>
+        </div>
+    }
+    else if (_signupClosed)
+    {
+        @* Release gate (task-release-merchant-agreement-draft-gate): MerchantAgreement:Published is off.
+           Legal condition 5: the title and h1 say the signup is not open; Designer N2: the h1 takes focus
+           after a submit-time refusal. *@
+        <h1 @ref="_closedHeading" tabindex="-1" class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere] focus:outline-none">@ClosedHeading</h1>
         <div class="mt-6 bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0" role="status" data-testid="signup-closed">
-            <div class="flex items-center gap-3">
+            <div class="flex items-start gap-3">
                 <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
                     <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">info</span>
                 </div>
-                <h2 class="font-headline text-xl font-bold text-on-surface [overflow-wrap:anywhere]">El alta de tiendas todavía no está abierta</h2>
+                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.</p>
             </div>
-            <p class="text-sm text-on-surface [overflow-wrap:anywhere]">El Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores y no están vigentes. Hasta que estén las versiones finales, no podés crear una tienda desde acá.</p>
             <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                Podés leer los borradores: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio</a>
-                y <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A (DPA)</a>.
+                Podés leer los borradores: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
+                y <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A (DPA)<span class="sr-only"> (se abre en otra pestaña)</span></a>.
             </p>
             <a href="/@AppRoutes.Marketplace" class="inline-flex items-center text-sm font-semibold text-primary underline min-h-[44px]">Volver al marketplace</a>
         </div>
     }
     else
     {
+        <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere]">Creá tu tienda</h1>
         <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
 
         <ol class="flex items-center gap-1 sm:gap-2 mb-6 min-w-0 overflow-x-hidden" aria-label="Pasos del alta">
@@ -179,7 +188,7 @@
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                         <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
                         <span class="[overflow-wrap:anywhere]">
-                            Acepto el <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio</a>
+                            Acepto el <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
                             <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.TermsVersion)</span>
                             y declaro tener autoridad para vincular a la tienda.
                         </span>
@@ -187,7 +196,7 @@
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                         <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
                         <span class="[overflow-wrap:anywhere]">
-                            Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)</a>
+                            Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)<span class="sr-only"> (se abre en otra pestaña)</span></a>
                             <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.DpaVersion)</span>.
                         </span>
                     </label>
@@ -250,6 +259,15 @@
     // MerchantAgreement.SelfSignupClosed). The server is the authority; this only spares the
     // merchant a form that cannot be submitted.
     private bool _signupClosed;
+    // Designer N1: false until the first gate read settles (either way), so the first paint
+    // is a loading line instead of a form that then swaps to the notice.
+    private bool _gateLoaded;
+    // Designer N2: set when a submit-time refusal swaps the form for the notice; the h1 is
+    // focused after that render so focus does not fall back to <body>.
+    private bool _focusClosedHeading;
+    private ElementReference _closedHeading;
+
+    private const string ClosedHeading = "El alta de tiendas todavía no está abierta";
 
     protected override async Task OnInitializedAsync()
     {
@@ -258,10 +276,24 @@
             var versions = await StoreService.GetAgreementVersionsAsync("es-AR");
             _signupClosed = versions is not null && !versions.SelfSignupOpen;
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Unknown gate state: keep the form; the confirm step retries the versions load and
-            // the server still refuses a closed signup on submit.
+            // Unknown gate state (network / server error): keep the form; the confirm step
+            // retries the versions load and the server still refuses a closed signup on submit.
+            // Cancellation (navigating away) is not an unknown gate state, so it propagates.
+        }
+        finally
+        {
+            _gateLoaded = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusClosedHeading && _signupClosed)
+        {
+            _focusClosedHeading = false;
+            await _closedHeading.FocusAsync();
         }
     }
 
@@ -323,7 +355,10 @@
         {
             _agreementVersions = await StoreService.GetAgreementVersionsAsync("es-AR");
             if (_agreementVersions is not null && !_agreementVersions.SelfSignupOpen)
+            {
                 _signupClosed = true;
+                _focusClosedHeading = true;
+            }
             // Keep boxes unticked after load (CheckboxStartedUnticked).
             _acceptTerms = false;
             _acceptDpa = false;
@@ -360,6 +395,7 @@
         catch (ArggonStores.Web.Models.ApiException ex) when (IsSelfSignupClosed(ex))
         {
             _signupClosed = true;
+            _focusClosedHeading = true;
         }
         catch (Exception ex)
         {

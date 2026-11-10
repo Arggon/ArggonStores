@@ -32,7 +32,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         PosDbContext context,
         bool subscriptionsEnabled = false,
         TimeProvider? timeProvider = null,
-        bool selfSignupEnabled = true)
+        bool published = true)
     {
         var unitOfWork = new UnitOfWork(context);
         var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = subscriptionsEnabled });
@@ -46,7 +46,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             new MerchantAgreementAcceptanceRepository(context),
             new MerchantAgreementDocumentRepository(context),
             unitOfWork,
-            Options.Create(new MerchantAgreementOptions()),
+            Options.Create(new MerchantAgreementOptions { Published = published }),
             timeProvider);
         return new StoreService(
             new StoreRepository(context),
@@ -62,7 +62,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             trial,
             acceptance,
             tenant,
-            Options.Create(new MerchantAgreementOptions { SelfSignupEnabled = selfSignupEnabled }),
+            Options.Create(new MerchantAgreementOptions { Published = published }),
             timeProvider);
     }
 
@@ -118,7 +118,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         var acceptances = await context.MerchantAgreementAcceptances.IgnoreQueryFilters().CountAsync();
         var settings = await context.StoreSettings.IgnoreQueryFilters().CountAsync();
 
-        var service = CreateService(context, selfSignupEnabled: false);
+        var service = CreateService(context, published: false);
         var result = await service.RegisterAsync(new CreateStoreDto
         {
             Name = "Gate Store",
