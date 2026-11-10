@@ -280,6 +280,21 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformS
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceStore>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
     ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
+// #974 receptor (task-974-receptor-doc-required): single config point Billing:Receptor. The seed
+// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). The ARCA
+// adapter (task-974-rece-wsfe-adapter) replaces ConfigSeedReceptorConditionSource when it lands.
+builder.Services.AddOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>()
+    .Bind(builder.Configuration.GetSection(ArggonStores.Application.Billing.Receptor.BillingReceptorOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>, ArggonStores.Api.Options.BillingReceptorOptionsValidator>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Receptor.IReceptorConditionSource,
+    ArggonStores.Application.Billing.Receptor.ConfigSeedReceptorConditionSource>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorConditionCatalog,
+    ArggonStores.Application.Billing.Receptor.ReceptorConditionCatalog>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileRepository,
+    ArggonStores.Infrastructure.Billing.Receptor.ReceptorProfileRepository>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileService,
+    ArggonStores.Application.Billing.Receptor.ReceptorProfileService>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(

@@ -35,7 +35,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
     private static PlatformSubscriptionInvoiceContext NewContext() => new(
         SubscriptionChargeId: ChargeId,
-        Receiver: new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo"),
+        Receiver: new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo", CondicionIvaReceptorId: 91),
         ServicePeriodStart: new DateOnly(2026, 10, 1),
         ServicePeriodEnd: new DateOnly(2026, 10, 31));
 
@@ -321,6 +321,66 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(1L, invoice.CbteNro);
         Assert.Single(store.Attempts);
         Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorArcaUnknown, outbox.Snapshot().Single().LastErrorCode);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_SendsCondicionIvaReceptorId_OnTheCaeRequest()
+    {
+        // task-974-receptor-doc-required: from 01/12/2026 ARCA rejects a CAE request without it (10246).
+        var claim = NewClaim();
+        var (processor, outbox, _, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        var request = Assert.Single(gateway.Requests);
+        Assert.Equal(91, request.CondicionIvaReceptorId);
+    }
+
+    [Fact]
+    public async Task DniReceiver_IssuesWithDocTipo96()
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _) = NewHarness(
+            PlatformIssuingMode.AutomatedRece,
+            context: NewContext() with
+            {
+                Receiver = new PlatformInvoiceReceiver("96", "12345678", "Ana Pérez", "ConsumidorFinal", CondicionIvaReceptorId: 94),
+            });
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        var request = Assert.Single(gateway.Requests);
+        Assert.Equal(96, request.ReceiverDocTipo);
+        Assert.Equal(12345678L, request.ReceiverDocNro);
+        Assert.Equal(94, request.CondicionIvaReceptorId);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal("96", invoice.ReceiverDocTipo);
+        Assert.Equal("ConsumidorFinal", invoice.ReceiverIvaCondition);
+    }
+
+    [Theory]
+    [InlineData(PlatformIssuingMode.AutomatedRece)]
+    [InlineData(PlatformIssuingMode.ManualComprobantesEnLinea)]
+    public async Task ReceiverWithoutCondicionIvaReceptorId_FailsClosed_InBothModes(PlatformIssuingMode mode)
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _) = NewHarness(
+            mode,
+            context: NewContext() with
+            {
+                Receiver = new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo", CondicionIvaReceptorId: 0),
+            });
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Failed, await processor.ProcessAsync(claimed));
+
+        Assert.Empty(store.Invoices);
+        Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(
+            PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
+            outbox.Snapshot().Single().LastErrorCode);
     }
 
     [Fact]

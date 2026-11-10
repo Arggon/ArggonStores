@@ -83,6 +83,18 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
         lock (_gate)
         {
             RequestCaeCalls++;
+            if (request.CondicionIvaReceptorId is not > 0)
+            {
+                // ARCA manual v4.8: from 01/12/2026 a CAE request without the receptor IVA
+                // condition is rejected (RG 5616, error 10246). The sandbox enforces it today.
+                return Task.FromResult(new PlatformCaeRequestResult(
+                    PlatformCaeOutcome.Rejected,
+                    Cae: null,
+                    CaeFchVto: null,
+                    ResultCode: "10246",
+                    Observations: "CondicionIVAReceptorId is mandatory."));
+            }
+
             var cuit = NormalizeCuit(request.IssuerCuit);
             var key = (cuit, request.PtoVta, request.CbteTipo, request.CbteNro);
 

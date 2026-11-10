@@ -57,6 +57,11 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
                 ["Billing:PlatformInvoicingEnvironment"] = "Homologacion",
                 ["Billing:PlatformInvoicingLeaseSeconds"] = "300",
                 ["Billing:PlatformInvoicingGatewayTimeoutSeconds"] = "5",
+                // #974 receptor: test-only seed with distinctive IDs (never real ARCA values).
+                ["Billing:Receptor:ConditionSeed:0:Key"] = "Monotributo",
+                ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "91",
+                ["Billing:Receptor:ConditionSeed:1:Key"] = "ConsumidorFinal",
+                ["Billing:Receptor:ConditionSeed:1:CondicionIvaReceptorId"] = "94",
             },
             configureTestServices: services =>
             {
@@ -93,6 +98,85 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         Assert.False(string.IsNullOrWhiteSpace(invoice.Cae));
         Assert.False(string.IsNullOrWhiteSpace(invoice.QrJson));
         Assert.Empty(attempts);
+        // Every CAE request carries CondicionIVAReceptorId (mandatory from 01/12/2026, error 10246).
+        Assert.Equal(91, request.CondicionIvaReceptorId);
+        Assert.Equal(80, request.ReceiverDocTipo);
+    }
+
+    [Fact]
+    public async Task DniReceptorProfile_Sweep_IssuesWithDocTipo96_AndConditionId()
+    {
+        // AC-17: a Consumidor final + DNI profile issues; it does not fail closed.
+        await SetReceptorProfileAsync("ConsumidorFinal", 94, 96, "12345678", "Ana Pérez");
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+
+        await SweepAsync();
+
+        var request = Assert.Single(_gateway.Requests);
+        Assert.Equal(96, request.ReceiverDocTipo);
+        Assert.Equal(12345678L, request.ReceiverDocNro);
+        Assert.Equal(94, request.CondicionIvaReceptorId);
+        var (hook, invoice, _) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hook.Status);
+        Assert.Equal("96", invoice.ReceiverDocTipo);
+        Assert.Equal("ConsumidorFinal", invoice.ReceiverIvaCondition);
+    }
+
+    [Fact]
+    public async Task SavedKeyNoLongerResolves_Sweep_FailsReceiverCuitMissing_WithoutGatewayCall()
+    {
+        // AC-22: Exento is not in the configured source → fail closed at issue time.
+        await SetReceptorProfileAsync("Exento", 93, 80, "20111111112", "Exenta SA");
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+
+        await SweepAsync();
+
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+        Assert.Equal(0, _gateway.GetLastAuthorizedCalls);
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var db = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreId, "test-verify-receptor"))
+        {
+            var hook = await db.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+            Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, hook.LastErrorCode);
+            Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hook.Id));
+        }
+    }
+
+    [Fact]
+    public async Task TicketFiscalDataOnly_NoReceptorProfile_FailsClosed()
+    {
+        // The ticket Cuit/IvaCondition is not the receptor profile (Designer SPEC D4).
+        await using (var db = _fixture.CreateContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "UPDATE \"Stores\" SET \"ReceptorConditionKey\" = NULL, \"ReceptorDocNro\" = NULL, \"ReceptorName\" = NULL WHERE \"Id\" = {0}",
+                StoreId);
+        }
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.ManualComprobantesEnLinea));
+
+        await SweepAsync();
+
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var verify = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreId, "test-verify-ticket-only"))
+        {
+            var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
+            Assert.Equal(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, hook.LastErrorCode);
+        }
+    }
+
+    private async Task SetReceptorProfileAsync(string key, int id, int docTipo, string docNro, string name)
+    {
+        await using var db = _fixture.CreateContext();
+        var store = await db.Stores.SingleAsync(s => s.Id == StoreId);
+        store.SetReceptorProfile(key, id, docTipo, docNro, name, Now);
+        await db.SaveChangesAsync();
     }
 
     [Fact]
@@ -205,6 +289,8 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var store = new Store(StoreId, "974d Store", "1 Invoice St", null, null, null, null, null, null, "invoice-974d", Now);
         store.UpdateFiscalData("20111111112", "974d Store SA", IvaCondition.Monotributo, null, null);
+        // task-974-receptor-doc-required: the receiver comes from the receptor profile only.
+        store.SetReceptorProfile("Monotributo", 91, 80, "20111111112", "974d Store SA", Now);
         db.Stores.Add(store);
 
         var subscription = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);

@@ -37,6 +37,13 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public string? LastErrorCode { get; private set; }
 
+    /// <summary>
+    /// #974 receptor re-queue marker: set the first (and only) time a
+    /// <c>RECEIVER_CUIT_MISSING</c> hook is re-queued or flagged for manual review after the store
+    /// saved a complete receptor profile. Never cleared, so the re-queue runs at most once per hook.
+    /// </summary>
+    public DateTime? ReceptorRequeuedAt { get; private set; }
+
     public static SubscriptionInvoiceHook CreatePending(
         Guid storeId,
         Guid storeSubscriptionId,

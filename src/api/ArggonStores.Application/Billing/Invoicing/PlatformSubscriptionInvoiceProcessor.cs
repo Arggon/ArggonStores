@@ -127,11 +127,12 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
 
         var receiver = context.Receiver;
-        if (receiver is null)
+        if (receiver is null || receiver.CondicionIvaReceptorId <= 0)
         {
-            // Receiver docs are required before any Factura C (receptor-doc leaf, fail-closed).
+            // Receiver docs + CondicionIVAReceptorId are required before any Factura C, in manual
+            // and automated mode (task-974-receptor-doc-required, fail-closed).
             _logger.LogWarning(
-                "Store {StoreId} has no billing CUIT/IVA condition; hook {HookId} fails closed",
+                "Store {StoreId} has no complete receptor profile (CUIT/DNI + IVA condition); hook {HookId} fails closed",
                 claim.StoreId,
                 claim.HookId);
             return await FailAsync(claim, ErrorReceiverCuitMissing, cancellationToken);
@@ -312,7 +313,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             FchVtoPago: cbteFch,
             ReceiverDocTipo: int.TryParse(receiver.DocTipo, out var docTipo) ? docTipo : null,
             ReceiverDocNro: long.TryParse(receiver.DocNro, out var docNro) ? docNro : null,
-            AssociatedOriginal: null);
+            AssociatedOriginal: null,
+            CondicionIvaReceptorId: receiver.CondicionIvaReceptorId);
 
         PlatformCaeRequestResult result;
         try
