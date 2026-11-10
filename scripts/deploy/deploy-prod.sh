@@ -35,6 +35,16 @@ host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostnam
 SWA_ORIGIN="https://${host}"
 echo "SWA_ORIGIN=$SWA_ORIGIN"
 
+# Prod strictness (Security rulings 2 and 3 on #1268): checks that only warn on dev/local runs
+# FAIL in prod. Prod = an Azure Pipelines run (TF_BUILD=True: the manual master deploy stage)
+# or the prod resource group, whoever runs it.
+DEPLOY_IS_PROD=0
+if [ "${TF_BUILD:-}" = "True" ] || [ "$(printf '%s' "$RG" | tr '[:upper:]' '[:lower:]')" = "arggonstoresprod" ]; then
+  DEPLOY_IS_PROD=1
+fi
+echo "Deploy strictness: $([ "$DEPLOY_IS_PROD" = 1 ] && echo "prod (fail closed)" || echo "dev/local (warnings)")"
+MP_CALLBACK_PATH="/api/stores/settings/mercadopago/oauth/callback"
+
 # Public origin (arggonstores.com custom domain, docs/runbooks/public-origin.md). Optional
 # PUBLIC_ORIGIN (non-secret, variable group arggonstores-prod; e.g. https://arggonstores.com).
 # Unset, empty, or ADO's unexpanded "$(PUBLIC_ORIGIN)" = unchanged behavior: the SWA default
@@ -150,9 +160,42 @@ if bound_hosts="$(az containerapp hostname list -g "$RG" -n api --query "[].name
     rm -f "$hostlist_err"; exit 1
   fi
 else
-  echo "##vso[task.logissue type=warning]Could not list custom domains on Container App api ($(head -c 300 "$hostlist_err" | tr '\n' ' ')); binding-loss guard skipped. If api.arggonstores.com is bound, API_CUSTOM_DOMAIN and API_CUSTOM_DOMAIN_CERTIFICATE must be set."
+  # Lookup failed: the guard can't confirm anything. Prod fails closed (Architect M2 / Security
+  # ruling 3) unless a deliberate removal (API_CUSTOM_DOMAIN_REMOVE=yes) or the break-glass
+  # API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes (exact literals) is set; each bypass is logged loudly.
+  # Dev/local only warns.
+  hostlist_msg="$(head -c 300 "$hostlist_err" | tr '\n' ' ')"
+  if [ "$DEPLOY_IS_PROD" != 1 ]; then
+    echo "##vso[task.logissue type=warning]Could not list custom domains on Container App api ($hostlist_msg); binding-loss guard skipped (dev/local run)."
+  elif [ "${API_CUSTOM_DOMAIN_REMOVE:-}" = "yes" ]; then
+    echo "##vso[task.logissue type=warning]BINDING GUARD BYPASSED by API_CUSTOM_DOMAIN_REMOVE=yes: could not list custom domains on Container App api ($hostlist_msg); this deploy may remove any bound custom domain."
+  elif [ "${API_CUSTOM_DOMAIN_GUARD_OVERRIDE:-}" = "yes" ]; then
+    echo "##vso[task.logissue type=warning]BREAK-GLASS: API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes: binding-loss guard skipped although the custom-domain lookup failed ($hostlist_msg). Remove the override right after this deploy."
+  else
+    echo "##vso[task.logissue type=error]Could not list custom domains on Container App api ($hostlist_msg), so the binding-loss guard can't run. Fix the az access/lookup and re-run; break-glass only: API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes (runbook Step 2)." >&2
+    rm -f "$hostlist_err"; exit 1
+  fi
 fi
 rm -f "$hostlist_err"
+
+# Explicit MERCADOPAGO_REDIRECT_URI vs the public API host (Security ruling 2): the OAuth
+# __Host- nonce cookie is set on the host the SPA starts the flow on (the public API base), so
+# the callback must come back to that same host. Prod fails before migrations; dev/local warns.
+if [ -n "${MERCADOPAGO_REDIRECT_URI:-}" ]; then
+  expected_cb=""
+  if [ -n "$API_PUBLIC_BASE" ]; then
+    expected_cb="${API_PUBLIC_BASE}${MP_CALLBACK_PATH}"
+  elif [ -n "$API_PUBLIC_HOST_PARAM" ]; then
+    expected_cb="https://${API_PUBLIC_HOST_PARAM}${MP_CALLBACK_PATH}"
+  fi
+  if [ -n "$expected_cb" ] && [ "$MERCADOPAGO_REDIRECT_URI" != "$expected_cb" ]; then
+    cb_msg="MERCADOPAGO_REDIRECT_URI ($MERCADOPAGO_REDIRECT_URI) is not on the public API host; MercadoPago account linking would fail. Set it to $expected_cb (registered on the MercadoPago app) or clear it."
+    if [ "$DEPLOY_IS_PROD" = 1 ]; then
+      echo "##vso[task.logissue type=error]$cb_msg" >&2; exit 1
+    fi
+    echo "##vso[task.logissue type=warning]$cb_msg (dev/local run: warning only)"
+  fi
+fi
 
 # Pre-deploy gate (Architect, #1267 B1): with PUBLIC_ORIGIN set, this deploy also makes the SPA
 # send visitors on the SWA default host to the public origin (set-canonical-origin.sh below), and
@@ -223,22 +266,15 @@ echo "== Deploy to Azure (aspire deploy)"
   export Parameters__mercadopago_client_secret="$MERCADOPAGO_CLIENT_SECRET"
   # MercadoPago must send the OAuth code+state to the API callback (Security #724), not to a
   # POS page (the POS never forwards them). Default to the API callback on the Container App
-  # FQDN; an explicit MERCADOPAGO_REDIRECT_URI still wins, but warn when it is not the callback.
-  # The value must also match the Redirect URL registered on the MercadoPago app.
-  MP_CALLBACK_PATH="/api/stores/settings/mercadopago/oauth/callback"
+  # FQDN (or the public API host, step 2); an explicit MERCADOPAGO_REDIRECT_URI still wins
+  # (checked against the public API host before migrations, above). The value must also match
+  # the Redirect URL registered on the MercadoPago app.
   if [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ] && [ -n "$API_PUBLIC_BASE" ]; then
     MERCADOPAGO_REDIRECT_URI="${API_PUBLIC_BASE}${MP_CALLBACK_PATH}"
   elif [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ]; then
     api_fqdn_pre; api_fqdn="$API_FQDN_PRE"
     [ -n "$api_fqdn" ] || { echo "MERCADOPAGO_REDIRECT_URI unset and API FQDN not found" >&2; exit 1; }
     MERCADOPAGO_REDIRECT_URI="https://${api_fqdn}${MP_CALLBACK_PATH}"
-  elif [ -n "$API_PUBLIC_BASE" ] && [ "$MERCADOPAGO_REDIRECT_URI" != "${API_PUBLIC_BASE}${MP_CALLBACK_PATH}" ]; then
-    # The OAuth nonce cookie (__Host-) is set on the host the SPA starts the flow on (ApiBaseUrl
-    # = the custom domain), so the callback must come back to the same host.
-    echo "##vso[task.logissue type=warning]MERCADOPAGO_REDIRECT_URI ($MERCADOPAGO_REDIRECT_URI) is not on API_CUSTOM_DOMAIN; MercadoPago account linking will fail. Set it to ${API_PUBLIC_BASE}${MP_CALLBACK_PATH} (and register it on the MercadoPago app) or clear it."
-  elif [ -n "$API_PUBLIC_HOST_PARAM" ] && [ "$MERCADOPAGO_REDIRECT_URI" != "https://${API_PUBLIC_HOST_PARAM}${MP_CALLBACK_PATH}" ]; then
-    # Keep-binding rollback: the SPA starts OAuth on the FQDN again, so the callback must be there too.
-    echo "##vso[task.logissue type=warning]MERCADOPAGO_REDIRECT_URI ($MERCADOPAGO_REDIRECT_URI) is not on the public API host $API_PUBLIC_HOST_PARAM (API_PUBLIC_HOST keep-binding mode); MercadoPago account linking will fail. Set it to https://${API_PUBLIC_HOST_PARAM}${MP_CALLBACK_PATH} or clear it."
   fi
   case "$MERCADOPAGO_REDIRECT_URI" in
     *"$MP_CALLBACK_PATH") ;;

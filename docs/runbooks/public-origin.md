@@ -111,13 +111,15 @@ are lost again on the way back.
 | `API_CUSTOM_DOMAIN` (e.g. `api.arggonstores.com`) | AppHost `Parameters:api-custom-domain`; `ConfigureCustomDomain` declares it on Container App `api`, so every `aspire deploy` keeps the binding |
 | `API_CUSTOM_DOMAIN_CERTIFICATE` (managed cert resource name shown in the portal) | AppHost `Parameters:api-custom-domain-certificate`; the binding is `SniEnabled` with that managed certificate |
 | `API_PUBLIC_HOST` (optional; unset in normal operation) | Rollback only ("keep binding" mode): set to the Container App FQDN while both variables above stay set. The binding stays, but the public API base goes back to the FQDN. Any other value fails the deploy. |
-| `API_CUSTOM_DOMAIN_REMOVE` (optional; `yes` only) | Acknowledges that this deploy removes a bound custom domain (the guard below stops the deploy otherwise) |
+| `API_CUSTOM_DOMAIN_REMOVE` (optional; `yes` only) | Acknowledges that this deploy removes a bound custom domain (the guard below stops the deploy otherwise). Only after the Rollback removal gate |
+| `API_CUSTOM_DOMAIN_GUARD_OVERRIDE` (break-glass; `yes` only; normally **absent**) | Lets a prod deploy continue when the binding guard's az lookup errors; logged as a pipeline warning. Never bypasses a confirmed drop |
 
 Also derived from `https://<API_CUSTOM_DOMAIN>`: the SPA `ApiBaseUrl`
 (`appsettings.Production.json`), `ARGGONSTORES_API_BASE_URL` (MP webhook `notification_url`
 of new payments) and the default `MERCADOPAGO_REDIRECT_URI` (only when that variable is empty;
-an explicit value still wins, with a warning if it is on another host, because the OAuth
-`__Host-` nonce cookie is set on the host the SPA starts the flow on).
+an explicit value still wins, but it must be on the public API host, because the OAuth
+`__Host-` nonce cookie is set on the host the SPA starts the flow on. A mismatch **fails a prod
+deploy** before migrations (Security ruling 2); dev/local runs only warn).
 
 **Off by default (both unset = no custom domain in the Bicep).** Setting only one fails the
 deploy before migrations. Declaring the domain makes ACA validate the DNS records and the
@@ -138,9 +140,15 @@ certificate at deploy time, so set the variables only after the portal shows the
 >   (keep-binding first, settle, then remove). Never just clear the variables.
 > - **Enforced (Reviewer L8):** before migrations, deploy-prod.sh runs a read-only
 >   `az containerapp hostname list -g <rg> -n api` and **stops** if a bound domain isn't the
->   one this deploy declares, unless `API_CUSTOM_DOMAIN_REMOVE=yes`. If the lookup itself fails
->   (az error) it logs a warning naming the error and continues, because only a confirmed
->   mismatch fails closed. It also runs in DRY_RUN.
+>   one this deploy declares, unless `API_CUSTOM_DOMAIN_REMOVE=yes`. It also runs in DRY_RUN.
+> - **Lookup errors fail closed in prod (Architect M2, Security ruling 3).** If
+>   `az containerapp hostname list` errors in a prod run (Azure Pipelines `TF_BUILD=True`, or
+>   resource group `ArggonStoresProd`), the deploy stops. Two bypasses exist, both exact literal
+>   `yes`, and each logs a `##vso[task.logissue type=warning]`:
+>   - `API_CUSTOM_DOMAIN_REMOVE=yes`, for the deliberate removal (Rollback step 4);
+>   - the break-glass `API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes`, only when az is broken and the
+>     deploy can't wait. Remove it right after that deploy.
+> - The override never bypasses a **confirmed** drop. Dev/local runs only warn.
 > - Prod deploys are manual-only runs on master (`azure-pipelines.yml` deploy stage), so merges
 >   to dev/master never drop the binding. But the **step-1 (#1267) prod deploy will drop it**
 >   unless step 2 ships in the **same** deploy with both variables set, or the binding is
@@ -181,38 +189,82 @@ renewal** (about 6 months after issuance; portal → environment → Certificate
 and confirm it succeeds while the app is scaled to zero. Fallback if renewal fails: set
 `MinReplicas = 1` on `api` in the AppHost (small always-on cost) and redeploy.
 
-### Rollback (to agree with the Architect)
+### Rollback
 Every MercadoPago preference created while api.* is the public base carries
 `notification_url = https://api.arggonstores.com/api/webhooks/mercadopago?...`
 (`MercadoPagoGateway.BuildWebhookUrl`). Moving the panel webhook doesn't change those, and
 `Reconcile__Enabled` is false in prod, so **removing the binding early strands those payments'
-notifications**. Roll back in three steps:
+notifications**. `<api-container-app-fqdn>` below is the Container App's default host. Print it
+live (read-only):
+`az containerapp show -n api -g ArggonStoresProd --query properties.configuration.ingress.fqdn -o tsv`.
+As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io`.
 
-1. **Keep the binding, move new traffic back.** Set `API_PUBLIC_HOST` to the Container App FQDN
-   (`api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io`) and **leave**
-   `API_CUSTOM_DOMAIN`, `API_CUSTOM_DOMAIN_CERTIFICATE`, DNS and the certificate as they are. Set
-   `MERCADOPAGO_REDIRECT_URI` to the FQDN callback, or clear it (the deploy warns if it's still
-   on api.*). Deploy. The SPA `ApiBaseUrl`, the `notification_url` of new payments and the
-   default OAuth callback go back to the FQDN. api.* keeps serving and the smoke still checks
-   both hosts. In the MP panel, switch the webhook URL back to the FQDN; keep both OAuth
-   redirect URLs registered.
-2. **Wait until nothing in flight references api.\*.** MP retries an unacknowledged notification
-   at +15 min, +30 min, +6 h, +48 h, then every 96 h up to the 8th attempt, about **15 days** in
-   total. A pending ticket or bank-transfer payment can also be paid up to its expiry and only
-   then notify. Settle window: **15 days after the last payment created before step 1, plus the
-   longest pending-payment expiry in use**. Read-only check (prod DB, read-only role):
-   ```sql
-   -- orders created while api.* was the public base that are still not final
-   SELECT count(*), max("CreatedAt") FROM "EcommerceOrders"
-   WHERE "CreatedAt" >= '<step-2 deploy time, UTC>' AND "CreatedAt" < '<rollback step-1 deploy time, UTC>'
-     AND "PaymentStatus" IN (0, 1);   -- Pending, Authorized
-   ```
-   Proceed only when it returns 0 and the settle window has passed. The MP panel's webhook log
-   (Tus integraciones → app → Webhooks) also shows recent deliveries to api.*.
-3. **Only then remove.** Clear `API_PUBLIC_HOST`, `API_CUSTOM_DOMAIN` and
-   `API_CUSTOM_DOMAIN_CERTIFICATE`, set `API_CUSTOM_DOMAIN_REMOVE=yes` for that one deploy (the
-   guard stops it otherwise), deploy, then clear `API_CUSTOM_DOMAIN_REMOVE`. ACA keeps the
-   managed certificate resource; delete it and the DNS records afterwards if no longer needed.
+1. **Keep the binding, move new traffic back.** Set `API_PUBLIC_HOST=<api-container-app-fqdn>`
+   and **leave** `API_CUSTOM_DOMAIN`, `API_CUSTOM_DOMAIN_CERTIFICATE`, DNS and the certificate
+   as they are. Set `MERCADOPAGO_REDIRECT_URI` to
+   `https://<api-container-app-fqdn>/api/stores/settings/mercadopago/oauth/callback`, or clear it
+   (a prod deploy fails if it is still on api.*). Then deploy:
+   - the SPA `ApiBaseUrl`, the `notification_url` of new payments and the default OAuth callback
+     go back to the FQDN;
+   - api.* keeps serving, and the smoke still checks both hosts.
+
+   In the MP panel, switch the webhook URL back to the FQDN; keep both OAuth redirect URLs
+   registered.
+2. **Drain window: wait until nothing in flight can still notify api.\*.** Start the clock at
+   the rollback step-1 deploy (the last moment a payment could be created with an api.*
+   `notification_url`). Inputs, so the window can be recomputed if MP changes:
+   - **MP notification retries:** MP retries an unacknowledged notification at +15 min, +30 min,
+     +6 h, +48 h, then every 96 h up to the 8th attempt. That adds up to 342 h 45 min, about
+     **15 days**. Source:
+     [MP Developers, Checkout Pro payment notifications](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro/payment-notifications)
+     (retry diagram); see also
+     [Webhooks](https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks).
+   - **Longest pending-payment expiry among the methods ArggonStores offers:**
+     - Storefront payments are Checkout Pro preferences (`MercadoPagoGateway.CreatePreferenceAsync`)
+       with no payment-method exclusions. That means cards, account money and **offline tickets
+       (Rapipago / Pago Fácil)**, which `PaymentService.IsInReview` notes "stay pending for days".
+     - The preference's `expiration_date_to` is the order's `CreatedAt` +
+       `Orders:Reservation:CardTtlMinutes`, which is **60 min** (`appsettings.json`,
+       `PaymentRetryPolicy`, `PaymentService.cs` `ExpiresAt`). That only bounds when a payment
+       can *start*.
+     - A ticket issued in that hour stays payable until its own `date_of_expiration`. The code
+       never sets it (no `date_of_expiration` in `MercadoPagoGateway`), so **MP's Checkout Pro
+       default applies, and MP doesn't document that default**.
+     - MP documents offline-ticket expiry as configurable from 1 to 30 days and recommends 3 days
+       ([Rapipago y Pago Fácil](https://www.mercadopago.com.ar/developers/es/docs/checkout-api-orders/payment-integration/websites/rapipago-pagofacil),
+       [Cambiar fecha de vencimiento](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date)).
+     - **Use the documented maximum, 30 days. Verify** the account's actual ticket expiry with
+       MP or on a test ticket, and shorten the window if it is lower.
+     - Card / account-money payments resolve synchronously or within the retry window
+       (`in_process` reviews), so they don't extend it.
+   - **Resulting window: 30 + 15 = 45 days** after the rollback step-1 deploy. With a verified
+     3-day ticket expiry it would be 3 + 15 = 18 days.
+3. **Removal gate: ALL THREE are required before setting `API_CUSTOM_DOMAIN_REMOVE=yes`.**
+   - **(a) DB open-orders check = 0.** Read-only, prod DB, read-only role, after the drain
+     window:
+     ```sql
+     -- orders created while api.* was the public base that are still not final
+     SELECT count(*), max("CreatedAt") FROM "EcommerceOrders"
+     WHERE "CreatedAt" >= '<step-2 deploy time, UTC>' AND "CreatedAt" < '<rollback step-1 deploy time, UTC>'
+       AND "PaymentStatus" IN (0, 1);   -- Pending, Authorized
+     ```
+   - **(b) MP reconcile = zero drift.** This is a one-off read-only check, **owned by Data or the
+     Engineer (TBD), not DevOps**. It catches webhooks that never arrived, where the row looks
+     closed or expired while MP has the payment approved.
+     - Scope: every order/payment created in the api.* window (same time bounds as (a)).
+     - For each, query MP read-only with the store's credentials:
+       `GET /v1/payments/search?external_reference=<orderId>`.
+     - Compare MP's status with `EcommerceOrders.PaymentStatus` / `PaymentTransactions.Status`.
+       Any approved, refunded or charged-back payment that the DB doesn't reflect counts as drift.
+     - Result required: zero drift, or every drift fixed and re-checked.
+   - **(c) Gonzalo's explicit OK** after (a) and (b) are reported.
+
+   The MP panel's webhook log (Tus integraciones → app → Webhooks) also shows recent deliveries
+   to api.* as a sanity check.
+4. **Remove.** Clear `API_PUBLIC_HOST`, `API_CUSTOM_DOMAIN` and `API_CUSTOM_DOMAIN_CERTIFICATE`.
+   Set `API_CUSTOM_DOMAIN_REMOVE=yes` for that one deploy (the guard stops it otherwise), deploy,
+   then clear `API_CUSTOM_DOMAIN_REMOVE`. ACA keeps the managed certificate resource; delete it
+   and the DNS records afterwards if no longer needed.
 
 **Was the binding dropped? (read-only)**
 - `az containerapp hostname list -g ArggonStoresProd -n api -o table` should list
