@@ -44,7 +44,7 @@ exit 0
 SH
 for t in curl npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
 # Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|mercadopago_redirect_uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -225,6 +225,22 @@ rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://x); check "deploy: PUBLIC_OR
 for bad in http://arggonstores.com arggonstores.com https://arggonstores.com/marketplace 'https://arggonstores.com?x=1' 'https://user@arggonstores.com'; do
   rc=$(dp MIGRATIONS_APPLIED=no "PUBLIC_ORIGIN=$bad"); check "deploy: invalid PUBLIC_ORIGIN '$bad' stops before migrations/aspire" 1 "$rc" 'PUBLIC_ORIGIN must be an https origin' 'ASPIRE_DEPLOY|^bundle '
 done
+# API custom domain (step 2): both or neither, off by default.
+CB=/api/stores/settings/mercadopago/oauth/callback
+rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: API_CUSTOM_DOMAIN unset -> no domain parameters" 42 "$rc" 'API custom domain not set' 'api-custom-domain'
+rc=$(dp MIGRATIONS_APPLIED=no 'API_CUSTOM_DOMAIN=$(API_CUSTOM_DOMAIN)' 'API_CUSTOM_DOMAIN_CERTIFICATE=$(API_CUSTOM_DOMAIN_CERTIFICATE)'); check "deploy: ADO literal API_CUSTOM_DOMAIN* = unset" 42 "$rc" 'API custom domain not set' 'api-custom-domain'
+rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=Api.ArggonStores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-aca-env-api-1); check "deploy: API custom domain -> AppHost gets domain (lowercased)" 42 "$rc" '^ASPIRE_ENV Parameters__api-custom-domain=api.arggonstores.com$'
+check "deploy: API custom domain -> AppHost gets the certificate name" 42 "$rc" '^ASPIRE_ENV Parameters__api-custom-domain-certificate=mc-aca-env-api-1$'
+check "deploy: explicit MERCADOPAGO_REDIRECT_URI on another host -> warning, still wins" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" ''
+grep -q 'is not on API_CUSTOM_DOMAIN' "$T/out" && ok "deploy: redirect-host mismatch warned" || ko "deploy: redirect-host mismatch warned"
+rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: unset MERCADOPAGO_REDIRECT_URI defaults to the API custom domain" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$" 'is not on API_CUSTOM_DOMAIN'
+rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI=https://api.arggonstores.com$CB API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: matching MERCADOPAGO_REDIRECT_URI -> no warning" 42 "$rc" '' 'is not on API_CUSTOM_DOMAIN'
+rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com); check "deploy: API_CUSTOM_DOMAIN without certificate stops before migrations" 1 "$rc" 'must be set together' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: certificate without API_CUSTOM_DOMAIN stops before migrations" 1 "$rc" 'must be set together' 'ASPIRE_DEPLOY|^bundle '
+for bad in https://api.arggonstores.com api.arggonstores.com/x localhost 'api arggonstores.com'; do
+  rc=$(dp MIGRATIONS_APPLIED=no "API_CUSTOM_DOMAIN=$bad" API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: invalid API_CUSTOM_DOMAIN '$bad' stops before migrations" 1 "$rc" 'must be a bare host name' 'ASPIRE_DEPLOY|^bundle '
+done
+rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com 'API_CUSTOM_DOMAIN_CERTIFICATE=bad name;x'); check "deploy: invalid certificate name stops before migrations" 1 "$rc" 'managed certificate resource name' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'

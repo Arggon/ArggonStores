@@ -72,6 +72,34 @@ var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:
 // dev never prompts). Origins are non-secret and validated now so a typo fails the deploy
 // before anything is published, instead of silently breaking CORS.
 var corsAdditionalOrigins = ParseCorsAdditionalOrigins(builder.Configuration["Parameters:cors-additional-origins"]);
+// API custom domain (domain step 2, docs/runbooks/public-origin.md): optional
+// api-custom-domain (e.g. api.arggonstores.com) + api-custom-domain-certificate (name of the
+// managed certificate bound in the portal). OFF unless configured (same presence pattern as
+// taxes-enabled): declaring a custom domain makes ACA validate its DNS records and
+// certificate at deploy time, so it is only set once the portal shows the domain Secured.
+// When on, every `aspire deploy` re-declares the binding (a portal-only binding would be
+// dropped when the app is redeployed) and the API's public base URL becomes https://<domain>.
+// The default ACA FQDN keeps serving: ingress is unchanged and webhooks are host-agnostic.
+var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"]?.Trim().ToLowerInvariant();
+var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"]?.Trim();
+IResourceBuilder<ParameterResource>? apiCustomDomain = null;
+IResourceBuilder<ParameterResource>? apiCustomDomainCertificate = null;
+if (!string.IsNullOrWhiteSpace(apiCustomDomainValue) || !string.IsNullOrWhiteSpace(apiCustomDomainCertificateValue))
+{
+    if (string.IsNullOrWhiteSpace(apiCustomDomainValue)
+        || string.IsNullOrWhiteSpace(apiCustomDomainCertificateValue)
+        || Uri.CheckHostName(apiCustomDomainValue) != UriHostNameType.Dns
+        || !apiCustomDomainValue.Contains('.', StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain (a host name such as api.arggonstores.com) and " +
+            "Parameters:api-custom-domain-certificate (the managed certificate name) must be set together.");
+    }
+
+    apiCustomDomain = builder.AddParameter("api-custom-domain");
+    apiCustomDomainCertificate = builder.AddParameter("api-custom-domain-certificate");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -125,6 +153,13 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
             MinReplicas = 0,
             MaxReplicas = 10,
         };
+
+        if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+        {
+#pragma warning disable ASPIREACADOMAINS001 // custom-domain API is marked experimental
+            containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+#pragma warning restore ASPIREACADOMAINS001
+        }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
@@ -219,8 +254,17 @@ if (taxesEnabled is not null)
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
-// API base URL comes from the AppHost-managed endpoint
-api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+// API base URL comes from the AppHost-managed endpoint, or the custom domain when configured
+// (step 2): it builds the MercadoPago webhook notification_url of NEW payments. Payments created
+// before the switch keep their old-host notification_url, which still works.
+if (apiCustomDomain is not null)
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", $"https://{apiCustomDomainValue}");
+}
+else
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+}
 
 // ═══════════════════════════════════════════
 // DbScripts — one-time database operations (ACA manual job)
