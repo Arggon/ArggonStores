@@ -249,6 +249,23 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
 - A destructive schema rollback is a restore from backup (point-in-time restore), needs
   Gonzalo's explicit OK, and loses writes made after the restore point.
 
+## #974 Monotributo tripwire audit history
+
+`Down` of `20261109202237_AddMonotributoTripwireAudits974` raises Postgres `55000` when `MonotributoTripwireAudits` still has rows. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration in production.
+
+The preferred path is an app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The table stays in place. Set `Billing:MonotributoTripwireEnabled=false` so the sweep does not keep writing.
+
+If you must run `Down` after rows exist, do it as the migration owner, in this order:
+
+1. Set `Billing:MonotributoTripwireEnabled=false`
+2. Export the rows (for example `\copy public."MonotributoTripwireAudits" to 'monotributo-tripwire-audits.csv' csv header` as the owner role)
+3. `ALTER TABLE "MonotributoTripwireAudits" DISABLE TRIGGER "trg_MonotributoTripwireAudits_append_only"` as the owner
+4. `DELETE FROM public."MonotributoTripwireAudits"`
+5. Run `Down`
+6. Re-enable the trigger if the table remains
+
+Do not drop the table by hand. Gonzalo's explicit OK is required for any destructive history loss.
+
 ## #974 Receptor profile and invoice snapshot
 
 `Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.

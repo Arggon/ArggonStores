@@ -123,7 +123,7 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
             var payment = await _platformMp.GetAuthorizedPaymentAsync(resourceId, cancellationToken);
             if (payment is null)
             {
-                _logger.LogWarning("Platform subscription webhook: authorized_payment {Id} not found upstream", resourceId);
+                _logger.LogWarning("Platform subscription webhook: authorized_payment not found upstream (idLen={IdLen})", resourceId.Length);
                 return Ok();
             }
 
@@ -131,10 +131,14 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
         }
 
         // subscription_preapproval
-        var preapproval = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
+        var get = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
+        var preapproval = get.SnapshotOrNull();
         if (preapproval is null)
         {
-            _logger.LogWarning("Platform subscription webhook: preapproval {Id} not found upstream", resourceId);
+            _logger.LogWarning(
+                "Platform subscription webhook: preapproval not found or malformed upstream (idLen={IdLen}, outcome={Outcome})",
+                resourceId.Length,
+                get.GetType().Name);
             return Ok();
         }
 

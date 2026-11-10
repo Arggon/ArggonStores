@@ -371,7 +371,16 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         PlatformPreapprovalSnapshot? snap;
         try
         {
-            snap = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            var get = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            snap = get.SnapshotOrNull();
+            if (get is PlatformPreapprovalGetResult.Invalid)
+            {
+                _logger.LogWarning(
+                    "MP GET preapproval malformed during amount reconcile for store {StoreId} preapprovalLen={Len}",
+                    storeId,
+                    preapprovalId.Length);
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -513,7 +522,16 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         PlatformPreapprovalSnapshot? remote;
         try
         {
-            remote = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            var get = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            remote = get.SnapshotOrNull();
+            if (get is PlatformPreapprovalGetResult.Invalid)
+            {
+                _logger.LogWarning(
+                    "MP GET before amount PUT malformed store={StoreId} preapprovalLen={Len}",
+                    storeId,
+                    preapprovalId.Length);
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

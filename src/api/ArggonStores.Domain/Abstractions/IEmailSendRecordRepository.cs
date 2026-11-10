@@ -29,11 +29,14 @@ public interface IEmailSendRecordRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Unknown sends with a provider operation id older than <paramref name="olderThanUtc"/> (Reviewer L-n3).
+    /// Unknown sends with a provider operation id in <c>[notBeforeUtc, olderThanUtc)</c>
+    /// (Security P3 / Reviewer L-b: bound the stale-Unknown alert window so the same rows
+    /// are not re-alerted forever — e.g. [now−48h, now−24h)).
     /// </summary>
     Task<IReadOnlyList<EmailSendRecord>> ListStaleUnknownWithOperationIdAsync(
         string messageType,
         DateTime olderThanUtc,
+        DateTime notBeforeUtc,
         int take,
         CancellationToken cancellationToken = default);
 

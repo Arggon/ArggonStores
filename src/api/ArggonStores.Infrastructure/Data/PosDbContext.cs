@@ -114,6 +114,7 @@ public class PosDbContext : DbContext
     public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
     public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
     public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
+    public DbSet<MonotributoTripwireAudit> MonotributoTripwireAudits => Set<MonotributoTripwireAudit>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1541,6 +1542,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new MonotributoTripwireAuditConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

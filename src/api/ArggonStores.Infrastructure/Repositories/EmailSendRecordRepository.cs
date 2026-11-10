@@ -53,14 +53,17 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
     public async Task<IReadOnlyList<EmailSendRecord>> ListStaleUnknownWithOperationIdAsync(
         string messageType,
         DateTime olderThanUtc,
+        DateTime notBeforeUtc,
         int take,
         CancellationToken cancellationToken = default)
     {
         var olderThan = DateTime.SpecifyKind(olderThanUtc, DateTimeKind.Utc);
+        var notBefore = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
         return await _db.EmailSendRecords
             .Where(r => r.MessageType == messageType
                 && r.Status == EmailSendRecord.StatusUnknown
                 && r.ProviderMessageId != null
+                && r.CreatedAt >= notBefore
                 && r.CreatedAt < olderThan)
             .OrderBy(r => r.CreatedAt)
             .ThenBy(r => r.Id)

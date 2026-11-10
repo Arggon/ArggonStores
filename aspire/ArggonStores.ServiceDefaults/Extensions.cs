@@ -1,3 +1,4 @@
+using ArggonStores.Shared.Billing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,9 +34,11 @@ public static class Extensions
             {
                 // #748c: export MercadoPago order-reconcile counters/gauge (meter name must match
                 // MercadoPagoOrderReconcileService / MercadoPagoOrderReconciler).
+                // #1273: export monotributo tripwire skip/alert counters (shared constant).
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddMeter("ArggonStores.MercadoPago.Reconcile")
+                    .AddMeter(MonotributoTripwireMeters.Name)
                     .AddOtlpExporter();
             })
             .WithTracing(tracing =>
