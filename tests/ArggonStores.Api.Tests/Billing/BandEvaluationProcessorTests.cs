@@ -232,8 +232,11 @@ public class BandEvaluationProcessorTests
             _pre[id] = new PlatformPreapprovalSnapshot { Id = s.Id, Status = s.Status, ExternalReference = s.ExternalReference, AutoRecurringAmount = amount };
         }
         public Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(PlatformPreapprovalCreateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_pre.TryGetValue(preapprovalId, out var s) ? s : null);
+        public Task<PlatformPreapprovalGetResult> GetPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default)
+            => Task.FromResult<PlatformPreapprovalGetResult>(
+                _pre.TryGetValue(preapprovalId, out var s)
+                    ? new PlatformPreapprovalGetResult.Found(s)
+                    : PlatformPreapprovalGetResult.NotFound.Instance);
         public Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(string paymentId, CancellationToken cancellationToken = default) => Task.FromResult<PlatformPaymentSnapshot?>(null);
         public Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(string preapprovalId, decimal amountArs, string idempotencyKey, CancellationToken cancellationToken = default)
         {
