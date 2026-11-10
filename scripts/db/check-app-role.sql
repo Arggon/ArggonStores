@@ -159,7 +159,7 @@ DECLARE
     -- Option B expiry (#1291; Gonzalo 2026-11-10 09:45 ART). Starts NULL (inert). Set to Day C +
     -- 14 days by a ONE-LINE commit once Day C is scheduled; Security gates that commit. The step 3
     -- PR removes all three constants (and L1/L2); it never bumps the date. Never extend without a new acceptance.
-    c_dayc_expiry CONSTANT date := NULL;
+    c_dayc_expiry CONSTANT date := DATE '2026-11-26';
     -- Option B L1/L2 role names (H1, Reviewer at 2163030a): hard-coded, changed only with the expiry
     -- in a Security-gated commit. Role names, not secrets. The step 3 cleanup PR REMOVES these and
     -- c_dayc_expiry. L2's name is the role observed on the B-0 clone (rh-b0b r4/r6).
