@@ -78,7 +78,11 @@ same runbook). An admin's SET ROLE membership into the owner is accepted only wi
 `-v admin_set_role=<exact role>`, and only **owner-only**: `admin -> owner` or `admin -> <-v migrator> -> owner`, every hop SET-only
 (set=t, inherit=f), a non-superuser owner, and no superuser / `arggon_app` / `azure_pg_admin` /
 app-member / api-like role on the path (see app-db-role.md). Every other SET path fails. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
-and on prod the ops admin identity from #1291 step 3, never the API login. A pass **only
+and on prod the ops admin identity from #1291 step 3, never the API login.
+The same `-v migrator`
+also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
+named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
+NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
 exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
