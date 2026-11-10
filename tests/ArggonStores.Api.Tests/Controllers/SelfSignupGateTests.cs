@@ -314,12 +314,34 @@ public class SelfSignupGateConfigTests
     }
 
     /// <summary>
-    /// Config keys are case-insensitive and env vars use <c>__</c>, so match the key name
-    /// in any case; both the <c>:</c> and <c>__</c> forms contain it.
+    /// Matches a line that <em>sets</em> the gate, not one that merely mentions it (Reviewer M-A):
+    /// the key in its <c>:</c> or <c>__</c> form directly followed by <c>=</c> or <c>:</c>
+    /// (env/CLI <c>KEY=</c>, <c>--set KEY=</c>, YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>);
+    /// a YAML/JSON/Bicep env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>); or a nested
+    /// <c>SelfSignupEnabled:</c> key at the start of a line. Config keys ignore case, so the match
+    /// does too. Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
-        @"MerchantAgreement(?::|__)SelfSignupEnabled|SelfSignupEnabled",
+        @"merchantagreement(?::|__)selfsignupenabled[""']?\s*[:=]"
+        + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)selfsignupenabled\b"
+        + @"|^\s*[""']?selfsignupenabled[""']?\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Lines of <paramref name="text"/> that set the gate. Whole-line <c>#</c> and <c>//</c> comments
+    /// are skipped (like #1303's guard), so "never set the key" notes and STOP/echo messages
+    /// that only name the key pass.
+    /// </summary>
+    internal static IReadOnlyList<string> GateSettingLines(string text) =>
+        text.Split('\n')
+            .Select(l => l.TrimEnd('\r'))
+            .Where(l =>
+            {
+                var t = l.TrimStart();
+                return !t.StartsWith('#') && !t.StartsWith("//", StringComparison.Ordinal);
+            })
+            .Where(l => GateKey.IsMatch(l))
+            .ToList();
 
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -386,16 +408,53 @@ public class SelfSignupGateConfigTests
     [InlineData("\"MERCHANTAGREEMENT:SELFSIGNUPENABLED\": \"true\"")]
     [InlineData("name: 'MerchantAgreement__SelfSignupEnabled'")]
     [InlineData("--MerchantAgreement:selfSignupEnabled=True")]
+    [InlineData("  --set-env-vars MerchantAgreement__SelfSignupEnabled=true \\")]
+    [InlineData("export MERCHANTAGREEMENT__SELFSIGNUPENABLED = false")]
+    [InlineData("      MerchantAgreement__SelfSignupEnabled: 'false'")]
+    [InlineData("        - name: merchantagreement__selfsignupenabled")]
+    [InlineData("{ \"name\": \"MerchantAgreement__SelfSignupEnabled\", \"value\": \"true\" }")]
+    [InlineData("$env:MerchantAgreement__SelfSignupEnabled = 'true'")]
+    [InlineData("    \"SelfSignupEnabled\": true")]
+    [InlineData("  selfSignupEnabled: true")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
+        Assert.Single(GateSettingLines(line));
+    }
+
+    /// <summary>
+    /// Mentions are not settings (Reviewer M-A / L1): comments, STOP/echo text, guard patterns,
+    /// and the exact lines #1303 (6b3c09d0) adds under <c>scripts/</c> must not trip the guard.
+    /// </summary>
+    [Theory]
+    // Comments (whole-line), even ones that show an assignment.
+    [InlineData("# never set or toggle MerchantAgreement__SelfSignupEnabled")]
+    [InlineData("  # MerchantAgreement__SelfSignupEnabled=true would open self-signup; don't.")]
+    [InlineData("// MerchantAgreement:SelfSignupEnabled: true is forbidden in launchSettings")]
+    // echo / STOP messages that only name the key.
+    [InlineData("echo \"STOP: do not enable MerchantAgreement__SelfSignupEnabled before Legal publishes the texts\" >&2")]
+    [InlineData("echo \"STOP: MerchantAgreement:SelfSignupEnabled must stay absent or false\"")]
+    [InlineData("grep -qiE 'MerchantAgreement__SelfSignupEnabled' \"$f\" && echo found")]
+    [InlineData("public bool SelfSignupEnabled { get; set; }")]
+    // #1303 @ 6b3c09d0, scripts/deploy/deploy-prod.sh:524/:527/:546.
+    [InlineData("# required), and #1299 closes the endpoint (MerchantAgreement.SelfSignupClosed).")]
+    [InlineData("# rows) and never set or toggle MerchantAgreement__SelfSignupEnabled or")]
+    [InlineData("  echo \"Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published), then re-run.\" >&2")]
+    // #1303 @ 6b3c09d0, scripts/tests/deploy-gates-yaml.test.sh:170/:176/:179/:183.
+    [InlineData("# MerchantAgreement__Published; the old SelfSignupEnabled key must not be set either.")]
+    [InlineData("gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*=|merchantagreement:(selfsignupenabled|published)[[:space:]]*='")]
+    [InlineData("    echo \"FAIL ${_f#\"$ROOT\"/} assigns MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any case)\"")]
+    [InlineData("[ \"$gate_assign\" = 0 ] && ok \"no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305)\"   || ko \"deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)\"")]
+    public void GateKeyMatcher_IgnoresMentions(string line)
+    {
+        Assert.Empty(GateSettingLines(line));
     }
 
     [Fact]
     public void DeploySurfaces_DoNotSetSelfSignupGate()
     {
         var offenders = GuardedFiles()
-            .Where(f => GateKey.IsMatch(File.ReadAllText(f)))
+            .Where(f => GateSettingLines(File.ReadAllText(f)).Count > 0)
             .Select(f => Path.GetRelativePath(RepoRoot, f))
             .ToList();
 
