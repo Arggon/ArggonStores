@@ -30,19 +30,24 @@ an API URL). An explicit value is passed through untouched; empty keeps the API-
 Browser storage is per origin, so two live hosts would split sessions, carts and guest order
 tokens. With `PUBLIC_ORIGIN` set, the same deploy turns on a client-side redirect:
 
-- `wwwroot/index.html` ships `<meta name="arggon-canonical-origin" content="" data-redirect-from="" />`
-  (empty = off) and loads `js/canonical-host.js` synchronously, first in `<head>`, before
-  Blazor boots (an external file because the CSP has no `'unsafe-inline'`).
-- deploy-prod.sh runs `scripts/deploy/set-canonical-origin.sh` on the published wwwroot: it
-  fills the meta with `PUBLIC_ORIGIN` and the exact SWA default host, fails unless the empty
-  placeholder is there exactly once, and deletes `index.html.br/.gz` (stale pre-compressed copies).
-  The value is in the HTML itself: no fetch, no race.
-- The script calls `location.replace(PUBLIC_ORIGIN + path + query + hash)` only when
-  `location.hostname` equals that exact host. localhost, the apex itself and SWA preview
-  environments (`lively-rock-0b3899b0f-<n>.7.azurestaticapps.net`, `<name>-<env>.<region>...`)
-  never match, so they never redirect. `staticwebapp.config.json` can't do this (SWA routes
-  can't match on host).
-- Deploy smoke: the SWA host serves the filled meta and the apex serves the SPA.
+- **Security ruling:** `js/canonical-host.js` is a static same-origin file (CSP `script-src
+  'self'`, no inline, no new host). It hard-codes both the single SWA default host
+  `lively-rock-0b3899b0f.7.azurestaticapps.net` (exact equality with `location.hostname`) and
+  the target `https://arggonstores.com`, and appends only `pathname + search + hash`. It does
+  nothing else. It is in the payment-page script inventory with a PCI DSS 6.4.3 justification.
+- `wwwroot/index.html` ships `<meta name="arggon-canonical-redirect" content="" />` (empty =
+  off) and loads the script synchronously, first in `<head>`, before Blazor boots. The meta is
+  **only an on/off switch**: any value is ignored except as "on", and it is never a URL.
+- deploy-prod.sh, with `PUBLIC_ORIGIN` set:
+  - **Before** the apex gate and migrations: `set-canonical-origin.sh --check` fails the deploy
+    unless `PUBLIC_ORIGIN` and the SWA default host equal the script's constants. Moving to
+    another domain is a code change with Security review.
+  - After publishing: it sets the switch to `on`, fails unless the empty switch is there exactly
+    once, and deletes `index.html.br/.gz` (stale pre-compressed copies).
+- localhost, the apex and SWA preview environments (`lively-rock-0b3899b0f-<n>...`,
+  `<name>-<env>.<region>...`) never match the hard-coded host, so they never redirect.
+  `staticwebapp.config.json` can't do this (SWA routes can't match on host).
+- Deploy smoke: the SWA host serves the switch `on` and the apex serves the SPA.
 
 **Pre-deploy gate (fails closed).** With `PUBLIC_ORIGIN` set, deploy-prod.sh first requires
 `https://$PUBLIC_ORIGIN/` to answer **200 over a certificate curl verifies** with the SPA root
@@ -83,7 +88,12 @@ custom-domain DNS.
    yet, and the SWA URL keeps working fully.
 3. **Gate before the deploy (manual + automatic):** `https://arggonstores.com/` answers 200 in a
    browser with a valid certificate (no warning). The deploy re-checks this and fails closed.
-4. Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). This one deploy
+4. **Cutover window (PM):** run the cutover deploy in a low-traffic window: an **early weekday
+   morning, 07:30–09:00 ART**. That's inside the prod deploy window (weekdays 07:30–22:30 ART)
+   and after prod Postgres's nightly stop (00:07–07:13 ART) has ended; confirm the database is up
+   before starting. Never start in the Postgres stop window or late evening: the one-time
+   re-login and any rollback need people awake and the DB running.
+   Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). This one deploy
    ships the API origins (both allowed), MP returns / OAuth return on the apex AND the SWA-host
    redirect. Don't set `PUBLIC_ORIGIN` before step 2 is Ready.
 5. Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
@@ -97,7 +107,7 @@ custom-domain DNS.
 
 Rollback: remove `PUBLIC_ORIGIN` from the variable group and redeploy (or reactivate the
 previous `api` revision and redeploy the SPA); the SWA default host never stops serving, and an
-SPA deploy without `PUBLIC_ORIGIN` ships the empty meta (redirect off). Sessions made on the apex
+SPA deploy without `PUBLIC_ORIGIN` ships the empty switch (redirect off). Sessions made on the apex
 are lost again on the way back.
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
