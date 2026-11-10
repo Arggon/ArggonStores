@@ -168,7 +168,12 @@ public class BillingArchitectureTests
         Assert.Contains("TryValidatePreapprovalBind", text, StringComparison.Ordinal);
         Assert.Contains("AmountPutIdempotencyKey", text, StringComparison.Ordinal);
         Assert.Contains("MpAmountReconcileExhausted", text, StringComparison.Ordinal);
-        Assert.Contains("SetTestVolumeOverrideArs", text, StringComparison.Ordinal);
+        Assert.Contains("internal void SetTestVolumeOverrideArs", text, StringComparison.Ordinal);
+        Assert.Contains("permanent_4xx", text, StringComparison.Ordinal);
+        Assert.Contains("upstream_exhausted", text, StringComparison.Ordinal);
+        Assert.Contains("cause={cause}", text, StringComparison.Ordinal);
+        Assert.Contains("priorSuggestedPlanId", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("40_000_000m", text, StringComparison.Ordinal);
 
         var iface = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "IBandEvaluationProcessor.cs");
         var ifaceText = File.ReadAllText(iface);
@@ -212,5 +217,25 @@ public class BillingArchitectureTests
         Assert.True(violations.Count == 0,
             "Application.Billing must not bypass IReceptorConditionSource or reference WSFE adapters:\n  - " +
             string.Join("\n  - ", violations));
+    }
+
+    [Fact]
+    public void BandGmvMath_HasNoLegacyUtcResolveHistoryDays()
+    {
+        var path = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "BandGmvMath.cs");
+        var text = File.ReadAllText(path);
+        Assert.Contains("ResolveArtHistoryDays", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResolveHistoryDays(", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SubscriptionBillingDtos_DoNotExposeRawGmv30DigestField()
+    {
+        // Security P3 nit: processor digests/logs may record gmv30; shared DTO must not grow a raw gmv30 field.
+        var path = Path.Combine(RepoRoot, "src", "shared", "ArggonStores.Shared", "Billing", "SubscriptionBillingDtos.cs");
+        Assert.True(File.Exists(path), path);
+        var text = File.ReadAllText(path);
+        Assert.DoesNotContain("gmv30", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Gmv30", text, StringComparison.Ordinal);
     }
 }
