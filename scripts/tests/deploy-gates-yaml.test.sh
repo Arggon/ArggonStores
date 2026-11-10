@@ -142,14 +142,33 @@ grep -q 'rest_of() { jq' "$RH" && ko "rehearsal doc still defines its own rest_o
 # Architect M1 / Reviewer 5847502466: DROP_ENTRY_REVERIFIED is a per-run operator ack only, never
 # from the pipeline, a variable group or a file; and no message invites a blind re-run.
 grep -q 'DROP_ENTRY_REVERIFIED' "$Y" && ko "DROP_ENTRY_REVERIFIED must never appear in azure-pipelines.yml" || ok "DROP_ENTRY_REVERIFIED never set or mapped by the pipeline"
-[ "$(grep -vE '^\s*#' "$RR" | grep -c 'DROP_ENTRY_REVERIFIED:-')" = 1 ] && ! grep -vE '^\s*#' "$RR" | grep -qE '^\s*(source|\.) ' \
-  && ok "rollout helper reads DROP_ENTRY_REVERIFIED once from its environment, sources no file" || ko "DROP_ENTRY_REVERIFIED read path"
-grep -A3 'case "${DROP_ENTRY_REVERIFIED:-}" in' "$RR" | grep -q 'TF_BUILD' && ok "DROP_ENTRY_REVERIFIED refused under TF_BUILD" || ko "DROP_ENTRY_REVERIFIED TF_BUILD refusal"
+# Architect P-1 / H-a, Security P3-C/P3-D: the ack and DROP_ENTRY_BEFORE/_SHA are read only in the
+# drop-entry prologue (CI-marker + tty guard, then the exact-<prev> case), never later, never sourced.
+rd="$(grep -vE '^\s*#' "$RR" | grep -nE '\$\{DROP_ENTRY_(REVERIFIED|BEFORE|BEFORE_SHA):-' | cut -d: -f1 | tr '\n' ' ')"
+[ "$(wc -w <<<"$rd")" = 3 ] && ! grep -vE '^\s*#' "$RR" | grep -qE '^\s*(source|\.) ' \
+  && ok "rollout helper reads the ack and DROP_ENTRY_BEFORE/_SHA in 3 prologue lines only, sources no file" || ko "DROP_ENTRY_REVERIFIED read path"
+g="$(grep -n 'for v in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do' "$RR" | cut -d: -f1)"; c="$(grep -n 'case "${DROP_ENTRY_REVERIFIED:-}" in' "$RR" | cut -d: -f1)"
+[ -n "$g" ] && [ -n "$c" ] && [ "$g" -lt "$c" ] && sed -n "$g,${c}p" "$RR" | grep -q '\[ -t 0 \]' && sed -n "$((c+1)),$((c+3))p" "$RR" | grep -q '"$prev") reverified=1' \
+  && ok "ack refused under every CI marker and without a tty before the exact-<prev> case" || ko "DROP_ENTRY_REVERIFIED TF_BUILD refusal"
 grep -viE '^\s*#' "$RR" | grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|\(re-run safe\)' && ko "rollout helper still says a re-run is safe" || ok "rollout helper never says a re-run is safe"
 for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
-  ! grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|Re-run safe' "$ROOT/$f" && grep -q 'DROP_ENTRY_REVERIFIED=yes' "$ROOT/$f" && grep -q 'If-Match' "$ROOT/$f" \
-    && ok "$f: documents DROP_ENTRY_REVERIFIED and the no-If-Match warning, no 're-run safe'" || ko "$f: M1/P3-B docs"
+  ! grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|Re-run safe' "$ROOT/$f" && ! grep 'DROP_ENTRY_REVERIFIED=yes' "$ROOT/$f" | grep -qvE 'rc=2|refused' && grep -q 'DROP_ENTRY_REVERIFIED=<prev>' "$ROOT/$f" && grep -q 'DROP_ENTRY_BEFORE_SHA' "$ROOT/$f" && grep -q 'hostname list' "$ROOT/$f" && grep -q 'If-Match' "$ROOT/$f" \
+    && ok "$f: documents DROP_ENTRY_REVERIFIED=<prev> + BEFORE vars, the out-of-band baselines and no-If-Match, no 're-run safe'" || ko "$f: M1/P3-B docs"
 done
+# Security P2-1 / Architect H3: the kept before-state is shared by path and sha256 only (never
+# attached), and the runbooks say when it is deleted and to clean ~/drop-entry-keep after the bake.
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  ! grep -iE 'attach' "$ROOT/$f" | grep -qviE 'never attach' && grep -q 'share only' "$ROOT/$f" && grep -q 'Before-state deleted' "$ROOT/$f" && grep -q 'rm -f --' "$ROOT/$f" && grep -q 'drop-entry-keep/drop-entry-\*.json\|drop-entry-keep/drop-entry-api--r1-\*.json' "$ROOT/$f" \
+    && ok "$f: kept before-state shared by path + sha256 only (never attached), deleted once done, ~/drop-entry-keep cleaned after the bake" || ko "$f: P2-1/H3 docs"
+done
+# Architect M3 / Security P3-2: both runbooks say the salt is in the file, so low-entropy values stay guessable.
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  tr -d '\r' < "$ROOT/$f" | tr '\n' ' ' | tr -s ' ' | grep -q 'The salt is stored in the file, so low-entropy values (ports, booleans, replica counts, image tags, revision names) stay guessable from it: that is why the file is mode 600, never shared and deleted when done' \
+    && ok "$f: says the salt is in the file (low-entropy values guessable), hence 600 / never shared / deleted" || ko "$f: M3 salt sentence"
+done
+# Security P3-E: the step 2 app.yaml (and app-r3.yaml) live in a mktemp -d dir (chmod 700, trap), not the cwd.
+grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
+  && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
 # G7 releasePrechecksOnly: slim production job, mutually exclusive with deploy.
 grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -q 'type: boolean' \
