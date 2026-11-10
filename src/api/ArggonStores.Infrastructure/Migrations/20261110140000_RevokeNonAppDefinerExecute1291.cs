@@ -217,6 +217,7 @@ namespace ArggonStores.Infrastructure.Migrations
             // migration, is a Security P1 finding, and its grantee name differs per environment.
             // Restoring it would recreate the finding. W4 rollback passes through unchanged; the
             // helpers' own Downs drop or replace them.
+            migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql("SELECT 1;");
         }
     }
