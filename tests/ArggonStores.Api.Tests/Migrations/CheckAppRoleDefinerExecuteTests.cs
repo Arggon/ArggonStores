@@ -1118,6 +1118,33 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     }
 
     [Fact]
+    public async Task OptionB_RunnerWithoutSelectOnHistory_SeesM57Absent_IsInert()
+    {
+        // Reviewer L1 (#1294 @3be1c510, check-app-role.sql ~:664): a non-superuser runner that cannot
+        // SELECT __EFMigrationsHistory must not ERROR on the lookup; M57 counts as absent, so option B
+        // is inert (WARNING, nothing accepted) even though M57 IS recorded. A non-superuser gets no L3
+        // simulation, so vanilla PG has no azure_pg_admin path here and the run passes (exit 0) with the
+        // WARNING; the FAIL-with-reason side is covered by OptionB_M57Absent_Fails.
+        // Non-superuser = real ART date and the hard-coded expiry; after 2026-11-26 ART the EXPIRED branch
+        // fires before the lookup, which is equally inert, so both outcomes are asserted as inert.
+        var db = await DatabaseAsync();
+        var runner = NewRole("run");
+        await WithOptionBAsync(db, [ApiName, DbsName, runner], $"REVOKE ALL ON TABLE \"__EFMigrationsHistory\" FROM {runner};", "SELECT 1;", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, OptB(), user: runner);
+            Assert.True(exit == 0, output);
+            Assert.Contains("app role check passed", output);
+            Assert.DoesNotContain("permission denied", output);
+            Assert.DoesNotContain("option B accepted by Gonzalo", output);
+            Assert.DoesNotContain("option B L", output);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Argentina/Buenos_Aires"));
+            Assert.Contains(today <= new DateOnly(2026, 11, 26)
+                ? "WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL"
+                : "WARNING:  strict DEFINER EXECUTE: option B exception EXPIRED", output);
+        });
+    }
+
+    [Fact]
     public async Task OptionB_RealAzureShape_FromTheClone_IsAccepted_AndRehearsalAdminFails()
     {
         // As close to the B-0b clone as vanilla PG allows (rh-b0b r4/r6, DevOps q7):

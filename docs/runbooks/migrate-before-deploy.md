@@ -82,7 +82,7 @@ the API login (`-v api_login`, else the hard-coded `api_identity-zte5gyclyjcfe`)
 the admin or on an admin path, and an explicit `-v api_login` fails if `app_member_execute` names a different role.
 Option B (#1291): L1/L2 are hard-coded to `api_identity-zte5gyclyjcfe` and `db_scripts_identity-zte5gyclyjcfe`;
 `-v api_login=api_identity-zte5gyclyjcfe` / `-v db_scripts_login=db_scripts_identity-zte5gyclyjcfe` are optional
-cross-checks that FAIL if they differ. The exception is inert until `c_dayc_expiry` is set (2026-11-26, inclusive in ART) and after it, needs M57,
+cross-checks that FAIL if they differ. The exception holds until #1291 step 3 (IaC) is completed on prod or Day C + 14 days, whichever is first. `c_dayc_expiry` is the ART calendar date Day C + 14; the exception holds through that date inclusive (ART today ≤ `c_dayc_expiry`) and is expired from 00:00 ART the next day. It is inert (WARNING, nothing accepted) once expired or when M57 is absent or the history is unreadable; a Day C run on prod that exits 0 with that WARNING is a STOP (app-db-role.md). It needs M57,
 and covers only the three named lines on the 10 helpers (app-db-role.md, incl. the Day C checklist:
 `Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR removes all three constants
 (and L1/L2 with them) and never changes or bumps the date. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
