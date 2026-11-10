@@ -153,6 +153,19 @@ case "${API_PUBLIC_HOST:-}" in
     fi ;;
 esac
 
+# Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"). Optional
+# API_REVISION_ROLLOUT (non-secret, variable group arggonstores-prod). Unset, empty, "off" or ADO's
+# unexpanded "$(API_REVISION_ROLLOUT)" = unchanged: Single revision mode, the new revision gets 100%
+# at once. "labeled" = the new revision lands at 0% with label rel beside the current one, the API
+# smokes run on its label URL (https://api---rel.<env domain>), and only then traffic shifts to it.
+# Anything else stops here, before anything changes.
+API_ROLLOUT=0
+case "${API_REVISION_ROLLOUT:-}" in
+  ""|off|'$(API_REVISION_ROLLOUT)') echo "API revision rollout: direct (new revision gets 100% at deploy)" ;;
+  labeled) API_ROLLOUT=1; echo "API revision rollout: labeled (new revision at 0% behind label rel, smoke, then shift)" ;;
+  *) echo "##vso[task.logissue type=error]API_REVISION_ROLLOUT must be 'labeled' or 'off' (or unset)." >&2; exit 1 ;;
+esac
+
 # Binding-loss guard (Reviewer L8, runbook "Binding-loss rule"): aspire deploy REMOVES any custom
 # domain on Container App api that this deploy doesn't declare (portal-made too). Read-only
 # lookup before migrations: stop on a confirmed mismatch unless API_CUSTOM_DOMAIN_REMOVE=yes
@@ -235,8 +248,19 @@ if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
   echo "Public origin gate passed"
 fi
 
+# Zero-percent rollout: the revision serving 100% now (read-only) stays at 100% through the deploy.
+# Looked up before migrations so a failed lookup changes nothing.
+API_PREV_REVISION=""
+if [ "$API_ROLLOUT" = 1 ]; then
+  echo "== Rollout: current api revision (read-only)"
+  API_PREV_REVISION="$(scripts/deploy/api-revision-rollout.sh current)"
+  echo "Current api revision (kept at 100% until the label smokes pass): $API_PREV_REVISION"
+fi
+
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
+  # DRY_RUN never changes revision mode, traffic or labels.
+  [ "$API_ROLLOUT" = 0 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
   az containerapp job show -g "$RG" -n db-scripts --query name -o tsv
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
@@ -331,13 +355,16 @@ echo "== Deploy to Azure (aspire deploy)"
   domain_param=()
   [ -z "$API_CUSTOM_DOMAIN_VALUE" ] || domain_param=("Parameters__api-custom-domain=$API_CUSTOM_DOMAIN_VALUE" "Parameters__api-custom-domain-certificate=$API_CUSTOM_DOMAIN_CERT_VALUE")
   [ -z "$API_PUBLIC_HOST_PARAM" ] || domain_param+=("Parameters__api-public-host=$API_PUBLIC_HOST_PARAM")
+  # Zero-percent rollout: dashed key, read by the AppHost presence guard. Not passed when off.
+  rollout_param=()
+  [ -z "$API_PREV_REVISION" ] || rollout_param=("Parameters__api-previous-revision=$API_PREV_REVISION")
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" \
+    "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 
@@ -349,58 +376,114 @@ echo "== Resolve API FQDN"
 API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv)"
 [ -n "$API_FQDN" ] || { echo "API FQDN not found" >&2; exit 1; }
 
-echo "== Verify API health / database readiness"
-curl -sf --max-time 15 "https://${API_FQDN}/health/ready"; echo
-curl -sf --max-time 15 "https://${API_FQDN}/health/live"; echo
+# Binding check after aspire deploy (read-only): the custom domain this deploy declares is still bound.
+check_binding_kept() {
+  [ -n "$API_CUSTOM_DOMAIN_VALUE" ] || return 0
+  local bound
+  bound="$(az containerapp hostname list -g "$RG" -n api --query "[].name" -o tsv | tr '[:upper:]' '[:lower:]')" \
+    || { echo "##vso[task.logissue type=error]Could not list custom domains on Container App api after $1." >&2; exit 1; }
+  printf '%s\n' "$bound" | grep -qxF "$API_CUSTOM_DOMAIN_VALUE" \
+    || { echo "##vso[task.logissue type=error]$API_CUSTOM_DOMAIN_VALUE is no longer bound to Container App api after $1 (runbook Step 2)." >&2; exit 1; }
+  echo "Custom domain $API_CUSTOM_DOMAIN_VALUE still bound after $1"
+}
+check_binding_kept "aspire deploy"
 
-echo "== Verify the new api revision is active and healthy"
-scripts/deploy/post-deploy-smoke.sh revision
+# CORS preflight from every allowed origin (the public origin and, during the transition, the SWA
+# default origin) to each given API host.
+cors_preflight() {
+  local cors_host cors_origin headers acao
+  for cors_host in "$@"; do
+    for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
+      echo "Preflight from $cors_origin to $cors_host"
+      headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${cors_host}/")"
+      printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+      # Exact echo of the tested origin (Security P3): not "*", not another allowed origin.
+      acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
+      [ "$acao" = "$cors_origin" ] || { echo "CORS preflight on $cors_host: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
+    done
+  done
+}
+
+# SMOKE_HOST is where the API smokes below run. Direct rollout: the Container App FQDN (the new
+# revision already has 100%). Labeled rollout: the new revision's label URL while it is still at
+# 0%; any failure from here to the shift exits non-zero with the previous revision on 100%.
+SMOKE_HOST="$API_FQDN"; API_NEW_REVISION=""
+if [ "$API_ROLLOUT" = 1 ]; then
+  # Smoke failures say the old revision still has 100% (post-deploy-smoke.sh rollback hint).
+  export SMOKE_REVISION_AT_ZERO=1
+  echo "== Rollout: new api revision is ready (still at 0%)"
+  scripts/deploy/post-deploy-smoke.sh revision
+  echo "== Rollout: new revision at 0% with label rel"
+  API_NEW_REVISION="$(scripts/deploy/api-revision-rollout.sh label "$API_PREV_REVISION")"
+  # Label URL: <app>---<label>.<environment domain> (three dashes).
+  SMOKE_HOST="${API_FQDN%%.*}---rel.${API_FQDN#*.}"
+  echo "Smoking new revision $API_NEW_REVISION on https://$SMOKE_HOST (previous $API_PREV_REVISION keeps 100%)"
+  trap 'rc=$?; [ "$rc" = 0 ] || echo "##vso[task.logissue type=error]New api revision $API_NEW_REVISION failed its smokes on the label URL: traffic NOT shifted, $API_PREV_REVISION keeps 100%. Nothing to roll back (the binding and old revision are untouched)." >&2' EXIT
+fi
+
+echo "== Verify API health / database readiness"
+curl -sf --max-time 15 "https://${SMOKE_HOST}/health/ready"; echo
+curl -sf --max-time 15 "https://${SMOKE_HOST}/health/live"; echo
+
+if [ "$API_ROLLOUT" = 0 ]; then
+  echo "== Verify the new api revision is active and healthy"
+  scripts/deploy/post-deploy-smoke.sh revision
+fi
 
 echo "== Verify CORS preflight"
-# Every allowed origin: the public origin and, during the transition, the SWA default origin.
-# On every API host: the Container App FQDN and, when bound, the custom domain.
-for cors_host in "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE; do
-  for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
-    echo "Preflight from $cors_origin to $cors_host"
-    headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${cors_host}/")"
-    printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-    # Exact echo of the tested origin (Security P3): not "*", not another allowed origin.
-    acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
-    [ "$acao" = "$cors_origin" ] || { echo "CORS preflight on $cors_host: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
-  done
-done
+# Direct rollout: the Container App FQDN and, when bound, the custom domain. Labeled rollout: the
+# label URL now; the public hosts after the shift.
+if [ "$API_ROLLOUT" = 1 ]; then cors_preflight "$SMOKE_HOST"; else cors_preflight "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE; fi
 
 echo "== Provision admin account"
 body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{name:"Tienda Principal",address:"Av. Principal 1",subdomain:"principal",ownerUsername:$u,ownerPassword:$p}')"
-code="$(curl -sS -o /tmp/register.json -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/stores/register")"
+code="$(curl -sS -o /tmp/register.json -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/stores/register")"
 if [ "$code" = "201" ]; then echo "Admin account created"
 elif [ "$code" = "400" ] && grep -qi "already exists" /tmp/register.json; then echo "Admin account already exists (idempotent)"
 else echo "Register failed (HTTP $code):" >&2; cat /tmp/register.json >&2; exit 1; fi
 
 echo "== Login smoke test"
 body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,password:$p}')"
-response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/auth/login")"
+response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/auth/login")"
 echo "$response" | grep -q '"accessToken"' || { echo "Login failed" >&2; exit 1; }
 echo "Login smoke test passed"
 
 echo "== Logged-in read smoke test"
 # The token goes to the helper on stdin only (never argv).
-jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-read "$API_FQDN"
+jq -r '.accessToken' <<<"$response" | scripts/deploy/post-deploy-smoke.sh auth-read "$SMOKE_HOST"
 
 echo "== Unauthenticated API read is rejected (401, not the SPA fallback)"
-scripts/deploy/post-deploy-smoke.sh anon-api "$API_FQDN"
+scripts/deploy/post-deploy-smoke.sh anon-api "$SMOKE_HOST"
 
 echo "== HSTS on API HTTPS responses"
-scripts/deploy/post-deploy-smoke.sh hsts "$API_FQDN"
+scripts/deploy/post-deploy-smoke.sh hsts "$SMOKE_HOST"
 
 echo "== Payment readiness (/health/ready includes mercado_pago)"
-scripts/deploy/post-deploy-smoke.sh ready-mp "$API_FQDN"
+scripts/deploy/post-deploy-smoke.sh ready-mp "$SMOKE_HOST"
 
 echo "== MercadoPago OAuth callback route (302 without code/state)"
-scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_FQDN"
+scripts/deploy/post-deploy-smoke.sh oauth-callback "$SMOKE_HOST"
 
 echo "== Unsigned MercadoPago webhook is rejected"
-scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_FQDN"
+scripts/deploy/post-deploy-smoke.sh webhook-reject "$SMOKE_HOST"
+
+if [ "$API_ROLLOUT" = 1 ]; then
+  trap - EXIT; unset SMOKE_REVISION_AT_ZERO
+  echo "== Rollout: label smokes passed, shift traffic to $API_NEW_REVISION"
+  scripts/deploy/api-revision-rollout.sh shift "$API_NEW_REVISION" "$API_PREV_REVISION"
+  # MercadoPago OAuth callbacks and webhooks reach whichever revision has 100%: smoke them on the
+  # public hosts now that it is the new one. A failure here leaves the new revision on 100%; the
+  # rollback command is printed below and in the runbook.
+  trap 'rc=$?; [ "$rc" = 0 ] || echo "##vso[task.logissue type=error]Public-host smoke failed AFTER the shift ($API_NEW_REVISION has 100%). Roll back now: az containerapp ingress traffic set -g $RG -n api --revision-weight $API_PREV_REVISION=100 $API_NEW_REVISION=0 (runbook Zero-percent API rollout)." >&2' EXIT
+  echo "== Rollout: public hosts after the shift"
+  curl -sf --max-time 15 "https://${API_FQDN}/health/ready"; echo
+  curl -sf --max-time 15 "https://${API_FQDN}/health/live"; echo
+  scripts/deploy/post-deploy-smoke.sh revision
+  cors_preflight "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE
+  scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_FQDN"
+  scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_FQDN"
+  check_binding_kept "the traffic shift"
+fi
 
 if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
   echo "== API custom domain serves too (old FQDN checks above keep running)"
@@ -409,6 +492,8 @@ if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
   scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_CUSTOM_DOMAIN_VALUE"
   scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_CUSTOM_DOMAIN_VALUE"
 fi
+# Public-host checks done: later failures (SWA publish) are not about the API rollout.
+[ "$API_ROLLOUT" = 0 ] || trap - EXIT
 
 echo "== MercadoPago global fallback is off"
 scripts/deploy/post-deploy-smoke.sh fallback-off

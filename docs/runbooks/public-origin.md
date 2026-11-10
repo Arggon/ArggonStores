@@ -306,6 +306,56 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
   the binding is gone, ACA answers 404 for an unknown host, or TLS fails.
 - The deploy log shows the guard line `Bound custom domains: ... (kept by this deploy)`.
 
+## Zero-percent API rollout (API_REVISION_ROLLOUT=labeled)
+
+Optional, off by default. With the non-secret variable `API_REVISION_ROLLOUT=labeled` in group
+`arggonstores-prod` (adding it is a vargroup change: Gonzalo's OK), a prod deploy lands the new
+`api` revision at 0% traffic, smokes it on its label URL, and only then moves traffic to it.
+Unset, empty or `off` = today's behavior (Single revision mode, 100% to the new revision at
+once). Any other value stops the deploy before anything changes.
+
+How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
+
+1. **Before migrations (read-only):** the binding guard runs as always, then
+   `api-revision-rollout.sh current` reads the one active revision at 100%
+   (`az containerapp revision list ... trafficWeight==100`). Zero or several = stop.
+2. **`aspire deploy`** gets `Parameters__api-previous-revision=<that revision>`. The AppHost then
+   publishes `activeRevisionsMode: 'Multiple'` and
+   `traffic: [{revisionName: <prev>, weight: 100}, {latestRevision: true, weight: 0, label: 'rel'}]`.
+   Only the revision mode and the traffic list change: `external`, the target port and
+   `customDomains` (api.arggonstores.com) are declared exactly as before, so the binding stays.
+   Without the parameter the Bicep has no traffic block and Single mode.
+3. **After deploy:** the hostname list must still show the custom domain (when set); the new
+   revision must be ready and Healthy; `api-revision-rollout.sh label` checks the split is
+   previous=100 / new=0 and puts `rel` on the new revision (`az containerapp revision label add`
+   only if it's missing). A new revision that already has traffic stops the deploy, unsmoked.
+4. **Label smokes:** health, CORS preflight, admin register, login, logged-in read, 401, HSTS,
+   `ready-mp`, OAuth callback and unsigned webhook run against
+   `https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io` (three dashes). Any
+   failure exits non-zero with the previous revision still at 100%: nothing to roll back.
+5. **Shift:** `az containerapp ingress traffic set --label-weight rel=100 --revision-weight <prev>=0`,
+   verified on both revisions.
+6. **Public hosts after the shift:** health on the FQDN, the revision check, CORS on the FQDN
+   and the custom domain, OAuth callback and webhook on the FQDN, the hostname list again, then the
+   existing custom-domain checks. MercadoPago OAuth callbacks and webhooks always reach the
+   revision with 100% (never the label), so they are only proven on the new code here. A failure
+   here exits non-zero and prints the rollback command.
+
+`DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic or
+labels. Ingress is never disabled (that would drop `customDomains`), and no revision is
+deactivated, so the previous revision stays active at 0% after the shift.
+
+**Rollback after the shift** (previous revision still active, so no mode change is needed):
+```bash
+az containerapp ingress traffic set -g ArggonStoresProd -n api --revision-weight <prev>=100 <new>=0
+az containerapp ingress traffic show -g ArggonStoresProd -n api -o table   # confirm <prev> = 100
+```
+The deploy log prints both revision names (`Traffic shifted: <new>=100%, <prev>=0% (rollback: ...)`).
+Then check `/health/ready` and the login smoke on the FQDN and api.arggonstores.com. Same schema
+caveat as any revision rollback (prod-deploy-strategy.md §8): the previous image must work with the
+migrations already applied. Turning the feature off again (`API_REVISION_ROLLOUT` unset) makes the
+next deploy Single mode, and ACA deactivates the older revisions.
+
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
 `set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),
 `tests/ArggonStores.Web.Tests/IndexHtmlCanonicalHostTest.cs` (placeholder off by default, script
@@ -314,4 +364,5 @@ first and synchronous),
 `MercadoPagoOAuthStateTests` (two allowed origins at runtime); step 2:
 `AppHostPublishApiCustomDomainTests`, `SubdomainMiddlewareTests`, the CSP test in
 `PaymentPageScriptIntegrityTests` and the API_CUSTOM_DOMAIN / binding guard / API_PUBLIC_HOST
-cases in the apply-migrations harness.
+cases in the apply-migrations harness; zero-percent rollout:
+`AppHostPublishApiZeroPercentRolloutTests` and `scripts/tests/api-revision-rollout.test.sh`.

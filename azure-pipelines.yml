@@ -147,6 +147,8 @@ stages:
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
           displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/api-revision-rollout.test.sh
+          displayName: Run the zero-percent API rollout harness (hermetic; bash + jq)
         - bash: ./scripts/tests/wait-for-load.test.sh
           displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
         - bash: ./scripts/tests/pipeline-agent-demands.test.sh
