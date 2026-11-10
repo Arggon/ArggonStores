@@ -9,7 +9,9 @@ using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preapproval;
 using MercadoPago.Error;
 using MercadoPago.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Tests.Common;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
@@ -585,6 +587,164 @@ public class PlatformMercadoPagoClientGetTests
     }
 
     [Fact]
+    public async Task RefundPaymentAsync_ListRefundsUnknownStatus_LogsError_WithoutPost()
+    {
+        var logger = new CapturingLogger<PlatformMercadoPagoClient>();
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":40,"status":"approved"},{"id":12,"payment_id":123456789,"amount":60,"status":"mystery"}]""");
+        var sut = CreateSut(handler, logger);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-list-refunds-unknown-status", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains("unknown or missing status", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""[{"id":11,"payment_id":123456789,"amount":100}]""")]
+    [InlineData("""[{"id":11,"payment_id":123456789,"amount":100,"status":null}]""")]
+    [InlineData("""[{"id":11,"payment_id":123456789,"amount":100,"status":""}]""")]
+    [InlineData("""[{"id":11,"payment_id":123456789,"amount":100,"status":"   "}]""")]
+    public async Task RefundPaymentAsync_ListRefundsMissingStatus_ReturnsUnknown_LogsError_WithoutPost(string body)
+    {
+        var logger = new CapturingLogger<PlatformMercadoPagoClient>();
+        var handler = new RefundStubHandler(listRefundsStatus: HttpStatusCode.OK, listRefundsBody: body);
+        var sut = CreateSut(handler, logger);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-list-refunds-unknown-status", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains("unknown or missing status", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("approved")]
+    [InlineData(" APPROVED ")]
+    [InlineData("Approved")]
+    public async Task RefundPaymentAsync_ApprovedCoverage_MixedCaseOrWhitespace_ReturnsAlreadyRefunded_WithoutPost(string status)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: $$"""[{"id":11,"payment_id":123456789,"amount":100,"status":"{{status}}"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.AlreadyRefunded, result.Outcome);
+        Assert.Equal("11", result.RefundId);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData(" PENDING ")]
+    [InlineData("in_process")]
+    [InlineData("In_Process")]
+    [InlineData("authorized")]
+    [InlineData(" AUTHORIZED ")]
+    public async Task RefundPaymentAsync_InFlightCoverage_ReturnsUnknown_WithoutPost(string status)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: $$"""[{"id":11,"payment_id":123456789,"amount":100,"status":"{{status}}"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("in_process")]
+    [InlineData("authorized")]
+    public async Task RefundPaymentAsync_PartialInFlight_LowersPostAmount(string status)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: $$"""[{"id":11,"payment_id":123456789,"amount":40,"status":"{{status}}"}]""",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: """{"id":99,"payment_id":123456789,"amount":60,"status":"approved"}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Succeeded, result.Outcome);
+        Assert.Equal(60m, result.RequestedAmountArs);
+        Assert.Equal(1, handler.RefundPosts);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_InFlightThenRejected_RePostsRemainder()
+    {
+        var first = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"pending"}]""");
+        var firstResult = await CreateSut(first).RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+        Assert.Equal(PlatformRefundOutcome.Unknown, firstResult.Outcome);
+        Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, firstResult.ErrorCode);
+        Assert.Equal(0, first.RefundPosts);
+
+        // Next attempt: the in-flight row was rejected, so the remainder (the full charge) may POST.
+        var second = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"rejected"}]""",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: """{"id":100,"payment_id":123456789,"amount":100,"status":"approved"}""");
+        var secondResult = await CreateSut(second).RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+        Assert.Equal(PlatformRefundOutcome.Succeeded, secondResult.Outcome);
+        Assert.Equal(100m, secondResult.RequestedAmountArs);
+        Assert.Equal(1, second.RefundPosts);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_PartialApprovedPlusInFlightCoveringRest_ReturnsUnknown_WithoutPost()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":40,"status":"approved"},{"id":12,"payment_id":123456789,"amount":60,"status":"pending"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+    }
+
+    [Theory]
+    [InlineData(" REJECTED ")]
+    [InlineData("Cancelled")]
+    [InlineData(" canceled ")]
+    public async Task RefundPaymentAsync_ExcludedStatus_MixedCaseOrWhitespace_MayPost(string status)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: $$"""[{"id":11,"payment_id":123456789,"amount":100,"status":"{{status}}"}]""",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: """{"id":99,"payment_id":123456789,"amount":100,"status":"approved"}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Succeeded, result.Outcome);
+        Assert.Equal(1, handler.RefundPosts);
+    }
+
+    [Fact]
     public async Task RefundPaymentAsync_ListRefundsLatestId_PrefersDateCreatedThenMaxId()
     {
         var handler = new RefundStubHandler(
@@ -626,6 +786,22 @@ public class PlatformMercadoPagoClientGetTests
 
         Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
         Assert.Equal("mp-server-error", result.ErrorCode);
+        Assert.Equal(0, handler.ListRefundsGets);
+        Assert.Equal(0, handler.RefundPosts);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_AuthorizedPaymentHttp429_ReturnsUnknown_WithoutListOrPost()
+    {
+        var handler = new RefundStubHandler(
+            authorizedStatus: HttpStatusCode.TooManyRequests,
+            authorizedBody: """{"message":"slow down","status":429}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-rate-limited", result.ErrorCode);
         Assert.Equal(0, handler.ListRefundsGets);
         Assert.Equal(0, handler.RefundPosts);
     }
@@ -723,7 +899,9 @@ public class PlatformMercadoPagoClientGetTests
         Assert.Equal(2, handler.ListRefundsGets);
     }
 
-    private static PlatformMercadoPagoClient CreateSut(HttpMessageHandler handler)
+    private static PlatformMercadoPagoClient CreateSut(
+        HttpMessageHandler handler,
+        ILogger<PlatformMercadoPagoClient>? logger = null)
     {
         var mpHttp = new NoRetrySdkHttp(handler);
         return new PlatformMercadoPagoClient(
@@ -736,7 +914,7 @@ public class PlatformMercadoPagoClientGetTests
             new PreapprovalClient(mpHttp),
             new AuthorizedPaymentClient(mpHttp),
             new PaymentClient(mpHttp),
-            NullLogger<PlatformMercadoPagoClient>.Instance);
+            logger ?? NullLogger<PlatformMercadoPagoClient>.Instance);
     }
 
     private static HttpResponseMessage JsonResponse(HttpStatusCode status, string body)

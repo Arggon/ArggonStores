@@ -40,6 +40,8 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public Dictionary<string, PlatformRefundOutcome> RefundOutcomeByPaymentId { get; } = new(StringComparer.Ordinal);
     public int FailNextRefunds { get; set; }
     public string? NextRefundId { get; set; }
+    /// <summary>Optional opaque error code when the scripted outcome is Failed or Unknown.</summary>
+    public string? NextRefundErrorCode { get; set; }
     /// <summary>Seeded prior refund totals by payment id (Finance N3 / Legal partial).</summary>
     public Dictionary<string, decimal> PriorRefundedTotalByPaymentId { get; } = new(StringComparer.Ordinal);
 
@@ -305,7 +307,7 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     : null,
                 PaymentId = paymentId,
                 ErrorCode = outcome is PlatformRefundOutcome.Failed or PlatformRefundOutcome.Unknown
-                    ? "fake-" + outcome.ToString().ToLowerInvariant()
+                    ? (NextRefundErrorCode ?? ("fake-" + outcome.ToString().ToLowerInvariant()))
                     : null,
                 RefundedTotalArs = outcome is PlatformRefundOutcome.Succeeded
                     ? priorTotal + remaining

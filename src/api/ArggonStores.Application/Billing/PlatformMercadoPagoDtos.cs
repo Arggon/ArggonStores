@@ -138,23 +138,47 @@ public static class PlatformRefundAmountGuard
     public const decimal AmountToleranceArs = 0.01m;
 
     /// <summary>
-    /// When MP already has refunds on the payment: full coverage → AlreadyRefunded;
-    /// partial coverage → Failed (not success). A proven zero (empty list) → null
-    /// (caller continues). A non-empty counted total that is &lt;= 0 is Unknown
-    /// (Security P2 #1281 — do not treat a malformed zero as "no prior refunds").
+    /// Opaque error when in-flight refunds (pending / in_process / authorized) are
+    /// needed to cover the charge. The client must not POST and must not settle.
+    /// </summary>
+    public const string InFlightUnknownErrorCode = "mp-refund-in-flight";
+
+    /// <summary>
+    /// When MP already has refunds on the payment: approved coverage → AlreadyRefunded;
+    /// coverage that depends on in-flight rows → Unknown (do not settle, do not POST);
+    /// partial approved that is still short → Failed (not success). A proven zero
+    /// (empty list) → null (caller continues, remaining considers in-flight). A
+    /// non-empty counted total that is &lt;= 0 is Unknown (Security P2 #1281 — do
+    /// not treat a malformed zero as "no prior refunds").
     /// </summary>
     public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
         decimal chargeAmountArs,
         decimal refundedTotalArs,
+        bool hasCountedRefunds = false) =>
+        ClassifyExistingRefundTotal(
+            chargeAmountArs,
+            approvedTotalArs: refundedTotalArs,
+            inFlightTotalArs: 0m,
+            hasCountedRefunds);
+
+    public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
+        decimal chargeAmountArs,
+        decimal approvedTotalArs,
+        decimal inFlightTotalArs,
         bool hasCountedRefunds = false)
     {
         if (chargeAmountArs <= 0)
             return null;
-        if (refundedTotalArs <= 0)
+        var counted = approvedTotalArs + inFlightTotalArs;
+        if (counted <= 0)
             return hasCountedRefunds ? PlatformRefundOutcome.Unknown : null;
-        if (refundedTotalArs + AmountToleranceArs >= chargeAmountArs)
+        if (approvedTotalArs + AmountToleranceArs >= chargeAmountArs)
             return PlatformRefundOutcome.AlreadyRefunded;
-        return PlatformRefundOutcome.Failed;
+        if (counted + AmountToleranceArs >= chargeAmountArs)
+            return PlatformRefundOutcome.Unknown;
+        if (approvedTotalArs > 0)
+            return PlatformRefundOutcome.Failed;
+        return null;
     }
 
     public static decimal RemainingRefundableArs(decimal chargeAmountArs, decimal refundedTotalArs)

@@ -33,6 +33,12 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
                 "Billing:ArrepentimientoRefundMaxFailures must be ≥ 1.");
         }
 
+        if (options.ArrepentimientoRefundInFlightUnknownHours is < 1 or > 720)
+        {
+            return ValidateOptionsResult.Fail(
+                "Billing:ArrepentimientoRefundInFlightUnknownHours must be between 1 and 720.");
+        }
+
         if (options.MonotributoTripwireEnabled)
         {
             if (options.MonotributoCapArs <= 0m)

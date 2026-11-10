@@ -569,14 +569,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
 
         var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
-            chargeAmount, existing.TotalArs, existing.HasCountedRefunds);
+            chargeAmount, existing.ApprovedTotalArs, existing.InFlightTotalArs, existing.HasCountedRefunds);
         if (classified == PlatformRefundOutcome.Unknown)
         {
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundOutcome.Unknown,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ErrorCode = "mp-list-refunds-malformed",
+                ErrorCode = existing.ApprovedTotalArs + existing.InFlightTotalArs <= 0m
+                    ? "mp-list-refunds-malformed"
+                    : PlatformRefundAmountGuard.InFlightUnknownErrorCode,
                 RefundedTotalArs = existing.TotalArs,
                 RequestedAmountArs = amountArs,
             };
@@ -714,14 +716,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 }
 
                 var afterClass = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
-                    chargeAmount, afterConflict.TotalArs, afterConflict.HasCountedRefunds);
+                    chargeAmount, afterConflict.ApprovedTotalArs, afterConflict.InFlightTotalArs, afterConflict.HasCountedRefunds);
                 if (afterClass == PlatformRefundOutcome.Unknown)
                 {
                     return new PlatformRefundResult
                     {
                         Outcome = PlatformRefundOutcome.Unknown,
                         PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        ErrorCode = "mp-list-refunds-malformed",
+                        ErrorCode = afterConflict.ApprovedTotalArs + afterConflict.InFlightTotalArs <= 0m
+                            ? "mp-list-refunds-malformed"
+                            : PlatformRefundAmountGuard.InFlightUnknownErrorCode,
                         RefundedTotalArs = afterConflict.TotalArs,
                         RequestedAmountArs = remaining,
                     };
@@ -835,7 +839,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         decimal TotalArs,
         string? LatestRefundId,
         string? UnknownErrorCode = null,
-        bool HasCountedRefunds = false)
+        bool HasCountedRefunds = false,
+        decimal ApprovedTotalArs = 0m,
+        decimal InFlightTotalArs = 0m)
     {
         public bool IsUnknown => UnknownErrorCode is not null;
 
@@ -877,7 +883,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 return ExistingRefundSum.Unknown("mp-list-refunds-empty-body");
             }
 
-            decimal total = 0m;
+            decimal approved = 0m;
+            decimal inFlight = 0m;
             string? latestId = null;
             DateTime? latestDate = null;
             long? latestNumericId = null;
@@ -893,24 +900,36 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
                 }
 
-                if (!TryClassifyRefundStatus(r.Status, out var includeInSum))
+                if (!TryClassifyRefundStatus(r.Status, out var kind))
                 {
-                    _logger.LogWarning(
+                    _logger.LogError(
                         "Platform MP list-refunds item has an unknown or missing status (paymentIdLen={Len})",
                         paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
                     return ExistingRefundSum.Unknown("mp-list-refunds-unknown-status");
                 }
 
-                if (includeInSum)
+                if (kind is RefundStatusClass.Approved or RefundStatusClass.InFlight)
                 {
                     anyCounted = true;
-                    total += amt;
-                    ConsiderLatestRefund(r, ref latestId, ref latestDate, ref latestNumericId);
+                    if (kind == RefundStatusClass.Approved)
+                    {
+                        approved += amt;
+                        ConsiderLatestRefund(r, ref latestId, ref latestDate, ref latestNumericId);
+                    }
+                    else
+                    {
+                        inFlight += amt;
+                    }
                 }
             }
 
             return anyCounted
-                ? new ExistingRefundSum(total, latestId, HasCountedRefunds: true)
+                ? new ExistingRefundSum(
+                    approved + inFlight,
+                    latestId,
+                    HasCountedRefunds: true,
+                    ApprovedTotalArs: approved,
+                    InFlightTotalArs: inFlight)
                 : default;
         }
         catch (MercadoPagoApiException ex)
@@ -983,30 +1002,44 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return resource.SandboxInitPoint;
     }
 
+    private enum RefundStatusClass
+    {
+        Approved,
+        InFlight,
+        Excluded,
+    }
+
     /// <summary>
     /// Count approved and in-flight refunds (pending / in_process / authorized).
     /// Exclude rejected / cancelled. Any other or missing status is not classifiable.
-    /// Finance: please confirm these counted refund statuses.
+    /// Comparison is trimmed and ordinal-ignore-case. AlreadyRefunded requires approved coverage;
+    /// in-flight rows still reduce the remaining POST amount and can yield Unknown.
     /// </summary>
     /// <returns><see langword="true"/> when the status is a known countable or excludable value.</returns>
-    private static bool TryClassifyRefundStatus(string? status, out bool includeInSum)
+    private static bool TryClassifyRefundStatus(string? status, out RefundStatusClass kind)
     {
-        includeInSum = false;
+        kind = RefundStatusClass.Excluded;
         if (string.IsNullOrWhiteSpace(status))
             return false;
 
-        if (status.Equals("approved", StringComparison.OrdinalIgnoreCase)
-            || status.Equals("pending", StringComparison.OrdinalIgnoreCase)
-            || status.Equals("in_process", StringComparison.OrdinalIgnoreCase)
-            || status.Equals("authorized", StringComparison.OrdinalIgnoreCase))
+        var normalized = status.Trim();
+        if (normalized.Equals("approved", StringComparison.OrdinalIgnoreCase))
         {
-            includeInSum = true;
+            kind = RefundStatusClass.Approved;
             return true;
         }
 
-        if (status.Equals("rejected", StringComparison.OrdinalIgnoreCase)
-            || status.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
-            || status.Equals("canceled", StringComparison.OrdinalIgnoreCase))
+        if (normalized.Equals("pending", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("in_process", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("authorized", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = RefundStatusClass.InFlight;
+            return true;
+        }
+
+        if (normalized.Equals("rejected", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("canceled", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
