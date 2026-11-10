@@ -22,13 +22,13 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
     // The Parameters__ keys scripts/deploy/deploy-prod.sh hands to `aspire deploy`, parsed from
     // the script itself so this list can't drift from it (env Parameters__x_y -> config
     // Parameters:x_y). Literal values (db_automigrate=false, db_seeddata=false, ...) are kept as
-    // written; values taken from secrets/env ($VAR) become dummies. The echo/tax_param lines are
+    // written; values taken from secrets/env ($VAR) become dummies. The echo/tax_param/cors_param lines are
     // optional, computed parameters and are skipped.
     private static readonly Regex ParameterAssignment =
         new(@"(?:^|[\s""])Parameters__(?<key>[A-Za-z0-9_-]+)=(?:""(?<val>[^""]*)""|(?<val>[^\s""]+))");
 
     // Declared after ParameterAssignment: static initializers run in textual order.
-    private static readonly string[] ProdDeployParameters = ParseDeployProdParameters();
+    internal static readonly string[] ProdDeployParameters = ParseDeployProdParameters();
 
     private static string FindDeployProdScript()
     {
@@ -49,7 +49,7 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
         foreach (var line in File.ReadLines(FindDeployProdScript()))
         {
             var code = line.TrimStart();
-            if (code.StartsWith('#') || code.Contains("echo ") || code.Contains("tax_param"))
+            if (code.StartsWith('#') || code.Contains("echo ") || code.Contains("tax_param") || code.Contains("cors_param"))
             {
                 continue;
             }

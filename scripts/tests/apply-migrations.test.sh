@@ -21,6 +21,7 @@ cat > "$T/bin/az" <<SH
 echo "az \$*" >> "\$LOG"
 case "\$*" in
   "account get-access-token"*) [ "\${AZ_TOKEN_EXIT:-0}" = 0 ] || exit "\$AZ_TOKEN_EXIT"; [ -n "\${AZ_TOKEN_EMPTY:-}" ] || echo "$TOKEN"; exit 0 ;;
+  "staticwebapp show"*"defaultHostname"*) echo "\${FAKE_SWA_HOST:-x}"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*)
     case "\$*" in *"$OID"*) echo "\${ADMIN_NAME-arggonstores-prod-deploy}" ;; *) echo "None" ;; esac; exit 0 ;;
 esac
@@ -42,9 +43,20 @@ case "$1 $2 $3" in
 esac
 exit 0
 SH
-for t in curl npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
+for t in npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
+# Fake curl: the PUBLIC_ORIGIN gate (#1267 B1) is the only curl before aspire. Writes GATE_BODY
+# (default: the SPA root marker) to -o and prints GATE_CODE (default 200); GATE_EXIT fakes a TLS
+# or connection failure.
+cat > "$T/bin/curl" <<'SH'
+#!/usr/bin/env bash
+echo "curl $*" >> "$LOG"
+out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+[ -z "$out" ] || printf '%s' "${GATE_BODY-<div id=\"app\">}" > "$out"
+[ "${GATE_EXIT:-0}" = 0 ] || exit "$GATE_EXIT"
+printf '%s' "${GATE_CODE:-200}"
+SH
 # Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__db_(automigrate|seeddata)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|mercadopago_redirect_uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -195,6 +207,7 @@ $LAST (Applied)"
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
 # dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
 # the fake's default '(Pending)' output; the `list` cases above cover it (#962).
+SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net   # the SWA host hard-coded in canonical-host.js
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
@@ -214,6 +227,54 @@ rc=$(dp MIGRATIONS_APPLIED=no ADMIN_NAME=None); check "deploy: not an Entra admi
 rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, still verifies, aspire reached" 42 "$rc" 'Migration history check passed' '^bundle '
 rc=$(dp MIGRATIONS_APPLIED=yes "LIST_STDOUT=$LAST (Pending)"); check "deploy: manual ack with pending migrations -> verify stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes skips (YES runs the bundle)" 1 "$rc" '' 'ASPIRE_DEPLOY'
+# Public origin (docs/runbooks/public-origin.md). The fake az prints x for the SWA lookup, so the
+# SWA default origin is https://x.
+rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: PUBLIC_ORIGIN unset -> pos_origin is the SWA origin, no extra CORS origins" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
+rc=$(dp MIGRATIONS_APPLIED=no 'PUBLIC_ORIGIN=$(PUBLIC_ORIGIN)'); check "deploy: ADO literal PUBLIC_ORIGIN = unset" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN -> pos_origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
+check "deploy: PUBLIC_ORIGIN keeps the SWA origin as an extra CORS origin" 42 "$rc" "^ASPIRE_ENV Parameters__cors-additional-origins=https://$SWAH\$"
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=HTTPS://ArggonStores.com/); check "deploy: PUBLIC_ORIGIN normalized (lowercase, no trailing slash)" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
+rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://x); check "deploy: PUBLIC_ORIGIN equal to the SWA origin -> no extra CORS origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
+# canonical-host.js redirect behavior (exact SWA host only; previews/localhost/public origin untouched; path+query+hash kept).
+if command -v node >/dev/null 2>&1; then
+  if node "$ROOT/scripts/tests/canonical-host.check.js" "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" > "$T/out" 2>&1; then ok "canonical-host.js: $(tail -1 "$T/out")"; else ko "canonical-host.js: $(cat "$T/out")"; fi
+else
+  echo "skip canonical-host.js behavior check (node not installed)"
+fi
+# L1: PUBLIC_ORIGIN never changes the MP OAuth callback (explicit value wins; default stays on the API FQDN).
+CB=/api/stores/settings/mercadopago/oauth/callback
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN leaves an explicit MERCADOPAGO_REDIRECT_URI unchanged" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN with no explicit redirect -> callback stays on the API FQDN" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
+# B1 gate: the public origin must already serve the SPA over valid HTTPS (read-only, before migrations).
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN gate passes when the apex serves the SPA" 42 "$rc" 'Public origin gate passed'
+grep -q '^curl .*https://arggonstores.com/$' "$T/out" && ok "deploy: gate probes https://arggonstores.com/ (cert verified, no -k)" || ko "deploy: gate probes the apex"
+! grep -qE '^curl .* (-k|--insecure)( |$)' "$T/out" && ok "deploy: gate never skips TLS verification" || ko "deploy: gate never skips TLS verification"
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=000 GATE_EXIT=60); check "deploy: apex TLS/connection failure -> stops before migrations" 1 "$rc" 'is not serving the SPA over valid HTTPS' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404); check "deploy: apex 404 -> stops before migrations" 1 "$rc" 'HTTP 404' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_BODY=parked); check "deploy: apex 200 without the SPA -> stops before migrations" 1 "$rc" 'is not serving the SPA' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404 DRY_RUN=1); check "deploy: DRY_RUN runs the apex gate too" 1 "$rc" 'is not serving the SPA' 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no GATE_CODE=404); check "deploy: PUBLIC_ORIGIN unset -> no apex gate, no curl" 42 "$rc" '' 'Public origin gate|^curl '
+# set-canonical-origin.sh: turns on the redirect switch; target/host are hard-coded in canonical-host.js.
+sco() { mkdir -p "$T/www/js"; printf '%s' "$1" > "$T/www/index.html"; : > "$T/www/index.html.br"; : > "$T/www/index.html.gz"
+  cp "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" "$T/www/js/"
+  (cd "$ROOT" && bash scripts/deploy/set-canonical-origin.sh "$T/www" "${@:2}") > "$T/out" 2>&1; echo $?; }
+PH='<head><meta name="arggon-canonical-redirect" content="" /><script src="js/canonical-host.js"></script></head>'
+rc=$(sco "$PH" https://arggonstores.com $SWAH)
+[ "$rc" = 0 ] && grep -qF '<meta name="arggon-canonical-redirect" content="on" />' "$T/www/index.html" \
+  && [ ! -e "$T/www/index.html.br" ] && [ ! -e "$T/www/index.html.gz" ] && ok "canonical: switch on, stale .br/.gz removed" || ko "canonical: switch on (rc $rc)"
+! grep -q 'arggonstores.com' "$T/www/index.html" && ok "canonical: the meta never carries the target URL" || ko "canonical: the meta never carries the target URL"
+rc=$(sco '<head></head>' https://arggonstores.com $SWAH); check "canonical: missing switch fails" 1 "$rc" 'found 0'
+rc=$(sco "$PH$PH" https://arggonstores.com $SWAH); check "canonical: duplicated switch fails" 1 "$rc" 'found 2'
+rc=$(sco "$PH" https://evil.example $SWAH); check "canonical: PUBLIC_ORIGIN not the hard-coded target fails" 1 "$rc" 'hard-coded'
+rc=$(sco "$PH" https://arggonstores.com other-host.azurestaticapps.net); check "canonical: SWA host not the hard-coded one fails" 1 "$rc" 'hard-coded'
+rc=$( (cd "$ROOT" && bash scripts/deploy/set-canonical-origin.sh --check https://arggonstores.com $SWAH) > "$T/out" 2>&1; echo $?); check "canonical: --check passes for the hard-coded pair" 0 "$rc" 'matches'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://shop.example.com); check "deploy: PUBLIC_ORIGIN other than the hard-coded target -> stops before the gate/migrations" 1 "$rc" "don't match the hard-coded" 'Public origin gate|ASPIRE_DEPLOY|^bundle |^curl '
+rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: SWA host other than the hard-coded one -> stops before the gate/migrations" 1 "$rc" "don't match the hard-coded" 'ASPIRE_DEPLOY|^bundle |^curl '
+grep -cF '<meta name="arggon-canonical-redirect" content="" />' "$ROOT/src/blazor/ArggonStores.Web/wwwroot/index.html" | grep -qx 1 \
+  && ok "canonical: committed index.html has the empty switch exactly once (off by default)" || ko "canonical: committed index.html switch"
+for bad in http://arggonstores.com arggonstores.com https://arggonstores.com/marketplace 'https://arggonstores.com?x=1' 'https://user@arggonstores.com'; do
+  rc=$(dp MIGRATIONS_APPLIED=no "PUBLIC_ORIGIN=$bad"); check "deploy: invalid PUBLIC_ORIGIN '$bad' stops before migrations/aspire" 1 "$rc" 'PUBLIC_ORIGIN must be an https origin' 'ASPIRE_DEPLOY|^bundle '
+done
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'

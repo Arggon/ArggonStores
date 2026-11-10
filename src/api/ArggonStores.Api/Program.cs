@@ -284,6 +284,8 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformF
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
+// Security P3 (#1267): malformed Cors:AllowedOrigins (PUBLIC_ORIGIN) fails startup in prod-like envs.
+builder.Services.AddCorsOriginValidation();
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
     builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName));
 // Env overrides (ADO / deploy) — never log values.
