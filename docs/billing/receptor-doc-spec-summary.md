@@ -63,7 +63,7 @@ Legal research answers applied in rev 2/3 are provisional (non-lawyer / non-cont
 
 - Worker `LoadContextAsync` must read the new receptor profile and derive DocTipo (stop hard-coding 80).
 - Options endpoint + mapping class (`ReceptorDocRules`) for key → DocTipo / label only; IDs from runtime/seed.
-- After save: re-queue plan for `RECEIVER_CUIT_MISSING` (Q8) behind `receptorRequeueEnabled` until shipped.
+- After save: re-queue plan for `RECEIVER_CUIT_MISSING` (Q8). `receptorRequeueEnabled` is an **API copy switch** (SPEC §8 / AC-24): the profile GET exposes it so Web can choose R-15/R-16 vs the -alt copy once the re-queue has shipped — it is **not** a feature gate that blocks the re-queue itself.
 - `PlatformCaeRequest` must carry resolved `CondicionIVAReceptorId` before automated prod.
 
 Designer UI sign-off at the eng head still required. Full copy, ACs (AC-1…AC-24), and a11y rules live only in the box SPEC.
