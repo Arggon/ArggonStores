@@ -381,6 +381,29 @@ A rollback past this migration is **app-only** (keep the migration and roll back
 
 This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the receptor flags stay off until separately signed.
 
+## #1291 step 1: non-app EXECUTE on the DEFINER helpers (M57)
+
+`20261110140000_RevokeNonAppDefinerExecute1291` (D3, last in W4, Day C) runs as the migrator, which owns the 10 SECURITY DEFINER helpers and is the `defaclrole`. Root cause: the D1 owner transfer (2026-10-27) set `ALTER DEFAULT PRIVILEGES FOR ROLE <migrator> IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO <api login>`, so every function the migrator created, the helpers included, got a direct EXECUTE entry for the API login.
+
+- **Up:** for exactly the 10 helpers (by regprocedure), revokes EXECUTE from every grantee except the owner and `arggon_app`, PUBLIC included (grantees from `aclexplode(proacl)`, no role name hardcoded); then `ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER … REVOKE EXECUTE ON FUNCTIONS` from every non-`arggon_app` grantee in `pg_default_acl` (functions only). One NOTICE per revoke. An ACL entry the owner can't revoke (another grantor) fails the migration; it rolls back.
+- **Effective-only paths** (`has_function_privilege` true with no ACL entry, e.g. inherited through `azure_pg_admin` on Azure Flexible Server, or a member of `arggon_app`) can't be revoked by a migration: one WARNING per role and function naming the path (`membership inherit chain a -> b -> owner`, `role-admin/CREATEROLE` or `unknown`), plus a summary NOTICE. Leftover direct or PUBLIC entries on the 10, and leftover function default-ACL entries for a non-`arggon_app` grantee, always raise (fail closed).
+- **PostgreSQL 16+:** the inherit-chain walk reads `pg_auth_members.inherit_option`, which exists only on PG16+. Prod is PostgreSQL 16 (the rehearsal clone restored from prod reports 16.15).
+- **Precondition, export hook:** the Engineer's best-effort export marker must ship **before or with** M57. The merchant export always succeeds; a failure to write the `purge_state_mark_export_completed` marker logs an Error and increments a meter, and a missing marker means "not exported" for the purge gate. Without it, a 42501 on the marker would fail the Manager's export once the API login loses EXECUTE.
+- **Hard stop right after M57 (Day C, same go/no-go):** `check-app-role.sql` and P07/P07x (`release-postchecks.sql`) run immediately after it and can't be skipped. No flag, env var or pipeline parameter downgrades them; the only exceptions are the named `admin_set_role` and, if Gonzalo picks option B, a named, expiring path exception. **An M57 WARNING plus a failing P07:** the clone's q12 (2026-11-10) showed the `azure_pg_admin` path is NOT a PUBLIC entry: it is platform-implicit (no ACL entry, no membership edge), so M57 cannot remove it and a WARNING plus a P07 FAIL for the API login, `db_scripts_identity` and `azure_pg_admin` is expected. **STOP** unless Gonzalo has accepted option **B** (Security's named, expiring exception for exactly those three lines on the 10 helpers, until step 3 or Day C + 14 days, with M57 applied and the three flags false; anything else still STOPs); otherwise Day C waits for step 3. Option A (Entra admin removal) is withdrawn: Aspire re-adds the Entra admins on every deploy.
+- **Not touched (PR-B):** the table and sequence default ACLs and direct grants for the API login. The app still connects as the API login until PR-B and needs its table DML. PR-B's revokes are re-checked by the strict DEFINER EXECUTE check (#1290) plus a table-ACL assertion so the API login ends with no direct grants.
+- **Idempotent:** a re-run prints only the "nothing to" NOTICEs. **Down** is a documented no-op: the pre-state was a Security finding, never created by a migration, and the grantee differs per environment. Down sets `lock_timeout` like every other migration and takes no locks. In a W4 rollback EF runs M57's Down first (a no-op), then `20261110013000` (#1259) and `20261110002435` (#1266) as described above.
+
+After it, confirm with:
+
+```sql
+SELECT p.oid::regprocedure, p.proacl FROM pg_proc p
+WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef ORDER BY 1;
+SELECT defaclrole::regrole, defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl ORDER BY 1, 3;
+-- the API login: expect false on all 10 (true only through a path M57 WARNed about)
+SELECT p.oid::regprocedure, has_function_privilege('<api login>', p.oid, 'EXECUTE') AS api_exec
+FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef ORDER BY 1;
+```
+
 ## Export marker after M57 and before PR-B (#1293)
 
 After M57 plus #1291 step 3, and before PR-B, every Suspended or Cancelled store's merchant export hits `42501` when writing `purge_state_mark_export_completed`. Nothing gets marked, so nothing gets purged (fail-safe). The ops signal is the `retention.export_mark.failed` meter plus the Error-log alert.
