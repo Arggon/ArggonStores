@@ -210,10 +210,12 @@ $LAST (Applied)"
 # dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
 # the fake's default '(Pending)' output; the `list` cases above cover it (#962).
 SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net   # the SWA host hard-coded in canonical-host.js
+# dp() runs as an explicit local deploy (DEPLOY_ENV=local) so dev-path cases keep their warnings;
+# DPENV= (empty) drops it to test the fail-closed default, DPENV=DEPLOY_ENV=<v> sets another value.
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
-  "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+  ${DPENV-DEPLOY_ENV=local} "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: bundle ok -> gate passes on its own, aspire reached" 42 "$rc" 'EF migrations applied' 'MIGRATIONS_APPLIED is not'
 no_leak "deploy"
 check "deploy: prod aspire deploy gets db_automigrate=false (#734)" 42 "$rc" '^ASPIRE_ENV Parameters__db_automigrate=false$' '^ASPIRE_ENV Parameters__db_automigrate=(true|True|TRUE)'
@@ -308,7 +310,24 @@ rc=$(dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "guard (dev/local): az loo
 # Prod strictness (Security rulings 2+3, Architect M2): TF_BUILD=True or the prod RG.
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod: strictness detected from TF_BUILD=True" 42 "$rc" 'Deploy strictness: prod \(fail closed\)'
 rc=$(dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=ArggonStoresProd); check "prod: strictness detected from the prod resource group" 42 "$rc" 'Deploy strictness: prod \(fail closed\)'
-rc=$(dp MIGRATIONS_APPLIED=no); check "dev/local: no TF_BUILD, other RG -> warnings mode" 42 "$rc" 'Deploy strictness: dev/local'
+rc=$(dp MIGRATIONS_APPLIED=no); check "dev/local: explicit DEPLOY_ENV=local -> warnings mode" 42 "$rc" 'Deploy strictness: dev/local'
+rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no); check "dev/local: explicit DEPLOY_ENV=dev -> warnings mode" 42 "$rc" 'Deploy strictness: dev/local \(warnings\): explicit DEPLOY_ENV=dev'
+rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "dev/local: explicit dev, az lookup error -> warns, continues" 42 "$rc" 'Could not list custom domains' 'binding-loss guard can.t run'
+rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "dev/local: explicit dev, redirect mismatch -> warns, continues" 42 "$rc" 'is not on the public API host' '##vso\[task.logissue type=error\].*is not on the public API host'
+rc=$(DPENV= dp MIGRATIONS_APPLIED=no  HOSTLIST_EXIT=3); check "fail-closed: unset DEPLOY_ENV -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV unset' 'migrations list'
+rc=$(DPENV= dp MIGRATIONS_APPLIED=no  API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: unset DEPLOY_ENV -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=staging dp MIGRATIONS_APPLIED=no  HOSTLIST_EXIT=3); check "fail-closed: unknown DEPLOY_ENV=staging -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV=.staging. is not exactly dev or local' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=staging dp MIGRATIONS_APPLIED=no  API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: unknown DEPLOY_ENV=staging -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=Dev dp MIGRATIONS_APPLIED=no  HOSTLIST_EXIT=3); check "fail-closed: typo DEPLOY_ENV=Dev -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV=.Dev. is not exactly dev or local' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=Dev dp MIGRATIONS_APPLIED=no  API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: typo DEPLOY_ENV=Dev -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=devv dp MIGRATIONS_APPLIED=no  HOSTLIST_EXIT=3); check "fail-closed: typo DEPLOY_ENV=devv -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV=.devv. is not exactly dev or local' 'migrations list'
+rc=$(DPENV=DEPLOY_ENV=devv dp MIGRATIONS_APPLIED=no  API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: typo DEPLOY_ENV=devv -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(DPENV= dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=ArggonStoresPrd HOSTLIST_EXIT=3); check "fail-closed: RG typo ArggonStoresPrd, no DEPLOY_ENV -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV unset' 'migrations list'
+rc=$(DPENV= dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=ArggonStoresPrd API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: RG typo ArggonStoresPrd, no DEPLOY_ENV -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=arggonstoresprod HOSTLIST_EXIT=3); check "fail-closed: explicit local but prod RG (any case) -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): resource group is the prod RG' 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=arggonstoresprod API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: explicit local but prod RG (any case) -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=true AZURE_RESOURCE_GROUP=rg HOSTLIST_EXIT=3); check "fail-closed: TF_BUILD=true without the prod RG (even with DEPLOY_ENV=local) -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): TF_BUILD is set' 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=true AZURE_RESOURCE_GROUP=rg API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "fail-closed: TF_BUILD=true without the prod RG (even with DEPLOY_ENV=local) -> prod; redirect mismatch fails" 1 "$rc" 'type=error\].*is not on the public API host' 'migrations list'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True HOSTLIST_EXIT=3); check "prod: az hostname lookup error -> fails closed before migrations" 1 "$rc" 'Could not list custom domains on Container App api \(ERROR: \(ResourceNotFound\).*API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes' 'ASPIRE_DEPLOY|^bundle |migrations '
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True HOSTLIST_EXIT=3 DRY_RUN=1); check "prod: lookup error fails DRY_RUN too" 1 "$rc" 'binding-loss guard can.t run' 'migrations list'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True HOSTLIST_EXIT=3 API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes); check "prod: break-glass override -> loud warning, continues" 42 "$rc" '##vso\[task.logissue type=warning\]BREAK-GLASS: API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes'

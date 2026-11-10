@@ -35,14 +35,26 @@ host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostnam
 SWA_ORIGIN="https://${host}"
 echo "SWA_ORIGIN=$SWA_ORIGIN"
 
-# Prod strictness (Security rulings 2 and 3 on #1268): checks that only warn on dev/local runs
-# FAIL in prod. Prod = an Azure Pipelines run (TF_BUILD=True: the manual master deploy stage)
-# or the prod resource group, whoever runs it.
-DEPLOY_IS_PROD=0
-if [ "${TF_BUILD:-}" = "True" ] || [ "$(printf '%s' "$RG" | tr '[:upper:]' '[:lower:]')" = "arggonstoresprod" ]; then
-  DEPLOY_IS_PROD=1
+# Prod strictness (Security rulings 2 and 3 on #1268; fail-closed default per Security #1272).
+# Checks that only warn on dev/local runs FAIL in prod. Prod is the DEFAULT: only an explicit
+# DEPLOY_ENV=dev or DEPLOY_ENV=local (exact, lowercase) selects warnings, and even then an Azure
+# Pipelines run (TF_BUILD set to anything) or the prod resource group forces prod. Unset, empty,
+# an unknown value or a typo is prod. The resource group can only force prod, never select dev
+# (there is no dev resource group), so an RG typo stays prod.
+DEPLOY_IS_PROD=1
+DEPLOY_ENV_VALUE="${DEPLOY_ENV:-}"
+if [ -n "${TF_BUILD:-}" ]; then
+  deploy_mode_why="TF_BUILD is set (Azure Pipelines run)"
+elif [ "$(printf '%s' "$RG" | tr '[:upper:]' '[:lower:]')" = "arggonstoresprod" ]; then
+  deploy_mode_why="resource group is the prod RG ($RG)"
+else
+  case "$DEPLOY_ENV_VALUE" in
+    dev|local) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=$DEPLOY_ENV_VALUE, no TF_BUILD, non-prod RG" ;;
+    "") deploy_mode_why="DEPLOY_ENV unset (only DEPLOY_ENV=dev|local selects warnings)" ;;
+    *) deploy_mode_why="DEPLOY_ENV='$DEPLOY_ENV_VALUE' is not exactly dev or local" ;;
+  esac
 fi
-echo "Deploy strictness: $([ "$DEPLOY_IS_PROD" = 1 ] && echo "prod (fail closed)" || echo "dev/local (warnings)")"
+echo "Deploy strictness: $([ "$DEPLOY_IS_PROD" = 1 ] && echo "prod (fail closed)" || echo "dev/local (warnings)"): $deploy_mode_why"
 MP_CALLBACK_PATH="/api/stores/settings/mercadopago/oauth/callback"
 
 # Public origin (arggonstores.com custom domain, docs/runbooks/public-origin.md). Optional

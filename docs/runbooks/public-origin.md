@@ -122,7 +122,7 @@ are lost again on the way back.
 | `API_CUSTOM_DOMAIN_CERTIFICATE` (managed cert resource name shown in the portal) | AppHost `Parameters:api-custom-domain-certificate`; the binding is `SniEnabled` with that managed certificate |
 | `API_PUBLIC_HOST` (optional; unset in normal operation) | Rollback only ("keep binding" mode): set to the Container App FQDN while both variables above stay set. The binding stays, but the public API base goes back to the FQDN. Any other value fails the deploy. |
 | `API_CUSTOM_DOMAIN_REMOVE` (optional; `yes` only) | Acknowledges that this deploy removes a bound custom domain (the guard below stops the deploy otherwise). Only after the Rollback removal gate |
-| `API_CUSTOM_DOMAIN_GUARD_OVERRIDE` (break-glass; `yes` only; normally **absent**) | Lets a prod deploy continue when the binding guard's az lookup errors; logged as a pipeline warning. Never bypasses a confirmed drop |
+| `API_CUSTOM_DOMAIN_GUARD_OVERRIDE` (break-glass; `yes` only; **never in the variable group**; needs Gonzalo's explicit OK) | Lets a prod deploy continue when the binding guard's az lookup errors; logged as a pipeline warning. Never bypasses a confirmed drop |
 
 Also derived from `https://<API_CUSTOM_DOMAIN>`: the SPA `ApiBaseUrl`
 (`appsettings.Production.json`), `ARGGONSTORES_API_BASE_URL` (MP webhook `notification_url`
@@ -151,13 +151,25 @@ certificate at deploy time, so set the variables only after the portal shows the
 > - **Enforced (Reviewer L8):** before migrations, deploy-prod.sh runs a read-only
 >   `az containerapp hostname list -g <rg> -n api` and **stops** if a bound domain isn't the
 >   one this deploy declares, unless `API_CUSTOM_DOMAIN_REMOVE=yes`. It also runs in DRY_RUN.
+> - **Prod is the default (fail closed; Security #1272).** Only an explicit `DEPLOY_ENV=dev` or
+>   `DEPLOY_ENV=local` (exact, lowercase) runs in warnings mode, and only when `TF_BUILD` is
+>   unset and the resource group isn't `ArggonStoresProd` (any case). Everything else is prod:
+>   - `DEPLOY_ENV` unset, empty, unknown or typo'd;
+>   - any Azure Pipelines run;
+>   - an RG typo, since there is no dev resource group, so the RG can only force prod.
+>
+>   The log line `Deploy strictness: ...: <reason>` shows the resolved mode and why. The prod
+>   pipeline doesn't set `DEPLOY_ENV`; set `DEPLOY_ENV=local` only for a local or harness run
+>   (the harness does).
 > - **Lookup errors fail closed in prod (Architect M2, Security ruling 3).** If
->   `az containerapp hostname list` errors in a prod run (Azure Pipelines `TF_BUILD=True`, or
->   resource group `ArggonStoresProd`), the deploy stops. Two bypasses exist, both exact literal
->   `yes`, and each logs a `##vso[task.logissue type=warning]`:
->   - `API_CUSTOM_DOMAIN_REMOVE=yes`, for the deliberate removal (Rollback step 4);
->   - the break-glass `API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes`, only when az is broken and the
->     deploy can't wait. Remove it right after that deploy.
+>   `az containerapp hostname list` errors in a prod run, the deploy stops. Two bypasses exist,
+>   both exact literal `yes`, and each logs a `##vso[task.logissue type=warning]`:
+>   - `API_CUSTOM_DOMAIN_REMOVE=yes`. **By design it also bypasses a failed lookup**, because the
+>     deliberate removal (Rollback step 4) intends to drop the binding anyway.
+>   - The break-glass `API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes`, only when az is broken and the
+>     deploy can't wait, and **only with Gonzalo's explicit OK**. It stays **absent from the
+>     `arggonstores-prod` variable group**: set it as a one-run pipeline variable for that single
+>     deploy, never in the group.
 > - The override never bypasses a **confirmed** drop. Dev/local runs only warn.
 > - Prod deploys are manual-only runs on master (`azure-pipelines.yml` deploy stage), so merges
 >   to dev/master never drop the binding. But the **step-1 (#1267) prod deploy will drop it**
@@ -243,12 +255,17 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
      - MP documents offline-ticket expiry as configurable from 1 to 30 days and recommends 3 days
        ([Rapipago y Pago Fácil](https://www.mercadopago.com.ar/developers/es/docs/checkout-api-orders/payment-integration/websites/rapipago-pagofacil),
        [Cambiar fecha de vencimiento](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date)).
-     - **Use the documented maximum, 30 days. Verify** the account's actual ticket expiry with
-       MP or on a test ticket, and shorten the window if it is lower.
+     - **30 days = MP's documented maximum; the default is unstated.** MP's docs give no default
+       for Checkout Pro tickets (research note `mp-ticket-expiry.md`, checked 2026-11-10;
+       [expiration date](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date),
+       [payment methods](https://www.mercadopago.com.ar/developers/es/docs/sales-processing/payment-methods)),
+       so the window uses the maximum.
      - Card / account-money payments resolve synchronously or within the retry window
        (`in_process` reviews), so they don't extend it.
-   - **Resulting window: 30 + 15 = 45 days** after the rollback step-1 deploy. With a verified
-     3-day ticket expiry it would be 3 + 15 = 18 days.
+   - **Resulting window: 30 + 15 = 45 days** after the rollback step-1 deploy. It shortens
+     **only** after an Engineer leaf (refresh-24) sets `date_of_expiration` explicitly on
+     preferences: the window becomes that value + 15 days, counted from the first deploy
+     carrying it. Not from an MP answer or a test ticket.
 3. **Removal gate: ALL THREE are required before setting `API_CUSTOM_DOMAIN_REMOVE=yes`.**
    - **(a) DB open-orders check = 0.** Read-only, prod DB, read-only role, after the drain
      window:
@@ -258,8 +275,8 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
      WHERE "CreatedAt" >= '<step-2 deploy time, UTC>' AND "CreatedAt" < '<rollback step-1 deploy time, UTC>'
        AND "PaymentStatus" IN (0, 1);   -- Pending, Authorized
      ```
-   - **(b) MP reconcile = zero drift.** This is a one-off read-only check, **owned by Data or the
-     Engineer (TBD), not DevOps**. It catches webhooks that never arrived, where the row looks
+   - **(b) MP reconcile = zero drift.** This is a one-off read-only check, **owned by Data** (not
+     DevOps). It catches webhooks that never arrived, where the row looks
      closed or expired while MP has the payment approved.
      - Scope: every order/payment created in the api.* window (same time bounds as (a)).
      - For each, query MP read-only with the store's credentials:
