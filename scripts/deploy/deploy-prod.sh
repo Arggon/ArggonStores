@@ -309,7 +309,9 @@ for cors_host in "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE; do
     echo "Preflight from $cors_origin to $cors_host"
     headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${cors_host}/")"
     printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-    printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+    # Exact echo of the tested origin (Security P3): not "*", not another allowed origin.
+    acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
+    [ "$acao" = "$cors_origin" ] || { echo "CORS preflight on $cors_host: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
   done
 done
 

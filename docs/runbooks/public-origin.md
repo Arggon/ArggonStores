@@ -62,11 +62,17 @@ would strand users.
   affected: the MP webhook updates the order server-side and the seller sees it as usual. A pure
   guest has no self-service view of that order afterwards; the seller confirms it.
 
+The API re-validates `Cors:AllowedOrigins` at startup (`CorsOriginOptionsValidator`,
+ValidateOnStart, production-like environments): an entry that isn't exactly
+`https://host[:port]` aborts startup with the offending index, so a malformed origin can't
+silently break CORS, the OAuth start gate or the preapproval allowlist.
+
 Validation: `PUBLIC_ORIGIN` must be `https://host[:port]` (no path, query, user info or
 trailing slash; it is lowercased); anything else fails the deploy before migrations run. The
 AppHost rejects an invalid `cors-additional-origins` entry before publishing.
 
-Deploy smoke: the CORS preflight runs from every allowed origin; the storefront checks
+Deploy smoke: the CORS preflight runs from every allowed origin and requires an exact
+`Access-Control-Allow-Origin` echo of that origin (not `*`, not another allowed origin); the storefront checks
 (appsettings, root, blazor.js, /login) always use the SWA default host, so they don't depend on
 custom-domain DNS.
 
@@ -86,6 +92,10 @@ custom-domain DNS.
    apex with the same path), then announce, including the one-time re-login.
 6. Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
    already in flight, MP returns on old preferences).
+7. **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
+   (deploy-prod.sh stops passing it as `cors-additional-origins`), and drop
+   `https://*.azurecontainerapps.io` from the CSP `connect-src` once the SPA uses
+   `api.arggonstores.com` (step 2). Both are transition-only allowances.
 
 Rollback: remove `PUBLIC_ORIGIN` from the variable group and redeploy (or reactivate the
 previous `api` revision and redeploy the SPA); the SWA default host never stops serving, and an
