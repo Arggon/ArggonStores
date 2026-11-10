@@ -32,6 +32,10 @@ echo "== Deploy WASM to Static Web Apps"
 npm install -g @azure/static-web-apps-cli@2.0.10
 token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "properties.apiKey" -o tsv)"
 [ -n "$token" ] || { echo "SWA deployment token not found" >&2; exit 1; }
+# Security N3: register the token as a secret right after it is fetched, so Azure Pipelines masks it
+# in every later log line (e.g. a future verbose flag). The agent consumes this logging command and
+# does not print it; outside a pipeline nothing is written.
+if [ "${TF_BUILD:-}" = True ]; then printf '##vso[task.setsecret]%s\n' "$token"; fi
 # Security S7: the token goes to the SWA CLI through its environment (SWA_CLI_DEPLOYMENT_TOKEN), never
 # argv, so it is not in the process list.
 SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy "$OUT/wwwroot" --env production

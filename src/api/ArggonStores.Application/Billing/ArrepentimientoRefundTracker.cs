@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using ArggonStores.Application.Billing.Constancia;
+using ArggonStores.Shared.Billing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -23,13 +24,15 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
 {
     public const string PlatformSweepReason = "arrepentimiento-auto-refund";
     public const int DefaultBatchSize = 50;
+    public const string MeterName = ArrepentimientoRefundMeters.Name;
 
-    private static readonly Meter Meter = new("ArggonStores.Billing.ArrepentimientoRefund", "1.0.0");
+    private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> SucceededCounter = Meter.CreateCounter<long>("billing.arrep_refund.succeeded");
     private static readonly Counter<long> FailedCounter = Meter.CreateCounter<long>("billing.arrep_refund.failed");
     private static readonly Counter<long> UnknownCounter = Meter.CreateCounter<long>("billing.arrep_refund.unknown");
     private static readonly Counter<long> OverdueCounter = Meter.CreateCounter<long>("billing.arrep_refund.overdue");
     private static readonly Counter<long> RetryCapCounter = Meter.CreateCounter<long>("billing.arrep_refund.retry_cap");
+    private static readonly Counter<long> InFlightStaleCounter = Meter.CreateCounter<long>("billing.arrep_refund.in_flight_stale");
 
     private readonly BillingOptions _billing;
     private readonly ISubscriptionChargeRefundAttemptRepository _attempts;
@@ -197,6 +200,32 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 attempt.MarkUnknown(result.ErrorCode, now);
                 await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 UnknownCounter.Add(1);
+                if (string.Equals(result.ErrorCode, "mp-list-refunds-unknown-status", StringComparison.Ordinal)
+                    || string.Equals(result.ErrorCode, "mp-list-refunds-malformed", StringComparison.Ordinal))
+                {
+                    _logger.LogError(
+                        "Arrepentimiento refund unknown or malformed list-refunds outcome attempt={AttemptId} store={StoreId} error={ErrorCode} — left retryable, FailureCount unchanged",
+                        attempt.Id,
+                        attempt.StoreId,
+                        result.ErrorCode);
+                }
+                else if (string.Equals(
+                             result.ErrorCode,
+                             PlatformRefundAmountGuard.InFlightUnknownErrorCode,
+                             StringComparison.Ordinal)
+                         && IsPastInFlightUnknownLimit(attempt, now))
+                {
+                    InFlightStaleCounter.Add(1);
+                    var limitHours = InFlightUnknownLimitHours();
+                    var start = attempt.RequestedAt ?? attempt.CreatedAt;
+                    var ageHours = (int)Math.Floor((now - start).TotalHours);
+                    _logger.LogWarning(
+                        "Arrepentimiento refund in-flight unknown past limit attempt={AttemptId} store={StoreId} ageHours>={Hours} limitHours={Limit} — ops alert, still RefundPending, will retry",
+                        attempt.Id,
+                        attempt.StoreId,
+                        ageHours,
+                        limitHours);
+                }
                 return true;
         }
     }
@@ -293,6 +322,21 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             charge.StoreId,
             prior.TramiteId.Length,
             attempt.MpRefundId?.Length ?? 0);
+    }
+
+    private int InFlightUnknownLimitHours() =>
+        _billing.ArrepentimientoRefundInFlightUnknownHours <= 0
+            ? 168
+            : _billing.ArrepentimientoRefundInFlightUnknownHours;
+
+    /// <summary>
+    /// Age is measured from RequestedAt when set (first MP attempt), otherwise CreatedAt.
+    /// No new persisted timestamp — UpdatedAt moves on every sweep.
+    /// </summary>
+    private bool IsPastInFlightUnknownLimit(SubscriptionChargeRefundAttempt attempt, DateTime now)
+    {
+        var start = attempt.RequestedAt ?? attempt.CreatedAt;
+        return now - start >= TimeSpan.FromHours(InFlightUnknownLimitHours());
     }
 
     private async Task EmitOverdueAlertsAsync(DateTime now, CancellationToken cancellationToken)
