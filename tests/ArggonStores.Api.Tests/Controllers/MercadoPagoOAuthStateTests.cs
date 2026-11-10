@@ -39,6 +39,8 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     private const string CookiePrefix = "__Host-mp_oauth_nonce_";
     /// <summary>Manager SPA origin used as Referer on legitimate <c>/oauth/start</c> navigations (#752).</summary>
     private const string PosOrigin = "https://pos.arggon.test";
+    /// <summary>Second allowed origin (public-origin transition: the old SWA host stays allowed).</summary>
+    private const string LegacyPosOrigin = "https://legacy-pos.arggon.test";
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests> _fixture;
     private readonly Mock<IMercadoPagoOAuthService> _oauthService = new();
@@ -65,7 +67,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         var extra = new Dictionary<string, string?>
         {
             ["Cors:AllowAnyOrigin"] = "false",
-            ["Cors:AllowedOrigins:0"] = PosOrigin
+            ["Cors:AllowedOrigins:0"] = PosOrigin,
+            // Public-origin transition (docs/runbooks/public-origin.md): AppHost emits the extra
+            // origins as Cors__AllowedOrigins__1..N.
+            ["Cors:AllowedOrigins:1"] = LegacyPosOrigin
         };
         _factory = new IntegrationTestFactory(fixture.ConnectionString, extra).WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
@@ -542,6 +547,41 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.StartsWith("https://auth.mercadopago.com/", response.Headers.Location!.OriginalString);
         Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var policies));
         Assert.Contains("no-referrer", policies);
+    }
+
+    [Fact]
+    public async Task Start_WithSecondAllowedOriginReferer_RedirectsToMercadoPago()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: LegacyPosOrigin + "/inventory/store-settings");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("https://auth.mercadopago.com/", response.Headers.Location!.OriginalString);
+    }
+
+    [Theory]
+    [InlineData(PosOrigin)]
+    [InlineData(LegacyPosOrigin)]
+    public async Task CorsPreflight_FromEachAllowedOrigin_EchoesThatOrigin(string origin)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, $"/api/stores/{StoreId}/settings/mercadopago/oauth/authorize");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("Access-Control-Allow-Origin", out var allowed));
+        Assert.Equal(origin, Assert.Single(allowed));
+    }
+
+    [Fact]
+    public async Task CorsPreflight_FromUnlistedOrigin_GetsNoAllowOrigin()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, $"/api/stores/{StoreId}/settings/mercadopago/oauth/authorize");
+        request.Headers.Add("Origin", "https://evil.example");
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        using var response = await _client.SendAsync(request);
+
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]

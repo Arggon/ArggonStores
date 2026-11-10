@@ -64,6 +64,16 @@ var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configurat
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
+// Transition CORS origins (public origin / arggonstores.com, docs/runbooks/public-origin.md):
+// optional comma- or space-separated list of extra origins the API accepts besides pos-origin
+// (Cors__AllowedOrigins__0). deploy-prod.sh passes the SWA default origin here when
+// PUBLIC_ORIGIN moves pos-origin to the custom domain, so the old URL keeps working. Same
+// presence pattern as taxes-enabled (DASHED key, only configured values are injected, local
+// dev never prompts). Origins are non-secret and validated now so a typo fails the deploy
+// before anything is published, instead of silently breaking CORS.
+var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
+    builder.Configuration["Parameters:cors-additional-origins"],
+    allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -256,6 +266,10 @@ api.WithEnvironment("Reconcile__Enabled", "false");
 api.WithEnvironment("Reconcile__PeriodMinutes", "15");
 api.WithEnvironment("Reconcile__InitialDelaySeconds", "60");
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+for (var i = 0; i < corsAdditionalOrigins.Count; i++)
+{
+    api.WithEnvironment($"Cors__AllowedOrigins__{i + 1}", corsAdditionalOrigins[i]);
+}
 // #884: MP storefront preference back_urls / auto_return. Same origin as the
 // Blazor SWA/dev host (never the API host or the request Host header).
 api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
@@ -278,3 +292,39 @@ else
 builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
+
+// Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
+// lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
+// in local runs; a published (prod) manifest never allows an http loopback origin.
+static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw, bool allowHttpLoopback)
+{
+    var origins = new List<string>();
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return origins;
+    }
+
+    foreach (var entry in raw.Split([',', ' ', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries))
+    {
+        var candidate = entry.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.PathAndQuery != "/"
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !(uri.Scheme == Uri.UriSchemeHttps
+                 || (allowHttpLoopback && uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || uri.Host == "localhost"))))
+        {
+            throw new InvalidOperationException(
+                $"Parameters:cors-additional-origins entry '{entry}' is not a valid origin. " +
+                "Use https://host[:port] with no path, query or fragment (http only for localhost, and never when publishing).");
+        }
+
+        var origin = uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
+        if (!origins.Contains(origin, StringComparer.Ordinal))
+        {
+            origins.Add(origin);
+        }
+    }
+
+    return origins;
+}

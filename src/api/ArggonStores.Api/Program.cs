@@ -270,6 +270,9 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.ISubscrip
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IEmailAcuseReconcileTracker, ArggonStores.Application.Billing.Constancia.EmailAcuseReconcileTracker>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IArrepentimientoRefundTracker, ArggonStores.Application.Billing.ArrepentimientoRefundTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoTripwireTracker, ArggonStores.Application.Billing.Monotributo.MonotributoTripwireTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoRollingIngresoQuery, ArggonStores.Infrastructure.Billing.Monotributo.MonotributoRollingIngresoQuery>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoPayingMrrQuery, ArggonStores.Infrastructure.Billing.Monotributo.MonotributoPayingMrrQuery>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
 // #974 Slice 2b: platform subscription invoice outbox (worker no-op unless Billing:PlatformInvoicingEnabled).
@@ -284,6 +287,8 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformF
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
+// Security P3 (#1267): malformed Cors:AllowedOrigins (PUBLIC_ORIGIN) fails startup in prod-like envs.
+builder.Services.AddCorsOriginValidation();
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
     builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName));
 // Env overrides (ADO / deploy) — never log values.
@@ -550,6 +555,14 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
     period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
+builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
+var monotributoJobSection = builder.Configuration.GetSection("Billing:MonotributoTripwireJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MonotributoTripwireService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MonotributoTripwireService>>(),
+    initialDelay: TimeSpan.FromSeconds(monotributoJobSection.GetValue("InitialDelaySeconds", 420)),
+    period: TimeSpan.FromSeconds(monotributoJobSection.GetValue("PeriodSeconds", 86400)),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));

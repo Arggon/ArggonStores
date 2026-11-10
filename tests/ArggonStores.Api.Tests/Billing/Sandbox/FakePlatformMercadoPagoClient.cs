@@ -44,6 +44,14 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
     public Exception? CancelPreapprovalFault { get; set; }
 
+    /// <summary>
+    /// When set, next <see cref="GetPreapprovalAsync"/> returns this once then clears (#1264).
+    /// Use <see cref="PlatformPreapprovalGetResult.Invalid"/> for empty/malformed Id regression.
+    /// </summary>
+    public PlatformPreapprovalGetResult? NextGetResult { get; set; }
+
+    /// <summary>When set, next <see cref="GetPreapprovalAsync"/> throws this (then clears).</summary>
+    public Exception? NextGetFault { get; set; }
 
     /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
@@ -87,15 +95,30 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-    public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
+    public Task<PlatformPreapprovalGetResult> GetPreapprovalAsync(
         string preapprovalId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             GetPreapprovalCalls++;
-            return Task.FromResult(
-                _preapprovals.TryGetValue(preapprovalId, out var snap) ? ClonePreapproval(snap) : null);
+            if (NextGetFault is { } fault)
+            {
+                NextGetFault = null;
+                throw fault;
+            }
+            if (NextGetResult is { } forced)
+            {
+                NextGetResult = null;
+                return Task.FromResult(forced);
+            }
+            if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
+                return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.NotFound.Instance);
+            // Empty Id on a seeded row models a malformed MP payload (#1264).
+            if (string.IsNullOrEmpty(snap.Id))
+                return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.Invalid.Instance);
+            return Task.FromResult<PlatformPreapprovalGetResult>(
+                new PlatformPreapprovalGetResult.Found(ClonePreapproval(snap)));
         }
     }
 
@@ -311,6 +334,54 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
             _preapprovals[preapprovalId] = snap;
             return ClonePreapproval(snap);
+        }
+    }
+
+    /// <summary>Remove a seeded preapproval so GET returns null (post-cancel 404 recovery).</summary>
+    public void RemovePreapproval(string preapprovalId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        lock (_gate)
+            _preapprovals.Remove(preapprovalId.Trim());
+    }
+
+    /// <summary>Mutate ExternalReference on a seeded preapproval (empty-ref bind tests).</summary>
+    public void SetPreapprovalExternalReference(string preapprovalId, string externalReference)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(preapprovalId.Trim(), out var snap))
+                throw new InvalidOperationException("Preapproval not seeded.");
+            _preapprovals[preapprovalId.Trim()] = new PlatformPreapprovalSnapshot
+            {
+                Id = snap.Id,
+                Status = snap.Status,
+                ExternalReference = externalReference,
+                AutoRecurringAmount = snap.AutoRecurringAmount,
+                CurrencyId = snap.CurrencyId,
+                InitPoint = snap.InitPoint,
+            };
+        }
+    }
+
+    /// <summary>Mutate Id on a seeded preapproval (id-mismatch bind tests / empty-Id Invalid).</summary>
+    public void SetPreapprovalId(string lookupKey, string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(lookupKey);
+        lock (_gate)
+        {
+            if (!_preapprovals.TryGetValue(lookupKey.Trim(), out var snap))
+                throw new InvalidOperationException("Preapproval not seeded.");
+            _preapprovals[lookupKey.Trim()] = new PlatformPreapprovalSnapshot
+            {
+                Id = id,
+                Status = snap.Status,
+                ExternalReference = snap.ExternalReference,
+                AutoRecurringAmount = snap.AutoRecurringAmount,
+                CurrencyId = snap.CurrencyId,
+                InitPoint = snap.InitPoint,
+            };
         }
     }
 

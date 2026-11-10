@@ -387,11 +387,20 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         PlatformPreapprovalSnapshot? snap;
         try
         {
-            snap = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            var get = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            snap = get.SnapshotOrNull();
+            if (get is PlatformPreapprovalGetResult.Invalid)
+            {
+                _logger.LogWarning(
+                    "MP GET preapproval malformed during amount reconcile for store {StoreId} preapprovalLen={Len}",
+                    storeId,
+                    preapprovalId.Length);
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "MP GET preapproval failed during amount reconcile for store {StoreId}", storeId);
+            _logger.LogWarning("MP GET preapproval failed during amount reconcile for store {StoreId}", storeId);
             return;
         }
 
@@ -425,11 +434,10 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     cancellationToken);
                 return;
             }
-            catch (PlatformMercadoPagoRequestException ex)
+            catch (PlatformMercadoPagoRequestException)
             {
                 // Architect M2: never retry permanent 4xx (except 429 which is Upstream).
                 _logger.LogWarning(
-                    ex,
                     "MP amount reconcile permanent fault for store {StoreId}; aborting retries",
                     storeId);
                 await PersistReconcileExhaustedAsync(
@@ -439,7 +447,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             catch (PlatformMercadoPagoUpstreamException ex)
             {
                 _logger.LogWarning(
-                    ex,
                     "MP amount reconcile attempt {Attempt}/{Max} upstream for store {StoreId}",
                     attempt,
                     maxAttempts,
@@ -465,7 +472,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 // A cancelled token must never persist a false exhausted event, even if a
                 // wrapped cancel slips through as a non-OCE.
                 _logger.LogWarning(
-                    ex,
                     "MP amount reconcile unclassified fault for store {StoreId}; aborting without retry",
                     storeId);
                 await PersistReconcileExhaustedAsync(
@@ -532,12 +538,20 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         PlatformPreapprovalSnapshot? remote;
         try
         {
-            remote = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            var get = await _platformMp.GetPreapprovalAsync(preapprovalId, cancellationToken);
+            remote = get.SnapshotOrNull();
+            if (get is PlatformPreapprovalGetResult.Invalid)
+            {
+                _logger.LogWarning(
+                    "MP GET before amount PUT malformed store={StoreId} preapprovalLen={Len}",
+                    storeId,
+                    preapprovalId.Length);
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(
-                ex,
                 "MP GET before amount PUT failed store={StoreId} preapprovalLen={Len}",
                 storeId,
                 preapprovalId.Length);

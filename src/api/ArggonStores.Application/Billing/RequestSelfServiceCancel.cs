@@ -109,7 +109,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (kind is null)
         {
             return new RequestSelfServiceCancelResult.BadRequest(
-                "invalid_reason",
+                SelfServiceCancelErrorCodes.InvalidReason,
                 "El motivo del trámite no es válido.");
         }
 
@@ -158,7 +158,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (sub is null)
         {
             return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
-                "not_eligible",
+                SelfServiceCancelErrorCodes.NotEligible,
                 "No hay una suscripción activa para esta tienda."));
         }
 
@@ -169,7 +169,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             if (existing is null || string.IsNullOrWhiteSpace(existing.TramiteId))
             {
                 return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
-                    "not_eligible",
+                    SelfServiceCancelErrorCodes.NotEligible,
                     "La suscripción ya está cancelada pero no encontramos el código de trámite."));
             }
 
@@ -179,7 +179,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (sub.Status == SubscriptionStatus.Cancelled)
         {
             return EligibilityGate.Exit(new RequestSelfServiceCancelResult.Conflict(
-                "not_eligible",
+                SelfServiceCancelErrorCodes.NotEligible,
                 "La suscripción ya está cancelada."));
         }
 
@@ -203,10 +203,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         string kind,
         CancellationToken cancellationToken)
     {
-        PlatformPreapprovalSnapshot? remote;
+        PlatformPreapprovalGetResult getResult;
         try
         {
-            remote = await _platformMp.GetPreapprovalAsync(mpPreapprovalId, cancellationToken);
+            getResult = await _platformMp.GetPreapprovalAsync(mpPreapprovalId, cancellationToken);
         }
         catch (PlatformMercadoPagoUpstreamException)
         {
@@ -216,7 +216,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 kind,
                 mpPreapprovalId.Length);
             return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                "mp_unavailable",
+                SelfServiceCancelErrorCodes.MpUnavailable,
                 "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
         }
         catch (PlatformMercadoPagoRequestException)
@@ -227,30 +227,96 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 kind,
                 mpPreapprovalId.Length);
             return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                "mp_rejected",
+                SelfServiceCancelErrorCodes.MpRejected,
                 "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
         }
 
-        // Security P3: never cancel when the remote preapproval is missing or not bound to this store.
-        var remoteId = remote?.Id?.Trim() ?? string.Empty;
-        var remoteRef = remote?.ExternalReference?.Trim() ?? string.Empty;
-        var idOk = string.Equals(remoteId, mpPreapprovalId, StringComparison.Ordinal);
-        var refOk = string.Equals(remoteRef, expectedExternalReference, StringComparison.Ordinal);
-        if (remote is null || !idOk || !refOk)
+        // Security P3: empty expected ref must never bind (two empty strings must not match).
+        if (string.IsNullOrWhiteSpace(expectedExternalReference))
         {
-            _logger.LogWarning(
-                "Self-service cancel MP preapproval bind mismatch (audit) store={StoreId} kind={Kind} preapprovalLen={Len} hasRemote={HasRemote} idMatch={IdMatch} refMatch={RefMatch} expectedRefLen={ExpectedRefLen} remoteRefLen={RemoteRefLen}",
+            return BindMismatch(
                 storeId,
                 kind,
-                mpPreapprovalId.Length,
-                remote is not null,
-                idOk,
-                refOk,
-                expectedExternalReference.Length,
-                remoteRef.Length);
-            return new RequestSelfServiceCancelResult.Conflict(
-                "mp_preapproval_mismatch",
-                "No se pudo verificar la suscripción en Mercado Pago. Contactá soporte.");
+                mpPreapprovalId,
+                hasRemote: getResult is PlatformPreapprovalGetResult.Found,
+                idMatch: false,
+                refMatch: false,
+                expectedRefLen: 0,
+                remoteRefLen: getResult is PlatformPreapprovalGetResult.Found f0
+                    ? f0.Snapshot.ExternalReference?.Trim().Length ?? 0
+                    : 0);
+        }
+
+        // Closed hierarchy: Invalid | NotFound | Found. No leftover default branch.
+        switch (getResult)
+        {
+            case PlatformPreapprovalGetResult.Invalid:
+                // Security #1264 P2: empty/malformed Id is NOT proof MP stopped billing — keep pending.
+                _logger.LogWarning(
+                    "Self-service cancel MP GET empty/malformed preapproval snapshot; keeping cancel pending store={StoreId} kind={Kind} preapprovalLen={Len}",
+                    storeId,
+                    kind,
+                    mpPreapprovalId.Length);
+                return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                    SelfServiceCancelErrorCodes.MpUnavailable,
+                    "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
+
+            case PlatformPreapprovalGetResult.NotFound:
+                // Explicit 404 only — prior MP cancel may remove the resource; finalize locally without Cancel.
+                _logger.LogWarning(
+                    "Self-service cancel finalizing without MP cancel store={StoreId} kind={Kind} preapprovalLen={Len} mp={Mp}",
+                    storeId,
+                    kind,
+                    mpPreapprovalId.Length,
+                    "not_found");
+                return null;
+
+            case PlatformPreapprovalGetResult.Found { Snapshot: var remote }:
+                var remoteId = remote.Id?.Trim() ?? string.Empty;
+                var remoteRef = remote.ExternalReference?.Trim() ?? string.Empty;
+                var idOk = string.Equals(remoteId, mpPreapprovalId.Trim(), StringComparison.Ordinal);
+                if (!idOk)
+                {
+                    return BindMismatch(
+                        storeId,
+                        kind,
+                        mpPreapprovalId,
+                        hasRemote: true,
+                        idMatch: false,
+                        refMatch: false,
+                        expectedRefLen: expectedExternalReference.Length,
+                        remoteRefLen: remoteRef.Length);
+                }
+
+                // Already cancelled at MP (id match) — skip Cancel; finalize locally.
+                if (string.Equals(remote.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning(
+                        "Self-service cancel finalizing without MP cancel store={StoreId} kind={Kind} preapprovalLen={Len} mp={Mp}",
+                        storeId,
+                        kind,
+                        mpPreapprovalId.Length,
+                        "already_cancelled");
+                    return null;
+                }
+
+                // Live remote: require non-empty ExternalReference bind before Cancel.
+                var refOk = !string.IsNullOrEmpty(remoteRef)
+                    && string.Equals(remoteRef, expectedExternalReference, StringComparison.Ordinal);
+                if (!refOk)
+                {
+                    return BindMismatch(
+                        storeId,
+                        kind,
+                        mpPreapprovalId,
+                        hasRemote: true,
+                        idMatch: true,
+                        refMatch: false,
+                        expectedRefLen: expectedExternalReference.Length,
+                        remoteRefLen: remoteRef.Length);
+                }
+
+                break;
         }
 
         try
@@ -265,7 +331,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 kind,
                 mpPreapprovalId.Length);
             return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                "mp_unavailable",
+                SelfServiceCancelErrorCodes.MpUnavailable,
                 "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
         }
         catch (PlatformMercadoPagoRequestException)
@@ -276,11 +342,37 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 kind,
                 mpPreapprovalId.Length);
             return new RequestSelfServiceCancelResult.UpstreamUnavailable(
-                "mp_rejected",
+                SelfServiceCancelErrorCodes.MpRejected,
                 "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
         }
 
         return null;
+    }
+
+
+    private RequestSelfServiceCancelResult BindMismatch(
+        Guid storeId,
+        string kind,
+        string mpPreapprovalId,
+        bool hasRemote,
+        bool idMatch,
+        bool refMatch,
+        int expectedRefLen,
+        int remoteRefLen)
+    {
+        _logger.LogWarning(
+            "Self-service cancel MP preapproval bind mismatch (audit) store={StoreId} kind={Kind} preapprovalLen={Len} hasRemote={HasRemote} idMatch={IdMatch} refMatch={RefMatch} expectedRefLen={ExpectedRefLen} remoteRefLen={RemoteRefLen}",
+            storeId,
+            kind,
+            mpPreapprovalId.Length,
+            hasRemote,
+            idMatch,
+            refMatch,
+            expectedRefLen,
+            remoteRefLen);
+        return new RequestSelfServiceCancelResult.Conflict(
+            SelfServiceCancelErrorCodes.MpPreapprovalMismatch,
+            "No se pudo verificar la suscripción en Mercado Pago. Contactá soporte.");
     }
 
     private async Task<RequestSelfServiceCancelResult> FinalizeCancelAsync(
@@ -296,7 +388,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (sub is null)
         {
             return new RequestSelfServiceCancelResult.Conflict(
-                "not_eligible",
+                SelfServiceCancelErrorCodes.NotEligible,
                 "No hay una suscripción activa para esta tienda.");
         }
 
@@ -308,7 +400,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             if (existing is null || string.IsNullOrWhiteSpace(existing.TramiteId))
             {
                 return new RequestSelfServiceCancelResult.Conflict(
-                    "not_eligible",
+                    SelfServiceCancelErrorCodes.NotEligible,
                     "La suscripción ya está cancelada pero no encontramos el código de trámite.");
             }
 
@@ -318,7 +410,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (sub.Status == SubscriptionStatus.Cancelled)
         {
             return new RequestSelfServiceCancelResult.Conflict(
-                "not_eligible",
+                SelfServiceCancelErrorCodes.NotEligible,
                 "La suscripción ya está cancelada.");
         }
 
@@ -336,9 +428,12 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 ? sub.CancelByArrepentimiento(now)
                 : sub.CancelByBaja(now);
         }
-        catch (DomainValidationException ex)
+        catch (DomainValidationException)
         {
-            return new RequestSelfServiceCancelResult.Conflict("not_eligible", ex.Message);
+            // Security P3: never surface English domain text on the cancel race.
+            return new RequestSelfServiceCancelResult.Conflict(
+                SelfServiceCancelErrorCodes.NotEligible,
+                "La suscripción ya está cancelada.");
         }
 
         if (statusEvent is not null)
@@ -471,7 +566,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (sub.CurrentPeriodStart is not { } start)
         {
             return new RequestSelfServiceCancelResult.Conflict(
-                "not_eligible",
+                SelfServiceCancelErrorCodes.NotEligible,
                 "El arrepentimiento aplica al primer contrato oneroso. Si estás en prueba, usá la baja de servicio.");
         }
 
@@ -479,7 +574,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (nowUtc - startUtc > ArrepentimientoWindow)
         {
             return new RequestSelfServiceCancelResult.Conflict(
-                "window_closed",
+                SelfServiceCancelErrorCodes.WindowClosed,
                 "Pasaron más de 10 días corridos desde el primer contrato oneroso.");
         }
 
@@ -532,7 +627,7 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (trimmed.Length > SubscriptionCancellationRequest.NoteMaxLength)
         {
             error = new RequestSelfServiceCancelResult.BadRequest(
-                "note_too_long",
+                SelfServiceCancelErrorCodes.NoteTooLong,
                 $"La nota no puede superar {SubscriptionCancellationRequest.NoteMaxLength} caracteres.");
             return false;
         }

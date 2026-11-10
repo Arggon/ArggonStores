@@ -32,8 +32,58 @@ host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostnam
 [ -n "$host" ] || { echo "SWA origin not found" >&2; exit 1; }
 # No trailing slash: browsers send Origin without one, and ASP.NET Core CORS
 # compares origins exactly.
-POS_ORIGIN="https://${host}"
+SWA_ORIGIN="https://${host}"
+echo "SWA_ORIGIN=$SWA_ORIGIN"
+
+# Public origin (arggonstores.com custom domain, docs/runbooks/public-origin.md). Optional
+# PUBLIC_ORIGIN (non-secret, variable group arggonstores-prod; e.g. https://arggonstores.com).
+# Unset, empty, or ADO's unexpanded "$(PUBLIC_ORIGIN)" = unchanged behavior: the SWA default
+# origin is the public origin. When set, it becomes POS_ORIGIN (Parameters__pos_origin), which
+# the AppHost wires into Cors__AllowedOrigins__0, PosSettings__StorefrontBaseUrl (MercadoPago
+# back_urls) and the MercadoPago OAuth success/failure return page; the SWA default origin
+# stays allowed as an additional CORS origin during the transition. The storefront smoke
+# below always checks the SWA default host (it doesn't depend on custom-domain DNS).
+POS_ORIGIN="$SWA_ORIGIN"
+CORS_ADDITIONAL_ORIGINS=""
+case "${PUBLIC_ORIGIN:-}" in
+  ""|'$(PUBLIC_ORIGIN)')
+    echo "PUBLIC_ORIGIN not set: public origin is the SWA default origin" ;;
+  *)
+    public_origin="$(printf '%s' "${PUBLIC_ORIGIN%/}" | tr '[:upper:]' '[:lower:]')"
+    if ! [[ "$public_origin" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$ ]]; then
+      echo "##vso[task.logissue type=error]PUBLIC_ORIGIN must be an https origin with no path, query or trailing slash (e.g. https://arggonstores.com), got: ${PUBLIC_ORIGIN}" >&2
+      exit 1
+    fi
+    if [ "$public_origin" != "$SWA_ORIGIN" ]; then
+      POS_ORIGIN="$public_origin"
+      CORS_ADDITIONAL_ORIGINS="$SWA_ORIGIN"
+    fi ;;
+esac
 echo "POS_ORIGIN=$POS_ORIGIN"
+[ -z "$CORS_ADDITIONAL_ORIGINS" ] || echo "Additional CORS origins: $CORS_ADDITIONAL_ORIGINS"
+
+# Pre-deploy gate (Architect, #1267 B1): with PUBLIC_ORIGIN set, this deploy also makes the SPA
+# send visitors on the SWA default host to the public origin (set-canonical-origin.sh below), and
+# MP returns / OAuth returns land there. So the public origin must already serve the SPA over
+# HTTPS with a valid certificate (SWA custom domain Ready + apex DNS), or the SWA host becomes a
+# dead end. Read-only; fails closed before migrations or anything else changes. curl verifies
+# the certificate (no -k).
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  # The redirect target and SWA host are hard-coded in canonical-host.js (Security ruling):
+  # PUBLIC_ORIGIN and this SWA host must match them, checked before anything changes.
+  scripts/deploy/set-canonical-origin.sh --check "$POS_ORIGIN" "${SWA_ORIGIN#https://}" || {
+    echo "##vso[task.logissue type=error]PUBLIC_ORIGIN/SWA host don't match the hard-coded canonical-host.js redirect" >&2; exit 1; }
+  echo "== Gate: public origin $POS_ORIGIN serves the SPA over valid HTTPS"
+  gate_body="$(mktemp)"
+  gate_code="$(curl -sS --max-time 20 -o "$gate_body" -w '%{http_code}' "$POS_ORIGIN/" 2>/dev/null || true)"
+  if [ "$gate_code" != "200" ] || ! grep -q '<div id="app">' "$gate_body"; then
+    rm -f "$gate_body"
+    echo "##vso[task.logissue type=error]PUBLIC_ORIGIN $POS_ORIGIN is not serving the SPA over valid HTTPS (HTTP ${gate_code:-none}). Finish the SWA custom domain (Ready) and apex DNS first, or unset PUBLIC_ORIGIN." >&2
+    exit 1
+  fi
+  rm -f "$gate_body"
+  echo "Public origin gate passed"
+fi
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
@@ -120,13 +170,17 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # Transition CORS origins (PUBLIC_ORIGIN above): dashed key, read by the AppHost presence
+  # guard (Parameters:cors-additional-origins). Not passed at all when PUBLIC_ORIGIN is unset.
+  cors_param=()
+  [ -z "$CORS_ADDITIONAL_ORIGINS" ] || cors_param=("Parameters__cors-additional-origins=$CORS_ADDITIONAL_ORIGINS")
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" \
+    "${tax_param[@]}" "${cors_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 
@@ -146,9 +200,15 @@ echo "== Verify the new api revision is active and healthy"
 scripts/deploy/post-deploy-smoke.sh revision
 
 echo "== Verify CORS preflight"
-headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
-printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+# Every allowed origin: the public origin and, during the transition, the SWA default origin.
+for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
+  echo "Preflight from $cors_origin"
+  headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
+  printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+  # Exact echo of the tested origin (Security P3): not "*", not another allowed origin.
+  acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
+  [ "$acao" = "$cors_origin" ] || { echo "CORS preflight: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
+done
 
 echo "== Provision admin account"
 body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{name:"Tienda Principal",address:"Av. Principal 1",subdomain:"principal",ownerUsername:$u,ownerPassword:$p}')"
@@ -195,6 +255,10 @@ jq -n --arg url "https://${API_FQDN}/" '{ApiBaseUrl: $url, Features: {Marketplac
 # dotnet publish pre-compresses wwwroot from the committed placeholder; SWA would
 # serve those stale .br/.gz variants.
 rm -f bin/publish/pos/wwwroot/appsettings.Production.json.br bin/publish/pos/wwwroot/appsettings.Production.json.gz
+# Canonical host redirect (#1267 B1): only with PUBLIC_ORIGIN set (gate above passed).
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  scripts/deploy/set-canonical-origin.sh bin/publish/pos/wwwroot "$POS_ORIGIN" "${SWA_ORIGIN#https://}"
+fi
 
 echo "== Deploy WASM to Static Web Apps"
 npm install -g @azure/static-web-apps-cli@2.0.10
@@ -203,7 +267,7 @@ token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "prop
 swa deploy bin/publish/pos/wwwroot --env production --deployment-token "$token"
 
 echo "== Smoke test storefront over HTTPS"
-swa_host="${POS_ORIGIN%/}"; expected="https://${API_FQDN}/"
+swa_host="${SWA_ORIGIN%/}"; expected="https://${API_FQDN}/"
 for _ in $(seq 1 18); do
   if [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" 2>/dev/null | jq -r . 2>/dev/null)" = "{}" ] \
      && [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" 2>/dev/null | jq -r .ApiBaseUrl 2>/dev/null)" = "$expected" ]; then break; fi
@@ -215,4 +279,11 @@ actual="$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsetting
 curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
 curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
 curl -sf -o /dev/null "$swa_host/login"
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  # The SWA host now serves the redirect switch on (the redirect itself is client-side), and the
+  # public origin serves the same SPA.
+  curl -sf "$swa_host/" | grep -qF '<meta name="arggon-canonical-redirect" content="on" />' \
+    || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
+  curl -sf "$POS_ORIGIN/" | grep -q '<div id="app">' || { echo "Public origin root check failed" >&2; exit 1; }
+fi
 echo "Storefront smoke test passed"

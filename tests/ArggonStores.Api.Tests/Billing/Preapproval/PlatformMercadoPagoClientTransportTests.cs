@@ -12,11 +12,14 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Tests.Billing.Preapproval;
 
 /// <summary>
-/// mercadopago-sdk 2.11.0 wraps HTTP-layer errors as <see cref="MercadoPagoException"/>
-/// with an inner <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
+/// Unit coverage for <see cref="PlatformMercadoPagoClient.TryMapTransport"/> plus
+/// call-site wiring through the create seam. mercadopago-sdk 2.11.0 wraps HTTP-layer
+/// errors as <see cref="MercadoPagoException"/> with an inner
+/// <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
 /// Those wrapped forms (and raw belt-and-braces throws) must surface as
 /// <see cref="PlatformMercadoPagoUpstreamException"/> so band reconcile retries.
-/// Caller cancellation must propagate and never be wrapped.
+/// Caller cancellation must propagate, never be wrapped, and keep the original
+/// exception as <see cref="Exception.InnerException"/>.
 /// </summary>
 public class PlatformMercadoPagoClientTransportTests
 {
@@ -46,6 +49,110 @@ public class PlatformMercadoPagoClientTransportTests
             IdempotencyKey: "preapproval:store:11111111-2222-3333-4444-555555555555");
 
     [Fact]
+    public void TryMapTransport_HttpRequestException_ReturnsTransportFault()
+    {
+        var ok = PlatformMercadoPagoClient.TryMapTransport(
+            new HttpRequestException("connection reset"),
+            CancellationToken.None,
+            out var fault);
+
+        Assert.True(ok);
+        Assert.NotNull(fault);
+        Assert.IsType<HttpRequestException>(fault.InnerException);
+        Assert.False(fault.RateLimited);
+        Assert.Null(fault.StatusCode);
+    }
+
+    [Fact]
+    public void TryMapTransport_HttpClientTimeout_ReturnsTransportFault()
+    {
+        var ok = PlatformMercadoPagoClient.TryMapTransport(
+            new TaskCanceledException("HTTP timeout"),
+            CancellationToken.None,
+            out var fault);
+
+        Assert.True(ok);
+        Assert.NotNull(fault);
+        Assert.IsType<TaskCanceledException>(fault.InnerException);
+        Assert.False(fault.RateLimited);
+        Assert.Null(fault.StatusCode);
+    }
+
+    [Fact]
+    public void TryMapTransport_CallerCancellation_ThrowsCancel()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var original = new TaskCanceledException("canceled", innerException: null, cts.Token);
+
+        var ex = Assert.Throws<OperationCanceledException>(() =>
+            PlatformMercadoPagoClient.TryMapTransport(original, cts.Token, out _));
+
+        Assert.Equal(cts.Token, ex.CancellationToken);
+        Assert.Same(original, ex.InnerException);
+    }
+
+    [Fact]
+    public void TryMapTransport_WrappedHttpRequestException_ReturnsTransportFault()
+    {
+        var ok = PlatformMercadoPagoClient.TryMapTransport(
+            new MercadoPagoException(new HttpRequestException("connection reset")),
+            CancellationToken.None,
+            out var fault);
+
+        Assert.True(ok);
+        Assert.NotNull(fault);
+        Assert.IsType<HttpRequestException>(fault.InnerException);
+        Assert.False(fault.RateLimited);
+        Assert.Null(fault.StatusCode);
+    }
+
+    [Fact]
+    public void TryMapTransport_WrappedHttpClientTimeout_ReturnsTransportFault()
+    {
+        var ok = PlatformMercadoPagoClient.TryMapTransport(
+            new MercadoPagoException(new TaskCanceledException("HTTP timeout")),
+            CancellationToken.None,
+            out var fault);
+
+        Assert.True(ok);
+        Assert.NotNull(fault);
+        Assert.IsType<TaskCanceledException>(fault.InnerException);
+        Assert.False(fault.RateLimited);
+        Assert.Null(fault.StatusCode);
+    }
+
+    [Fact]
+    public void TryMapTransport_WrappedCallerCancellation_ThrowsCancel()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var original = new MercadoPagoException(
+            new TaskCanceledException("canceled", innerException: null, cts.Token));
+
+        var ex = Assert.Throws<OperationCanceledException>(() =>
+            PlatformMercadoPagoClient.TryMapTransport(original, cts.Token, out _));
+
+        Assert.Equal(cts.Token, ex.CancellationToken);
+        Assert.Same(original, ex.InnerException);
+    }
+
+    [Fact]
+    public void TryMapTransport_WrappedOtherInnerException_ReturnsFalse()
+    {
+        var inner = new InvalidOperationException("sdk-bug");
+        var wrapped = new MercadoPagoException(inner);
+
+        var ok = PlatformMercadoPagoClient.TryMapTransport(
+            wrapped,
+            CancellationToken.None,
+            out var fault);
+
+        Assert.False(ok);
+        Assert.Null(fault);
+    }
+
+    [Fact]
     public async Task CreatePreapprovalAsync_HttpRequestException_WrapsAsUpstream()
     {
         var sut = CreateSut((_, _, _) => throw new HttpRequestException("connection reset"));
@@ -60,7 +167,6 @@ public class PlatformMercadoPagoClientTransportTests
     [Fact]
     public async Task CreatePreapprovalAsync_HttpClientTimeout_WrapsAsUpstream()
     {
-        // HttpClient timeout → TaskCanceledException with a non-cancelled caller token.
         var sut = CreateSut((_, _, _) => throw new TaskCanceledException("HTTP timeout"));
 
         var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
@@ -117,11 +223,15 @@ public class PlatformMercadoPagoClientTransportTests
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var sut = CreateSut((_, _, _) =>
-            throw new MercadoPagoException(new TaskCanceledException("canceled", innerException: null, cts.Token)));
+        var original = new MercadoPagoException(
+            new TaskCanceledException("canceled", innerException: null, cts.Token));
+        var sut = CreateSut((_, _, _) => throw original);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => sut.CreatePreapprovalAsync(SampleRequest(), cts.Token));
+
+        Assert.Equal(cts.Token, ex.CancellationToken);
+        Assert.Same(original, ex.InnerException);
     }
 
     [Fact]

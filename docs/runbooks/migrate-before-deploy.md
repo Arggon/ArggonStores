@@ -248,3 +248,17 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
   rollout.
 - A destructive schema rollback is a restore from backup (point-in-time restore), needs
   Gonzalo's explicit OK, and loses writes made after the restore point.
+
+
+## #974 Monotributo tripwire audit history
+
+`Down` of `20261109202237_AddMonotributoTripwireAudits974` raises Postgres `55000` when `MonotributoTripwireAudits` still has rows. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration in production.
+
+Append-only audit triggers block `UPDATE` / `DELETE` / `TRUNCATE` for the app role, so cleanup has to run as the migration owner.
+
+Before `Down`, either:
+
+1. Export the rows (for example `\copy public."MonotributoTripwireAudits" to 'monotributo-tripwire-audits.csv' csv header` as the owner role), then `DELETE FROM public."MonotributoTripwireAudits";` as that same owner, then run `Down`; or
+2. Keep the migration and roll back only the app (see [Rollback](#rollback)): redeploy the previous revision. The table stays in place.
+
+Do not drop the table by hand. Gonzalo's explicit OK is required for any destructive history loss.

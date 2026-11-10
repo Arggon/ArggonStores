@@ -333,14 +333,15 @@ public class BandEvaluationProcessorTests
         var fx = CreateFixture(maxAttempts: 3);
         fx.Mp.SetAmount(fx.PreId, 1m);
         using var cts = new CancellationTokenSource();
-        // Cancel after the bind GET so the PUT path sees the cancelled token
-        // (this is the catch-all that used to persist a false exhausted event).
-        fx.Mp.OnGet = () => cts.Cancel();
+        // Cancel on the PUT, then throw a NON-cancel fault. The catch-all must not
+        // persist MpAmountReconcileExhausted when the caller token is already cancelled.
+        fx.Mp.OnUpdate = () => cts.Cancel();
+        fx.Mp.NextFault = new InvalidOperationException("db-after-put");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+        await Assert.ThrowsAsync<InvalidOperationException>(
             () => fx.Processor.ProcessStoreAsync(StoreId, fx.Now, cts.Token));
 
-        Assert.Equal(0, fx.Mp.UpdateCalls);
+        Assert.Equal(1, fx.Mp.UpdateCalls);
         Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
     }
 
@@ -469,6 +470,7 @@ public class BandEvaluationProcessorTests
         public int FailNextTransport { get; set; }
         public Exception? NextFault { get; set; }
         public Action? OnGet { get; set; }
+        public Action? OnUpdate { get; set; }
         public FakeMp(string defaultRef) => _defaultRef = defaultRef;
         public void Seed(string id, decimal amount) =>
             _pre[id] = new PlatformPreapprovalSnapshot { Id = id, Status = "authorized", ExternalReference = _defaultRef, AutoRecurringAmount = amount };
@@ -483,19 +485,23 @@ public class BandEvaluationProcessorTests
             _pre[id] = new PlatformPreapprovalSnapshot { Id = s.Id, Status = s.Status, ExternalReference = externalReference, AutoRecurringAmount = s.AutoRecurringAmount };
         }
         public Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(PlatformPreapprovalCreateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default)
+        public Task<PlatformPreapprovalGetResult> GetPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             OnGet?.Invoke();
-            return Task.FromResult(_pre.TryGetValue(preapprovalId, out var s) ? s : null);
+            return Task.FromResult<PlatformPreapprovalGetResult>(
+                _pre.TryGetValue(preapprovalId, out var s)
+                    ? new PlatformPreapprovalGetResult.Found(s)
+                    : PlatformPreapprovalGetResult.NotFound.Instance);
         }
         public Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(string paymentId, CancellationToken cancellationToken = default) => Task.FromResult<PlatformPaymentSnapshot?>(null);
         public Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(string preapprovalId, decimal amountArs, string idempotencyKey, CancellationToken cancellationToken = default)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            OnUpdate?.Invoke();
             UpdateCalls++;
             IdempotencyKeys.Add(idempotencyKey);
             if (NextFault is { } f) { NextFault = null; throw f; }
+            cancellationToken.ThrowIfCancellationRequested();
             if (FailNextRateLimited > 0)
             {
                 FailNextRateLimited--;

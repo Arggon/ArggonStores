@@ -37,6 +37,16 @@ public static class ConstanciaArt10TerEmailGate
     /// (UTC, EffectiveAt ≥ DecidedAt). Refund readiness is taken from <paramref name="isRefundDecided"/>,
     /// never from comparing DecidedAt to RequestedAt.
     /// </summary>
+    /// <summary>
+    /// Preferred send-time gate: recompute refund-decided from the live approved-charge ledger
+    /// (Architect L4 / Security P3) — never a value frozen at cancel.
+    /// </summary>
+    public static bool IsReady(
+        SubscriptionConstancia constancia,
+        IReadOnlyList<SubscriptionCharge> approvedCharges,
+        out string blockReason) =>
+        IsReady(constancia, IsRefundDecided(constancia.Kind, approvedCharges), out blockReason);
+
     public static bool IsReady(SubscriptionConstancia constancia, bool isRefundDecided, out string blockReason)
     {
         ArgumentNullException.ThrowIfNull(constancia);
