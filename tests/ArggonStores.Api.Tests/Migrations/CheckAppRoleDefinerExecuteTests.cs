@@ -1283,6 +1283,11 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             await using var context = new PosDbContext(options);
             await context.Database.EnsureDeletedAsync();
             await context.GetService<IMigrator>().MigrateAsync();
+            // Known baseline: M57 absent. Dev ships M57 (#1292), so MigrateAsync may record it; the
+            // option B tests add and remove the M57 history row themselves (m57: true/false), so a
+            // migrated row would collide (23505) and make M57-absent cases depend on test order.
+            await context.Database.ExecuteSqlRawAsync(
+                $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';");
             _db = name;
             return name;
         }
