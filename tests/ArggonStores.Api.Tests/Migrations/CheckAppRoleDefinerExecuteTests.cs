@@ -40,7 +40,10 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         Assert.True(exit == 0, output);
         Assert.Contains("app role check passed", output);
         Assert.DoesNotContain("is executable by", output);
-        Assert.DoesNotContain("strict DEFINER EXECUTE:", output);
+        // The only strict-block NOTICE on a clean setup is the inert option B line (c_dayc_expiry NULL).
+        var notices = output.Split('\n').Where(l => l.Contains("strict DEFINER EXECUTE:", StringComparison.Ordinal)).ToList();
+        Assert.True(notices.Count == 1, output);
+        Assert.Contains("option B exception inert (c_dayc_expiry is NULL)", notices[0]);
     }
 
     [Fact]
@@ -844,6 +847,192 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             Assert.True(exit == 3, output);
             Assert.Contains($"SECURITY DEFINER {FnText} is executable by {x} via SET ROLE membership {x} -> {su} (superuser) {Rule}", output);
             Assert.DoesNotContain($"is executable by {su} ", output);
+        });
+    }
+
+    // Option B (#1291; Gonzalo accepted 2026-11-10 09:45 ART): exactly three named, expiring lines on
+    // the 10 R-D2 helpers. Vanilla PG cannot grant azure_pg_admin's platform-implicit EXECUTE/USAGE,
+    // so these tests switch on the tests-only simulation (arggon.check_test_platform_implicit=on) and
+    // inject the expiry and today (arggon.check_test_dayc_expiry / arggon.check_test_today). The script
+    // honors all three only in test mode (arggon.check_ci=1 AND a superuser session).
+    private const string M57 = "20261110140000_RevokeNonAppDefinerExecute1291";
+    private const string Expiry = "2026-11-30";
+
+    private static string OptB(string? expiry = Expiry, string today = "2026-11-20")
+    {
+        var sets = "set_config('arggon.check_test_platform_implicit', 'on', false), "
+            + $"set_config('arggon.check_test_today', '{today}', false)"
+            + (expiry is null ? "" : $", set_config('arggon.check_test_dayc_expiry', '{expiry}', false)");
+        return $"-c \"SELECT {sets}\"";
+    }
+
+    private static string DbScripts(string role) => $"-v db_scripts_login={role}";
+
+    private static string Accepted(string line, string role, string fn, string how) =>
+        $"strict DEFINER EXECUTE: option B {line} accepted: {role} on {fn} via {how} (expires c_dayc_expiry {Expiry})";
+
+    private const string L3How = "platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app)";
+
+    private static string ViaAz(string role) => $"is executable by {role} via SET ROLE membership {role} -> azure_pg_admin (azure_pg_admin can EXECUTE) {Rule}";
+
+    private const string AzUnresolved = "is executable by azure_pg_admin via an unresolved path " + Rule;
+
+    private static Task WithOptionBAsync(string db, string[] logins, string extraSetup, string extraCleanup, bool m57, Func<Task> body) =>
+        WithRolesAsync(db, logins, ["azure_pg_admin"],
+            string.Concat(logins.Select(l => $"GRANT azure_pg_admin TO {l}; "))
+            + (m57 ? $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{M57}', '10.0.0'); " : "")
+            + extraSetup,
+            extraCleanup + (m57 ? $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';" : ""),
+            body);
+
+    [Fact]
+    public async Task OptionB_EachOfTheThreeLines_IsAccepted_OnTheHelpers()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        var dbs = NewRole("dbs");
+        await WithOptionBAsync(db, [api, dbs], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)} {DbScripts(dbs)}");
+            Assert.True(exit == 0, output);
+            Assert.DoesNotContain("is executable by", output);
+            Assert.Contains("strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry 2026-11-30)", output);
+            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {dbs} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
+            Assert.Equal(30, output.Split('\n').Count(l => l.Contains("strict DEFINER EXECUTE: option B L", StringComparison.Ordinal)));
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_SamePath_OnANonHelperFunction_Fails()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        var dbs = NewRole("dbs");
+        const string nonHelper = "public.dex_optb_nonhelper()";
+        await WithOptionBAsync(db, [api, dbs],
+            $"CREATE FUNCTION {nonHelper} RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS 'SELECT 1'; REVOKE EXECUTE ON FUNCTION {nonHelper} FROM PUBLIC;",
+            $"DROP FUNCTION IF EXISTS {nonHelper};", m57: true, async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)} {DbScripts(dbs)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"SECURITY DEFINER {nonHelper} {AzUnresolved}", output);
+                Assert.Contains($"SECURITY DEFINER {nonHelper} {ViaAz(api)}", output);
+                Assert.Contains($"SECURITY DEFINER {nonHelper} {ViaAz(dbs)}", output);
+                Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
+            });
+    }
+
+    [Fact]
+    public async Task OptionB_Expired_Fails()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB(today: "2026-12-01")} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains("option B exception EXPIRED: today 2026-12-01 is after c_dayc_expiry 2026-11-30 (Day C + 14 days); a new acceptance from Gonzalo is required", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {AzUnresolved}", output);
+            Assert.DoesNotContain("option B L", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_NullExpiry_IsInert_AndFails()
+    {
+        // No expiry override: the hard-coded c_dayc_expiry (NULL) applies.
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: null)} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains("strict DEFINER EXECUTE: option B exception inert (c_dayc_expiry is NULL); azure_pg_admin lines FAIL", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {AzUnresolved}", output);
+            Assert.DoesNotContain("option B accepted by Gonzalo", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_RehearsalAdminViaAzurePgAdmin_Fails()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api, "rehearsaladmin"], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz("rehearsaladmin")}", output);
+            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
+            Assert.DoesNotContain("accepted: rehearsaladmin", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_M57Absent_Fails()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api], "", "", m57: false, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"option B exception requires migration {M57} (M57) in __EFMigrationsHistory; it is absent", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.DoesNotContain("option B L", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_L1_WithApiLoginUnset_Fails()
+    {
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        var dbs = NewRole("dbs");
+        await WithOptionBAsync(db, [api, dbs], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {DbScripts(dbs)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.DoesNotContain("option B L1", output);
+            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {dbs} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_L1_WithASecondPath_Fails()
+    {
+        // L1 is role + path: the api login's own direct ACL entry is not via azure_pg_admin.
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api], $"GRANT EXECUTE ON FUNCTION {Fn} TO {api};", $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {api};", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {api} via SET ROLE membership {api} -> azure_pg_admin (azure_pg_admin can EXECUTE) | direct proacl entry {Rule}", output);
+            Assert.DoesNotContain($"option B L1 accepted: {api} on {FnText} ", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_L3_WithAMembershipIntoArggonApp_Fails()
+    {
+        // L3 requires no pg_auth_members edge from azure_pg_admin to the owner or arggon_app.
+        var db = await DatabaseAsync();
+        var api = NewRole("api");
+        await WithOptionBAsync(db, [api], "GRANT arggon_app TO azure_pg_admin WITH INHERIT FALSE, SET FALSE;", "REVOKE arggon_app FROM azure_pg_admin;", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {AzUnresolved}", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.DoesNotContain("option B L", output);
         });
     }
 
