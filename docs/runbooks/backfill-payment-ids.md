@@ -16,6 +16,7 @@ The job does two things:
 
 - It only updates rows where `ProviderPaymentId IS NULL` and `ProviderReference` is all digits. Preference ids are left alone.
 - It deletes nothing and never changes `ProviderReference` or any other existing column.
+- It covers every store. It runs raw SQL on the context's connection, so the ADR-0008 EF tenant filter never applies. The DbScripts host registers the API's `TenantContext` and leaves it unset (no store, no platform scope), so any EF query on a tenant-scoped set would throw instead of returning a partial result.
 - It works in batches of `--batch-size` rows (default 5000). Each batch runs in its own transaction with `SET LOCAL lock_timeout` (default `5s`) and `FOR UPDATE SKIP LOCKED`.
   - Rows skipped because the app holds them locked are counted again and retried (5 rounds, 2 s apart).
   - If rows are still locked after that, the job fails without building the unique index. Re-run it.
