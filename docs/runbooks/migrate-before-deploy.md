@@ -380,3 +380,9 @@ A rollback past this migration is **app-only** (keep the migration and roll back
 **Interim for Failed hooks that are not this backfill** (`ISSUER_NOT_CONFIGURED`, `CHARGE_NOT_FOUND`, `GATEWAY_NOT_CONFIGURED`): leave them Failed. Run no manual SQL (unaudited, and it bypasses `RunAs`). There is no runtime requeue hatch in this change. Do not sign `Billing:PlatformInvoicingEnabled` on until a follow-up ops-gated hatch exists (a follow-up PM will file), or accept that those rows stay Failed until it does. `RECEIVER_CUIT_MISSING` is not part of this interim: the product path is Pending → NeedsReceptor, and this migration is the one-shot move for legacy Failed rows.
 
 This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the receptor flags stay off until separately signed.
+
+## Export marker after M57 and before PR-B (#1293)
+
+After M57 plus #1291 step 3, and before PR-B, every Suspended or Cancelled store's merchant export hits `42501` when writing `purge_state_mark_export_completed`. Nothing gets marked, so nothing gets purged (fail-safe). The ops signal is the `retention.export_mark.failed` meter plus the Error-log alert.
+
+A Manager who exports in that window needs a re-export after PR-B, or an ops/DEFINER path, before any purge. The alert on the meter and the Error log is how ops sees the window. A pre-flag-on check of suspended stores with an export audit but no marker is a follow-up, not this change.
