@@ -45,11 +45,4 @@ public interface IPlatformSubscriptionInvoiceOutbox
         string errorCode,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Ops requeue: Failed → Pending for terminal fail-closed codes
-    /// (<c>ISSUER_NOT_CONFIGURED</c> / <c>RECEIVER_CUIT_MISSING</c> / <c>CHARGE_NOT_FOUND</c>)
-    /// after config/data is fixed. Returns false when the hook is missing, not Failed, or
-    /// the error code is not requeueable.
-    /// </summary>
-    Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default);
 }

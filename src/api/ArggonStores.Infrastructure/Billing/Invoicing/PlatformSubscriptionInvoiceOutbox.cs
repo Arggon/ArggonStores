@@ -214,22 +214,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default)
-    {
-        var hook = await _db.SubscriptionInvoiceHooks
-            .SingleOrDefaultAsync(h => h.Id == hookId, cancellationToken);
-        if (hook is null)
-            return false;
-        if (hook.Status != SubscriptionInvoiceHookStatus.Failed)
-            return false;
-        if (!SubscriptionInvoiceHook.IsTerminalFailClosedCode(hook.LastErrorCode ?? string.Empty))
-            return false;
-
-        hook.RequeueFromFailed(_timeProvider.GetUtcNow().UtcDateTime);
-        await _db.SaveChangesAsync(cancellationToken);
-        return true;
-    }
-
     private async Task<SubscriptionInvoiceHook> LoadHookAsync(
         Guid hookId,
         CancellationToken cancellationToken)

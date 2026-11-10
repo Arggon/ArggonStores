@@ -4,7 +4,7 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-/// <summary>#974 outbox hardening: Failed→Issued, lease renew, terminal fail-closed requeue.</summary>
+/// <summary>#974 outbox hardening: Failed→Issued reconcile path and lease renew.</summary>
 public class SubscriptionInvoiceHookHardening974Tests
 {
     private static readonly Guid StoreId = Guid.Parse("974e0001-0000-4000-8000-000000000001");
@@ -49,30 +49,4 @@ public class SubscriptionInvoiceHookHardening974Tests
         Assert.Equal(Now.AddMinutes(1) + TimeSpan.FromMinutes(10), hook.UpdatedAt);
     }
 
-    [Fact]
-    public void RequeueFromFailed_TerminalCodes_Only()
-    {
-        foreach (var code in new[] { "ISSUER_NOT_CONFIGURED", "RECEIVER_CUIT_MISSING", "CHARGE_NOT_FOUND" })
-        {
-            var hook = Pending();
-            hook.MarkFailed(code, Now);
-            hook.RequeueFromFailed(Now.AddHours(1));
-            Assert.Equal(SubscriptionInvoiceHookStatus.Pending, hook.Status);
-            Assert.Null(hook.LastErrorCode);
-        }
-
-        var rejected = Pending();
-        rejected.MarkFailed("ARCA_REJECTED", Now);
-        Assert.Throws<DomainValidationException>(() => rejected.RequeueFromFailed(Now));
-    }
-
-    [Theory]
-    [InlineData("ISSUER_NOT_CONFIGURED", true)]
-    [InlineData("RECEIVER_CUIT_MISSING", true)]
-    [InlineData("CHARGE_NOT_FOUND", true)]
-    [InlineData("ARCA_REJECTED", false)]
-    [InlineData("ARCA_UNKNOWN", false)]
-    [InlineData("OUTSIDE_CBTEFCH_WINDOW", false)]
-    public void IsTerminalFailClosedCode_Allowlist(string code, bool expected) =>
-        Assert.Equal(expected, SubscriptionInvoiceHook.IsTerminalFailClosedCode(code));
 }

@@ -127,43 +127,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
     }
 
-    /// <summary>
-    /// Ops requeue: Failed → Pending for terminal fail-closed codes that become retryable
-    /// after config/data is fixed (issuer seed, receiver CUIT, charge backfill).
-    /// </summary>
-    public void RequeueFromFailed(DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.Failed)
-            throw new DomainValidationException($"Only Failed hooks can be requeued (was {Status}).");
-        if (string.IsNullOrWhiteSpace(LastErrorCode) || !IsTerminalFailClosedCode(LastErrorCode))
-            throw new DomainValidationException(
-                $"Hook error '{LastErrorCode}' is not a requeueable terminal fail-closed code.");
-
-        Status = SubscriptionInvoiceHookStatus.Pending;
-        LastErrorCode = null;
-        FiscalDocumentId = null;
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        // Claimable immediately (same as CreatePending).
-        UpdatedAt = now;
-    }
-
-    /// <summary>
-    /// Terminal fail-closed codes that cannot self-retry until ops fixes data/config.
-    /// Kept in Domain so the outbox and fakes share one allowlist.
-    /// </summary>
-    public static bool IsTerminalFailClosedCode(string errorCode)
-    {
-        if (string.IsNullOrWhiteSpace(errorCode))
-            return false;
-        return errorCode.Trim() switch
-        {
-            "ISSUER_NOT_CONFIGURED" => true,
-            "RECEIVER_CUIT_MISSING" => true,
-            "CHARGE_NOT_FOUND" => true,
-            _ => false,
-        };
-    }
-
     /// <summary>Marks the hook Failed with a controlled error code (no PII / no free text).</summary>
     public void MarkFailed(string errorCode, DateTime utcNow)
     {
@@ -238,10 +201,11 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now;
     }
 
-    // #1259 (open at 79f56809, not in this branch) adds RequeueFromFailed with an allowlist of
-    // ISSUER_NOT_CONFIGURED, RECEIVER_CUIT_MISSING, and CHARGE_NOT_FOUND. This product path never
-    // marks a hook Failed for missing receptor data (NeedsReceptor instead), so that allowlist
-    // entry does not overlap the auto-path. When the PRs merge, drop RECEIVER_CUIT_MISSING from
-    // the #1259 allowlist (Architect H3: the ops hatch is ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND
-    // only). Failed stays terminal here except the #1259 Failed→Issued late-success reconcile.
+    // Binding state machine (#1266 Architect review 5837222419): no runtime Failed→NeedsReceptor
+    // or Failed→Pending. Failed→Issued remains the reconcile-adoption path. Legacy
+    // Failed+RECEIVER_CUIT_MISSING rows are moved to NeedsReceptor only by the one-shot
+    // 20261110013000_BackfillLegacyReceiverCuitMissingHooks1259 migration (StoreId+Id scoped,
+    // audited, idempotent). The ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND RequeueFromFailed hatch
+    // was removed: no caller or invoice-hook runbook used it, and Failed→Pending is not in the
+    // allowed table.
 }

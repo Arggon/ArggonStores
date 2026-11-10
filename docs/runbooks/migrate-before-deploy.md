@@ -276,3 +276,11 @@ Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists,
 2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point. Any Factura C, CAE, QR or XML authorized after the restore point would disappear from our books while still being authorized at ARCA. Re-issuing those comprobantes could hit error 10016 or reuse comprobante numbers. A PITR MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes.
 
 If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.
+
+## #974 / #1259 Legacy Failed + RECEIVER_CUIT_MISSING hook backfill
+
+`20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` is a data-only migration (no model change). It creates `public.backfill_legacy_receiver_cuit_missing_hooks_1259(p_store_id uuid DEFAULT NULL)` and calls it once with `NULL` so every store is processed. Each `UPDATE` is scoped by hook `Id` + `StoreId`. Eligible rows are `Status = 2` (Failed) and `LastErrorCode = RECEIVER_CUIT_MISSING`, with no `FiscalDocumentId` and no linked `PlatformSubscriptionInvoices` row (that also covers a reserved `CbteNro` or a CAE). Each moved row gets one `PlatformAudits` record (`Action = billing.hook.legacy-needs-receptor-backfill`, actor `migration-1259-legacy-needs-receptor` / `arggonstores-migration`, reason `legacy RECEIVER_CUIT_MISSING backfill Failed→NeedsReceptor`, store and hook ids in jsonb, no secrets). Re-running the procedure is a no-op.
+
+The deploy itself never runs `Down`. If Down is used on a lab database, it reverses only hooks that still qualify and that have a matching backfill audit row (product-path NeedsReceptor hooks are left at Status 3) and drops the procedure. `PlatformAudits` is append-only, so Down does not delete the backfill audit rows.
+
+This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the receptor flags stay off until separately signed.

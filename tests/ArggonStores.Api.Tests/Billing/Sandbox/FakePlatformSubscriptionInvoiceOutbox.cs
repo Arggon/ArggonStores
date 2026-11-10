@@ -1,5 +1,4 @@
 using ArggonStores.Application.Billing.Invoicing;
-using ArggonStores.Domain.Entities;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
@@ -135,21 +134,4 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         }
     }
 
-    public Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            var row = _hooks.SingleOrDefault(h => h.Claim.HookId == hookId);
-            if (row is null || row.Status != "Failed")
-                return Task.FromResult(false);
-            if (!SubscriptionInvoiceHook.IsTerminalFailClosedCode(row.LastErrorCode ?? string.Empty))
-                return Task.FromResult(false);
-            row.Status = "Pending";
-            row.LastErrorCode = null;
-            row.FiscalDocumentId = null;
-            row.Locked = false;
-            return Task.FromResult(true);
-        }
-    }
 }

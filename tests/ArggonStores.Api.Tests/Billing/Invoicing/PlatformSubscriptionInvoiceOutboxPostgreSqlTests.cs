@@ -333,28 +333,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         }
     }
 
-    [Fact]
-    public async Task RequeueFailedAsync_TerminalCode_MakesHookClaimableAgain()
-    {
-        var hookId = await SeedHookAsync("pay-outbox-requeue", 88.00m);
-        var clock = new FakeTimeProvider(Now);
-        await using var context = CreateTenantContext(out var tenant);
-        var outbox = NewOutbox(context, clock, tenant);
-
-        using (tenant.RunAs(StoreId, "test-outbox-requeue-fail"))
-        {
-            var hook = await context.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
-            hook.MarkFailed("ISSUER_NOT_CONFIGURED", Now);
-            await context.SaveChangesAsync();
-            Assert.True(await outbox.RequeueFailedAsync(hookId));
-        }
-
-        using (tenant.RunAsPlatform("test-outbox-requeue-claim"))
-        {
-            var claims = await outbox.ClaimPendingAsync(10);
-            Assert.Equal(hookId, Assert.Single(claims).HookId);
-        }
-    }
 
     [Fact]
     public async Task ClaimPendingAsync_DoesNotClaimNeedsReceptorHooks()

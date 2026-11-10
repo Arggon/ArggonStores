@@ -1,0 +1,384 @@
+using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql;
+
+namespace ArggonStores.Tests.Migrations;
+
+/// <summary>
+/// #1259 Data: one-shot Failed+RECEIVER_CUIT_MISSING → NeedsReceptor backfill
+/// (<c>20261110013000_BackfillLegacyReceiverCuitMissingHooks1259</c>), parent
+/// <c>20261110002435_AddStoreReceptorProfile974</c>. Each UPDATE is Id+StoreId
+/// scoped; CAE / reserved number / invoice rows stay Failed; re-run is a no-op;
+/// each moved hook gets a PlatformAudits row.
+/// </summary>
+public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
+    : IClassFixture<PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests>>
+{
+    private const string Parent = "20261110002435_AddStoreReceptorProfile974";
+    private const string Backfill = "20261110013000_BackfillLegacyReceiverCuitMissingHooks1259";
+    private const string Procedure = "backfill_legacy_receiver_cuit_missing_hooks_1259";
+    private const string AuditAction = "billing.hook.legacy-needs-receptor-backfill";
+    private const string AuditActorOid = "migration-1259-legacy-needs-receptor";
+    private const string AuditActorTid = "arggonstores-migration";
+    private const string AuditReason = "legacy RECEIVER_CUIT_MISSING backfill Failed→NeedsReceptor";
+    private const string ErrorReceiverCuitMissing = "RECEIVER_CUIT_MISSING";
+    private static readonly Guid PlanId = Guid.Parse("a9730000-0000-4000-8000-0000000000b0");
+    private static readonly DateTime Now = new(2026, 11, 10, 1, 30, 0, DateTimeKind.Utc);
+
+    private readonly PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests> _fixture;
+
+    public BackfillLegacyReceiverCuitMissingHooks1259MigrationTests(
+        PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests> fixture) =>
+        _fixture = fixture;
+
+    [Fact]
+    public async Task Up_MovesEligibleHook_WritesAudit_AndLeavesExclusions()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.EnsureDeletedAsync();
+        await migrator.MigrateAsync(Parent);
+
+        var storeA = Guid.Parse("12590001-0000-4000-8000-000000000001");
+        var storeB = Guid.Parse("12590002-0000-4000-8000-000000000002");
+        await SeedStoreAsync(storeA, "Backfill A", "bf-a-1259");
+        await SeedStoreAsync(storeB, "Backfill B", "bf-b-1259");
+
+        var eligible = await SeedHookAsync(storeA, "pay-eligible", status: 2, error: ErrorReceiverCuitMissing);
+        var excludedCae = await SeedHookAsync(storeA, "pay-cae", status: 2, error: ErrorReceiverCuitMissing,
+            fiscalDocumentId: Guid.Parse("1259cae0-0000-4000-8000-000000000001"));
+        var excludedReserved = await SeedHookAsync(storeA, "pay-reserved", status: 2, error: ErrorReceiverCuitMissing);
+        await SeedInvoiceAsync(storeA, excludedReserved, cbteNro: 7, cae: null);
+        var excludedInvoice = await SeedHookAsync(storeA, "pay-invoice", status: 2, error: ErrorReceiverCuitMissing);
+        await SeedInvoiceAsync(storeA, excludedInvoice, cbteNro: null, cae: null);
+        var otherCode = await SeedHookAsync(storeA, "pay-issuer", status: 2, error: "ISSUER_NOT_CONFIGURED");
+        var productNeedsReceptor = await SeedHookAsync(storeA, "pay-already-nr", status: 3, error: ErrorReceiverCuitMissing);
+        var otherStoreEligible = await SeedHookAsync(storeB, "pay-store-b", status: 2, error: ErrorReceiverCuitMissing);
+
+        await migrator.MigrateAsync(Backfill);
+
+        Assert.Equal(3, await HookStatusAsync(eligible));
+        Assert.Equal(ErrorReceiverCuitMissing, await HookErrorAsync(eligible));
+        Assert.Equal(2, await HookStatusAsync(excludedCae));
+        Assert.Equal(2, await HookStatusAsync(excludedReserved));
+        Assert.Equal(2, await HookStatusAsync(excludedInvoice));
+        Assert.Equal(2, await HookStatusAsync(otherCode));
+        Assert.Equal(3, await HookStatusAsync(productNeedsReceptor));
+        Assert.Equal(3, await HookStatusAsync(otherStoreEligible));
+
+        Assert.Equal(2, await AuditCountAsync());
+        await AssertAuditAsync(eligible, storeA);
+        await AssertAuditAsync(otherStoreEligible, storeB);
+        Assert.Equal(0, await AuditCountForHookAsync(productNeedsReceptor));
+        Assert.Equal(0, await AuditCountForHookAsync(excludedCae));
+        Assert.Equal(0, await AuditCountForHookAsync(excludedReserved));
+        Assert.Equal(0, await AuditCountForHookAsync(excludedInvoice));
+    }
+
+    [Fact]
+    public async Task Procedure_ReRun_IsIdempotent()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.EnsureDeletedAsync();
+        await migrator.MigrateAsync(Parent);
+
+        var storeId = Guid.Parse("12590011-0000-4000-8000-000000000011");
+        await SeedStoreAsync(storeId, "Idempotent", "bf-idem-1259");
+        var hookId = await SeedHookAsync(storeId, "pay-idem", status: 2, error: ErrorReceiverCuitMissing);
+
+        await migrator.MigrateAsync(Backfill);
+        Assert.Equal(3, await HookStatusAsync(hookId));
+        Assert.Equal(1, await AuditCountAsync());
+
+        await ExecAsync($"CALL public.{Procedure}(NULL);");
+
+        Assert.Equal(3, await HookStatusAsync(hookId));
+        Assert.Equal(1, await AuditCountAsync());
+        await AssertAuditAsync(hookId, storeId);
+    }
+
+    [Fact]
+    public async Task Procedure_StoreScoped_DoesNotTouchOtherStore()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.EnsureDeletedAsync();
+        await migrator.MigrateAsync(Backfill);
+
+        var storeA = Guid.Parse("12590021-0000-4000-8000-000000000021");
+        var storeB = Guid.Parse("12590022-0000-4000-8000-000000000022");
+        await SeedStoreAsync(storeA, "Scope A", "bf-sa-1259");
+        await SeedStoreAsync(storeB, "Scope B", "bf-sb-1259");
+        var hookA = await SeedHookAsync(storeA, "pay-scope-a", status: 2, error: ErrorReceiverCuitMissing);
+        var hookB = await SeedHookAsync(storeB, "pay-scope-b", status: 2, error: ErrorReceiverCuitMissing);
+
+        await ExecAsync($"CALL public.{Procedure}($1);", storeA);
+
+        Assert.Equal(3, await HookStatusAsync(hookA));
+        Assert.Equal(2, await HookStatusAsync(hookB));
+        Assert.Equal(1, await AuditCountForHookAsync(hookA));
+        Assert.Equal(0, await AuditCountForHookAsync(hookB));
+        await AssertAuditAsync(hookA, storeA);
+
+        await ExecAsync($"CALL public.{Procedure}($1);", storeB);
+
+        Assert.Equal(3, await HookStatusAsync(hookB));
+        Assert.Equal(1, await AuditCountForHookAsync(hookB));
+        await AssertAuditAsync(hookB, storeB);
+    }
+
+    [Fact]
+    public async Task UpDownUp_ReappliesEligibleMove_AndDoesNotDemoteProductNeedsReceptor()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.EnsureDeletedAsync();
+        await migrator.MigrateAsync(Parent);
+
+        var storeId = Guid.Parse("12590031-0000-4000-8000-000000000031");
+        await SeedStoreAsync(storeId, "UpDown", "bf-ud-1259");
+        var eligible = await SeedHookAsync(storeId, "pay-ud-eligible", status: 2, error: ErrorReceiverCuitMissing);
+        var productNr = await SeedHookAsync(storeId, "pay-ud-product", status: 3, error: ErrorReceiverCuitMissing);
+
+        await migrator.MigrateAsync(Backfill);
+        Assert.Equal(3, await HookStatusAsync(eligible));
+        Assert.Equal(3, await HookStatusAsync(productNr));
+        Assert.Equal(1, await AuditCountAsync());
+
+        await migrator.MigrateAsync(Parent);
+        Assert.Equal(2, await HookStatusAsync(eligible));
+        Assert.Equal(3, await HookStatusAsync(productNr));
+        // PlatformAudits is append-only: Down must not delete the backfill row.
+        Assert.Equal(1, await AuditCountAsync());
+        Assert.False(await ProcedureExistsAsync());
+
+        await migrator.MigrateAsync(Backfill);
+        Assert.Equal(3, await HookStatusAsync(eligible));
+        Assert.Equal(3, await HookStatusAsync(productNr));
+        Assert.Equal(2, await AuditCountAsync());
+        Assert.Equal(2, await AuditCountForHookAsync(eligible));
+        Assert.True(await ProcedureExistsAsync());
+    }
+
+    private async Task SeedStoreAsync(Guid storeId, string name, string subdomain)
+    {
+        await ExecAsync(
+            """
+            INSERT INTO "Stores" ("Id", "Name", "Address", "Subdomain", "IsActive", "CreatedAt", "UpdatedAt")
+            VALUES ($1, $2, '1 Backfill St', $3, TRUE, $4, $4)
+            """,
+            storeId, name, subdomain, Now);
+    }
+
+    private async Task<Guid> SeedHookAsync(
+        Guid storeId,
+        string paymentId,
+        int status,
+        string? error,
+        Guid? fiscalDocumentId = null)
+    {
+        var hookId = Guid.NewGuid();
+        var subId = await EnsureSubscriptionAsync(storeId);
+        await ExecAsync(
+            """
+            INSERT INTO "SubscriptionInvoiceHooks"
+                ("Id", "StoreId", "StoreSubscriptionId", "AuthorizedPaymentId",
+                 "AmountArs", "Status", "LastErrorCode", "FiscalDocumentId", "CreatedAt", "UpdatedAt")
+            VALUES ($1, $2, $3, $4, 19999.00, $5, $6, $7, $8, $8)
+            """,
+            hookId, storeId, subId, paymentId, status, (object?)error ?? DBNull.Value,
+            (object?)fiscalDocumentId ?? DBNull.Value, Now);
+        return hookId;
+    }
+
+    private async Task SeedInvoiceAsync(Guid storeId, Guid hookId, long? cbteNro, string? cae)
+    {
+        var subId = await ScalarAsync<Guid>(
+            """SELECT "StoreSubscriptionId" FROM "SubscriptionInvoiceHooks" WHERE "Id" = $1""",
+            hookId);
+        var chargeId = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+        var issuerId = await EnsureIssuerAsync();
+        await ExecAsync(
+            """
+            INSERT INTO "SubscriptionCharges"
+                ("Id", "StoreId", "StoreSubscriptionId", "PlanId", "AmountArs", "Currency",
+                 "Status", "RefundPending", "ProviderPaymentId", "CreatedAt", "UpdatedAt")
+            VALUES ($1, $2, $3, $4, 19999.00, 'ARS', 'Approved', FALSE, $5, $6, $6)
+            """,
+            chargeId, storeId, subId, PlanId,
+            "pay-" + hookId.ToString("N")[..12], Now);
+        await ExecAsync(
+            """
+            INSERT INTO "PlatformSubscriptionInvoices"
+                ("Id", "StoreId", "StoreSubscriptionId", "SubscriptionChargeId",
+                 "SubscriptionInvoiceHookId", "AuthorizedPaymentId", "IssuerId", "Environment",
+                 "ReceiverDocTipo", "ReceiverDocNro", "ReceiverName", "ReceiverIvaCondition",
+                 "AmountArs", "Currency", "Status", "IssuingMode", "CreatedAt", "UpdatedAt",
+                 "FiscalYearEnd", "RetainUntil", "CbteNro", "Cae")
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'Production',
+                    '80', '20111111112', 'Ana Pérez', 'Monotributo',
+                    19999.00, 'ARS', 0, 'ManualComprobantesEnLinea', $8, $8,
+                    DATE '2026-12-31', DATE '2031-12-31', $9, $10)
+            """,
+            invoiceId, storeId, subId, chargeId, hookId,
+            "pay-" + hookId.ToString("N")[..12], issuerId, Now,
+            (object?)cbteNro ?? DBNull.Value, (object?)cae ?? DBNull.Value);
+    }
+
+    private async Task AssertAuditAsync(Guid hookId, Guid storeId)
+    {
+        Assert.Equal(1, await AuditCountForHookAsync(hookId));
+        Assert.Equal(AuditActorOid, await ScalarAsync<string>(
+            """
+            SELECT "ActorOid" FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        Assert.Equal(AuditActorTid, await ScalarAsync<string>(
+            """
+            SELECT "ActorTid" FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        Assert.Equal(AuditReason, await ScalarAsync<string>(
+            """
+            SELECT "Reason" FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        Assert.Equal("SubscriptionInvoiceHook", await ScalarAsync<string>(
+            """
+            SELECT "ResourceType" FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        var storeInAudit = await ScalarAsync<Guid>(
+            """
+            SELECT ("BeforeJson"->>'storeId')::uuid FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString());
+        Assert.Equal(storeId, storeInAudit);
+        var hookInAudit = await ScalarAsync<Guid>(
+            """
+            SELECT ("AfterJson"->>'hookId')::uuid FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString());
+        Assert.Equal(hookId, hookInAudit);
+        Assert.Equal(2, await ScalarAsync<int>(
+            """
+            SELECT ("BeforeJson"->>'status')::int FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        Assert.Equal(3, await ScalarAsync<int>(
+            """
+            SELECT ("AfterJson"->>'status')::int FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+    }
+
+    private Task<int> HookStatusAsync(Guid hookId) =>
+        ScalarAsync<int>("""SELECT "Status" FROM "SubscriptionInvoiceHooks" WHERE "Id" = $1""", hookId);
+
+    private Task<string?> HookErrorAsync(Guid hookId) =>
+        ScalarAsync<string?>("""SELECT "LastErrorCode" FROM "SubscriptionInvoiceHooks" WHERE "Id" = $1""", hookId);
+
+    private Task<int> AuditCountAsync() =>
+        ScalarAsync<int>("""SELECT COUNT(*)::int FROM "PlatformAudits" WHERE "Action" = $1""", AuditAction);
+
+    private Task<int> AuditCountForHookAsync(Guid hookId) =>
+        ScalarAsync<int>(
+            """SELECT COUNT(*)::int FROM "PlatformAudits" WHERE "Action" = $1 AND "ResourceId" = $2""",
+            AuditAction, hookId.ToString());
+
+    private async Task<bool> ProcedureExistsAsync()
+    {
+        var n = await ScalarAsync<int>(
+            """
+            SELECT COUNT(*)::int FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.proname = $1
+            """,
+            Procedure);
+        return n == 1;
+    }
+
+
+
+    private async Task<Guid> EnsureSubscriptionAsync(Guid storeId)
+    {
+        var existing = await ScalarAsync<Guid?>(
+            """SELECT "Id" FROM "StoreSubscriptions" WHERE "StoreId" = $1""",
+            storeId);
+        if (existing is Guid id && id != Guid.Empty)
+            return id;
+
+        var subId = Guid.NewGuid();
+        var trialEnd = Now.AddMonths(3);
+        var externalRef = "store:" + storeId.ToString();
+        await ExecAsync(
+            """
+            INSERT INTO "StoreSubscriptions"
+                ("Id", "StoreId", "PlanId", "Status", "ExternalReference",
+                 "TrialStartedAt", "TrialEndsAt", "BandDowngradeStreak", "CreatedAt", "UpdatedAt")
+            VALUES ($1, $2, $3, 0, $4, $5, $6, 0, $5, $5)
+            """,
+            subId, storeId, PlanId, externalRef, Now, trialEnd);
+        return subId;
+    }
+
+    private async Task<Guid> EnsureIssuerAsync()
+    {
+        var existing = await ScalarAsync<Guid?>(
+            """
+            SELECT "Id" FROM "PlatformFiscalIssuers" WHERE "Code" = 'backfill-1259-issuer'
+            """);
+        if (existing is Guid id && id != Guid.Empty)
+            return id;
+
+        var issuerId = Guid.Parse("1259a15e-0000-4000-8000-000000000015");
+        await ExecAsync(
+            """
+            INSERT INTO "PlatformFiscalIssuers"
+                ("Id", "Code", "Cuit", "LegalName", "IvaCondition", "DefaultInvoiceLetter",
+                 "DefaultCbteTipo", "DefaultCreditNoteCbteTipo", "ManualPointOfSale",
+                 "AutomatedRecePointOfSale", "Environment", "IssuingMode", "IsActive",
+                 "CreatedAt", "UpdatedAt")
+            VALUES ($1, 'backfill-1259-issuer', '20111111112', 'Backfill Issuer', 'Monotributo',
+                    'C', 11, 13, 1, 2, 'Production', 'ManualComprobantesEnLinea', TRUE, $2, $2)
+            """,
+            issuerId, Now);
+        return issuerId;
+    }
+
+    private async Task ExecAsync(string sql, params object[] values)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        for (var i = 0; i < values.Length; i++)
+            cmd.Parameters.AddWithValue(values[i]);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<T> ScalarAsync<T>(string sql, params object[] values)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        for (var i = 0; i < values.Length; i++)
+            cmd.Parameters.AddWithValue(values[i]);
+        var result = await cmd.ExecuteScalarAsync();
+        if (result is null or DBNull)
+            return default!;
+        return (T)result;
+    }
+}
