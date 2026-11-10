@@ -49,7 +49,7 @@ internal static class CheckMissingStorePrices
 /// </summary>
 internal static class BackfillPaymentIds
 {
-    public static async Task<int> RunAsync(PosDbContext dbContext, string[] args, TextWriter output)
+    public static async Task<int> RunAsync(PosDbContext dbContext, string[] args, TextWriter output, TextWriter error)
     {
         var options = new PaymentIdBackfillOptions
         {
@@ -74,7 +74,7 @@ internal static class BackfillPaymentIds
         }
         catch (PaymentIdDuplicatesFoundException ex)
         {
-            Console.Error.WriteLine($"FAILED: {ex.Message}");
+            error.WriteLine($"FAILED: {ex.Message}");
             return 3;
         }
     }

@@ -90,7 +90,39 @@ public class DbScriptsHostTests
         Assert.Contains("Unknown command: no-such-command", error.ToString());
     }
 
-    internal static Action<IConfigurationBuilder> UseConnection(string connectionString) =>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RunAsync_MissingOrEmptyConnectionString_Returns1_WithClearMessage(string? connectionString)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunAsync(
+            ["check-missing-store-prices"],
+            output,
+            error,
+            UseConnection(connectionString));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(DbScriptsHost.MissingConnectionStringMessage + Environment.NewLine, error.ToString());
+        Assert.Empty(output.ToString());
+    }
+
+    [Fact]
+    public void Host_ForcesValidateOnBuildAndValidateScopes_EvenInProduction()
+    {
+        using var host = DbScriptsHost.Build(["--environment=Production"], UseConnection(UnreachableConnection));
+        using var scope = host.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<PosDbContext>());
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => host.Services.GetRequiredService<PosDbContext>());
+        Assert.Contains("from root provider", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static Action<IConfigurationBuilder> UseConnection(string? connectionString) =>
         configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = connectionString
