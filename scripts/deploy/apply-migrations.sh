@@ -22,8 +22,9 @@
 # target is fine). list with a target and an expected list (wave gate): the expected list is the
 # release's ordered list (its `applied:` head plus every release migration), the target must be
 # in it, and prod must sit on that list before the target with exactly the rest of the list
-# pending (so one release list serves every wave: W2 starts after W1's IDs). Validated before
-# any token is fetched (exit 2), never echoed.
+# pending (so one release list serves every wave: W2 starts after W1's IDs). A target run with
+# no expected list exits 2 (list mode). The list declares the wave heads (`wave: <id>`); the target
+# must be one, and prod must be at the boundary before it (skipping a wave exits 2, nothing applied). Validated before any token is fetched (exit 2), never echoed.
 #
 # Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
 # runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
@@ -201,7 +202,7 @@ if [ "$mode" = "list" ]; then
   # wins over EXPECTED_PENDING_FILE (default release/expected-pending.txt when it exists; one ID
   # per line, '#' comments, plus an optional `applied: <id>` line). EXPECTED_LAST_APPLIED wins
   # over the file's `applied:` line. IDs are validated before any token is fetched (exit 2).
-  exp_pending=""; exp_applied=""; exp_src=""
+  exp_pending=""; exp_applied=""; exp_src=""; exp_waves=""
   # An unset ADO variable reaches env as the literal "$(NAME)": treat that as unset.
   for v in EXPECTED_PENDING EXPECTED_LAST_APPLIED EXPECTED_PENDING_FILE; do
     case "${!v:-}" in '$('*')') printf -v "$v" '%s' "" ;; esac
@@ -210,26 +211,43 @@ if [ "$mode" = "list" ]; then
   [ -n "$EXPECTED_PENDING_FILE" ] || { [ ! -f release/expected-pending.txt ] || EXPECTED_PENDING_FILE=release/expected-pending.txt; }
   if [ -n "${EXPECTED_PENDING:-}" ]; then
     exp_pending="$(tr -s ' \t' '\n\n' <<<"$EXPECTED_PENDING" | sed '/^$/d')"; exp_src="EXPECTED_PENDING"
+    # Wave boundaries (#1278 Architect): tokens `wave:<id>`; not pending IDs themselves.
+    exp_waves="$(sed -n 's/^wave://p' <<<"$exp_pending")"; exp_pending="$(grep -v '^wave:' <<<"$exp_pending" || true)"
   elif [ -n "$EXPECTED_PENDING_FILE" ]; then
     [ -f "$EXPECTED_PENDING_FILE" ] || { echo "##vso[task.logissue type=error]EXPECTED_PENDING_FILE does not exist." >&2; exit 2; }
-    exp_pending="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | grep -v '^applied:' | sed '/^$/d' || true)"
+    # CRLF is normalized (the trailing-space strip removes the CR); `wave: <id>` lines are boundaries.
+    exp_pending="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | grep -v '^applied:' | grep -v '^wave:' | sed '/^$/d' || true)"
+    exp_waves="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | sed -n 's/^wave:[[:space:]]*//p')"
     exp_applied="$(sed -n 's/^[[:space:]]*applied:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$EXPECTED_PENDING_FILE" | tail -n 1)"
     exp_src="$EXPECTED_PENDING_FILE"
   fi
   [ -z "${EXPECTED_LAST_APPLIED:-}" ] || exp_applied="$EXPECTED_LAST_APPLIED"
   idre='^[0-9]{14}_[A-Za-z0-9_]+$'
-  for id in $exp_pending $exp_applied; do
+  for id in $exp_pending $exp_applied $exp_waves; do
     [[ "$id" =~ $idre ]] || { echo "##vso[task.logissue type=error]Expected migration list is invalid: IDs look like 20261022142715_Name (digits, '_', letters)." >&2; exit 2; }
   done
   # Wave gate (migrateOnly with a target, #1278 H2): the list must be the release's ordered list
-  # with its head, strictly ascending (EF applies in ID order), and contain the target.
+  # with its head, strictly ascending (EF applies in ID order), and contain the target. A target
+  # run with no list source fails closed (Security, #1278): a staged prod wave is never uncompared.
   wave=""
-  if [ -n "$MIGRATION_TARGET" ] && [ -n "$exp_src" ]; then
+  if [ -n "$MIGRATION_TARGET" ] && [ -z "$exp_src" ]; then
+    echo "##vso[task.logissue type=error]A target run (migrateOnly + migrationTarget) needs the release's expected pending list: set EXPECTED_PENDING and EXPECTED_LAST_APPLIED at queue time, or commit release/expected-pending.txt. Deploy stopped before sign-in." >&2
+    exit 2
+  fi
+  if [ -n "$MIGRATION_TARGET" ]; then
     wave=1
     [ -n "$exp_applied" ] || { echo "##vso[task.logissue type=error]A target run's expected list needs the release head: an 'applied:' line in the file, or EXPECTED_LAST_APPLIED." >&2; exit 2; }
     exp_full="$(printf '%s\n' "$exp_applied" $exp_pending)"
     LC_ALL=C sort -C -u <<<"$exp_full" || { echo "##vso[task.logissue type=error]Expected migration list is invalid for a target run: the head and IDs must be unique and in ascending order." >&2; exit 2; }
     grep -qxF -- "$MIGRATION_TARGET" <<<"$exp_pending" || { echo "##vso[task.logissue type=error]MIGRATION_TARGET is not in the release's expected pending list ($exp_src); deploy stopped." >&2; exit 2; }
+    # Wave boundaries: the release plan's wave heads (W1..W4), declared in the list. The target must
+    # be one; the wave it ends starts at the boundary before it (or the head). Fail closed.
+    [ -n "$exp_waves" ] || { echo "##vso[task.logissue type=error]A target run's expected list needs its wave boundaries ('wave: <id>' lines, or 'wave:<id>' tokens in EXPECTED_PENDING); deploy stopped before sign-in." >&2; exit 2; }
+    LC_ALL=C sort -C -u <<<"$exp_waves" || { echo "##vso[task.logissue type=error]Wave boundaries must be unique and in ascending order." >&2; exit 2; }
+    while read -r w; do grep -qxF -- "$w" <<<"$exp_pending" || { echo "##vso[task.logissue type=error]A wave boundary is not on the expected pending list; deploy stopped." >&2; exit 2; }; done <<<"$exp_waves"
+    [ "$(tail -n 1 <<<"$exp_waves")" = "$(tail -n 1 <<<"$exp_pending")" ] || { echo "##vso[task.logissue type=error]The last expected pending migration must be a wave boundary (the last wave's head)." >&2; exit 2; }
+    grep -qxF -- "$MIGRATION_TARGET" <<<"$exp_waves" || { echo "##vso[task.logissue type=error]MIGRATION_TARGET is not a wave boundary of the release list: target the next wave's head only; deploy stopped before sign-in." >&2; exit 2; }
+    wave_start="$(awk -v t="$MIGRATION_TARGET" '$0 < t' <<<"$exp_waves" | tail -n 1)"; wave_start="${wave_start:-$exp_applied}"
   fi
 
   prod_connection
@@ -259,6 +277,15 @@ if [ "$mode" = "list" ]; then
     # what is pending must then be exactly the rest of the list, in order.
     start="$(grep -nxF -- "${got_applied:-none}" <<<"$exp_full" | head -n 1 | cut -d: -f1 || true)"
     tpos="$(grep -nxF -- "$MIGRATION_TARGET" <<<"$exp_full" | head -n 1 | cut -d: -f1)"
+    spos="$(grep -nxF -- "$wave_start" <<<"$exp_full" | head -n 1 | cut -d: -f1)"
+    # Next boundary only: prod still before this wave's start = an earlier wave (and its checks and
+    # go/no-go) would be skipped. Read-only so far; nothing is applied (the apply is a later step).
+    if [ -n "$start" ] && [ "$start" -lt "$spos" ]; then
+      echo "Prod last applied ${got_applied}; this target's wave starts after $wave_start (target $MIGRATION_TARGET)." | neutralize
+      echo "##vso[task.logissue type=error]MIGRATION_TARGET skips a wave: prod has not reached $wave_start yet. Queue the next wave boundary only; nothing applied." >&2
+      exit 2
+    fi
+    [ -z "$start" ] || [ "$start" = "$spos" ] || start=""
     if [ -z "$start" ] || [ "$start" -ge "$tpos" ]; then
       bad=1; exp_pending="$(tail -n +2 <<<"$exp_full")"
     else

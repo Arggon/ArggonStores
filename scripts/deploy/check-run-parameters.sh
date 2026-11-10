@@ -8,7 +8,7 @@
 #   MIGRATION_DRY_RUN        True|False (migrationDryRun)
 #   MIGRATIONS_APPLIED_ACK   True|False (migrationsApplied)
 #   MIGRATION_TARGET         latest | a migration ID of this commit (only with migrateOnly)
-#   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout)
+#   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout, migrateOnly only)
 # Exit 0 ok, 2 invalid.
 set -euo pipefail
 set +x
@@ -29,5 +29,10 @@ if [ "$target" != "latest" ]; then
 fi
 if [ "$timeout" != "default" ]; then
   [[ "$timeout" =~ ^[0-9]+$ ]] || err "migrationCommandTimeout is invalid: use whole seconds (0 = no command timeout), or default."
+  # Security P3 (#1278): no command timeout only on a migrate-only wave (release plan: Day A W1;
+  # a later wave only if the rehearsal needs it), never on a full deploy.
+  if [[ "$timeout" =~ ^0+$ ]]; then
+    is_true "${MIGRATE_ONLY:-}" || err "migrationCommandTimeout=0 (no command timeout) is only allowed with migrateOnly."
+  fi
 fi
 echo "Run parameters OK: migrateOnly=$(is_true "${MIGRATE_ONLY:-}" && echo true || echo false), target=$([ "$target" = latest ] && echo latest || echo "$target"), command timeout=$([ "$timeout" = default ] && echo 'default (vargroup or 900s)' || echo "${timeout}s")"

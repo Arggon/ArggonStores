@@ -243,7 +243,7 @@ and still needs the `production` environment approval.
 |---|---|---|
 | `migrateOnly` | `false` | Runs the read-only gates (pending-migrations list, table owners), then applies the migrations bundle (up to `migrationTarget`) and verifies it, then stops. `deployProd`, the only step that runs `aspire deploy` (and the POS publish and smokes), is skipped. Can't be combined with `migrationDryRun` or `migrationsApplied`. |
 | `migrationTarget` | `latest` | Only with `migrateOnly`. A migration ID of the release commit (`20261024123007_Name`, regex `^[0-9]{14}_[A-Za-z0-9_]+$`, and the file must exist under `src/api/ArggonStores.Infrastructure/Migrations`). The bundle stops at it; verify then requires last applied = target and nothing pending up to it (later ones may stay pending). `latest` = this commit's newest migration. |
-| `migrationCommandTimeout` | `default` | Per-run `MIGRATION_COMMAND_TIMEOUT` in whole seconds (`0` = no command timeout). `default` keeps the variable-group value or `900`. Applies to both the migrate-only step and `deployProd`. |
+| `migrationCommandTimeout` | `default` | Per-run `MIGRATION_COMMAND_TIMEOUT` in whole seconds (`0` = no command timeout, allowed only with `migrateOnly`). `default` keeps the variable-group value or `900`. Applies to both the migrate-only step and `deployProd`. |
 
 Validation (`scripts/deploy/check-run-parameters.sh`, then `apply-migrations.sh`) runs before
 any DB action, and a bad value is never echoed. Values reach scripts only through env.
@@ -261,8 +261,22 @@ list before `migrationTarget`, and what is pending must be exactly the rest of t
 order. So the same release list (the Day A list) serves W1, W2, W3 and W4. It fails (exit 1)
 on any extra, missing or out-of-order migration, or when the target is already applied, and
 exits 2 before any sign-in when the target isn't on the list, the head is missing, or the list
-isn't strictly ascending. With no expected list it only warns, as before. A run without a
-target (a normal deploy) still compares the list exactly.
+isn't strictly ascending. A target run with **no** expected list (neither `EXPECTED_PENDING`
+nor `release/expected-pending.txt`) also exits 2 before sign-in: a staged wave is never applied
+uncompared. A run without a target (a normal deploy, or `migrateOnly` with `latest`) still
+compares the list exactly when one is set, and only warns when none is.
+
+**Next wave only.** A target run's list must also declare the release plan's wave heads
+(W1–W4) as boundaries: `wave: <id>` lines in the file, or `wave:<id>` tokens in
+`EXPECTED_PENDING` (they are markers, not extra pending IDs; runs without a target ignore them).
+The boundaries must be unique, ascending, on the list, and the last pending ID must be one.
+Before sign-in, the gate exits 2 when there are no boundaries or `migrationTarget` isn't one. After
+the read-only history read, and before anything is applied, it exits 2 when prod hasn't reached
+the boundary before the target: e.g. targeting W4 while W2 or W3 is still pending. So no run can
+skip the post-W2 grant assertions or a go/no-go between waves. List format: a file is normalized
+(CRLF, surrounding spaces, `#` comments); a CR or any other non-ID character inside
+`EXPECTED_PENDING` exits 2; duplicate IDs, an unordered list or an empty pending list (target not
+on it) exit 2.
 
 **Recommended values (release plan Day A / Day B):**
 

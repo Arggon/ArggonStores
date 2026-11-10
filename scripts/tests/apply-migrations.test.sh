@@ -393,10 +393,13 @@ MODE=verify MUST='still pending in prod after apply' case_am "verify without tar
 $PREV
 $LAST (Pending)"
 MODE=verify MUST='Could not read applied migrations' case_am "target verify: unreadable history fails" 1 MIGRATION_TARGET=$PREV LIST_UNREACHABLE=1
-MODE=list MUST='was not compared' case_am "target: no expected list -> list not compared (warning), target or not" 0 MIGRATION_TARGET=$PREV
+MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-token|migrations list|was not compared' case_am "target: no expected list -> exit 2 before sign-in (fail closed, Security #1278)" 2 MIGRATION_TARGET=$PREV
+MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-token' case_am "target: unexpanded ADO macros count as no list -> exit 2" 2 MIGRATION_TARGET=$PREV 'EXPECTED_PENDING=$(EXPECTED_PENDING)' 'EXPECTED_LAST_APPLIED=$(EXPECTED_LAST_APPLIED)'
+MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-token' case_am "target: EXPECTED_LAST_APPLIED alone is not a list -> exit 2" 2 MIGRATION_TARGET=$PREV EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='was not compared' case_am "no target (latest): no expected list still only warns" 0 MIGRATION_TARGET=latest
 # Wave gate (#1278 H2): with a target, the expected list is the release's full ordered list and
 # the gate derives this wave's pending list from prod's last applied ID on that list.
-REL="EXPECTED_PENDING=$PREV $LAST"
+REL="EXPECTED_PENDING=$PREV $LAST wave:$PREV wave:$LAST"
 MODE=list MUST="match the release list for this wave: start $OLD, 2 pending, 1 up to the target $PREV" case_am "wave: first wave (prod at the release head) passes" 0 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
 $LAST (Pending)"
@@ -406,7 +409,7 @@ $LAST (Pending)"
 MODE=list MUST='do not match the release' case_am "wave: same subset without a target still fails the exact compare (H2 before the fix)" 1 "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV
 $LAST (Pending)"
-printf '# release list\napplied: %s\n%s\n%s\n' "$OLD" "$PREV" "$LAST" > "$T/exp-rel.txt"
+printf '# release list\napplied: %s\n%s\nwave: %s  # W1\n%s\nwave: %s\n' "$OLD" "$PREV" "$PREV" "$LAST" "$LAST" > "$T/exp-rel.txt"
 MODE=list MUST='match the release list for this wave' case_am "wave: release list file (applied: head) serves a later wave" 0 MIGRATION_TARGET=$LAST EXPECTED_PENDING_FILE="$T/exp-rel.txt" "LIST_STDOUT=$OLD
 $PREV
 $LAST (Pending)"
@@ -423,6 +426,25 @@ $LAST (Pending)"
 MODE=list MUST='expected list for this wave; deploy stopped' case_am "wave: applied out of order (later one applied, earlier pending) fails" 1 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
 $LAST"
+# Next wave boundary only (#1278 Architect): boundaries are declared in the list; the target must be
+# one, and prod must be at the boundary before it (or the head). Skipping a wave exits 2, nothing applied.
+MODE=list MUST='skips a wave: prod has not reached' MUSTNOT='^bundle |migrations bundle|Pending migrations match' case_am "wave: target W2 while W1 still pending -> exit 2 (skip refused, nothing applied)" 2 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='not a wave boundary' MUSTNOT='get-access-token' case_am "wave: target that is not a boundary -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='needs its wave boundaries' MUSTNOT='get-access-token' case_am "wave: list without boundaries -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='boundary is not on the expected pending list' MUSTNOT='get-access-token' case_am "wave: boundary not on the list -> exit 2" 2 MIGRATION_TARGET=$LAST "EXPECTED_PENDING=$LAST wave:$PREV wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='last expected pending migration must be a wave boundary' MUSTNOT='get-access-token' case_am "wave: last ID not a boundary -> exit 2" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST wave:$PREV" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='unique and in ascending order' MUSTNOT='get-access-token' case_am "wave: duplicate pending ID -> exit 2" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $PREV $LAST wave:$PREV wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='Wave boundaries must be unique' MUSTNOT='get-access-token' case_am "wave: duplicate boundary -> exit 2" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST wave:$PREV wave:$PREV wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
+printf 'applied: %s\n' "$OLD" > "$T/exp-empty.txt"
+MODE=list MUST='not in the release' MUSTNOT='get-access-token' case_am "wave: empty pending list (head only) -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV EXPECTED_PENDING_FILE="$T/exp-empty.txt"
+sed 's/$/\r/' "$T/exp-rel.txt" > "$T/exp-crlf.txt"
+MODE=list MUST='match the release list for this wave' case_am "wave: CRLF release list file is normalized" 0 MIGRATION_TARGET=$LAST EXPECTED_PENDING_FILE="$T/exp-crlf.txt" "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=list MUST='Expected migration list is invalid' MUSTNOT='get-access-token' case_am "wave: CR inside EXPECTED_PENDING is rejected (exit 2)" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV"$'\r'" $LAST wave:$PREV wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='match the expected list' case_am "no target: wave: markers are not pending IDs (exact compare unchanged)" 0 "EXPECTED_PENDING=20261020000000_New wave:20261020000000_New 20261021000000_Next" EXPECTED_LAST_APPLIED=20260101000000_Init
 MODE=list MUST='not in the release' MUSTNOT='get-access-token' case_am "wave: target not in the release list exits 2 before any token" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$LAST" EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='needs the release head' MUSTNOT='get-access-token' case_am "wave: no head (applied:/EXPECTED_LAST_APPLIED) exits 2 before any token" 2 MIGRATION_TARGET=$PREV "$REL"
 MODE=list MUST='ascending order' MUSTNOT='get-access-token' case_am "wave: unordered release list exits 2 before any token" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$LAST $PREV" EXPECTED_LAST_APPLIED=$OLD
@@ -443,6 +465,10 @@ for bad in 15m -1 ' 900' '900s' "9$INJ" ''; do
   rc=$(crp MIGRATE_ONLY=True "MIGRATION_COMMAND_TIMEOUT_OVERRIDE=$bad"); [ -z "$bad" ] && want=0 || want=2
   check "params: timeout override '${bad%%$'\n'*}' -> exit $want" "$want" "$rc" '' "$VSO_BAD"
 done
+for z in 0 00; do
+  rc=$(crp MIGRATE_ONLY=False MIGRATION_TARGET=latest "MIGRATION_COMMAND_TIMEOUT_OVERRIDE=$z"); check "params: timeout override $z without migrateOnly rejected (Security P3)" 2 "$rc" 'only allowed with migrateOnly'
+done
+rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: timeout 0 with migrateOnly ok (Day A W1)" 0 "$rc" 'command timeout=0s'
 rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=True); check "params: migrateOnly + migrationDryRun rejected" 2 "$rc" "can't both be set"
 rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateOnly + migrationsApplied rejected" 2 "$rc" "can't both be set"
 
