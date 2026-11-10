@@ -182,6 +182,7 @@ DECLARE
     v_app_member_direct boolean;
     v_script_search_path text;
     -- R-D2 (see header): the only DEFINERs a LOGIN migrator may own, until the NOLOGIN owner D3.
+    -- Also the option B helper list (h10 in the strict block): one list for both exceptions.
     v_rd2_helpers constant text[] := ARRAY[
         'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)',
         'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
@@ -851,21 +852,11 @@ BEGIN
         --      membership in azure_pg_admin, no ACL entry, L3 holding on that helper, and no path
         --      other than the SET ROLE twin of that same membership (role -> azure_pg_admin).
         -- Any other role (e.g. rehearsaladmin via azure_pg_admin), helper or path still FAILs.
-        -- L4: the ONLY signature-exact copy of the 10 R-D2 helpers in this script (this branch is
-        -- stacked on #1290, which lacks #1286). When dev is merged in after #1286 and #1290 merge,
-        -- unify this list with #1286's v_rd2_helpers so the exception and R-D2 cannot drift.
+        -- L4 (unified after #1286 merged): the 10 helpers come from v_rd2_helpers (%%14$L), the same
+        -- signature-exact list R-D2's M3 owner exception uses, so the two cannot drift.
         h10 AS (
             SELECT pg_catalog.to_regprocedure(x) AS oid
-            FROM unnest(ARRAY['public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
-                         'public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid)',
-                         'public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone)',
-                         'public.purge_state_transition(uuid,text,text,text,uuid)',
-                         'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
-                         'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
-                         'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)',
-                         'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)',
-                         'public.subscription_constancia_retention_audit()',
-                         'public.subscription_constancia_release_legal_hold(uuid,text,uuid)']) AS x
+            FROM unnest(%14$L::text[]) AS x
         ),
         az AS (SELECT oid FROM pg_roles WHERE rolname = 'azure_pg_admin'),
         l3 AS (
@@ -935,7 +926,7 @@ BEGIN
        v_api_eff,
        CASE WHEN current_setting('server_version_num')::int >= 160000 THEN 'm.inherit_option' ELSE 'true' END,
        v_optb, v_db_scripts, CASE WHEN v_test_mode AND pg_catalog.current_setting('arggon.check_test_platform_implicit', true) = 'on' THEN 'true' ELSE 'false' END,
-       c_optb_api_login, c_optb_db_scripts_login)
+       c_optb_api_login, c_optb_db_scripts_login, v_rd2_helpers)
         INTO v_exec_problems, v_admin_matched, v_api_blocked, v_optb_lines;
     v_exec_problems := v_exec_problems || v_optb_problems;
     FOREACH v_optb_line IN ARRAY v_optb_lines LOOP

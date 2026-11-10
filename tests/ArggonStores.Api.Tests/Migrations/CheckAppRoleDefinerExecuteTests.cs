@@ -1107,6 +1107,16 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.DoesNotContain("is executable by azure_pg_admin ", output);
                 Assert.Contains($"SECURITY DEFINER {FnText} is executable by rehearsaladmin via ", output);
                 Assert.DoesNotContain("accepted: rehearsaladmin", output);
+                // R-D2 (#1286) coexists with option B: the DevOps real-Azure probe on a base without
+                // R-D2 failed every helper with "owner ... can LOGIN". The -v migrator owner is accepted.
+                Assert.Contains($"R-D2: SECURITY DEFINER helper public.purge_state_transition(uuid, text, text, text, uuid) owner {D(mig)} can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3", output);
+                Assert.DoesNotContain("can LOGIN (must be NOLOGIN)", output);
+
+                // Without -v migrator the same LOGIN owner is not exempt.
+                var (exitNoMig, noMig) = await RunCheckAsync(db, $"{OptB()} {Api(ApiName)} {DbScripts(DbsName)}");
+                Assert.True(exitNoMig == 3, noMig);
+                Assert.Contains($"SECURITY DEFINER helper {FnText} owner {D(mig)} can LOGIN (must be NOLOGIN)", noMig);
+                Assert.DoesNotContain("R-D2: SECURITY DEFINER helper", noMig);
             });
     }
 
