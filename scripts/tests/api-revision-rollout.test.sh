@@ -31,7 +31,7 @@ HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
 # LABEL_AT (where rel is before any label add: latest = the AppHost's latestRevision entry, name =
 # pinned to the new revision, other = pinned to api--0000043, none), NEW_HEALTH, HELD_COMMIT
 # (ARGGON_RELEASE_COMMIT on a revision; default this checkout's HEAD), SERVING_REV/SERVING_W (one
-# more revision with that weight), BOUND_HOSTS,
+# more revision with that weight), DEACT_STDIN (deactivate reads stdin), BOUND_HOSTS,
 # BOUND_AFTER (hostname list once aspire ran), LIST_EXIT, SET_EXIT, DEACT_EXIT.
 cat > "$T/bin/az" <<SH
 #!/usr/bin/env bash
@@ -50,7 +50,10 @@ case "\$q" in
   "containerapp revision list"*) printf '%s\n' \${ACTIVE-\${CURRENT-$OLD} \${LATEST-$NEW}}; exit 0 ;;
   "containerapp revision label add"*) : > "\$STATE/labelled"; exit 0 ;;
   "containerapp revision label remove"*) rm -f "\$STATE/labelled"; exit 0 ;;
-  "containerapp revision deactivate"*) [ "\${DEACT_EXIT:-0}" = 0 ] || exit "\$DEACT_EXIT"; exit 0 ;;
+  "containerapp revision deactivate"*)
+    # DEACT_STDIN=1: this az reads stdin (Security N1); anything it gets is logged as ATE.
+    if [ -n "\${DEACT_STDIN:-}" ] && IFS= read -r -t 1 eaten; then echo "ATE \$eaten" >> "\$LOG"; fi
+    [ "\${DEACT_EXIT:-0}" = 0 ] || exit "\$DEACT_EXIT"; exit 0 ;;
   "containerapp ingress traffic set"*) [ "\${SET_EXIT:-0}" = 0 ] || exit "\$SET_EXIT"; : > "\$STATE/shifted"; exit 0 ;;
   "containerapp ingress traffic show"*)
     at="\${LABEL_AT:-latest}"; [ -e "\$STATE/labelled" ] && at=name
@@ -195,6 +198,8 @@ rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000040 $OLD $NEW" DEACT_EX
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000040 $OLD $NEW" SERVING_REV=api--0000040 SERVING_W=5); check "helper shift (S9): another active revision still serving -> not deactivated, exit 3" 3 "$rc" 'Not deactivating api--0000040: it has 5% traffic' 'revision deactivate'
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000040 $OLD $NEW" SERVING_REV=api--0000040 SERVING_W=); check "helper shift (S9): unreadable weight -> not deactivated" 3 "$rc" 'Not deactivating api--0000040: it has unknown% traffic' 'revision deactivate'
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=$(printf '%s\n' '*' "$OLD" "$NEW")"); check "helper shift (S9): a glob-like name is never expanded, only skipped" 3 "$rc" 'unexpected name shape' 'revision deactivate'
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000039 api--0000040 $OLD $NEW" DEACT_STDIN=1); check "helper shift (N1): an az that reads stdin can't swallow the remaining names" 0 "$rc" 'Deactivated older revision api--0000040' '^ATE '
+grep -q 'Deactivated older revision api--0000039' "$T/out" && [ "$(grep -c '^az containerapp revision deactivate' "$T/log")" = 2 ] && ok "helper shift (N1): both older revisions deactivated" || ko "helper shift (N1): deactivation count"
 rc=$(rr held LABEL_AT=name); check "helper held: prints the revision rel is pinned to by name" 0 "$rc" "^$NEW\$"
 rc=$(rr held); check "helper held: rel on latestRevision (not pinned) -> fails" 1 "$rc" 'No held revision'
 rc=$(rr held LABEL_AT=none); check "helper held: no rel -> fails" 1 "$rc" 'No held revision'
@@ -298,6 +303,19 @@ check "cutover run (S7): SWA token through env only, never argv" 0 "$rc" '^swa d
 rc=$(dp "${CO[@]}" "${SP[@]}" HELD_COMMIT=0000000000000000000000000000000000000000); check "cutover run (S7): held revision from another commit -> refuses before anything changes" 1 "$rc" 'Cutover refused, nothing changed: held revision api--0000042 was deployed from 0{40}' "$SET|SPA_PUBLISH|ASPIRE_DEPLOY|job start|label add|curl POST https://$LBL|migrations list"
 rc=$(dp "${CO[@]}" "${SP[@]}" HELD_COMMIT=); check "cutover run (S7): held revision with no recorded commit -> refuses" 1 "$rc" 'no recorded release commit' "$SET|SPA_PUBLISH|ASPIRE_DEPLOY"
 rc=$(dp "${CO[@]}" "${SP[@]}" BUILD_SOURCEVERSION=1111111111111111111111111111111111111111); check "cutover run (S7): BUILD_SOURCEVERSION is not the checkout -> refuses before any az change" 1 "$rc" 'is not BUILD_SOURCEVERSION' "$SET|SPA_PUBLISH|revision list"
+# Architect H4 / Security N2: an unreadable checkout HEAD fails closed on labeled and cutover runs.
+mkdir -p "$T/gitfail" "$T/gitempty"
+printf '#!/usr/bin/env bash\necho "fatal: not a git repository" >&2\nexit 128\n' > "$T/gitfail/git"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$T/gitempty/git"; chmod +x "$T/gitfail/git" "$T/gitempty/git"
+for g in gitfail gitempty; do
+  for m in labeled cutover; do
+    rc=$(dp API_REVISION_ROLLOUT=$m LABEL_AT=name "${SP[@]}" BUILD_SOURCEVERSION="$HEAD_SHA" PATH="$T/$g:$T/bin:/usr/bin:/bin")
+    check "$m run (H4/N2): checkout HEAD unreadable ($g) -> refuses before any change" 1 "$rc" "Could not read the checkout's HEAD commit" "ASPIRE_DEPLOY|revision list|$SET|label add|SPA_PUBLISH|staticwebapp secrets"
+  done
+  rc=$(dp API_REVISION_ROLLOUT=labeled "${SP[@]}" PATH="$T/$g:$T/bin:/usr/bin:/bin")
+  check "labeled run (H4/N2): no BUILD_SOURCEVERSION and no git HEAD ($g) -> refuses" 1 "$rc" "Could not read this run's commit" "ASPIRE_DEPLOY|revision list|$SET"
+done
+rc=$(dp "${SP[@]}" PATH="$T/gitfail:$T/bin:/usr/bin:/bin"); check "off (H4/N2): the checkout guard applies only to labeled and cutover runs" 0 "$rc" '^swa deploy' "Could not read the checkout"
 rc=$(dp API_REVISION_ROLLOUT=cutover "${SP[@]}"); check "cutover run: rel not pinned by name (no hold) -> refuses" 1 "$rc" 'No held revision' "$SET|SPA_PUBLISH|ASPIRE_DEPLOY"
 rc=$(dp "${CO[@]}" "${SP[@]}" LATEST_NAME=api--0000043); check "cutover run (S1): revision created during the hold -> refuses, no shift, no SPA" 1 "$rc" 'Cutover refused, traffic NOT changed' "$SET|SPA_PUBLISH"
 rc=$(dp "${CO[@]}" "${SP[@]}" LABEL_FAIL=1); check "cutover run: label re-smoke fails -> no shift, no SPA" 22 "$rc" 'traffic NOT shifted' "$SET|SPA_PUBLISH"
@@ -308,5 +326,9 @@ rc=$(dp "${CO[@]}" API_TRAFFIC_SHIFT=true); check "cutover run: apiTrafficShift=
 rc=$(dp "${CO[@]}" DRY_RUN=1); check "cutover run: DRY_RUN checks the commit and prints the plan, changes nothing" 0 "$rc" "DRY RUN: a real cutover run would re-smoke $NEW" "$SET|SPA_PUBLISH|ASPIRE_DEPLOY|revision deactivate"
 rc=$(dp "${CO[@]}" "${SP[@]}" SPA_EXPECT=https://$D/ BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "cutover run + custom domain: binding kept, domain smoked after the shift" 0 "$rc" "Custom domain $D still bound after the traffic shift"
 rc=$(dp "${SP[@]}"); check "off (S7): SWA token through env only, never argv" 0 "$rc" '^swa deploy .* TOKEN_ENV=set$' 'fake-swa-key|--deployment-token|api-release-commit'
+# Security N3: under Azure Pipelines the token is registered as a secret (masked) right after it is fetched.
+rc=$(dp "${SP[@]}" TF_BUILD=True); check "off (N3): TF_BUILD -> SWA token registered with task.setsecret" 0 "$rc" '^##vso\[task\.setsecret\]fake-swa-key$' '--deployment-token'
+[ "$(grep -c 'fake-swa-key' "$T/stdout")" = 1 ] && ok "off (N3): the token appears only in the setsecret command" || ko "off (N3): token printed elsewhere"
+s1="$(grep -n 'task.setsecret' "$T/stdout" | head -1 | cut -d: -f1)"; [ -n "$s1" ] && [ "$(first 'staticwebapp secrets list')" -lt "$(first '^swa deploy')" ] && ok "off (N3): setsecret before swa deploy" || ko "off (N3): setsecret order"
 echo "api-revision-rollout harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]
