@@ -491,7 +491,7 @@ or revisions. Ingress is never disabled (that would drop `customDomains`).
 5. **Cutover run (Security S7):** queue a manual run of the pipeline on `master` **at the held
    commit** `<held sha>` (the `Held revision <new> records release commit <sha>` line of the hold
    run) with `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
-   `apiSecurityFix`. It needs the same checks 13/14/15 and `production` approval as any deploy.
+   `apiSecurityFix`. It needs the same checks 2/12/15 and `production` approval as any deploy (environment approval, master-only branch control, exclusive lock).
    Nothing pending is expected: if the release's expected pending list is set (`EXPECTED_PENDING`
    in the group or `release/expected-pending.txt`), the read-only pending-list gate fails closed
    on a cutover run, so clear it after the hold (Gonzalo's change). The run, in order:

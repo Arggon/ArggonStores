@@ -14,7 +14,7 @@
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
-# (CI stage, then the deploy stage; checks 13, 14 and 15 still apply). PRs never deploy.
+# (CI stage, then the deploy stage; checks 2, 12 and 15 still apply). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
@@ -27,7 +27,7 @@ parameters:
     default: false
   # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
   # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
-  # stops: nothing is applied or deployed. Still needs the checks 13/14/15 approvals.
+  # stops: nothing is applied or deployed. Still needs the checks 2/12/15 approvals (environment approval, branch control, exclusive lock).
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
@@ -90,6 +90,19 @@ parameters:
     displayName: 'Migration command timeout override (seconds, 0 = none), or default'
     type: string
     default: default
+  # G7 read-only kit precheck as the migrator. Manual master only; the production
+  # environment (checks 2/12/15) still gates the job. Does not migrate or deploy.
+  - name: releasePrechecksOnly
+    displayName: 'Release prechecks only: run release-prechecks.sql as the migrator, then stop (no migrate, no deploy)'
+    type: boolean
+    default: false
+  - name: releasePrechecksPhase
+    displayName: 'Release prechecks phase (releasePrechecksOnly only): dayA or dayB'
+    type: string
+    default: 'dayB'
+    values:
+      - 'dayA'
+      - 'dayB'
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -201,6 +214,8 @@ stages:
           displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
         - bash: ./scripts/tests/check-table-owners.test.sh
           displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/run-release-prechecks.test.sh
+          displayName: Run the release-prechecks wrapper harness (hermetic; bash + jq)
         - bash: ./scripts/tests/deploy-gates-yaml.test.sh
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
@@ -804,7 +819,7 @@ stages:
     dependsOn: ci
     # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
     # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
-    # stage on its own and had to be cancelled. Checks 13/14/15 are unchanged.
+    # stage on its own and had to be cancelled. Checks 2/12/15 (environment approval, master-only branch control, exclusive lock) are unchanged.
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
@@ -822,169 +837,217 @@ stages:
       - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
         value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
-      - deployment: deploy
-        displayName: deploy
-        environment: production
-        # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
-        # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
-        # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
-        # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
-        # The pipeline-level `pool: Default` still applies to every CI job.
-        pool:
-          vmImage: ubuntu-24.04
-        timeoutInMinutes: 55
-        # #753 F1: the deploy job reads NO output of a self-hosted job. The former
-        # "Which build tested this tree" step pasted pr_result's outputs into bash on
-        # this VM as raw macros (injection from a poisoned agent). It was audit only;
-        # the same information is in this build's pr-result job log and its
-        # tested-tree tag, so the step was removed.
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - checkout: self
-                  fetchDepth: 1
-                # Security P3-1: on EVERY prod run (any rollout mode, migrateOnly too), before any
-                # DB or Azure step: the checkout HEAD must be BUILD_SOURCEVERSION (fails closed when
-                # either is empty). Read-only, git only. deploy-prod.sh runs the same check again.
-                - bash: scripts/deploy/check-run-commit.sh
-                  name: runCommit
-                  displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
-                # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
-                - task: UseDotNet@2
-                  inputs:
-                    packageType: sdk
-                    useGlobalJson: true
-                - task: NodeTool@0
-                  inputs:
-                    versionSpec: 22.x
-                - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-                  displayName: Install Aspire CLI
-                # Release-prep parameters: fail before any DB or Azure action on a bad value. Only
-                # inserted when one differs from its default, so a default run is unchanged.
-                - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default')) }}:
+      - ${{ if eq(parameters.releasePrechecksOnly, true) }}:
+        - deployment: releasePrechecks
+          displayName: Release prechecks (read-only)
+          environment: production
+          # Same hosted-agent rule as deploy (#725 Security P1-3): never the
+          # self-hosted box. Slim job: no SDK, Node, Aspire, migrate or deploy.
+          pool:
+            vmImage: ubuntu-24.04
+          timeoutInMinutes: 20
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+                    fetchDepth: 1
+                  - bash: scripts/deploy/check-run-commit.sh
+                    name: runCommit
+                    displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
                   - bash: scripts/deploy/check-run-parameters.sh
                     name: runParameters
-                    displayName: 'Validate release-prep run parameters'
+                    displayName: 'Validate release-prechecks run parameters'
                     env:
-                      MIGRATE_ONLY: ${{ parameters.migrateOnly }}
-                      MIGRATION_DRY_RUN: ${{ parameters.migrationDryRun }}
-                      MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
+                      RELEASE_PRECHECKS_ONLY: '${{ parameters.releasePrechecksOnly }}'
+                      RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+                      MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
+                      MIGRATION_DRY_RUN: '${{ parameters.migrationDryRun }}'
+                      MIGRATIONS_APPLIED_ACK: '${{ parameters.migrationsApplied }}'
                       MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                       MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
-                # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
-                # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
-                - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
-                  - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
-                    name: migrateOnlyRolloutWarning
-                    displayName: 'Warn: migrateOnly ignores the API rollout parameters'
-                # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
-                # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
-                # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
-                # if any public table isn't owned by the migrator (ALTERs would fail halfway).
-                - task: AzureCLI@2
-                  name: pendingMigrations
-                  displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
-                  inputs:
-                    azureSubscription: arggonstores-prod-azure
-                    scriptType: bash
-                    scriptLocation: scriptPath
-                    scriptPath: scripts/deploy/apply-migrations.sh
-                    arguments: list
-                  env:
-                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                    # Optional (#939 Data M1): the release's expected pending IDs, in order
-                    # (space-separated), and the last applied ID. Without them the gate still
-                    # fails closed on an unreachable DB; release/expected-pending.txt is used
-                    # when committed. Any mismatch fails the deploy.
-                    EXPECTED_PENDING: $(EXPECTED_PENDING)
-                    EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
-                    # migrateOnly wave gate (#1278 H2): with a target, the expected list is the
-                    # release's full list and the gate derives this wave's pending list from it.
-                    MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
-                - task: AzureCLI@2
-                  name: tableOwners
-                  displayName: 'Gate: prod table owners = migrator (read-only)'
-                  inputs:
-                    azureSubscription: arggonstores-prod-azure
-                    scriptType: bash
-                    scriptLocation: inlineScript
-                    inlineScript: |
-                      command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-                      scripts/deploy/check-table-owners.sh
-                  env:
-                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                # migrateOnly: apply the bundle (stopping at migrationTarget) and verify against the
-                # target, after the read-only gates above. Never runs aspire deploy.
-                - ${{ if eq(parameters.migrateOnly, true) }}:
+                      API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
+                      API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
+                      API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
+                      API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
+                      BUILD_SOURCEBRANCH: $(Build.SourceBranch)
                   - task: AzureCLI@2
-                    name: migrateOnlyApply
-                    displayName: 'Migrate only: apply migrations to the target and verify (no deploy)'
+                    name: releasePrechecks
+                    displayName: 'Gate: release-prechecks.sql as the migrator (read-only)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
                       scriptLocation: inlineScript
                       inlineScript: |
-                        set -euo pipefail
-                        scripts/deploy/apply-migrations.sh apply
-                        scripts/deploy/apply-migrations.sh verify
+                        command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                        scripts/deploy/run-release-prechecks.sh
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+      - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
+        - deployment: deploy
+          displayName: deploy
+          environment: production
+          # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
+          # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
+          # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
+          # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
+          # The pipeline-level `pool: Default` still applies to every CI job.
+          pool:
+            vmImage: ubuntu-24.04
+          timeoutInMinutes: 55
+          # #753 F1: the deploy job reads NO output of a self-hosted job. The former
+          # "Which build tested this tree" step pasted pr_result's outputs into bash on
+          # this VM as raw macros (injection from a poisoned agent). It was audit only;
+          # the same information is in this build's pr-result job log and its
+          # tested-tree tag, so the step was removed.
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+                    fetchDepth: 1
+                  # Security P3-1: on EVERY prod run (any rollout mode, migrateOnly too), before any
+                  # DB or Azure step: the checkout HEAD must be BUILD_SOURCEVERSION (fails closed when
+                  # either is empty). Read-only, git only. deploy-prod.sh runs the same check again.
+                  - bash: scripts/deploy/check-run-commit.sh
+                    name: runCommit
+                    displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
+                  # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
+                  - task: UseDotNet@2
+                    inputs:
+                      packageType: sdk
+                      useGlobalJson: true
+                  - task: NodeTool@0
+                    inputs:
+                      versionSpec: 22.x
+                  - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+                    displayName: Install Aspire CLI
+                  # Release-prep parameters: fail before any DB or Azure action on a bad value. Only
+                  # inserted when one differs from its default, so a default run is unchanged.
+                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default')) }}:
+                    - bash: scripts/deploy/check-run-parameters.sh
+                      name: runParameters
+                      displayName: 'Validate release-prep run parameters'
+                      env:
+                        MIGRATE_ONLY: ${{ parameters.migrateOnly }}
+                        MIGRATION_DRY_RUN: ${{ parameters.migrationDryRun }}
+                        MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
+                        MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                        MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
+                  # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
+                  # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
+                  - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
+                    - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
+                      name: migrateOnlyRolloutWarning
+                      displayName: 'Warn: migrateOnly ignores the API rollout parameters'
+                  # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
+                  # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
+                  # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
+                  # if any public table isn't owned by the migrator (ALTERs would fail halfway).
+                  - task: AzureCLI@2
+                    name: pendingMigrations
+                    displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: scriptPath
+                      scriptPath: scripts/deploy/apply-migrations.sh
+                      arguments: list
+                    env:
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # Optional (#939 Data M1): the release's expected pending IDs, in order
+                      # (space-separated), and the last applied ID. Without them the gate still
+                      # fails closed on an unreachable DB; release/expected-pending.txt is used
+                      # when committed. Any mismatch fails the deploy.
+                      EXPECTED_PENDING: $(EXPECTED_PENDING)
+                      EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
+                      # migrateOnly wave gate (#1278 H2): with a target, the expected list is the
+                      # release's full list and the gate derives this wave's pending list from it.
                       MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                  - task: AzureCLI@2
+                    name: tableOwners
+                    displayName: 'Gate: prod table owners = migrator (read-only)'
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: inlineScript
+                      inlineScript: |
+                        command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                        scripts/deploy/check-table-owners.sh
+                    env:
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                  # migrateOnly: apply the bundle (stopping at migrationTarget) and verify against the
+                  # target, after the read-only gates above. Never runs aspire deploy.
+                  - ${{ if eq(parameters.migrateOnly, true) }}:
+                    - task: AzureCLI@2
+                      name: migrateOnlyApply
+                      displayName: 'Migrate only: apply migrations to the target and verify (no deploy)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: inlineScript
+                        inlineScript: |
+                          set -euo pipefail
+                          scripts/deploy/apply-migrations.sh apply
+                          scripts/deploy/apply-migrations.sh verify
+                      env:
+                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                        ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
+                          MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
+                        ${{ else }}:
+                          MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
+                  - task: AzureCLI@2
+                    name: deployProd
+                    displayName: Deploy, smoke-test and publish the POS
+                    # migrateOnly: skipped (the only step that runs aspire deploy).
+                    ${{ if eq(parameters.migrateOnly, true) }}:
+                      condition: false
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: scriptPath
+                      scriptPath: scripts/deploy/deploy-prod.sh
+                    env:
+                      AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+                      AZURE_LOCATION: $(AZURE_LOCATION)
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      ADMIN_ROLE: $(ADMIN_ROLE)
+                      MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
+                      JWT_SECRET: $(JWT_SECRET)
+                      MERCADOPAGO_CLIENT_ID: $(MERCADOPAGO_CLIENT_ID)
+                      MERCADOPAGO_CLIENT_SECRET: $(MERCADOPAGO_CLIENT_SECRET)
+                      MERCADOPAGO_PLATFORM_ACCESS_TOKEN: $(MERCADOPAGO_PLATFORM_ACCESS_TOKEN)
+                      MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
+                      ADMIN_USERNAME: $(ADMIN_USERNAME)
+                      ADMIN_PASSWORD: $(ADMIN_PASSWORD)
+                      ${{ if eq(parameters.migrationDryRun, true) }}:
+                        DRY_RUN: '1'
+                      ${{ else }}:
+                        DRY_RUN: $(DEPLOY_DRY_RUN)
+                      ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
+                      # Read by apply-migrations.sh (validated: whole seconds, 0 = none; default 900).
+                      # The migrationCommandTimeout runtime parameter overrides it for one run.
                       ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                         MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                       ${{ else }}:
                         MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-                - task: AzureCLI@2
-                  name: deployProd
-                  displayName: Deploy, smoke-test and publish the POS
-                  # migrateOnly: skipped (the only step that runs aspire deploy).
-                  ${{ if eq(parameters.migrateOnly, true) }}:
-                    condition: false
-                  inputs:
-                    azureSubscription: arggonstores-prod-azure
-                    scriptType: bash
-                    scriptLocation: scriptPath
-                    scriptPath: scripts/deploy/deploy-prod.sh
-                  env:
-                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                    AZURE_LOCATION: $(AZURE_LOCATION)
-                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                    ADMIN_ROLE: $(ADMIN_ROLE)
-                    MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
-                    JWT_SECRET: $(JWT_SECRET)
-                    MERCADOPAGO_CLIENT_ID: $(MERCADOPAGO_CLIENT_ID)
-                    MERCADOPAGO_CLIENT_SECRET: $(MERCADOPAGO_CLIENT_SECRET)
-                    MERCADOPAGO_PLATFORM_ACCESS_TOKEN: $(MERCADOPAGO_PLATFORM_ACCESS_TOKEN)
-                    MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
-                    ADMIN_USERNAME: $(ADMIN_USERNAME)
-                    ADMIN_PASSWORD: $(ADMIN_PASSWORD)
-                    ${{ if eq(parameters.migrationDryRun, true) }}:
-                      DRY_RUN: '1'
-                    ${{ else }}:
-                      DRY_RUN: $(DEPLOY_DRY_RUN)
-                    ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
-                    # Read by apply-migrations.sh (validated: whole seconds, 0 = none; default 900).
-                    # The migrationCommandTimeout runtime parameter overrides it for one run.
-                    ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
-                      MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
-                    ${{ else }}:
-                      MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-                    # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
-                    # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
-                    # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
-                    # ignores anything but true/false, so prod keeps its current value.
-                    TAXES_ENABLED: $(TAXES_ENABLED)
-                    # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
-                    # parameters only; this explicit mapping also shadows any variable-group value.
-                    API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
-                    API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
-                    API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
-                    API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
-                    # #734/#820: manual ack for the migrations gate, from the runtime parameter
-                    # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
-                    # pass the gate through the bundle step (Entra token of this service connection).
-                    ${{ if eq(parameters.migrationsApplied, true) }}:
-                      MIGRATIONS_APPLIED: 'yes'
-                    ${{ else }}:
-                      MIGRATIONS_APPLIED: 'no'
+                      # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
+                      # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
+                      # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
+                      # ignores anything but true/false, so prod keeps its current value.
+                      TAXES_ENABLED: $(TAXES_ENABLED)
+                      # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
+                      # parameters only; this explicit mapping also shadows any variable-group value.
+                      API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
+                      API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
+                      API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
+                      API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
+                      # #734/#820: manual ack for the migrations gate, from the runtime parameter
+                      # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
+                      # pass the gate through the bundle step (Entra token of this service connection).
+                      ${{ if eq(parameters.migrationsApplied, true) }}:
+                        MIGRATIONS_APPLIED: 'yes'
+                      ${{ else }}:
+                        MIGRATIONS_APPLIED: 'no'
