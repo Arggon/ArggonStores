@@ -84,9 +84,9 @@
 -- three lines on the 10 R-D2 helpers: L1 c_optb_api_login via INHERIT in azure_pg_admin, L2
 -- c_optb_db_scripts_login via the same path, L3 azure_pg_admin's platform-implicit path. Both
 -- names are hard-coded (DECLARE); -v api_login / -v db_scripts_login are optional cross-checks
--- that FAIL if they differ. The release kit copies these constants from this file (gen.sh).
+-- that FAIL if they differ. The release kit copies these constants from its pinned copy of this file (gen.sh).
 -- Live only while c_dayc_expiry (DECLARE, starts NULL) is set and not passed, and M57 is recorded.
--- The step 3 PR deletes L1 and L2 and sets the earlier expiry. See the strict block.
+-- The step 3 PR removes all three constants (and L1/L2 with them); it never bumps the date.
 --
 -- R-D2 / G-2 temporary SECURITY DEFINER owner exception (Security, release plan §9 b-prime, §15):
 -- every SECURITY DEFINER function in public whose owner can LOGIN fails (M3 below), except
@@ -158,7 +158,7 @@ DECLARE
     v_api_blocked text[];
     -- Option B expiry (#1291; Gonzalo 2026-11-10 09:45 ART). Starts NULL (inert). Set to Day C +
     -- 14 days by a ONE-LINE commit once Day C is scheduled; Security gates that commit. The step 3
-    -- PR deletes L1/L2 and sets the earlier expiry. Never extend without a new acceptance.
+    -- PR removes all three constants (and L1/L2); it never bumps the date. Never extend without a new acceptance.
     c_dayc_expiry CONSTANT date := NULL;
     -- Option B L1/L2 role names (H1, Reviewer at 2163030a): hard-coded, changed only with the expiry
     -- in a Security-gated commit. Role names, not secrets. The step 3 cleanup PR REMOVES these and
