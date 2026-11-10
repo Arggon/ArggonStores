@@ -28,6 +28,33 @@ public sealed class PlatformPreapprovalSnapshot
 }
 
 /// <summary>
+/// Explicit MP preapproval GET outcome (#1264 / Security P2).
+/// Do not overload <c>null</c>: empty/malformed Id is <see cref="Invalid"/>, not <see cref="NotFound"/>.
+/// </summary>
+public abstract record PlatformPreapprovalGetResult
+{
+    private PlatformPreapprovalGetResult() { }
+
+    /// <summary>Explicit HTTP 404 (or equivalent missing resource).</summary>
+    public sealed record NotFound : PlatformPreapprovalGetResult
+    {
+        public static NotFound Instance { get; } = new();
+    }
+
+    /// <summary>SDK returned null body or empty/missing Id — not proof the preapproval is gone.</summary>
+    public sealed record Invalid : PlatformPreapprovalGetResult
+    {
+        public static Invalid Instance { get; } = new();
+    }
+
+    /// <summary>Successful GET with a usable snapshot (Id non-empty).</summary>
+    public sealed record Found(PlatformPreapprovalSnapshot Snapshot) : PlatformPreapprovalGetResult;
+
+    public PlatformPreapprovalSnapshot? SnapshotOrNull() =>
+        this is Found found ? found.Snapshot : null;
+}
+
+/// <summary>
 /// Authorized-payment (invoice) snapshot for platform subscriptions.
 /// <see cref="InvoiceStatus"/> is the MP authorized_payment / invoice status
 /// (scheduled | processed | recycling | canceled — no "declined").

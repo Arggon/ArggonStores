@@ -203,10 +203,10 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         string kind,
         CancellationToken cancellationToken)
     {
-        PlatformPreapprovalSnapshot? remote;
+        PlatformPreapprovalGetResult getResult;
         try
         {
-            remote = await _platformMp.GetPreapprovalAsync(mpPreapprovalId, cancellationToken);
+            getResult = await _platformMp.GetPreapprovalAsync(mpPreapprovalId, cancellationToken);
         }
         catch (PlatformMercadoPagoUpstreamException)
         {
@@ -239,25 +239,52 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 storeId,
                 kind,
                 mpPreapprovalId.Length,
-                remote is not null,
+                getResult is PlatformPreapprovalGetResult.Found,
                 false,
                 false,
                 0,
-                remote?.ExternalReference?.Trim().Length ?? 0);
+                getResult is PlatformPreapprovalGetResult.Found f0
+                    ? f0.Snapshot.ExternalReference?.Trim().Length ?? 0
+                    : 0);
             return new RequestSelfServiceCancelResult.Conflict(
                 SelfServiceCancelErrorCodes.MpPreapprovalMismatch,
                 "No se pudo verificar la suscripción en Mercado Pago. Contactá soporte.");
         }
 
-        // Reviewer L3: prior MP cancel may 404 / return null — treat as already cancelled and finalize.
-        if (remote is null)
+        // Security #1264 P2: empty/malformed Id (Invalid) is NOT proof MP stopped billing — keep pending.
+        if (getResult is PlatformPreapprovalGetResult.Invalid)
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP GET empty/malformed preapproval snapshot; keeping cancel pending store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                SelfServiceCancelErrorCodes.MpUnavailable,
+                "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
+        }
+
+        // Explicit 404 only — prior MP cancel may remove the resource; finalize locally without Cancel.
+        if (getResult is PlatformPreapprovalGetResult.NotFound)
         {
             _logger.LogInformation(
-                "Self-service cancel MP GET null/404 for stored preapproval; treating as already cancelled store={StoreId} kind={Kind} preapprovalLen={Len}",
+                "Self-service cancel MP GET 404 for stored preapproval; treating as already cancelled store={StoreId} kind={Kind} preapprovalLen={Len}",
                 storeId,
                 kind,
                 mpPreapprovalId.Length);
             return null;
+        }
+
+        if (getResult is not PlatformPreapprovalGetResult.Found { Snapshot: var remote })
+        {
+            _logger.LogWarning(
+                "Self-service cancel MP GET unexpected outcome; keeping cancel pending store={StoreId} kind={Kind} preapprovalLen={Len}",
+                storeId,
+                kind,
+                mpPreapprovalId.Length);
+            return new RequestSelfServiceCancelResult.UpstreamUnavailable(
+                SelfServiceCancelErrorCodes.MpUnavailable,
+                "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
         }
 
         var remoteId = remote.Id?.Trim() ?? string.Empty;

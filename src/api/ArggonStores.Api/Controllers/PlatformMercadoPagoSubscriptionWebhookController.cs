@@ -131,10 +131,14 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
         }
 
         // subscription_preapproval
-        var preapproval = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
+        var get = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
+        var preapproval = get.SnapshotOrNull();
         if (preapproval is null)
         {
-            _logger.LogWarning("Platform subscription webhook: preapproval {Id} not found upstream", resourceId);
+            _logger.LogWarning(
+                "Platform subscription webhook: preapproval {Id} not found or malformed upstream (outcome={Outcome})",
+                resourceId,
+                get.GetType().Name);
             return Ok();
         }
 

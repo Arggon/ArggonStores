@@ -149,12 +149,12 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return requestOptions;
     }
 
-    public async Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
+    public async Task<PlatformPreapprovalGetResult> GetPreapprovalAsync(
         string preapprovalId,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(preapprovalId))
-            return null;
+            return PlatformPreapprovalGetResult.Invalid.Instance;
 
         var token = RequireAccessToken();
         try
@@ -163,10 +163,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 preapprovalId.Trim(),
                 new RequestOptions { AccessToken = token },
                 cancellationToken);
+            // Security #1264 P2: null body / empty Id is NOT a 404 — callers must not finalize cancel.
             if (snap is null || string.IsNullOrEmpty(snap.Id))
-                return null;
+            {
+                _logger.LogWarning(
+                    "Platform MP preapproval GET returned empty/malformed snapshot (idLen={IdLen}, hasBody={HasBody})",
+                    preapprovalId.Trim().Length,
+                    snap is not null);
+                return PlatformPreapprovalGetResult.Invalid.Instance;
+            }
 
-            return new PlatformPreapprovalSnapshot
+            return new PlatformPreapprovalGetResult.Found(new PlatformPreapprovalSnapshot
             {
                 Id = snap.Id,
                 Status = snap.Status ?? "",
@@ -174,11 +181,11 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 AutoRecurringAmount = snap.AutoRecurring?.TransactionAmount ?? 0m,
                 CurrencyId = snap.AutoRecurring?.CurrencyId ?? "ARS",
                 InitPoint = ResolveInitPoint(snap),
-            };
+            });
         }
         catch (MercadoPagoApiException ex) when (ex.StatusCode == 404)
         {
-            return null;
+            return PlatformPreapprovalGetResult.NotFound.Instance;
         }
     }
 
@@ -298,7 +305,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             if (StatusOf(ex) is 400 or 404)
             {
                 var existing = await GetPreapprovalAsync(id, cancellationToken);
-                if (existing is null)
+                // Only an explicit NotFound (404) is idempotent-cancelled. Invalid must not fake success.
+                if (existing is PlatformPreapprovalGetResult.NotFound)
                 {
                     return new PlatformPreapprovalSnapshot
                     {
@@ -309,8 +317,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                         CurrencyId = "ARS",
                     };
                 }
-                if (string.Equals(existing.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
-                    return existing;
+                if (existing is PlatformPreapprovalGetResult.Found { Snapshot: var snap }
+                    && string.Equals(snap.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                    return snap;
             }
 
             _logger.LogWarning(
