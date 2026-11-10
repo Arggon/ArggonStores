@@ -28,21 +28,22 @@ public class BandGmvMathTests
     }
 
     [Fact]
-    public void ResolveHistoryDays_StoreOlderThanWindow_ReturnsFullWindow()
+    public void ResolveArtHistoryDays_StoreOlderThanWindow_CountsThroughYesterdayArt()
     {
-        var asOf = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
-        var periodStart = asOf.AddDays(-90);
-        var created = periodStart.AddDays(-10);
-        Assert.Equal(90, BandGmvMath.ResolveHistoryDays(asOf, periodStart, created, 90));
+        // asOf 2026-06-01 15:00 UTC = noon ART → yesterday ART = 2026-05-31
+        var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
+        var created = new DateTime(2026, 3, 3, 15, 0, 0, DateTimeKind.Utc); // ART 2026-03-03
+        // inclusive ART days 2026-03-03 .. 2026-05-31 = 90
+        Assert.Equal(90, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
     [Fact]
-    public void ResolveHistoryDays_NewStore_CapsToAge()
+    public void ResolveArtHistoryDays_NewStore_CapsToAgeThroughYesterdayArt()
     {
-        var asOf = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
-        var periodStart = asOf.AddDays(-90);
-        var created = asOf.AddDays(-15);
-        Assert.Equal(15, BandGmvMath.ResolveHistoryDays(asOf, periodStart, created, 90));
+        var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
+        var created = new DateTime(2026, 5, 17, 15, 0, 0, DateTimeKind.Utc); // ART 2026-05-17
+        // inclusive ART days 2026-05-17 .. 2026-05-31 = 15
+        Assert.Equal(15, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
     [Fact]

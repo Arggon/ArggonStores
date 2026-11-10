@@ -276,6 +276,48 @@ public class PlatformMercadoPagoClientGetTests
     }
 
     [Fact]
+    public async Task CancelPreapprovalAsync_Http200JsonNull_ThrowsUpstream()
+    {
+        // mercadopago-sdk 2.11.0 ParseResponse NREs on a 200 JSON-null body.
+        // Same mapping as GET Invalid: 502 / mp_unavailable; never fake a successful cancel.
+        var handler = new StubHandler(HttpStatusCode.OK, "null");
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId));
+
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_AuthorizedPaymentTransportFault_ReturnsUnknown()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("connection reset"));
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync("123456789", 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-transport", result.ErrorCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_AuthorizedPaymentTimeout_ReturnsUnknown()
+    {
+        var handler = new StubHandler((_, _) => throw new TaskCanceledException("HTTP timeout"));
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync("123456789", 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-timeout", result.ErrorCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public async Task CancelPreapprovalAsync_Http400ThenEmptyIdGet_ThrowsRequestException()
     {
         var handler = new StubHandler(request =>
