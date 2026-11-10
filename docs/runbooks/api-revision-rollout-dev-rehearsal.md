@@ -225,8 +225,13 @@ first make a run 1 that keeps one: give `api--r1` back its weight-0 entry, then 
 with the deactivate withheld once. `AZ` is the helper's az seam, rehearsal-only (Architect M1): the
 helper refuses a non-default `AZ` under any CI marker and unless `AZURE_RESOURCE_GROUP` starts with
 `rg-arggon-rehearsal-`. The wrapper lives in step 2's private `$APPDIR`, refuses any call that does
-not target `rg-arggon-rehearsal-1280` (one `-g rg-arggon-rehearsal-1280`, or an `az rest` URL under
-`/resourceGroups/rg-arggon-rehearsal-1280/`), and passes every other call to the real az, so the
+not target `rg-arggon-rehearsal-1280` (exactly one `-g rg-arggon-rehearsal-1280`; never
+`--resource-group` in any form — `--resource-group X`, `--resource-group=X`, or abbreviated
+`--resource-group*` prefixes — and never `-g=X`; never `--subscription` in the space, `=` or
+`--subscription*` forms), refuses `account`, `login` and `logout` regardless of `-g`, and accepts
+`az rest` only when `rest` is an exact subcommand token and `--url` / `--uri` / `-u` is
+`https://management.azure.com/subscriptions/<id>/resourceGroups/rg-arggon-rehearsal-1280/providers/...`.
+It passes every other call to the real az, so the
 PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
 an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
 ```bash
@@ -234,7 +239,7 @@ if [ "$RG" = rg-arggon-rehearsal-1280 ] && [ "${AZURE_RESOURCE_GROUP:-}" = "$RG"
   az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
   az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r2=100 api--r1=0 -o none
 else
-  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored"
+  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored. Stop here, do not run the rest of 7d."
 fi
 az containerapp ingress traffic show -g "$RG" -n api -o json      # Expected: api--r2 at 100 and an api--r1 entry at 0
 cat > "$APPDIR/az-nodeact" <<'WRAP'
@@ -242,11 +247,39 @@ cat > "$APPDIR/az-nodeact" <<'WRAP'
 # Rehearsal 7d only: every call must target rg-arggon-rehearsal-1280; the deactivate is withheld.
 R=rg-arggon-rehearsal-1280
 no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
-case " $* " in *" --resource-group "*|*" -g "*" -g "*) no "$@" ;; esac
-case "$1" in
-  rest) case "$*" in *"/resourceGroups/$R/"*) ;; *) no "$@" ;; esac ;;
-  *) case " $* " in *" -g $R "*) ;; *) no "$@" ;; esac ;;
-esac
+cmd= rest=0 g=0 gv= url= skip=
+for a in "$@"; do
+  if [ -n "$skip" ]; then
+    case "$skip" in g) g=$((g+1)); gv=$a ;; url) url=$a ;; esac
+    skip=
+    continue
+  fi
+  n=${a%%=*}
+  case "$n" in
+    --resource-g|--resource-gr|--resource-gro|--resource-grou|--resource-group|--resource-group*) no "$@" ;;
+    --sub|--subs|--subsc|--subscr|--subscri|--subscrip|--subscript|--subscripti|--subscriptio|--subscription|--subscription*) no "$@" ;;
+  esac
+  case "$a" in
+    -g=*) no "$@" ;;
+    -g) skip=g ;;
+    --url|--uri|-u) skip=url ;;
+    --url=*|--uri=*|-u=*) url=${a#*=} ;;
+    -o|--output|--query|--method|--body|--headers|--name|-n|--revision|--revision-weight|--yaml|--ids|--resource) skip=val ;;
+    --*=*|--*|-) ;;
+    *)
+      [ -n "$cmd" ] || cmd=$a
+      [ "$a" = rest ] && rest=1
+      ;;
+  esac
+done
+[ -z "$skip" ] || no "$@"
+case "$cmd" in account|login|logout) no "$@" ;; esac
+if [ "$rest" = 1 ]; then
+  [[ "$url" =~ ^https://management\.azure\.com/subscriptions/[^/]+/resourceGroups/"$R"/providers/ ]] || no "$@"
+  [ "$g" -eq 0 ] || { [ "$g" -eq 1 ] && [ "$gv" = "$R" ]; } || no "$@"
+else
+  [ "$g" -eq 1 ] && [ "$gv" = "$R" ] || no "$@"
+fi
 case "$*" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
 exec az "$@"
 WRAP

@@ -273,24 +273,78 @@ rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=ArggonStoresProd); check "he
 rc=$(rr "drop-entry $OLD $NEW" "AZ=$T/bin/az"); check "helper (M1): AZ=<wrapper> on drop-entry with RG rg -> exit 2, no az call" 2 "$rc" 'not a rehearsal resource group' '^az '
 rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280); check "helper (M1): AZ=<wrapper> in rg-arggon-rehearsal-* with no CI marker -> allowed" 0 "$rc" "^$OLD\$"
 rc=$(rr current AZ=az TF_BUILD=True); check "helper (M1): AZ=az (the default) is never refused" 0 "$rc" "^$OLD\$"
-# Architect M1: rehearsal 7d's az-nodeact wrapper, extracted from the runbook, refuses any call outside
-# rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is checked before the restore.
+# Architect M1 / #1298 follow-up: rehearsal 7d's az-nodeact wrapper, extracted from the runbook,
+# refuses any call outside rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is
+# checked before the restore. Each guard has a positive and a negative case.
 RHB="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
 tr -d '\r' < "$RHB" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p" | sed '1d;$d' > "$T/az-nodeact"; chmod +x "$T/az-nodeact"
 mkdir -p "$T/bin-real"; printf '#!/usr/bin/env bash\necho "REAL $*" >> "%s/wraplog"\n' "$T" > "$T/bin-real/az"; chmod +x "$T/bin-real/az"
 wr() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact" "$@" 2>"$T/wraperr"; echo $?; }
+wrefuses() { # desc, args...
+  local desc="$1"; shift
+  [ -s "$T/az-nodeact" ] && [ "$(wr "$@")" = 97 ] && [ ! -s "$T/wraplog" ] && ok "rehearsal 7d wrapper refuses: $desc" || ko "rehearsal 7d wrapper refuses: $desc"
+}
+wallows() { # desc, args...
+  local desc="$1"; shift
+  [ "$(wr "$@")" = 0 ] && [ -s "$T/wraplog" ] && ok "rehearsal 7d wrapper allows: $desc" || ko "rehearsal 7d wrapper allows: $desc"
+}
 RR=rg-arggon-rehearsal-1280; RU="https://management.azure.com/subscriptions/0/resourceGroups"
-[ -s "$T/az-nodeact" ] && [ "$(wr containerapp show -g ArggonStoresProd -n api)" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && [ "$(wr rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api")" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && [ "$(wr containerapp ingress traffic set -g $RR -g ArggonStoresProd -n api)" = 97 ] && [ "$(wr containerapp show --resource-group $RR -n api)" = 97 ] \
-  && [ "$(wr containerapp show -g ${RR}x -n api)" = 97 ] && [ "$(wr account show)" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && ok "rehearsal 7d (M1): az-nodeact refuses every call outside $RR (other -g, two -g, --resource-group, a near-miss name, az rest URL, account) without calling az" || ko "rehearsal 7d (M1): az-nodeact RG fence"
+GOOD="$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x"
+# --- -g / --resource-group forms (negative unless exactly one space-form -g $RR)
+wrefuses "other -g" containerapp show -g ArggonStoresProd -n api
+wrefuses "near-miss -g name" containerapp show -g "${RR}x" -n api
+wrefuses "two -g (rehearsal then prod)" containerapp ingress traffic set -g "$RR" -g ArggonStoresProd -n api
+wrefuses "--resource-group space form even with rehearsal RG" containerapp show --resource-group "$RR" -n api
+wrefuses "--resource-group=X plus rehearsal -g" containerapp show --resource-group=ArggonStoresProd -g "$RR" -n api
+wrefuses "--resource-group= rehearsal RG" containerapp show --resource-group="$RR" -n api
+wrefuses "abbreviated --resource-g plus rehearsal -g" containerapp show --resource-g ArggonStoresProd -g "$RR" -n api
+wrefuses "abbreviated --resource-grou=X plus rehearsal -g" containerapp show --resource-grou=ArggonStoresProd -g "$RR" -n api
+wrefuses "-g=X plus rehearsal -g" containerapp show -g=ArggonStoresProd -g "$RR" -n api
+wrefuses "-g= rehearsal RG" containerapp show -g="$RR" -n api
+wallows "exactly one -g rehearsal RG" containerapp show -g "$RR" -n api --query id -o tsv
+# --- --subscription forms (always refused)
+wrefuses "--subscription space form plus rehearsal -g" containerapp show -g "$RR" -n api --subscription other
+wrefuses "--subscription= form plus rehearsal -g" containerapp show --subscription=other -g "$RR" -n api
+wrefuses "abbreviated --sub plus rehearsal -g" containerapp show -g "$RR" -n api --sub other
+wrefuses "--subscription without -g" containerapp show --subscription other -n api
+# --- account / login / logout, with and without -g
+wrefuses "account show (no -g)" account show
+wrefuses "account show with rehearsal -g" account show -g "$RR"
+wrefuses "account list with rehearsal -g" account list -g "$RR"
+wrefuses "account get-access-token with rehearsal -g" account get-access-token -g "$RR"
+wrefuses "account set --subscription" account set --subscription other
+wrefuses "login (no -g)" login
+wrefuses "login with rehearsal -g" login -g "$RR"
+wrefuses "logout (no -g)" logout
+wrefuses "logout with rehearsal -g" logout -g "$RR"
+wrefuses "global flag then account (az --only-show-errors account show -g R)" --only-show-errors account show -g "$RR"
+# --- az rest: exact subcommand token + anchored --url (not a substring)
+wrefuses "az rest URL in another RG" rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest substring URL smuggling /resourceGroups/\$R/ in the query" rest --method get --url "$RU/ArggonStoresProd/x?y=/resourceGroups/$RR/providers/x"
+wrefuses "az rest --url on a non-ARM host that contains the RG path" rest --method get --url "https://evil.example/resourceGroups/$RR/providers/x"
+wrefuses "az rest URL in the rehearsal RG but missing /providers/" rest --method get --url "$RU/$RR"
+wrefuses "az rest with no --url" rest --method get
+wrefuses "flags first, then rest, with a prod URL (real rest cannot slip past)" --only-show-errors rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest --url= prod (equals form)" rest --method get --url="$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest --uri prod" rest --method get --uri "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest good URL plus -g prod" rest --method get --url "$GOOD" -g ArggonStoresProd
+wallows "az rest --url anchored to the rehearsal RG /providers/" rest --method patch --url "$GOOD"
+wallows "az rest --url= equals form, rehearsal RG" rest --method get --url="$GOOD"
+wallows "az rest --uri space form, rehearsal RG" rest --method get --uri "$GOOD"
+wallows "az rest -u rehearsal RG" rest --method get -u "$GOOD"
+wallows "flags first, then rest, with a rehearsal URL" --only-show-errors rest --method get --url "$GOOD"
+# unrelated args that only contain the substring "rest" must not be treated as az rest
+wallows "containerapp show --query restore (substring rest is not the subcommand)" containerapp show -g "$RR" -n api --query restore
+wallows "containerapp show -n interest (token is not rest)" containerapp show -g "$RR" -n interest
+# pass-through + deactivate withhold (existing M1 positives)
 [ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
-  && [ "$(wr rest --method patch --url "$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
+  && [ "$(wr rest --method patch --url "$GOOD")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
   && [ "$(wr containerapp revision deactivate -g $RR -n api --revision api--r1 -o none)" = 1 ] && ! grep -q deactivate "$T/wraplog" && grep -q 'deactivate withheld' "$T/wraperr" \
   && ok "rehearsal 7d (M1): az-nodeact passes rehearsal-RG calls to az and withholds only the deactivate" || ko "rehearsal 7d (M1): az-nodeact pass-through"
 c="$(tr -d '\r' < "$RHB" | grep -n 'if \[ "\$RG" = rg-arggon-rehearsal-1280 \] && \[ "\${AZURE_RESOURCE_GROUP:-}" = "\$RG" \]; then' | head -1 | cut -d: -f1)"; a="$(tr -d '\r' < "$RHB" | grep -n 'revision activate -g "\$RG" -n api --revision api--r1' | head -1 | cut -d: -f1)"
 [ -n "$c" ] && [ -n "$a" ] && [ "$c" -lt "$a" ] && [ "$((a - c))" = 1 ] && ok "rehearsal 7d (M1): the rehearsal RG is checked right before (and gates) the restore" || ko "rehearsal 7d (M1): RG check before the restore"
+tr -d '\r' < "$RHB" | grep -q 'Stop here, do not run the rest of 7d' \
+  && ok "rehearsal 7d: else-branch says to stop here and not run the rest of 7d" || ko "rehearsal 7d: else-branch wording"
 
 # --- drop-entry: the ingress fallback (Architect H3/H6/N4, Security P3-2, Reviewer nits).
 DE="drop-entry $OLD $NEW"; DW=(PRE_NEW_W=100 PRE_OLD_W=0 "HOSTS_JSON=$HOSTS0" DEACT_TRACK=1)

@@ -164,5 +164,14 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
+# #1298 follow-up: 7d else-branch wording, and the wrapper refuses --resource-group* / --subscription* / account|login|logout and anchors az rest.
+W="$(tr -d '\r' < "$RH" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p")"
+tr -d '\r' < "$RH" | grep -q 'Stop here, do not run the rest of 7d' \
+  && ok "rehearsal 7d else-branch: says stop here, do not run the rest of 7d" || ko "rehearsal 7d else-branch wording"
+printf '%s\n' "$W" | grep -Fq -- '--resource-group*' \
+  && printf '%s\n' "$W" | grep -Fq -- '--subscription*' \
+  && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
+  && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
+  && ok "rehearsal 7d wrapper: refuses --resource-group* / --subscription* / account|login|logout and anchors az rest to ARM /providers/" || ko "rehearsal 7d wrapper pins"
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]
