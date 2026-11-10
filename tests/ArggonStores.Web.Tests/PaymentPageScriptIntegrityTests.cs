@@ -138,6 +138,9 @@ public class PaymentPageScriptIntegrityTests
         var connectSrc = Directive(csp, "connect-src");
         Assert.Contains("https://api.mercadopago.com", connectSrc);
         Assert.Contains("'self'", connectSrc);
+        // API custom domain (domain step 2) and, during the transition, the Container App host.
+        Assert.Contains("https://api.arggonstores.com", connectSrc);
+        Assert.Contains("https://*.azurecontainerapps.io", connectSrc);
         // No bare https: scheme (any origin).
         Assert.DoesNotContain(
             "https:",
