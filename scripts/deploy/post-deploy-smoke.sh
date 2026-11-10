@@ -40,7 +40,8 @@
 #                                                    a missing header fails the optional check).
 #
 # On any failed check the message points to the rollback in
-# ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then).
+# ArggonManager/docs/runbooks/prod-deploy-strategy.md §8 (the new version is already live by then),
+# except with SMOKE_REVISION_AT_ZERO=1 (labeled rollout, new revision still at 0%).
 # Inputs: AZURE_RESOURCE_GROUP (required for db-scripts/revision/fallback-off). DB_SCRIPTS_TIMEOUT
 # (seconds, default 900), SMOKE_POLL_SECONDS (default 10). Test seams
 # (scripts/tests/post-deploy-smoke.test.sh): AZ (default az), CURL (default curl), SLEEP (default sleep).
@@ -57,6 +58,11 @@ for v in DB_SCRIPTS_TIMEOUT SMOKE_POLL_SECONDS REVISION_RETRIES; do
   [[ "${!v}" =~ ^[0-9]+$ ]] || { echo "##vso[task.logissue type=error]$v is invalid: use whole seconds." >&2; exit 2; }
 done
 ROLLBACK_HINT="The new version is already live: decide on rollback per ArggonManager/docs/runbooks/prod-deploy-strategy.md section 8 (Rollback)."
+# Zero-percent rollout (deploy-prod.sh, API_REVISION_ROLLOUT=labeled): before the traffic shift the
+# new revision is only on its label URL, so nothing is live yet.
+if [ "${SMOKE_REVISION_AT_ZERO:-}" = 1 ]; then
+  ROLLBACK_HINT="The new api revision is at 0% (label rel): the previous revision keeps 100% of traffic, nothing to roll back."
+fi
 err() { echo "##vso[task.logissue type=error]$* $ROLLBACK_HINT" >&2; exit 1; }
 # Values from Azure or the API are reduced to a safe charset before they reach the log.
 clean() { tr -cd 'A-Za-z0-9._ -' <<<"$1"; }

@@ -133,6 +133,53 @@ if (!string.IsNullOrEmpty(apiPublicHostValue)
         "the Container App's *.azurecontainerapps.io host (keep-binding rollback).");
 }
 
+// Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"): optional
+// api-previous-revision (the revision serving 100% now, read by deploy-prod.sh with az before the
+// deploy; only passed when API_REVISION_ROLLOUT=labeled). When set, the published Container App is
+// in Multiple revision mode and its ingress traffic keeps that revision at 100% while the new
+// (latest) revision gets 0% and the label `rel` (https://api---rel.<env domain>), so the deploy can
+// smoke the new revision before shifting traffic. OFF unless configured (same presence pattern as
+// taxes-enabled): when unset the Bicep is unchanged (Single mode, no traffic block, 100% to the new
+// revision at once). Ingress itself is never touched, so customDomains above stay declared.
+const string ApiRolloutLabel = "rel";
+var apiPreviousRevisionValue = builder.Configuration["Parameters:api-previous-revision"];
+IResourceBuilder<ParameterResource>? apiPreviousRevision = null;
+if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
+{
+    if (!IsApiRevisionName(apiPreviousRevisionValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-previous-revision must be an existing revision name of Container App api " +
+            "(api--<suffix>, lowercase letters, digits and '-').");
+    }
+
+    apiPreviousRevision = builder.AddParameter("api-previous-revision");
+}
+
+// Release commit of a labeled deploy (#1280 Security S7): recorded on the new revision as env
+// ARGGON_RELEASE_COMMIT, so the pipeline cutover (apiRevisionRollout=cutover) can prove the held
+// revision was deployed from its own commit before it shifts traffic and publishes the SPA. Only
+// with api-previous-revision (deploy-prod.sh passes both on a labeled run); unset = no env, so an
+// off deploy is unchanged.
+var apiReleaseCommitValue = builder.Configuration["Parameters:api-release-commit"];
+IResourceBuilder<ParameterResource>? apiReleaseCommit = null;
+if (!string.IsNullOrEmpty(apiReleaseCommitValue))
+{
+    if (!Regex.IsMatch(apiReleaseCommitValue, "^[0-9a-f]{40}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit must be a full 40-character lowercase git commit sha.");
+    }
+
+    if (apiPreviousRevision is null)
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit is only for a zero-percent rollout (with api-previous-revision).");
+    }
+
+    apiReleaseCommit = builder.AddParameter("api-release-commit");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -176,7 +223,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithReference(storesDb)
     .WaitFor(storesDb)
     .WithHttpHealthCheck("/health/ready")
-    .PublishAsAzureContainerApp((_, containerApp) =>
+    .PublishAsAzureContainerApp((infra, containerApp) =>
     {
         // Cost optimization: scale-to-zero on the Consumption plan stops
         // vCPU/memory billing when there is no HTTP traffic (the platform
@@ -190,6 +237,26 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
         if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
         {
             containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+        }
+
+        // Zero-percent rollout (api-previous-revision above): the current revision keeps 100%,
+        // the new one starts at 0% behind the `rel` label. deploy-prod.sh smokes the label URL and
+        // only then shifts traffic (az containerapp ingress traffic set). Only the traffic list and
+        // the revision mode change; the ingress (external, target port, customDomains) is kept.
+        if (apiPreviousRevision is not null)
+        {
+            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                RevisionName = apiPreviousRevision.AsProvisioningParameter(infra),
+                Weight = 100,
+            });
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                IsLatestRevision = true,
+                Weight = 0,
+                Label = ApiRolloutLabel,
+            });
         }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
@@ -349,6 +416,11 @@ api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.
+if (apiReleaseCommit is not null)
+{
+    api.WithEnvironment("ARGGON_RELEASE_COMMIT", apiReleaseCommit);
+}
+
 if (builder.Environment.EnvironmentName != "Development")
 {
     api.WithEnvironment("ASPNETCORE_URLS", "http://+:8080");
@@ -365,6 +437,11 @@ else
 builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
+
+// A Container App api revision name as ACA reports it: api--<suffix> (lowercase letters, digits,
+// single '-' separators inside the suffix), at most 64 characters.
+static bool IsApiRevisionName(string value) =>
+    value.Length <= 64 && Regex.IsMatch(value, "^api--[a-z0-9]+(-[a-z0-9]+)*$");
 
 // A lowercase, trimmed DNS host name with at least one dot (e.g. api.arggonstores.com).
 static bool IsNormalizedHostName(string value) =>

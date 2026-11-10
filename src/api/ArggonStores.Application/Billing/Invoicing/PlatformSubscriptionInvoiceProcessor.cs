@@ -508,8 +508,16 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         string errorCode,
         CancellationToken cancellationToken)
     {
-        await _outbox.MarkNeedsReceptorAsync(claim.HookId, errorCode, cancellationToken);
-        return PlatformInvoicingProcessOutcome.ParkedForReview;
+        var parked = await _outbox.MarkNeedsReceptorAsync(
+            claim.HookId,
+            claim.StoreId,
+            errorCode,
+            claim.LeaseUntilUtc,
+            cancellationToken);
+        // CAS miss: another worker already issued, failed, re-leased, or parked this hook.
+        return parked
+            ? PlatformInvoicingProcessOutcome.ParkedForReview
+            : PlatformInvoicingProcessOutcome.Ignored;
     }
 
     private (string? QrJson, string? QrUrl) TryBuildQr(
