@@ -98,6 +98,8 @@ are lost again on the way back.
 |---|---|
 | `API_CUSTOM_DOMAIN` (e.g. `api.arggonstores.com`) | AppHost `Parameters:api-custom-domain`; `ConfigureCustomDomain` declares it on Container App `api`, so every `aspire deploy` keeps the binding |
 | `API_CUSTOM_DOMAIN_CERTIFICATE` (managed cert resource name shown in the portal) | AppHost `Parameters:api-custom-domain-certificate`; the binding is `SniEnabled` with that managed certificate |
+| `API_PUBLIC_HOST` (optional; unset in normal operation) | Rollback only ("keep binding" mode): set to the Container App FQDN while both variables above stay set. The binding stays, but the public API base goes back to the FQDN. Any other value fails the deploy. |
+| `API_CUSTOM_DOMAIN_REMOVE` (optional; `yes` only) | Acknowledges that this deploy removes a bound custom domain (the guard below stops the deploy otherwise) |
 
 Also derived from `https://<API_CUSTOM_DOMAIN>`: the SPA `ApiBaseUrl`
 (`appsettings.Production.json`), `ARGGONSTORES_API_BASE_URL` (MP webhook `notification_url`
@@ -120,8 +122,13 @@ certificate at deploy time, so set the variables only after the portal shows the
 >   set in variable group `arggonstores-prod`.
 > - Any Aspire upgrade must keep `ConfigureCustomDomain` (the AppHost publish test
 >   `AppHostPublishApiCustomDomainTests` fails if the `customDomains` block disappears).
-> - Turning the flag off is a deliberate rollback: move the MP webhook and OAuth redirect URLs
->   back to the old host **first**.
+> - Turning the flag off is a deliberate rollback that follows the **Rollback** section below
+>   (keep-binding first, settle, then remove). Never just clear the variables.
+> - **Enforced (Reviewer L8):** before migrations, deploy-prod.sh runs a read-only
+>   `az containerapp hostname list -g <rg> -n api` and **stops** if a bound domain isn't the
+>   one this deploy declares, unless `API_CUSTOM_DOMAIN_REMOVE=yes`. If the lookup itself fails
+>   (az error) it logs a warning naming the error and continues, because only a confirmed
+>   mismatch fails closed. It also runs in DRY_RUN.
 > - Prod deploys are manual-only runs on master (`azure-pipelines.yml` deploy stage), so merges
 >   to dev/master never drop the binding. But the **step-1 (#1267) prod deploy will drop it**
 >   unless step 2 ships in the **same** deploy with both variables set, or the binding is
@@ -142,9 +149,19 @@ Order:
 
 The Container App FQDN keeps serving (ingress unchanged); webhook handling doesn't depend on
 the Host header, so notifications for payments created before the switch still arrive on the
-old host. CSP `connect-src` allows both `https://api.arggonstores.com` and
-`https://*.azurecontainerapps.io` (drop the wildcard after the transition).
-`SubdomainMiddleware` never treats `api.*` as a store.
+old host. CORS preflight and the health/HSTS/webhook/OAuth smoke run on **both** hosts whenever
+the domain is bound. `SubdomainMiddleware` never treats `api.*` as a store.
+
+**CSP is not off-by-default (Reviewer L1).** `staticwebapp.config.json` is static (SWA can't
+vary headers per deploy), so `connect-src` lists `https://api.arggonstores.com` even while the
+variables are unset. It's an exact first-party host, so the change is minimal. The
+pre-existing `https://*.azurecontainerapps.io` stays for the transition; the board leaf
+`task-csp-drop-azurecontainerapps-wildcard` drops it once the SPA has used api.* for a while.
+
+**Customer sessions on the switch (Reviewer L4).** Moving the SPA `ApiBaseUrl` from the FQDN to
+api.* (and back, on rollback) loses the API cookies scoped to the old host (customer session,
+antiforgery, the OAuth `__Host-` nonce of a flow in progress). Customers log in once more;
+announce it together with the step-1 re-login.
 
 **Managed certificate renewal (Architect H3).** ACA renews managed certificates automatically
 (HTTP/CNAME validation against the app). `api` runs with `MinReplicas = 0`; watch the **first
@@ -152,9 +169,46 @@ renewal** (about 6 months after issuance; portal → environment → Certificate
 and confirm it succeeds while the app is scaled to zero. Fallback if renewal fails: set
 `MinReplicas = 1` on `api` in the AppHost (small always-on cost) and redeploy.
 
-Rollback: move the MP webhook/OAuth URLs back to the old host, then clear both variables and
-redeploy. The SPA goes back to the FQDN and that deploy removes the binding (ACA keeps the
-managed certificate resource).
+### Rollback (to agree with the Architect)
+Every MercadoPago preference created while api.* is the public base carries
+`notification_url = https://api.arggonstores.com/api/webhooks/mercadopago?...`
+(`MercadoPagoGateway.BuildWebhookUrl`). Moving the panel webhook doesn't change those, and
+`Reconcile__Enabled` is false in prod, so **removing the binding early strands those payments'
+notifications**. Roll back in three steps:
+
+1. **Keep the binding, move new traffic back.** Set `API_PUBLIC_HOST` to the Container App FQDN
+   (`api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io`) and **leave**
+   `API_CUSTOM_DOMAIN`, `API_CUSTOM_DOMAIN_CERTIFICATE`, DNS and the certificate as they are. Set
+   `MERCADOPAGO_REDIRECT_URI` to the FQDN callback, or clear it (the deploy warns if it's still
+   on api.*). Deploy. The SPA `ApiBaseUrl`, the `notification_url` of new payments and the
+   default OAuth callback go back to the FQDN. api.* keeps serving and the smoke still checks
+   both hosts. In the MP panel, switch the webhook URL back to the FQDN; keep both OAuth
+   redirect URLs registered.
+2. **Wait until nothing in flight references api.\*.** MP retries an unacknowledged notification
+   at +15 min, +30 min, +6 h, +48 h, then every 96 h up to the 8th attempt, about **15 days** in
+   total. A pending ticket or bank-transfer payment can also be paid up to its expiry and only
+   then notify. Settle window: **15 days after the last payment created before step 1, plus the
+   longest pending-payment expiry in use**. Read-only check (prod DB, read-only role):
+   ```sql
+   -- orders created while api.* was the public base that are still not final
+   SELECT count(*), max("CreatedAt") FROM "EcommerceOrders"
+   WHERE "CreatedAt" >= '<step-2 deploy time, UTC>' AND "CreatedAt" < '<rollback step-1 deploy time, UTC>'
+     AND "PaymentStatus" IN (0, 1);   -- Pending, Authorized
+   ```
+   Proceed only when it returns 0 and the settle window has passed. The MP panel's webhook log
+   (Tus integraciones → app → Webhooks) also shows recent deliveries to api.*.
+3. **Only then remove.** Clear `API_PUBLIC_HOST`, `API_CUSTOM_DOMAIN` and
+   `API_CUSTOM_DOMAIN_CERTIFICATE`, set `API_CUSTOM_DOMAIN_REMOVE=yes` for that one deploy (the
+   guard stops it otherwise), deploy, then clear `API_CUSTOM_DOMAIN_REMOVE`. ACA keeps the
+   managed certificate resource; delete it and the DNS records afterwards if no longer needed.
+
+**Was the binding dropped? (read-only)**
+- `az containerapp hostname list -g ArggonStoresProd -n api -o table` should list
+  `api.arggonstores.com` with binding type `SniEnabled`.
+- Portal: Container App `api` → Custom domains shows it **Secured**.
+- `curl -sSI https://api.arggonstores.com/health/live` should return 200 with a valid cert. Once
+  the binding is gone, ACA answers 404 for an unknown host, or TLS fails.
+- The deploy log shows the guard line `Bound custom domains: ... (kept by this deploy)`.
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
 `set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),
@@ -163,4 +217,5 @@ first and synchronous),
 `tests/ArggonStores.E2E.Tests/AppHostPublishCorsOriginsTests.cs` (published bicep) and
 `MercadoPagoOAuthStateTests` (two allowed origins at runtime); step 2:
 `AppHostPublishApiCustomDomainTests`, `SubdomainMiddlewareTests`, the CSP test in
-`PaymentPageScriptIntegrityTests` and the API_CUSTOM_DOMAIN cases in the apply-migrations harness.
+`PaymentPageScriptIntegrityTests` and the API_CUSTOM_DOMAIN / binding guard / API_PUBLIC_HOST
+cases in the apply-migrations harness.

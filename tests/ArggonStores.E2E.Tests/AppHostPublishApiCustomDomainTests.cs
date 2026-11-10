@@ -37,7 +37,7 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
     public async Task Publish_WithCustomDomain_DeclaresManagedCertBindingAndPublicBaseUrl()
     {
         var flat = await PublishApiBicepAsync(
-            "Parameters:api-custom-domain=Api.ArggonStores.com",
+            "Parameters:api-custom-domain=api.arggonstores.com",
             "Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores");
 
         Assert.Contains("customDomains: [ { name: api_custom_domain", flat);
@@ -59,12 +59,45 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
         Assert.DoesNotContain("arggonstores.com", flat);
     }
 
+    [Fact]
+    public async Task Publish_KeepBindingMode_KeepsTheBindingButUsesTheEndpointBaseUrl()
+    {
+        // Rollback step 1 (API_PUBLIC_HOST = Container App FQDN): binding, DNS and cert stay, new
+        // payments' notification_url goes back to the endpoint-derived (FQDN) base URL.
+        var flat = await PublishApiBicepAsync(
+            "Parameters:api-custom-domain=api.arggonstores.com",
+            "Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores",
+            "Parameters:api-public-host=api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io");
+
+        Assert.Contains("customDomains: [ { name: api_custom_domain", flat);
+        Assert.Contains("/managedCertificates/${api_custom_domain_certificate}", flat);
+        Assert.Contains("name: 'ARGGONSTORES_API_BASE_URL'", flat);
+        Assert.DoesNotContain("value: 'https://api.arggonstores.com'", flat);
+    }
+
+    [Fact]
+    public async Task Publish_PublicHostEqualToTheCustomDomain_IsTheNormalStep2Mode()
+    {
+        var flat = await PublishApiBicepAsync(
+            "Parameters:api-custom-domain=api.arggonstores.com",
+            "Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores",
+            "Parameters:api-public-host=api.arggonstores.com");
+
+        Assert.Contains("name: 'ARGGONSTORES_API_BASE_URL' value: 'https://api.arggonstores.com'", flat);
+    }
+
     [Theory]
     [InlineData("Parameters:api-custom-domain=api.arggonstores.com")]
     [InlineData("Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores")]
-    public async Task HalfConfiguredCustomDomain_FailsBeforePublishing(string only)
+    // L5: one normalization point (deploy-prod.sh); the AppHost rejects raw values.
+    [InlineData("Parameters:api-custom-domain=Api.ArggonStores.com", "Parameters:api-custom-domain-certificate=mc-1")]
+    [InlineData("Parameters:api-custom-domain=api.arggonstores.com", "Parameters:api-custom-domain-certificate=bad name;x")]
+    // api-public-host: only the custom domain, or a *.azurecontainerapps.io host with a domain configured.
+    [InlineData("Parameters:api-custom-domain=api.arggonstores.com", "Parameters:api-custom-domain-certificate=mc-1", "Parameters:api-public-host=evil.example.com")]
+    [InlineData("Parameters:api-public-host=api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io")]
+    public async Task InvalidCustomDomainConfiguration_FailsBeforePublishing(params string[] config)
     {
-        var ex = await Assert.ThrowsAnyAsync<Exception>(() => PublishApiBicepAsync(only));
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => PublishApiBicepAsync(config));
 
         var inner = ex is AggregateException agg ? agg.Flatten().InnerExceptions.First() : ex;
         while (inner is not InvalidOperationException && inner.InnerException is not null)
@@ -72,7 +105,7 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
             inner = inner.InnerException;
         }
         Assert.IsType<InvalidOperationException>(inner);
-        Assert.Contains("api-custom-domain", inner.Message);
+        Assert.Matches("api-(custom-domain|public-host)", inner.Message);
         Assert.False(File.Exists(Path.Combine(_outputPath, "api", "api.bicep")));
     }
 

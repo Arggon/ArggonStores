@@ -94,6 +94,66 @@ else
   echo "API custom domain not set: the API keeps only its Container App FQDN"
 fi
 
+# Container App FQDN, looked up once (read-only, sets API_FQDN_PRE; empty if the lookup fails)
+# when the steps below need it before deploy.
+API_FQDN_PRE=""
+api_fqdn_pre() {
+  [ -n "$API_FQDN_PRE" ] || API_FQDN_PRE="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+}
+
+# Optional API_PUBLIC_HOST (non-secret; rollback "keep binding" mode, runbook Step 2 rollback).
+# Which host is the PUBLIC API base (SPA ApiBaseUrl, webhook notification_url of new payments,
+# default MP OAuth callback), independent of the binding. Unset = the custom domain when
+# configured, else the Container App FQDN (unchanged). Set to the Container App FQDN while
+# API_CUSTOM_DOMAIN/_CERTIFICATE stay set = the binding, DNS and cert stay, but new traffic
+# moves back to the FQDN, so in-flight payments' api.* notification_url keep working.
+API_PUBLIC_HOST_PARAM=""
+case "${API_PUBLIC_HOST:-}" in
+  ""|'$(API_PUBLIC_HOST)') ;;
+  *)
+    api_public_host="$(printf '%s' "$API_PUBLIC_HOST" | tr '[:upper:]' '[:lower:]')"
+    if [ -n "$API_CUSTOM_DOMAIN_VALUE" ] && [ "$api_public_host" = "$API_CUSTOM_DOMAIN_VALUE" ]; then
+      echo "API_PUBLIC_HOST = API_CUSTOM_DOMAIN: public API base is https://$API_CUSTOM_DOMAIN_VALUE"
+    elif api_fqdn_pre && [ -n "$API_FQDN_PRE" ] && [ "$api_public_host" = "$API_FQDN_PRE" ]; then
+      if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
+        API_PUBLIC_BASE=""
+        API_PUBLIC_HOST_PARAM="$api_public_host"
+        echo "##vso[task.logissue type=warning]API_PUBLIC_HOST keep-binding mode: $API_CUSTOM_DOMAIN_VALUE stays bound, but the public API base goes back to https://$api_public_host (rollback step 1)."
+      else
+        echo "API_PUBLIC_HOST is the Container App FQDN (no custom domain): unchanged"
+      fi
+    else
+      echo "##vso[task.logissue type=error]API_PUBLIC_HOST must be API_CUSTOM_DOMAIN or the Container App FQDN (${API_FQDN_PRE:-lookup failed}), got: ${API_PUBLIC_HOST}" >&2
+      exit 1
+    fi ;;
+esac
+
+# Binding-loss guard (Reviewer L8, runbook "Binding-loss rule"): aspire deploy REMOVES any custom
+# domain on Container App api that this deploy doesn't declare (portal-made too). Read-only
+# lookup before migrations: stop on a confirmed mismatch unless API_CUSTOM_DOMAIN_REMOVE=yes
+# acknowledges the removal. If the lookup itself fails, warn and continue (the guard can only
+# fail closed on what it can confirm; the runbook rule still applies).
+echo "== Guard: custom domains bound on Container App api"
+hostlist_err="$(mktemp)"
+if bound_hosts="$(az containerapp hostname list -g "$RG" -n api --query "[].name" -o tsv 2>"$hostlist_err")"; then
+  dropped=""
+  for h in $(printf '%s' "$bound_hosts" | tr '[:upper:]' '[:lower:]'); do
+    [ "$h" = "$API_CUSTOM_DOMAIN_VALUE" ] || dropped="$dropped $h"
+  done
+  dropped="${dropped# }"
+  if [ -z "$dropped" ]; then
+    echo "Bound custom domains: ${bound_hosts:-none} (kept by this deploy)"
+  elif [ "${API_CUSTOM_DOMAIN_REMOVE:-}" = "yes" ]; then
+    echo "##vso[task.logissue type=warning]API_CUSTOM_DOMAIN_REMOVE=yes: this deploy removes custom domain(s) $dropped from Container App api"
+  else
+    echo "##vso[task.logissue type=error]Container App api has custom domain(s) bound that this deploy would REMOVE: $dropped. Set API_CUSTOM_DOMAIN and API_CUSTOM_DOMAIN_CERTIFICATE for it (keep the binding), or set API_CUSTOM_DOMAIN_REMOVE=yes to remove it deliberately (runbook Step 2 rollback)." >&2
+    rm -f "$hostlist_err"; exit 1
+  fi
+else
+  echo "##vso[task.logissue type=warning]Could not list custom domains on Container App api ($(head -c 300 "$hostlist_err" | tr '\n' ' ')); binding-loss guard skipped. If api.arggonstores.com is bound, API_CUSTOM_DOMAIN and API_CUSTOM_DOMAIN_CERTIFICATE must be set."
+fi
+rm -f "$hostlist_err"
+
 # Pre-deploy gate (Architect, #1267 B1): with PUBLIC_ORIGIN set, this deploy also makes the SPA
 # send visitors on the SWA default host to the public origin (set-canonical-origin.sh below), and
 # MP returns / OAuth returns land there. So the public origin must already serve the SPA over
@@ -169,13 +229,16 @@ echo "== Deploy to Azure (aspire deploy)"
   if [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ] && [ -n "$API_PUBLIC_BASE" ]; then
     MERCADOPAGO_REDIRECT_URI="${API_PUBLIC_BASE}${MP_CALLBACK_PATH}"
   elif [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ]; then
-    api_fqdn="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null || true)"
+    api_fqdn_pre; api_fqdn="$API_FQDN_PRE"
     [ -n "$api_fqdn" ] || { echo "MERCADOPAGO_REDIRECT_URI unset and API FQDN not found" >&2; exit 1; }
     MERCADOPAGO_REDIRECT_URI="https://${api_fqdn}${MP_CALLBACK_PATH}"
   elif [ -n "$API_PUBLIC_BASE" ] && [ "$MERCADOPAGO_REDIRECT_URI" != "${API_PUBLIC_BASE}${MP_CALLBACK_PATH}" ]; then
     # The OAuth nonce cookie (__Host-) is set on the host the SPA starts the flow on (ApiBaseUrl
     # = the custom domain), so the callback must come back to the same host.
     echo "##vso[task.logissue type=warning]MERCADOPAGO_REDIRECT_URI ($MERCADOPAGO_REDIRECT_URI) is not on API_CUSTOM_DOMAIN; MercadoPago account linking will fail. Set it to ${API_PUBLIC_BASE}${MP_CALLBACK_PATH} (and register it on the MercadoPago app) or clear it."
+  elif [ -n "$API_PUBLIC_HOST_PARAM" ] && [ "$MERCADOPAGO_REDIRECT_URI" != "https://${API_PUBLIC_HOST_PARAM}${MP_CALLBACK_PATH}" ]; then
+    # Keep-binding rollback: the SPA starts OAuth on the FQDN again, so the callback must be there too.
+    echo "##vso[task.logissue type=warning]MERCADOPAGO_REDIRECT_URI ($MERCADOPAGO_REDIRECT_URI) is not on the public API host $API_PUBLIC_HOST_PARAM (API_PUBLIC_HOST keep-binding mode); MercadoPago account linking will fail. Set it to https://${API_PUBLIC_HOST_PARAM}${MP_CALLBACK_PATH} or clear it."
   fi
   case "$MERCADOPAGO_REDIRECT_URI" in
     *"$MP_CALLBACK_PATH") ;;
@@ -209,8 +272,10 @@ echo "== Deploy to Azure (aspire deploy)"
   cors_param=()
   [ -z "$CORS_ADDITIONAL_ORIGINS" ] || cors_param=("Parameters__cors-additional-origins=$CORS_ADDITIONAL_ORIGINS")
   # API custom domain (step 2): dashed keys, read by the AppHost presence guard. Not passed when unset.
+  # Keep-binding mode (API_PUBLIC_HOST = FQDN) also passes api-public-host.
   domain_param=()
-  [ -z "$API_PUBLIC_BASE" ] || domain_param=("Parameters__api-custom-domain=$API_CUSTOM_DOMAIN_VALUE" "Parameters__api-custom-domain-certificate=$API_CUSTOM_DOMAIN_CERT_VALUE")
+  [ -z "$API_CUSTOM_DOMAIN_VALUE" ] || domain_param=("Parameters__api-custom-domain=$API_CUSTOM_DOMAIN_VALUE" "Parameters__api-custom-domain-certificate=$API_CUSTOM_DOMAIN_CERT_VALUE")
+  [ -z "$API_PUBLIC_HOST_PARAM" ] || domain_param+=("Parameters__api-public-host=$API_PUBLIC_HOST_PARAM")
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
@@ -238,11 +303,14 @@ scripts/deploy/post-deploy-smoke.sh revision
 
 echo "== Verify CORS preflight"
 # Every allowed origin: the public origin and, during the transition, the SWA default origin.
-for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
-  echo "Preflight from $cors_origin"
-  headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
-  printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-  printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+# On every API host: the Container App FQDN and, when bound, the custom domain.
+for cors_host in "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE; do
+  for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
+    echo "Preflight from $cors_origin to $cors_host"
+    headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${cors_host}/")"
+    printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+    printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+  done
 done
 
 echo "== Provision admin account"
@@ -277,9 +345,9 @@ scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_FQDN"
 echo "== Unsigned MercadoPago webhook is rejected"
 scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_FQDN"
 
-if [ -n "$API_PUBLIC_BASE" ]; then
+if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
   echo "== API custom domain serves too (old FQDN checks above keep running)"
-  curl -sf --max-time 15 "${API_PUBLIC_BASE}/health/live"; echo
+  curl -sf --max-time 15 "https://${API_CUSTOM_DOMAIN_VALUE}/health/live"; echo
   scripts/deploy/post-deploy-smoke.sh hsts "$API_CUSTOM_DOMAIN_VALUE"
   scripts/deploy/post-deploy-smoke.sh webhook-reject "$API_CUSTOM_DOMAIN_VALUE"
   scripts/deploy/post-deploy-smoke.sh oauth-callback "$API_CUSTOM_DOMAIN_VALUE"

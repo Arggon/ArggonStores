@@ -21,6 +21,8 @@ cat > "$T/bin/az" <<SH
 echo "az \$*" >> "\$LOG"
 case "\$*" in
   "account get-access-token"*) [ "\${AZ_TOKEN_EXIT:-0}" = 0 ] || exit "\$AZ_TOKEN_EXIT"; [ -n "\${AZ_TOKEN_EMPTY:-}" ] || echo "$TOKEN"; exit 0 ;;
+  "containerapp hostname list"*) [ "\${HOSTLIST_EXIT:-0}" = 0 ] || { echo "ERROR: (ResourceNotFound) hostname lookup failed" >&2; exit "\$HOSTLIST_EXIT"; }; printf '%s' "\${BOUND_HOSTS:-}"; exit 0 ;;
+  "containerapp show"*"ingress.fqdn"*) echo "\${FAKE_FQDN:-x}"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*)
     case "\$*" in *"$OID"*) echo "\${ADMIN_NAME-arggonstores-prod-deploy}" ;; *) echo "None" ;; esac; exit 0 ;;
 esac
@@ -55,7 +57,7 @@ out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; do
 printf '%s' "${GATE_CODE:-200}"
 SH
 # Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|mercadopago_redirect_uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -286,6 +288,27 @@ for bad in https://api.arggonstores.com api.arggonstores.com/x localhost 'api ar
   rc=$(dp MIGRATIONS_APPLIED=no "API_CUSTOM_DOMAIN=$bad" API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: invalid API_CUSTOM_DOMAIN '$bad' stops before migrations" 1 "$rc" 'must be a bare host name' 'ASPIRE_DEPLOY|^bundle '
 done
 rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com 'API_CUSTOM_DOMAIN_CERTIFICATE=bad name;x'); check "deploy: invalid certificate name stops before migrations" 1 "$rc" 'managed certificate resource name' 'ASPIRE_DEPLOY|^bundle '
+# Binding-loss guard (Reviewer L8): read-only `az containerapp hostname list` before migrations.
+D=api.arggonstores.com; C=api.arggonstores.com-acaenvzt-261110024134
+rc=$(dp MIGRATIONS_APPLIED=no); check "guard: nothing bound -> continues" 42 "$rc" 'Bound custom domains: none' 'would REMOVE'
+grep -q '^az containerapp hostname list -g rg -n api --query \[\]\.name -o tsv$' "$T/out" && ok "guard: read-only hostname list on api" || ko "guard: read-only hostname list on api"
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D); check "guard: bound domain + vars unset -> stops before migrations" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D DRY_RUN=1); check "guard: runs in DRY_RUN too" 1 "$rc" "would REMOVE: $D" 'migrations list'
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D PUBLIC_ORIGIN=https://arggonstores.com); check "guard: protects the step-1 (PUBLIC_ORIGIN) deploy" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=API.ArggonStores.com API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "guard: bound domain declared (case-insensitive) -> continues" 42 "$rc" 'kept by this deploy' 'would REMOVE'
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN=api2.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "guard: a different declared domain still drops the bound one -> stops" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY'
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=yes); check "guard: API_CUSTOM_DOMAIN_REMOVE=yes acknowledges the removal" 42 "$rc" "API_CUSTOM_DOMAIN_REMOVE=yes: this deploy removes custom domain\\(s\\) $D"
+rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=true); check "guard: only the literal 'yes' acknowledges" 1 "$rc" 'would REMOVE'
+rc=$(dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "guard: az lookup error -> clear warning, continues (no confirmed mismatch)" 42 "$rc" 'Could not list custom domains on Container App api \(ERROR: \(ResourceNotFound\)' 'would REMOVE'
+# API_PUBLIC_HOST keep-binding rollback (B2): binding declared, public base back on the FQDN (fake FQDN: x).
+rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C API_PUBLIC_HOST=X); check "keep-binding: binding kept, api-public-host passed, default callback on the FQDN" 42 "$rc" '^ASPIRE_ENV Parameters__api-public-host=x$' 'would REMOVE'
+grep -q "^ASPIRE_ENV Parameters__api-custom-domain=$D\$" "$T/out" && grep -q "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" "$T/out" && grep -q 'keep-binding mode' "$T/out" \
+  && ok "keep-binding: domain + certificate still declared, redirect default https://x$CB" || ko "keep-binding: domain still declared"
+rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI=https://$D$CB API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C API_PUBLIC_HOST=x); check "keep-binding: explicit callback still on the custom domain -> warned" 42 "$rc" 'is not on the public API host x \(API_PUBLIC_HOST keep-binding mode\)'
+rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C API_PUBLIC_HOST=$D); check "API_PUBLIC_HOST = custom domain -> normal step-2 mode" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://$D$CB\$" 'api-public-host|keep-binding'
+rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C API_PUBLIC_HOST=evil.example.com); check "API_PUBLIC_HOST on another host -> stops before migrations" 1 "$rc" 'API_PUBLIC_HOST must be API_CUSTOM_DOMAIN or the Container App FQDN \(x\)' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=no API_PUBLIC_HOST=x); check "API_PUBLIC_HOST = FQDN without a custom domain -> unchanged" 42 "$rc" 'no custom domain\): unchanged' 'api-public-host'
+rc=$(dp MIGRATIONS_APPLIED=no 'API_PUBLIC_HOST=$(API_PUBLIC_HOST)'); check "ADO literal API_PUBLIC_HOST = unset" 42 "$rc" '' 'api-public-host|API_PUBLIC_HOST must'
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'
