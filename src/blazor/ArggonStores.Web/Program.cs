@@ -122,6 +122,8 @@ builder.Services.AddScoped<IStoreInventoryClientService, StoreInventoryClientSer
 builder.Services.AddScoped<IStorePricingClientService, StorePricingClientService>();
 builder.Services.AddScoped<IMarketplaceClientService, MarketplaceClientService>();
 builder.Services.AddScoped<ISubscriptionBillingClient, SubscriptionBillingClient>();
+builder.Services.AddScoped<IReceptorBillingClient, ReceptorBillingClient>();
+builder.Services.AddScoped<IReceptorBillingState, ReceptorBillingState>();
 builder.Services.AddScoped<ICartState, PosCartState>();
 builder.Services.AddScoped<IPosQuickAddService, PosQuickAddService>();
 builder.Services.AddScoped<IProductService, ProductService>();

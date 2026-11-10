@@ -197,6 +197,23 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         await _db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task MarkNeedsReceptorAsync(
+        Guid hookId,
+        string errorCode,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+
+        var hook = await LoadHookAsync(hookId, cancellationToken);
+        if (hook.Status == SubscriptionInvoiceHookStatus.NeedsReceptor)
+            return;
+        if (hook.Status != SubscriptionInvoiceHookStatus.Pending)
+            return;
+
+        hook.MarkNeedsReceptor(errorCode, _timeProvider.GetUtcNow().UtcDateTime);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<bool> RequeueFailedAsync(Guid hookId, CancellationToken cancellationToken = default)
     {
         var hook = await _db.SubscriptionInvoiceHooks

@@ -361,4 +361,16 @@ public class StoreDetailsPageTest : BunitContext
                 !r.ClearActivityStartDate),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+    // task-974-receptor-doc-required AC-18: ticket fiscal data points to the subscription invoice form.
+    [Fact]
+    public void FiscalData_HasReceptorHint_LinkingToMiSuscripcion()
+    {
+        var cut = RenderWithStore();
+
+        var hint = cut.Find("#store-fiscal-data [data-testid='store-fiscal-receptor-hint']");
+        Assert.Contains("Estos datos son para el ticket. Los datos para la factura de tu suscripción se cargan en Mi suscripción.", hint.TextContent);
+        var link = hint.QuerySelector("a")!;
+        Assert.Equal("/inventory/subscription#receptor-billing", link.GetAttribute("href"));
+        Assert.Equal("Mi suscripción", link.TextContent.Trim());
+    }
 }

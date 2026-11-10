@@ -37,6 +37,15 @@ public interface IPlatformSubscriptionInvoiceOutbox
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Pending → NeedsReceptor (not claimable). Idempotent if the hook is already NeedsReceptor.
+    /// Used for a missing receptor profile and for a pre-CAE CbteFch-window / 10016 park.
+    /// </summary>
+    Task MarkNeedsReceptorAsync(
+        Guid hookId,
+        string errorCode,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Ops requeue: Failed → Pending for terminal fail-closed codes
     /// (<c>ISSUER_NOT_CONFIGURED</c> / <c>RECEIVER_CUIT_MISSING</c> / <c>CHARGE_NOT_FOUND</c>)
     /// after config/data is fixed. Returns false when the hook is missing, not Failed, or

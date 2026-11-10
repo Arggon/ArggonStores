@@ -495,6 +495,9 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
         await AssertDeniedAsync(app, "UPDATE \"PlatformSubscriptionInvoiceAttempts\" SET \"ReasonCode\" = \"ReasonCode\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionInvoiceAttempts\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoiceAttempts\";");
+        await AssertDeniedAsync(app, "UPDATE \"MonotributoTripwireAudits\" SET \"Track\" = \"Track\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"MonotributoTripwireAudits\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"MonotributoTripwireAudits\";");
         Assert.False(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)'::regprocedure, 'EXECUTE');"));
         Assert.True(await ScalarAsync<bool>(app,
@@ -673,6 +676,9 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     [InlineData("psiau", "GRANT UPDATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has UPDATE on append-only PlatformSubscriptionInvoiceAttempts")]
     [InlineData("psiad", "GRANT DELETE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionInvoiceAttempts")]
     [InlineData("psiat", "GRANT TRUNCATE ON \"PlatformSubscriptionInvoiceAttempts\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionInvoiceAttempts")]
+    [InlineData("mtau", "GRANT UPDATE ON \"MonotributoTripwireAudits\" TO {0};", "", "has UPDATE on append-only MonotributoTripwireAudits")]
+    [InlineData("mtad", "GRANT DELETE ON \"MonotributoTripwireAudits\" TO {0};", "", "has DELETE on append-only MonotributoTripwireAudits")]
+    [InlineData("mtat", "GRANT TRUNCATE ON \"MonotributoTripwireAudits\" TO {0};", "", "has TRUNCATE on MonotributoTripwireAudits")]
     [InlineData("pscnau", "GRANT UPDATE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has UPDATE on append-only PlatformSubscriptionCreditNoteAttempts")]
     [InlineData("pscnad", "GRANT DELETE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has DELETE on append-only PlatformSubscriptionCreditNoteAttempts")]
     [InlineData("pscnat", "GRANT TRUNCATE ON \"PlatformSubscriptionCreditNoteAttempts\" TO {0};", "", "has TRUNCATE on PlatformSubscriptionCreditNoteAttempts")]

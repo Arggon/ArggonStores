@@ -1,8 +1,10 @@
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
@@ -14,14 +16,24 @@ namespace ArggonStores.Infrastructure.Billing.Invoicing;
 public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvoiceStore
 {
     private const int ObservationsMaxLength = 2048;
-    private const int ReceiverDocTipoCuit = PlatformFacturaCMoney.ReceiverDocTipoCuit;
 
     private readonly PosDbContext _db;
+    private readonly IReceptorProfileRepository _receptors;
+    private readonly IReceptorConditionCatalog _conditions;
+    private readonly IOptionsMonitor<BillingReceptorOptions> _receptorOptions;
     private readonly TimeProvider _timeProvider;
 
-    public PlatformSubscriptionInvoiceStore(PosDbContext db, TimeProvider? timeProvider = null)
+    public PlatformSubscriptionInvoiceStore(
+        PosDbContext db,
+        IReceptorProfileRepository receptors,
+        IReceptorConditionCatalog conditions,
+        IOptionsMonitor<BillingReceptorOptions> receptorOptions,
+        TimeProvider? timeProvider = null)
     {
         _db = db;
+        _receptors = receptors;
+        _conditions = conditions;
+        _receptorOptions = receptorOptions;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -44,28 +56,18 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var store = await _db.Stores
-            .AsNoTracking()
-            .Where(s => s.Id == storeId)
-            .Select(s => new { s.Cuit, s.LegalName, s.Name, s.IvaCondition })
-            .FirstOrDefaultAsync(cancellationToken);
-
         var period = await _db.StoreSubscriptions
             .AsNoTracking()
             .Where(s => s.Id == storeSubscriptionId && s.StoreId == storeId)
             .Select(s => new { s.CurrentPeriodStart, s.CurrentPeriodEnd })
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Fail-closed receptor (adjacent #974 receptor leaf): no invoice without CUIT + IVA condition.
-        PlatformInvoiceReceiver? receiver = null;
-        if (store?.Cuit is { Length: > 0 } cuit && store.IvaCondition is { } ivaCondition)
-        {
-            receiver = new PlatformInvoiceReceiver(
-                DocTipo: ReceiverDocTipoCuit.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                DocNro: cuit,
-                Name: string.IsNullOrWhiteSpace(store.LegalName) ? store.Name : store.LegalName,
-                IvaCondition: ivaCondition.ToString());
-        }
+        // Fail-closed receptor (task-974-receptor-doc-required): the receiver comes only from the
+        // saved receptor profile, re-resolved against the current condition source (no ticket
+        // fiscal data, no Store.Name fallback). Null → RECEIVER_CUIT_MISSING, no ARCA call.
+        var profile = await _receptors.GetAsync(storeId, cancellationToken);
+        var conditions = await _conditions.GetAsync(cancellationToken);
+        var receiver = ReceptorInvoiceReceiverResolver.Resolve(profile, conditions, _receptorOptions.CurrentValue);
 
         return new PlatformSubscriptionInvoiceContext(
             chargeId,
@@ -183,6 +185,35 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             ON CONFLICT ("InvoiceId", "AttemptKey") DO NOTHING
             """,
             cancellationToken);
+    }
+
+    public async Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        Guid issuerId,
+        string environment,
+        int ptoVta,
+        int cbteTipo,
+        CancellationToken cancellationToken = default)
+    {
+        // Raw SQL on purpose: the platform issuer's PtoVta/CbteTipo sequence is shared across
+        // stores (WSFEv1 10016). This is the same cross-tenant pattern as the outbox claim query;
+        // it does not use IgnoreQueryFilters (allowlist stays empty).
+        var authorized = (int)PlatformSubscriptionInvoiceStatus.Authorized;
+        var dates = await _db.Database
+            .SqlQuery<DateOnly>(
+                $"""
+                SELECT i."CbteFch" AS "Value"
+                FROM "PlatformSubscriptionInvoices" i
+                WHERE i."IssuerId" = {issuerId}
+                  AND i."Environment" = {environment}
+                  AND i."Status" = {authorized}
+                  AND i."PtoVta" = {ptoVta}
+                  AND i."CbteTipo" = {cbteTipo}
+                  AND i."CbteFch" IS NOT NULL
+                ORDER BY i."CbteFch" DESC
+                LIMIT 1
+                """)
+            .ToListAsync(cancellationToken);
+        return dates.Count == 0 ? null : dates[0];
     }
 
     private async Task<PlatformSubscriptionInvoice> LoadAsync(

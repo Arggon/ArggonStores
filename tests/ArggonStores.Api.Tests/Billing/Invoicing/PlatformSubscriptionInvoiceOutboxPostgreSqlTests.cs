@@ -356,6 +356,28 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         }
     }
 
+    [Fact]
+    public async Task ClaimPendingAsync_DoesNotClaimNeedsReceptorHooks()
+    {
+        var pendingId = await SeedHookAsync("pay-outbox-pending", 30.00m);
+        var needsId = await SeedHookAsync("pay-outbox-needs-receptor", 40.00m);
+        await using (var db = _fixture.CreateContext())
+        {
+            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == needsId);
+            hook.MarkNeedsReceptor("RECEIVER_CUIT_MISSING", Now);
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
+        using (tenant.RunAsPlatform("test-outbox-skips-needs-receptor"))
+        {
+            var claimed = (await outbox.ClaimPendingAsync(10)).Select(c => c.HookId).ToList();
+            Assert.Contains(pendingId, claimed);
+            Assert.DoesNotContain(needsId, claimed);
+        }
+    }
+
     private async Task SeedB0PlanAsync()
     {
         await using var db = _fixture.CreateContext();
