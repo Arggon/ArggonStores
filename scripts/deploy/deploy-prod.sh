@@ -522,9 +522,10 @@ echo "== Verify admin account (no self-signup)"
 # Do not POST /api/stores/register. Public self-signup is not a provisioning path:
 # since #1004 the body this script used is rejected (acceptTerms/acceptDpa
 # required), and #1299 closes the endpoint (MerchantAgreement.SelfSignupClosed).
-# Legal #1299 condition 3: do not record draft Merchant Agreement / Terms / DPA
-# acceptances (no acceptTerms/acceptDpa, no acceptance rows) and do not open
-# MerchantAgreement__SelfSignupEnabled. Prod seed stays off
+# Legal #1299 condition 3 / Security #1299 P2-2: do not record draft Merchant
+# Agreement / Terms / DPA acceptances (no acceptTerms/acceptDpa, no acceptance
+# rows) and never set or toggle MerchantAgreement__SelfSignupEnabled in any
+# letter case, not even briefly during the deploy window. Prod seed stays off
 # (Parameters__db_seeddata=false). The admin must already exist; the login
 # smoke test below is the existence and credential check and is what the
 # post-deploy smokes use. If login fails, this deploy stops. Do not create

@@ -145,10 +145,20 @@ for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-r
     && ok "$f: documents DROP_ENTRY_REVERIFIED and the no-If-Match warning, no 're-run safe'" || ko "$f: M1/P3-B docs"
 done
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
-# Day C admin step / Legal #1299 condition 3: never call public self-signup,
-# never flip the gate on, and never record draft agreement acceptances.
+# Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
+# self-signup, never set or toggle the gate (any letter case, even briefly), and never
+# record draft agreement acceptances. Mentions in comments or the login-failure message
+# are allowed; an assignment (Name= / Name = / colon form) in any executable line is not.
+# Scan every scripts/deploy/*.sh: a helper must not flip the gate either.
 grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'https://.*/api/stores/register'   && ko "deploy-prod.sh must not POST /api/stores/register"   || ok "deploy-prod.sh does not POST /api/stores/register"
-grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'MerchantAgreement__SelfSignupEnabled='   && ko "deploy-prod.sh must not set MerchantAgreement__SelfSignupEnabled"   || ok "deploy-prod.sh does not set MerchantAgreement__SelfSignupEnabled"
+gate_assign=0
+for _f in "$ROOT/scripts/deploy/"*.sh; do
+  if grep -vE '^[[:space:]]*#' "$_f" | grep -qiE 'merchantagreement__selfsignupenabled[[:space:]]*='     || grep -vE '^[[:space:]]*#' "$_f" | grep -qiE 'merchantagreement:selfsignupenabled[[:space:]]*='; then
+    echo "FAIL ${_f#"$ROOT"/} assigns MerchantAgreement__SelfSignupEnabled (any case)"
+    gate_assign=1
+  fi
+done
+[ "$gate_assign" = 0 ] && ok "no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled (any letter case, Security #1299 P2-2)"   || ko "deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled in any letter case (Security #1299 P2-2)"
 grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'acceptTerms|acceptDpa|RecordSignupAcceptance'   && ko "deploy-prod.sh must not send acceptTerms/acceptDpa or record agreement acceptances"   || ok "deploy-prod.sh does not record Merchant Agreement / Terms / DPA acceptances (Legal #1299 condition 3)"
 
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
