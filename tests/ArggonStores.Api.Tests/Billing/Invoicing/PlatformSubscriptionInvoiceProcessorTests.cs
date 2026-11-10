@@ -1,9 +1,11 @@
+using System.Xml;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Tests.Billing.Sandbox;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -456,6 +458,64 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
     }
 
+
+    [Fact]
+    public async Task AutomatedMode_SanitizesArcaXmlWithTokenSign_BeforeMarkAuthorized()
+    {
+        // Security #1263 / P2: gateway XML with WSAA Token/Sign must be sanitized before
+        // MarkAuthorizedAsync (DEFINER path bypasses entity.MarkAuthorized).
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.RequestXmlOverride =
+            "<FECAESolicitar><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
+            + "<CbteNro>1</CbteNro><ImpTotal>500.00</ImpTotal></FECAESolicitar>";
+        gateway.ResponseXmlOverride =
+            "<FECAEResponse><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
+            + "<Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>1</CbteNro></FECAEResponse>";
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaRequestXml));
+        Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaResponseXml));
+        Assert.DoesNotContain("WSAA-TOKEN-SECRET", auth.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-SIGN-SECRET", auth.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-TOKEN-SECRET", auth.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-SIGN-SECRET", auth.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Token", auth.ArcaRequestXml!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Sign", auth.ArcaRequestXml!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FECAESolicitar", auth.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.Contains("FECAEResponse", auth.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Contains("CAE", auth.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, store.Invoices.Single().Status);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_DoctypeArcaXml_FailsClosed_BeforeMarkAuthorized()
+    {
+        // Security #1263: DTD / entity declarations are rejected by ArcaXmlSanitizer (XXE-safe).
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.RequestXmlOverride =
+            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAESolicitar>&xxe;</FECAESolicitar>""";
+        gateway.ResponseXmlOverride =
+            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE></FECAEResponse>";
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        await Assert.ThrowsAnyAsync<XmlException>(() => processor.ProcessAsync(claimed));
+
+        Assert.Null(store.Authorization);
+        Assert.DoesNotContain(
+            store.Invoices,
+            i => i.Status == PlatformSubscriptionInvoiceStatus.Authorized);
+    }
+
     [Fact]
     public async Task AutomatedMode_PersistsImmutableQrPdfAndArcaXmlArchive()
     {
@@ -588,6 +648,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         public PlatformCaeOutcome Outcome { get; set; } = PlatformCaeOutcome.Authorized;
         public string? ResultCode { get; set; }
+        public string? RequestXmlOverride { get; set; }
+        public string? ResponseXmlOverride { get; set; }
         public bool ThrowOnRequest { get; set; }
         public bool BlockRequests { get; set; }
         public int GetLastAuthorizedCalls { get; private set; }
@@ -625,8 +687,10 @@ public class PlatformSubscriptionInvoiceProcessorTests
                     new DateOnly(2026, 11, 16),
                     ResultCode ?? "A",
                     null,
-                    RequestXml: $"<FECAESolicitar><CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal:0.00}</ImpTotal></FECAESolicitar>",
-                    ResponseXml: $"<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>{request.CbteNro}</CbteNro></FECAEResponse>"),
+                    RequestXml: RequestXmlOverride
+                        ?? $"<FECAESolicitar><CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal:0.00}</ImpTotal></FECAESolicitar>",
+                    ResponseXml: ResponseXmlOverride
+                        ?? $"<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>{request.CbteNro}</CbteNro></FECAEResponse>"),
                 PlatformCaeOutcome.Rejected => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     null,

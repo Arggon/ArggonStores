@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Fiscal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -399,6 +400,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             qrUrl,
             cancellationToken);
 
+        // Security #1263 / P2: DEFINER mark_authorized bypasses the entity's SanitizeForStore.
+        // Sanitize here (and again in the store) so Token/Sign / DTD never reach the DB path.
         var authorization = new PlatformInvoiceAuthorization(
             Cae: result.Cae!,
             CaeFchVto: result.CaeFchVto!.Value,
@@ -408,8 +411,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             ArcaResultCode: result.ResultCode,
             Observations: result.Observations,
             PdfBlobUri: pdfBlobUri,
-            ArcaRequestXml: result.RequestXml,
-            ArcaResponseXml: result.ResponseXml);
+            ArcaRequestXml: ArcaXmlSanitizer.SanitizeForStore(result.RequestXml),
+            ArcaResponseXml: ArcaXmlSanitizer.SanitizeForStore(result.ResponseXml));
 
         await _store.MarkAuthorizedAsync(invoice.Id, authorization, cancellationToken);
         await _outbox.MarkIssuedAsync(claim.HookId, invoice.Id, cancellationToken);

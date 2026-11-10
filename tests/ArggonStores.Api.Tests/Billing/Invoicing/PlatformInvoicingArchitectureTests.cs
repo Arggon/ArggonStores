@@ -59,6 +59,27 @@ public class PlatformInvoicingArchitectureTests
     }
 
     [Fact]
+    public void Program_WiresInMemoryPdfBlobStore_NotAzureAdapter()
+    {
+        // Security #1256 P3: real Azure/blob PDF adapter must stay isolated / not registered yet.
+        // Default DI stays on the process-local stub.
+        var program = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs");
+        Assert.True(File.Exists(program), $"Missing {program}");
+        var text = File.ReadAllText(program);
+        Assert.Contains("InMemoryPlatformInvoicePdfBlobStore", text, StringComparison.Ordinal);
+        Assert.Contains("StubPlatformInvoicePdfRenderer", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("AzurePlatformInvoicePdf", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("BlobServiceClient", text, StringComparison.Ordinal);
+
+        var infraDir = Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Infrastructure", "Billing", "Invoicing");
+        var infraFiles = Directory.EnumerateFiles(infraDir, "*.cs").Select(Path.GetFileName).ToHashSet();
+        Assert.Contains("InMemoryPlatformInvoicePdfBlobStore.cs", infraFiles);
+        Assert.Contains("StubPlatformInvoicePdfRenderer.cs", infraFiles);
+        Assert.DoesNotContain("AzurePlatformInvoicePdfBlobStore.cs", infraFiles);
+    }
+
+    [Fact]
     public void SandboxFakes_Exist_ForHomologacionMatrix()
     {
         var sandbox = Path.Combine(RepoRoot, "tests", "ArggonStores.Api.Tests", "Billing", "Sandbox");

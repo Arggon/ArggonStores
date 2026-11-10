@@ -1,5 +1,6 @@
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -99,6 +100,11 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
+        // Security #1263 / P2: this DEFINER path does not go through entity.MarkAuthorized,
+        // so sanitize ARCA XML here (fail closed on residual Token/Sign / DTD) before UPDATE.
+        var arcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(authorization.ArcaRequestXml);
+        var arcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(authorization.ArcaResponseXml);
+
         // CAE/QR columns are not writable by the app role; the DEFINER helper is the only path
         // (#1162 review / design-974 §9.6). It refuses already-Authorized or CbteNro-null rows.
         await _db.Database.ExecuteSqlInterpolatedAsync(
@@ -111,8 +117,8 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
                 {authorization.QrJson},
                 {authorization.QrUrl},
                 {authorization.PdfBlobUri},
-                {authorization.ArcaRequestXml},
-                {authorization.ArcaResponseXml},
+                {arcaRequestXml},
+                {arcaResponseXml},
                 {authorization.ArcaResultCode},
                 {Truncate(authorization.Observations)})
             """,
