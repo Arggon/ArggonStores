@@ -253,6 +253,17 @@ after it. A target run refuses that: the target must be pending or already the l
 (a no-op re-run). Rolling back to a target is a manual, reviewed step (see the release plan's
 rollback table), never a pipeline run.
 
+**Pending-list gate per wave.** In a target run the gate (`apply-migrations.sh list`) reads
+the expected list (`EXPECTED_PENDING` + `EXPECTED_LAST_APPLIED` at queue time, or a committed
+`release/expected-pending.txt`) as the **release's** ordered list: its `applied:` head plus
+every release migration. It derives the wave from prod: prod's last applied ID must be on that
+list before `migrationTarget`, and what is pending must be exactly the rest of the list, in
+order. So the same release list (the Day A list) serves W1, W2, W3 and W4. It fails (exit 1)
+on any extra, missing or out-of-order migration, or when the target is already applied, and
+exits 2 before any sign-in when the target isn't on the list, the head is missing, or the list
+isn't strictly ascending. With no expected list it only warns, as before. A run without a
+target (a normal deploy) still compares the list exactly.
+
 **Recommended values (release plan Day A / Day B):**
 
 | Run | `migrateOnly` | `migrationTarget` | `migrationCommandTimeout` |

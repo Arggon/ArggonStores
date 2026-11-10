@@ -393,7 +393,40 @@ MODE=verify MUST='still pending in prod after apply' case_am "verify without tar
 $PREV
 $LAST (Pending)"
 MODE=verify MUST='Could not read applied migrations' case_am "target verify: unreadable history fails" 1 MIGRATION_TARGET=$PREV LIST_UNREACHABLE=1
-MODE=list MUST='was not compared' case_am "target: list ignores the target (gate compares the full pending list)" 0 MIGRATION_TARGET=$PREV
+MODE=list MUST='was not compared' case_am "target: no expected list -> list not compared (warning), target or not" 0 MIGRATION_TARGET=$PREV
+# Wave gate (#1278 H2): with a target, the expected list is the release's full ordered list and
+# the gate derives this wave's pending list from prod's last applied ID on that list.
+REL="EXPECTED_PENDING=$PREV $LAST"
+MODE=list MUST="match the release list for this wave: start $OLD, 2 pending, 1 up to the target $PREV" case_am "wave: first wave (prod at the release head) passes" 0 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST="match the release list for this wave: start $PREV, 1 pending, 1 up to the target $LAST" case_am "wave: second wave (earlier wave applied, subset pending) passes with the same release list" 0 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=list MUST='do not match the release' case_am "wave: same subset without a target still fails the exact compare (H2 before the fix)" 1 "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+printf '# release list\napplied: %s\n%s\n%s\n' "$OLD" "$PREV" "$LAST" > "$T/exp-rel.txt"
+MODE=list MUST='match the release list for this wave' case_am "wave: release list file (applied: head) serves a later wave" 0 MIGRATION_TARGET=$LAST EXPECTED_PENDING_FILE="$T/exp-rel.txt" "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=list MUST='Expected pending from that wave start' case_am "wave: an unexpected pending migration fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+20260601000000_NotInRelease (Pending)
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='not on the release list before the target' case_am "wave: prod head not on the release list fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=20250101000000_Other
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='not on the release list before the target' case_am "wave: target already applied fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=list MUST='expected list for this wave; deploy stopped' case_am "wave: applied out of order (later one applied, earlier pending) fails" 1 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$PREV (Pending)
+$LAST"
+MODE=list MUST='not in the release' MUSTNOT='get-access-token' case_am "wave: target not in the release list exits 2 before any token" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$LAST" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='needs the release head' MUSTNOT='get-access-token' case_am "wave: no head (applied:/EXPECTED_LAST_APPLIED) exits 2 before any token" 2 MIGRATION_TARGET=$PREV "$REL"
+MODE=list MUST='ascending order' MUSTNOT='get-access-token' case_am "wave: unordered release list exits 2 before any token" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$LAST $PREV" EXPECTED_LAST_APPLIED=$OLD
+MODE=list MUST='ascending order' MUSTNOT='get-access-token' case_am "wave: head after the first ID exits 2" 2 MIGRATION_TARGET=$LAST "EXPECTED_PENDING=$PREV $LAST" EXPECTED_LAST_APPLIED=$LAST
 # Timeout override (migrationCommandTimeout -> MIGRATION_COMMAND_TIMEOUT): reaches the connection string.
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=5s$' case_am "timeout override: 0 (Day A W1) -> no command timeout" 0 MIGRATION_COMMAND_TIMEOUT=0
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=900;' case_am "timeout override: 900 (Day A W2 / Day B)" 0 MIGRATION_COMMAND_TIMEOUT=900

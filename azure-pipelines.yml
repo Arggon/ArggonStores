@@ -825,8 +825,8 @@ stages:
                       MIGRATE_ONLY: ${{ parameters.migrateOnly }}
                       MIGRATION_DRY_RUN: ${{ parameters.migrationDryRun }}
                       MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
-                      MIGRATION_TARGET: ${{ parameters.migrationTarget }}
-                      MIGRATION_COMMAND_TIMEOUT_OVERRIDE: ${{ parameters.migrationCommandTimeout }}
+                      MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                      MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
                 # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
                 # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
                 # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
@@ -848,6 +848,9 @@ stages:
                     # when committed. Any mismatch fails the deploy.
                     EXPECTED_PENDING: $(EXPECTED_PENDING)
                     EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
+                    # migrateOnly wave gate (#1278 H2): with a target, the expected list is the
+                    # release's full list and the gate derives this wave's pending list from it.
+                    MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                 - task: AzureCLI@2
                   name: tableOwners
                   displayName: 'Gate: prod table owners = migrator (read-only)'
@@ -876,11 +879,11 @@ stages:
                         scripts/deploy/apply-migrations.sh verify
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                      MIGRATION_TARGET: ${{ parameters.migrationTarget }}
+                      MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                       ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                         MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                       ${{ else }}:
-                        MIGRATION_COMMAND_TIMEOUT: ${{ parameters.migrationCommandTimeout }}
+                        MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
                 - task: AzureCLI@2
                   name: deployProd
                   displayName: Deploy, smoke-test and publish the POS
@@ -915,7 +918,7 @@ stages:
                     ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                       MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                     ${{ else }}:
-                      MIGRATION_COMMAND_TIMEOUT: ${{ parameters.migrationCommandTimeout }}
+                      MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
                     # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
                     # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh

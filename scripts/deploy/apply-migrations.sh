@@ -8,7 +8,8 @@
 #                               Used by DRY_RUN and the pendingMigrations gate. Never writes.
 #                               Fails (exit 1) when EF can't read the history ("Pending status
 #                               not shown") and, when an expected list is set, on any mismatch
-#                               of the pending IDs (in order) or the last applied ID.
+#                               of the pending IDs (in order) or the last applied ID. With a
+#                               MIGRATION_TARGET it checks this wave against the release list.
 #   apply-migrations.sh verify  read-only, after apply: the last migration applied to prod must be
 #                               the newest migration in this commit (the bundle's expected last one)
 #                               and nothing may be pending. Prints both names; exit 1 on a mismatch.
@@ -18,7 +19,11 @@
 # the default. apply then stops at the target (the bundle's <MIGRATION> argument) and refuses
 # any target that would roll prod back (one already applied with later ones applied too);
 # verify then requires last applied == target and nothing pending up to it (pending after the
-# target is fine). list ignores it. Validated before any token is fetched (exit 2), never echoed.
+# target is fine). list with a target and an expected list (wave gate): the expected list is the
+# release's ordered list (its `applied:` head plus every release migration), the target must be
+# in it, and prod must sit on that list before the target with exactly the rest of the list
+# pending (so one release list serves every wave: W2 starts after W1's IDs). Validated before
+# any token is fetched (exit 2), never echoed.
 #
 # Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
 # runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
@@ -216,6 +221,16 @@ if [ "$mode" = "list" ]; then
   for id in $exp_pending $exp_applied; do
     [[ "$id" =~ $idre ]] || { echo "##vso[task.logissue type=error]Expected migration list is invalid: IDs look like 20261022142715_Name (digits, '_', letters)." >&2; exit 2; }
   done
+  # Wave gate (migrateOnly with a target, #1278 H2): the list must be the release's ordered list
+  # with its head, strictly ascending (EF applies in ID order), and contain the target.
+  wave=""
+  if [ -n "$MIGRATION_TARGET" ] && [ -n "$exp_src" ]; then
+    wave=1
+    [ -n "$exp_applied" ] || { echo "##vso[task.logissue type=error]A target run's expected list needs the release head: an 'applied:' line in the file, or EXPECTED_LAST_APPLIED." >&2; exit 2; }
+    exp_full="$(printf '%s\n' "$exp_applied" $exp_pending)"
+    LC_ALL=C sort -C -u <<<"$exp_full" || { echo "##vso[task.logissue type=error]Expected migration list is invalid for a target run: the head and IDs must be unique and in ascending order." >&2; exit 2; }
+    grep -qxF -- "$MIGRATION_TARGET" <<<"$exp_pending" || { echo "##vso[task.logissue type=error]MIGRATION_TARGET is not in the release's expected pending list ($exp_src); deploy stopped." >&2; exit 2; }
+  fi
 
   prod_connection
   echo "== Migrations against prod (read-only; EF marks pending ones '(Pending)')"
@@ -239,6 +254,28 @@ if [ "$mode" = "list" ]; then
     exit 0
   fi
   bad=0
+  if [ -n "$wave" ]; then
+    # Wave start = prod's last applied ID, which must be on the release list before the target;
+    # what is pending must then be exactly the rest of the list, in order.
+    start="$(grep -nxF -- "${got_applied:-none}" <<<"$exp_full" | head -n 1 | cut -d: -f1 || true)"
+    tpos="$(grep -nxF -- "$MIGRATION_TARGET" <<<"$exp_full" | head -n 1 | cut -d: -f1)"
+    if [ -z "$start" ] || [ "$start" -ge "$tpos" ]; then
+      bad=1; exp_pending="$(tail -n +2 <<<"$exp_full")"
+    else
+      exp_pending="$(tail -n +"$((start + 1))" <<<"$exp_full")"; exp_applied="$got_applied"
+      [ "$got_pending" = "$exp_pending" ] || bad=1
+    fi
+    if [ "$bad" = 1 ]; then
+      { echo "Release list ($exp_src): head $(head -n 1 <<<"$exp_full"), $(($(wc -l <<<"$exp_full") - 1)) migrations; target $MIGRATION_TARGET"
+        echo "Actual pending (in order):"; printf '  %s\n' $got_pending; echo "Actual last applied: ${got_applied:-(none)}"
+        [ -n "$start" ] && [ "$start" -lt "$tpos" ] && { echo "Expected pending from that wave start (in order):"; printf '  %s\n' $exp_pending; } || echo "Actual last applied is not on the release list before the target (or the target is already applied)."
+      } | neutralize
+      echo "##vso[task.logissue type=error]Pending prod migrations do not match the release's expected list for this wave; deploy stopped." >&2
+      exit 1
+    fi
+    echo "Pending migrations match the release list for this wave: start $got_applied, $(wc -w <<<"$exp_pending" | tr -d ' ') pending, $(awk -v t="$MIGRATION_TARGET" '$0 <= t' <<<"$exp_pending" | grep -c .) up to the target $MIGRATION_TARGET" | neutralize
+    exit 0
+  fi
   if [ -n "$exp_src" ] && [ "$got_pending" != "$exp_pending" ]; then bad=1; fi
   if [ -n "$exp_applied" ] && [ "$got_applied" != "$exp_applied" ]; then bad=1; fi
   if [ "$bad" = 1 ]; then
