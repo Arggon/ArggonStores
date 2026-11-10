@@ -50,6 +50,9 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     /// </summary>
     public PlatformPreapprovalGetResult? NextGetResult { get; set; }
 
+    /// <summary>When set, next <see cref="GetPreapprovalAsync"/> throws this (then clears).</summary>
+    public Exception? NextGetFault { get; set; }
+
     /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
 
@@ -99,6 +102,11 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         lock (_gate)
         {
             GetPreapprovalCalls++;
+            if (NextGetFault is { } fault)
+            {
+                NextGetFault = null;
+                throw fault;
+            }
             if (NextGetResult is { } forced)
             {
                 NextGetResult = null;

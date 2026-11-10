@@ -183,9 +183,35 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 InitPoint = ResolveInitPoint(snap),
             });
         }
-        catch (MercadoPagoApiException ex) when (ex.StatusCode == 404)
+        catch (MercadoPagoApiException ex) when (StatusOf(ex) == 404)
         {
             return PlatformPreapprovalGetResult.NotFound.Instance;
+        }
+        catch (MercadoPagoApiException ex) when (IsRateLimited(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval GET rate-limited (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                preapprovalId.Trim().Length);
+            throw ToRateLimited(ex);
+        }
+        catch (MercadoPagoApiException ex) when (IsServerError(ex))
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval GET upstream fault (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                preapprovalId.Trim().Length);
+            throw ToServerError(ex);
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            _logger.LogWarning(
+                "Platform MP preapproval GET rejected (status {StatusCode}, idLen={IdLen})",
+                StatusOf(ex),
+                preapprovalId.Trim().Length);
+            throw new PlatformMercadoPagoRequestException(
+                "Mercado Pago rejected the preapproval get.",
+                StatusOf(ex));
         }
     }
 
