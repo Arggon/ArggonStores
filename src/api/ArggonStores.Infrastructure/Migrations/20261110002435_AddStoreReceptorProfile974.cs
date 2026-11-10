@@ -115,7 +115,7 @@ namespace ArggonStores.Infrastructure.Migrations
                   IF EXISTS (SELECT 1 FROM public."SubscriptionInvoiceHooks" WHERE "Status" = 3)
                      OR EXISTS (SELECT 1 FROM public."PlatformSubscriptionInvoices" WHERE "CondicionIvaReceptorId" IS NOT NULL) THEN
                     RAISE EXCEPTION
-                      '#974 Down refused: NeedsReceptor hooks (Status=3) or PlatformSubscriptionInvoices.CondicionIvaReceptorId snapshots exist. Down is not supported once those rows exist; keep the migration and roll back only the app. A point-in-time restore needs Gonzalo''s explicit OK. See docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot'
+                      '#974 Down refused: NeedsReceptor hooks (Status=3) or PlatformSubscriptionInvoices.CondicionIvaReceptorId snapshots exist. Down is not supported once those rows exist; keep the migration and roll back only the app. A point-in-time restore needs Gonzalo''s explicit OK and MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes. See docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot'
                       USING ERRCODE = '55000';
                   END IF;
                 END $$;

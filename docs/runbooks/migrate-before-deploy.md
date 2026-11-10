@@ -273,6 +273,6 @@ Do not drop the table by hand. Gonzalo's explicit OK is required for any destruc
 Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks have no supported product path out of Status 3, and `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
 
 1. An app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The columns, Status 3 rows, and invoice snapshots stay in place.
-2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point.
+2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point. Any Factura C, CAE, QR or XML authorized after the restore point would disappear from our books while still being authorized at ARCA. Re-issuing those comprobantes could hit error 10016 or reuse comprobante numbers. A PITR MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes.
 
 If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.

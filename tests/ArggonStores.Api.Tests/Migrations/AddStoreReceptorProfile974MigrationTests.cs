@@ -203,6 +203,10 @@ public sealed class AddStoreReceptorProfile974MigrationTests
         Assert.NotNull(pg);
         Assert.Equal("55000", pg.SqlState);
         Assert.Contains("NeedsReceptor hooks (Status=3)", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("keep the migration and roll back only the app", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("Gonzalo's explicit OK", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("FECompConsultar", pg.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("clear invoice receptor-condition snapshots", pg.Message, StringComparison.Ordinal);
         Assert.Contains(
             "docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot",
             pg.Message,
@@ -250,6 +254,10 @@ public sealed class AddStoreReceptorProfile974MigrationTests
         Assert.NotNull(pg);
         Assert.Equal("55000", pg.SqlState);
         Assert.Contains("CondicionIvaReceptorId snapshots exist", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("keep the migration and roll back only the app", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("Gonzalo's explicit OK", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("FECompConsultar", pg.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("clear invoice receptor-condition snapshots", pg.Message, StringComparison.Ordinal);
         Assert.Contains(
             "docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot",
             pg.Message,
