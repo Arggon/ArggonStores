@@ -3,7 +3,7 @@ using ArggonStores.Application.Billing.Invoicing;
 namespace ArggonStores.Application.Billing.Receptor;
 
 /// <summary>
-/// Concepto-aware <c>CbteFch</c> window (WSFEv1 v4.8 <c>CbteFch</c>: Concepto 1 goods ±5 days,
+/// Concepto-aware <c>CbteFch</c> window (ARCA manual v4.8 <c>CbteFch</c>: Concepto 1 goods ±5 days,
 /// Concepto 2/3 services ±10 days, around the generation date). Delegates to
 /// <see cref="PlatformFacturaCBusinessDate"/> — the shared ART helper that also lands with
 /// PR #1259 / #1260 (byte-identical file) — so the receptor re-queue and the worker gate use one rule.
