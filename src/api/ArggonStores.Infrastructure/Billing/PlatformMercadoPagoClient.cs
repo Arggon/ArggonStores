@@ -4,6 +4,8 @@ using MercadoPago.Client.AuthorizedPayment;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preapproval;
 using MercadoPago.Error;
+using MercadoPago.Resource;
+using MercadoPago.Resource.Payment;
 using MercadoPago.Http;
 using MercadoPago.Resource.PreApproval;
 using Microsoft.Extensions.Logging;
@@ -549,7 +551,7 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundOutcome.Unknown,
-                ErrorCode = timedOut ? "mp-timeout" : "mp-transport",
+                ErrorCode = UpstreamRefundErrorCode(ex),
                 RequestedAmountArs = amountArs,
             };
         }
@@ -774,9 +776,21 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 if (snap?.Payment?.Id is long nested)
                     return nested;
             }
-            catch (MercadoPagoApiException)
+            catch (MercadoPagoApiException ex)
             {
-                // Fall through — may already be a payment id.
+                // Fall through only on 404 — the ledger id may already be a payment id.
+                // 5xx/429 (and other API errors) must not be treated as "use this id".
+                if (StatusOf(ex) != 404)
+                {
+                    if (IsRateLimited(ex))
+                        throw ToRateLimited(ex);
+                    if (IsServerError(ex))
+                        throw ToServerError(ex);
+                    throw new PlatformMercadoPagoUpstreamException(
+                        "MercadoPago authorized-payment lookup failed.",
+                        StatusOf(ex),
+                        rateLimited: false);
+                }
             }
             catch (Exception ex)
             {
@@ -810,25 +824,67 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     {
         try
         {
-            var list = await _paymentClient.ListRefundsAsync(
-                paymentId,
-                new RequestOptions { AccessToken = accessToken },
-                cancellationToken).ConfigureAwait(false);
+            ResourcesList<PaymentRefund>? list;
+            try
+            {
+                list = await _paymentClient.ListRefundsAsync(
+                    paymentId,
+                    new RequestOptions { AccessToken = accessToken },
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (NullReferenceException)
+            {
+                // mercadopago-sdk 2.11.0 ParseResponse: a 200 JSON-null body
+                // deserializes to a null list, then setting ApiResponse NREs (same as GET).
+                _logger.LogWarning(
+                    "Platform MP list-refunds returned a malformed null body (paymentIdLen={Len})",
+                    paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
+            }
+
+            // An empty 200 body deserializes to null and is not proof of zero (unlike a 200 `[]`).
             if (list is null)
-                return default;
+            {
+                _logger.LogWarning(
+                    "Platform MP list-refunds returned an empty body (paymentIdLen={Len})",
+                    paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                return ExistingRefundSum.Unknown("mp-list-refunds-empty-body");
+            }
 
             decimal total = 0m;
             string? latestId = null;
-            var any = false;
+            DateTime? latestDate = null;
+            long? latestNumericId = null;
+            var anyCounted = false;
             foreach (var r in list)
             {
-                any = true;
-                if (r.Amount is { } amt && amt > 0)
-                    total += amt;
-                latestId ??= r.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (r.Amount is null)
+                {
+                    // A missing amount would under-count the prior-refund total.
+                    _logger.LogWarning(
+                        "Platform MP list-refunds item missing amount (paymentIdLen={Len})",
+                        paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                    return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
+                }
+
+                if (!TryClassifyRefundStatus(r.Status, out var includeInSum))
+                {
+                    _logger.LogWarning(
+                        "Platform MP list-refunds item has an unknown or missing status (paymentIdLen={Len})",
+                        paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                    return ExistingRefundSum.Unknown("mp-list-refunds-unknown-status");
+                }
+
+                if (includeInSum)
+                {
+                    anyCounted = true;
+                    if (r.Amount.Value > 0)
+                        total += r.Amount.Value;
+                    ConsiderLatestRefund(r, ref latestId, ref latestDate, ref latestNumericId);
+                }
             }
 
-            return any ? new ExistingRefundSum(total, latestId) : default;
+            return anyCounted ? new ExistingRefundSum(total, latestId) : default;
         }
         catch (MercadoPagoApiException ex)
         {
@@ -898,6 +954,85 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         if (!string.IsNullOrWhiteSpace(resource.InitPoint))
             return resource.InitPoint;
         return resource.SandboxInitPoint;
+    }
+
+    /// <summary>
+    /// Count approved and in-flight refunds (pending / in_process / authorized).
+    /// Exclude rejected / cancelled. Any other or missing status is not classifiable.
+    /// Finance: please confirm these counted refund statuses.
+    /// </summary>
+    /// <returns><see langword="true"/> when the status is a known countable or excludable value.</returns>
+    private static bool TryClassifyRefundStatus(string? status, out bool includeInSum)
+    {
+        includeInSum = false;
+        if (string.IsNullOrWhiteSpace(status))
+            return false;
+
+        if (status.Equals("approved", StringComparison.OrdinalIgnoreCase)
+            || status.Equals("pending", StringComparison.OrdinalIgnoreCase)
+            || status.Equals("in_process", StringComparison.OrdinalIgnoreCase)
+            || status.Equals("authorized", StringComparison.OrdinalIgnoreCase))
+        {
+            includeInSum = true;
+            return true;
+        }
+
+        if (status.Equals("rejected", StringComparison.OrdinalIgnoreCase)
+            || status.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
+            || status.Equals("canceled", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void ConsiderLatestRefund(
+        PaymentRefund refund,
+        ref string? latestId,
+        ref DateTime? latestDate,
+        ref long? latestNumericId)
+    {
+        var idStr = refund.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (idStr is null)
+            return;
+
+        if (refund.DateCreated is { } created)
+        {
+            var better = latestDate is null
+                || created > latestDate
+                || (created == latestDate
+                    && refund.Id is long tied
+                    && (latestNumericId is null || tied > latestNumericId));
+            if (!better)
+                return;
+            latestDate = created;
+            latestNumericId = refund.Id;
+            latestId = idStr;
+            return;
+        }
+
+        // No date on this row: only used when no date-based pick exists; then max id wins.
+        if (latestDate is not null)
+            return;
+        if (refund.Id is long numeric && (latestNumericId is null || numeric > latestNumericId))
+        {
+            latestNumericId = numeric;
+            latestId = idStr;
+        }
+    }
+
+    private static string UpstreamRefundErrorCode(PlatformMercadoPagoUpstreamException ex)
+    {
+        if (ex.InnerException is OperationCanceledException)
+            return "mp-timeout";
+        if (ex.RateLimited)
+            return "mp-rate-limited";
+        if (ex.StatusCode is >= 500 and <= 599)
+            return "mp-server-error";
+        if (ex.StatusCode is int code)
+            return "mp-authorized-lookup-" + code;
+        return "mp-transport";
     }
 
     private static string ListRefundsUnknownErrorCode(MercadoPagoApiException ex)

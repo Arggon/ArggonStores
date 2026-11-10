@@ -36,6 +36,8 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public List<string> RefundIdempotencyKeys { get; } = new();
     /// <summary>When set, next RefundPaymentAsync returns this outcome (then cleared if FailNextRefunds countdown).</summary>
     public PlatformRefundOutcome NextRefundOutcome { get; set; } = PlatformRefundOutcome.Succeeded;
+    /// <summary>Per-payment refund outcome override (used when a sweep covers mixed results).</summary>
+    public Dictionary<string, PlatformRefundOutcome> RefundOutcomeByPaymentId { get; } = new(StringComparer.Ordinal);
     public int FailNextRefunds { get; set; }
     public string? NextRefundId { get; set; }
     /// <summary>Seeded prior refund totals by payment id (Finance N3 / Legal partial).</summary>
@@ -284,6 +286,10 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 outcome = NextRefundOutcome == PlatformRefundOutcome.Succeeded
                     ? PlatformRefundOutcome.Unknown
                     : NextRefundOutcome;
+            }
+            else if (RefundOutcomeByPaymentId.TryGetValue(paymentId, out var byPayment))
+            {
+                outcome = byPayment;
             }
             else
             {

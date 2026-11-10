@@ -221,6 +221,55 @@ public sealed class ArrepentimientoRefundTrackerTests
     }
 
     [Fact]
+    public async Task Sweep_UnknownOnOneCharge_ContinuesAndSettlesTheOther()
+    {
+        var storeId = Guid.NewGuid();
+        var subId = Guid.NewGuid();
+        var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
+        var chargeUnknown = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 15000m, "pay-unknown", now, refundPending: true);
+        var chargeOk = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 8000m, "pay-ok", now, refundPending: true);
+
+        var fakeMp = new FakePlatformMercadoPagoClient();
+        fakeMp.RefundOutcomeByPaymentId["pay-unknown"] = PlatformRefundOutcome.Unknown;
+        fakeMp.RefundOutcomeByPaymentId["pay-ok"] = PlatformRefundOutcome.Succeeded;
+
+        var attempts = new Mock<ISubscriptionChargeRefundAttemptRepository>(MockBehavior.Strict);
+        attempts.Setup(a => a.ListRefundPendingChargesAsync(It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid? after, int take, CancellationToken _) =>
+            {
+                var q = new[] { chargeUnknown, chargeOk }.Where(c => c.RefundPending).OrderBy(c => c.Id).AsEnumerable();
+                if (after is { } cursor)
+                    q = q.Where(c => c.Id.CompareTo(cursor) > 0);
+                return (IReadOnlyList<SubscriptionCharge>)q.Take(take).ToList();
+            });
+        var byCharge = new Dictionary<Guid, SubscriptionChargeRefundAttempt>();
+        attempts.Setup(a => a.FindByChargeIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => byCharge.GetValueOrDefault(id));
+        attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionChargeRefundAttempt, CancellationToken>((a, _) => byCharge[a.SubscriptionChargeId] = a)
+            .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
+        attempts.Setup(a => a.HasOtherRefundPendingAsync(subId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, Guid chargeId, CancellationToken _) =>
+                new[] { chargeUnknown, chargeOk }.Any(c => c.Id != chargeId && c.RefundPending));
+        attempts.Setup(a => a.ListOverdueAsync(It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionChargeRefundAttempt>());
+
+        var sut = CreateTracker(attempts.Object, fakeMp, Mock.Of<ISubscriptionConstanciaRepository>(),
+            Mock.Of<IConstanciaViewDelivery>(), new LegalConstanciaTemplateRenderer(), now, flagOn: true);
+        await sut.SweepAsync();
+
+        Assert.True(chargeUnknown.RefundPending);
+        Assert.False(chargeOk.RefundPending);
+        Assert.Equal(2, fakeMp.RefundPaymentCalls);
+        var unknownAttempt = byCharge[chargeUnknown.Id];
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, unknownAttempt.Status);
+        Assert.Equal(0, unknownAttempt.FailureCount);
+        Assert.Null(unknownAttempt.MpRefundId);
+        var okAttempt = byCharge[chargeOk.Id];
+        Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, okAttempt.Status);
+    }
+
+    [Fact]
     public async Task Sweep_PartialPriorRefund_Fails_KeepsPending()
     {
         var storeId = Guid.NewGuid();
