@@ -51,8 +51,12 @@
 #                                          prove nothing else changed, then deactivate <prev>. Re-run
 #                                          (Architect M1): entry already gone -> the checks that can
 #                                          still run are repeated, and <prev> is deactivated only
-#                                          with DROP_ENTRY_REVERIFIED=yes (per-run operator ack,
-#                                          refused under TF_BUILD). Prints a no-parallel-changes
+#                                          with DROP_ENTRY_REVERIFIED=<prev> plus run 1's kept
+#                                          before-state (DROP_ENTRY_BEFORE/_SHA, diffed in full;
+#                                          per-run operator inputs from a tty, refused under CI).
+#                                          Run 1 keeps that file (mode 600) before the PATCH in
+#                                          DROP_ENTRY_KEEP_DIR (default ~/drop-entry-keep, mode 700,
+#                                          outside any checkout). Prints a no-parallel-changes
 #                                          warning first (no If-Match between GET and PATCH).
 #
 # Never disables ingress (that would drop customDomains). Every failure prints the restore command.
@@ -240,16 +244,28 @@ case "$cmd" in
     [ "$new" != "$prev" ] || { echo "##vso[task.logissue type=error]new and previous revision are the same." >&2; exit 2; }
     nodeact="$prev was NOT deactivated and traffic is unchanged unless this message says the PATCH was sent."
     norerun="Do NOT re-run drop-entry blindly: check by hand (az containerapp ingress traffic show / hostname list -g $RG -n $APP) and decide the next step with the Architect."
-    # Architect M1: a re-run that finds the entry already gone deactivates only with an explicit,
-    # per-run operator ack. Read from this process's environment only; refused inside a pipeline
-    # (TF_BUILD), where variable-group and pipeline variables become environment variables.
+    # Architect M1 / H-a / P-1: a re-run that finds the entry already gone but <prev> still active
+    # deactivates only with a per-run operator ack bound to the revision (DROP_ENTRY_REVERIFIED=<prev>)
+    # plus run 1's kept before-state (DROP_ENTRY_BEFORE=<file>, DROP_ENTRY_BEFORE_SHA=<sha256>). All
+    # three are read from this process's environment only, refused under CI markers (TF_BUILD, CI,
+    # GITHUB_ACTIONS, AGENT_ID, BUILD_BUILDID, SYSTEM_TEAMFOUNDATIONCOLLECTIONURI) and need a tty.
+    # Security P3-D: refused under any CI/automation marker, and only from an interactive terminal
+    # (stdin is a tty). There is no override: the harness gives the helper a real pty (script(1)).
+    if [ -n "${DROP_ENTRY_REVERIFIED:-}${DROP_ENTRY_BEFORE:-}${DROP_ENTRY_BEFORE_SHA:-}" ]; then
+      for v in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do
+        [ -z "${!v:-}" ] || { echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED / DROP_ENTRY_BEFORE / DROP_ENTRY_BEFORE_SHA are per-run operator inputs for a manual drop-entry; refused because $v is set (CI or pipeline run, where variables could set them)." >&2; exit 2; }
+      done
+      [ -t 0 ] || { echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED / DROP_ENTRY_BEFORE / DROP_ENTRY_BEFORE_SHA need an interactive terminal (stdin is not a tty); an automated wrapper can't pass the ack." >&2; exit 2; }
+    fi
     reverified=0
     case "${DROP_ENTRY_REVERIFIED:-}" in
       "") ;;
-      yes) [ -z "${TF_BUILD:-}" ] || { echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED is a per-run operator ack for a manual drop-entry; it is refused in a pipeline run (TF_BUILD set), where variables could set it." >&2; exit 2; }
-           reverified=1 ;;
-      *) echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED must be exactly 'yes' or unset." >&2; exit 2 ;;
+      "$prev") reverified=1 ;;
+      *) echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED must be exactly the previous revision name ($prev) or unset; 'yes' or another revision is refused." >&2; exit 2 ;;
     esac
+    before_file="${DROP_ENTRY_BEFORE:-}"; before_sha="${DROP_ENTRY_BEFORE_SHA:-}"
+    [ -z "$before_sha" ] || [[ "$before_sha" =~ ^[0-9a-f]{64}$ ]] \
+      || { echo "##vso[task.logissue type=error]DROP_ENTRY_BEFORE_SHA must be the 64-hex sha256 drop-entry printed in run 1." >&2; exit 2; }
     nw="$(weight_of "$new")"; pw="$(weight_of "$prev")"
     [ "$nw" = 100 ] && [ "$pw" = 0 ] || err "Not touching $prev: the split is new $new=$nw%, previous $prev=$pw% (want 100/0). $nodeact"
     id="$("$AZ" containerapp show -g "$RG" -n "$APP" --query id -o tsv 2>/dev/null | tr -d '\r' || true)"
@@ -291,6 +307,23 @@ case "$cmd" in
     }
     doms='[.properties.configuration.ingress.customDomains // [] | .[] | {name, bindingType, certificateId}] | sort_by(.name)'
     proj="{secrets: ([.properties.configuration.secrets[]?.name] | sort), registries: ([.properties.configuration.registries[]? | {server, identity, passwordSecretRef}] | sort_by(.server)), activeRevisionsMode: .properties.configuration.activeRevisionsMode, customDomains: ($doms), containers: ([.properties.template.containers[]? | {name, image, env: ([.env[]? | {name, secretRef}] | sort_by(.name))}] | sort_by(.name)), latestRevisionName: .properties.latestRevisionName}"
+    # Architect P-1: run 1's before-state, secret-stripped: rest_of (configuration minus traffic, so
+    # the FULL ingress values, secrets by name; template; latestRevisionName), the traffic list minus
+    # <prev> (labels included), hostname bindings, active revisions. Never printed (the template has
+    # plain env values): only its path and sha256.
+    state_of() { # <prefix> <traffic: minus|all>
+      local tr
+      if [ "$2" = minus ]; then tr="$(traffic_minus "$1.app.json")"; else tr="$(jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json")"; fi
+      jq -n -S --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" --argjson rest "$(rest_of "$1.app.json")" --argjson traffic "$tr" \
+        --argjson hosts "$(cat "$tmp/$1.hosts")" --argjson active "$(jq -R . "$tmp/$1.active" | jq -s .)" \
+        '{schema: 1, prev: $p, new: $n, apiVersion: $v, rest_of: $rest, traffic: $traffic, hosts: $hosts, active: $active}'
+    }
+    diff_paths() { # <a.json> <b.json>: the differing leaf paths (names and indexes only, never values)
+      jq -n -r --slurpfile a "$1" --slurpfile b "$2" '$a[0] as $x | $b[0] as $y
+        | ([$x, $y] | map([paths((type != "object" and type != "array") or length == 0)]) | add | unique)
+        | map(. as $q | select(($x | try getpath($q) catch "<absent>") != ($y | try getpath($q) catch "<absent>")))
+        | map(map(tostring) | join(".")) | .[]' | tr -cd 'A-Za-z0-9._\n-' | head -n 40
+    }
     rest_is_100() { jq -e --arg p "$prev" '([.properties.configuration.ingress.traffic[]? | select(.revisionName != $p) | .weight // 0] | add // 0) == 100' "$tmp/$1" >/dev/null; }
     # Security P3-B: there is no If-Match/ETag between the GET and the PATCH.
     echo "WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App $APP may run while drop-entry runs (the GET and the PATCH use no If-Match/ETag; a parallel change could be overwritten)." >&2
@@ -300,7 +333,8 @@ case "$cmd" in
     if [ "$n" = 0 ]; then
       # Architect M1: the entry is already gone, so an earlier PATCH was applied, but this run did not
       # verify it (the PATCH may have errored or timed out after ARM applied it). Repeat every check
-      # that can still be done, then deactivate only with DROP_ENTRY_REVERIFIED=yes.
+      # that can still be done, then deactivate only with DROP_ENTRY_REVERIFIED=<prev> and run 1's kept
+      # before-state (DROP_ENTRY_BEFORE/_SHA), diffed in full (Architect P-1 / Security P3-C).
       rest_is_100 before.app.json || err "No traffic entry names $prev, but the remaining weights do not sum to 100. $norerun $nodeact"
       jq -e --arg n "$new" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $n)] | length == 1 and .[0].weight == 100' "$tmp/before.app.json" >/dev/null \
         || err "No traffic entry names $prev, but $new is not on exactly one entry at weight 100. $norerun $nodeact"
@@ -312,8 +346,8 @@ case "$cmd" in
         || err "Re-run: the configuration/template projection (secret names, registries, revision mode, customDomains, containers, latestRevisionName) differs between the GET at api-version $ACA_API_VERSION and az containerapp show (values not printed). $norerun $nodeact"
       jq -e --arg n "$new" '.properties.latestRevisionName == $n' "$tmp/before.app.json" >/dev/null \
         || err "Re-run: latestRevisionName is not $new (a revision was created since). $norerun $nodeact"
-      echo "Re-run: the traffic entry of $prev is already removed (an earlier PATCH was applied). Re-checked now: $prev gone, the rest sums to 100 with $new=100, ingress fields and customDomains match az containerapp show, hostname bindings = customDomains, configuration/template projection = az containerapp show, latestRevisionName = $new. The earlier PATCH's own before/after diff can NOT be repeated." >&2
-        else
+      echo "Re-run: the traffic entry of $prev is already removed (an earlier PATCH was applied). Re-checked now: $prev gone, the rest sums to 100 with $new=100, ingress fields and customDomains match az containerapp show, hostname bindings = customDomains, configuration/template projection = az containerapp show, latestRevisionName = $new. The earlier PATCH's own before/after diff can NOT be repeated here; run 1's kept before-state (DROP_ENTRY_BEFORE) is diffed below before any deactivate." >&2
+    else
       # Assert (Architect H3 / Security P3-2): exactly one entry names $prev, weight 0, no label; the
       # rest sum to 100. Anything else exits 1 before the PATCH.
       jq -e --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] as $e
@@ -323,6 +357,19 @@ case "$cmd" in
       # Architect H6: the pinned GET must carry every ingress field the CLI's `az containerapp show`
       # returns (non-empty), the same customDomains, and bindings = customDomains; else no PATCH.
       crosscheck before.app.json "PATCH not sent. $nodeact"
+      # Architect P-1: keep run 1's before-state outside the temp dir (mode 600 in a 700 dir), before
+      # the PATCH, so a re-run after an errored/timed-out PATCH can diff against it.
+      # Where run 1 keeps it: never the trap-cleaned temp dir, never a repo checkout by default.
+      keep_dir="${DROP_ENTRY_KEEP_DIR:-${HOME:-}/drop-entry-keep}"
+      [ "$keep_dir" != /drop-entry-keep ] || err "Set HOME or DROP_ENTRY_KEEP_DIR for the before-state file. PATCH not sent. $nodeact"
+      ( umask 077; mkdir -p "$keep_dir" ) && [ -d "$keep_dir" ] && [ ! -L "$keep_dir" ] && [ "$(stat -c %a "$keep_dir")" = 700 ] && [ "$(stat -c %u "$keep_dir")" = "$(id -u)" ] \
+        || err "The keep dir for the before-state ($keep_dir, DROP_ENTRY_KEEP_DIR) must be a directory you own with mode 700. PATCH not sent. $nodeact"
+      kept="$keep_dir/drop-entry-$prev-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
+      [ ! -e "$kept" ] || err "$kept already exists. PATCH not sent. $nodeact"
+      ( umask 077; state_of before minus > "$kept" ) && chmod 600 "$kept" \
+        || err "Could not write the before-state file $kept. PATCH not sent. $nodeact"
+      kept_sha="$(sha256sum "$kept" | cut -d' ' -f1)"
+      echo "Before-state kept (content not printed; keep this file and this output for the Architect): DROP_ENTRY_BEFORE=$kept DROP_ENTRY_BEFORE_SHA=$kept_sha" >&2
       # PATCH body: the ingress object of the SAME GET with only that one entry filtered out.
       jq --arg p "$prev" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' "$tmp/before.app.json" > "$tmp/patch.json"
       echo "Removing the traffic entry of $prev (weight 0) with az rest PATCH at api-version $ACA_API_VERSION" >&2
@@ -342,8 +389,22 @@ case "$cmd" in
       echo "PATCH verified: only the traffic entry of $prev was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)" >&2
     fi
     if grep -qxF -- "$prev" "$tmp/before.active"; then
-      if [ "$n" = 0 ] && [ "$reverified" != 1 ]; then
-        err "Refusing to deactivate $prev on a re-run: this run did not send or verify the PATCH. Check by hand that only the traffic entry of $prev changed (customDomains, secrets by name, registries, template, bindings), decide with the Architect, then re-run with DROP_ENTRY_REVERIFIED=yes set for that one run (never in a variable group or pipeline). $prev was NOT deactivated."
+      if [ "$n" = 0 ]; then
+        # Reviewer nit (5847913507): name the out-of-band baselines, not just the live show (which
+        # would also be empty if the PATCH had dropped a binding).
+        refuse_rerun() { err "Refusing to deactivate $prev on a re-run: $*. $prev was NOT deactivated. Check by hand against baselines from BEFORE the PATCH, not only the live az containerapp show: (1) run 1's kept before-state file ${before_file:-(the DROP_ENTRY_BEFORE=<path> run 1 printed, under ${DROP_ENTRY_KEEP_DIR:-~/drop-entry-keep})} and its sha256; (2) the hold / Day C 'az containerapp hostname list -g $RG -n $APP' output in that run's log (prod: api.arggonstores.com) vs the hostname list now. Keep run 1's output and its before-state file, attach both when asking the Architect, record the decision, then re-run with DROP_ENTRY_REVERIFIED=$prev DROP_ENTRY_BEFORE=<run 1 file> DROP_ENTRY_BEFORE_SHA=<run 1 sha256> set for that one run only (never in a variable group, pipeline or file)."; }
+        [ "$reverified" = 1 ] || refuse_rerun "this run did not send or verify the PATCH (no DROP_ENTRY_REVERIFIED=$prev)"
+        [ -n "$before_file" ] && [ -n "$before_sha" ] || refuse_rerun "DROP_ENTRY_BEFORE and DROP_ENTRY_BEFORE_SHA (run 1's kept before-state) are both required"
+        [ -f "$before_file" ] && [ ! -L "$before_file" ] && [ -r "$before_file" ] || refuse_rerun "DROP_ENTRY_BEFORE is not a readable regular file"
+        [ "$(stat -c %a "$before_file")" = 600 ] && [ "$(stat -c %u "$before_file")" = "$(id -u)" ] || refuse_rerun "DROP_ENTRY_BEFORE must be mode 600 and owned by you"
+        [ "$(sha256sum "$before_file" | cut -d' ' -f1)" = "$before_sha" ] || refuse_rerun "the sha256 of DROP_ENTRY_BEFORE does not match DROP_ENTRY_BEFORE_SHA (file changed or wrong file)"
+        jq -e --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" '.schema == 1 and .prev == $p and .new == $n and .apiVersion == $v' "$before_file" >/dev/null 2>&1 \
+          || refuse_rerun "DROP_ENTRY_BEFORE is not a drop-entry before-state for $prev / $new at api-version $ACA_API_VERSION"
+        state_of before all > "$tmp/now.state"
+        jq -S 'del(.schema, .prev, .new, .apiVersion)' "$before_file" > "$tmp/kept.state"; jq -S 'del(.schema, .prev, .new, .apiVersion)' "$tmp/now.state" > "$tmp/now2.state"
+        changed="$(diff_paths "$tmp/kept.state" "$tmp/now2.state" | tr '\n' ' ')"
+        [ -z "$changed" ] || err "STOP: the app differs from run 1's before-state in (field names only, values not printed): $changed. $prev was NOT deactivated. $norerun"
+        echo "Re-run: run 1's before-state verified (sha256 ok); configuration incl. full ingress values, template, latestRevisionName, traffic with labels, hostname bindings and active revisions unchanged apart from the removed entry. Ack DROP_ENTRY_REVERIFIED=$prev." >&2
       fi
       "$AZ" containerapp revision deactivate -g "$RG" -n "$APP" --revision "$prev" -o none \
         || err "Could not deactivate $prev after removing its traffic entry; run: az containerapp revision deactivate -g $RG -n $APP --revision $prev"

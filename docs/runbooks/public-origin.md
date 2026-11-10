@@ -458,11 +458,35 @@ or as the first Day C observations, and fix the code before any cutover if eithe
      ingress-field and `customDomains` checks against `az containerapp show`, hostname bindings =
      customDomains, the configuration/template projection (secret names, registries, revision mode,
      containers and env by name/secretRef) against `az containerapp show`, and `latestRevisionName`
-     = `<new>`. If `<prev>` is still active it then **refuses to deactivate** (exit 1) unless the
-     run sets `DROP_ENTRY_REVERIFIED=yes`. That is a per-run operator ack on the command line
-     only, given after checking by hand and deciding with the Architect. It is never set in the
-     variable group, a pipeline variable, a profile or a file, and the helper refuses it under
-     `TF_BUILD`. If `<prev>` is already inactive, the re-run does nothing.
+     = `<new>`. Those live checks can't see a value that changed in both the GET and `show`, so
+     if `<prev>` is still active it then **refuses to deactivate** (exit 1) unless the run sets
+     `DROP_ENTRY_REVERIFIED=<prev>` (the exact previous revision name; `yes` or another revision
+     is refused) **and** `DROP_ENTRY_BEFORE` / `DROP_ENTRY_BEFORE_SHA` from run 1.
+   - **Kept before-state (Architect P-1, Security P3-C):** before the PATCH, run 1 writes its
+     secret-stripped before-state (all of `properties.configuration` except `ingress.traffic`,
+     so the full ingress values; `properties.template`; `latestRevisionName`; the traffic list
+     minus `<prev>` with labels; hostname bindings; active revisions) to a file, mode 600, in
+     `DROP_ENTRY_KEEP_DIR` (default `~/drop-entry-keep`, mode 700, never the trap-cleaned temp
+     dir). It prints only `DROP_ENTRY_BEFORE=<path> DROP_ENTRY_BEFORE_SHA=<sha256>`, never the
+     content. On the acked re-run the helper fails closed if either is missing, the file is not
+     a regular readable file, is not mode 600 or not yours, or the sha256 differs. It then diffs
+     the app now against the file; any difference apart from the removed entry is `STOP`, exit 1,
+     with field names only, never values.
+   - **Check by hand against baselines from before the PATCH (Reviewer 5847913507),** not only
+     the live `az containerapp show` (it would also be empty if the PATCH had dropped a binding):
+     run 1's kept before-state file and its sha256, and the hold / Day C `az containerapp
+     hostname list` output in that run's log (prod: `api.arggonstores.com`) against the hostname
+     list now. The refuse message names both.
+   - **Decision order (Architect P-1):** keep run 1's output and the kept file. Attach both when
+     asking for the Architect's decision, and record the decision before the acked run. Dev
+     first (rehearsal step 7d); the prod run needs Gonzalo's OK.
+   - **Per-run, interactive only (Architect H-a, Security P3-D):** the ack and the two BEFORE
+     variables go on the command line of that one run, from an interactive terminal. They are
+     never set in the variable group, a pipeline variable, a profile or a file. The helper refuses
+     them when `TF_BUILD`, `CI`, `GITHUB_ACTIONS`, `AGENT_ID`, `BUILD_BUILDID` or
+     `SYSTEM_TEAMFOUNDATIONCOLLECTIONURI` is set, or when stdin is not a tty; there is no
+     override (the test harness uses a real pseudo-terminal). If `<prev>` is already inactive,
+     the re-run does nothing.
 
    Run the fallback on dev first; on prod it needs Gonzalo's OK like any manual ingress change.
 
