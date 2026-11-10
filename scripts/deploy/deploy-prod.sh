@@ -32,8 +32,35 @@ host="$(az staticwebapp show -n arggonstores-pos -g "$RG" --query defaultHostnam
 [ -n "$host" ] || { echo "SWA origin not found" >&2; exit 1; }
 # No trailing slash: browsers send Origin without one, and ASP.NET Core CORS
 # compares origins exactly.
-POS_ORIGIN="https://${host}"
+SWA_ORIGIN="https://${host}"
+echo "SWA_ORIGIN=$SWA_ORIGIN"
+
+# Public origin (arggonstores.com custom domain, docs/runbooks/public-origin.md). Optional
+# PUBLIC_ORIGIN (non-secret, variable group arggonstores-prod; e.g. https://arggonstores.com).
+# Unset, empty, or ADO's unexpanded "$(PUBLIC_ORIGIN)" = unchanged behavior: the SWA default
+# origin is the public origin. When set, it becomes POS_ORIGIN (Parameters__pos_origin), which
+# the AppHost wires into Cors__AllowedOrigins__0, PosSettings__StorefrontBaseUrl (MercadoPago
+# back_urls) and the MercadoPago OAuth success/failure return page; the SWA default origin
+# stays allowed as an additional CORS origin during the transition. The storefront smoke
+# below always checks the SWA default host (it doesn't depend on custom-domain DNS).
+POS_ORIGIN="$SWA_ORIGIN"
+CORS_ADDITIONAL_ORIGINS=""
+case "${PUBLIC_ORIGIN:-}" in
+  ""|'$(PUBLIC_ORIGIN)')
+    echo "PUBLIC_ORIGIN not set: public origin is the SWA default origin" ;;
+  *)
+    public_origin="$(printf '%s' "${PUBLIC_ORIGIN%/}" | tr '[:upper:]' '[:lower:]')"
+    if ! [[ "$public_origin" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$ ]]; then
+      echo "##vso[task.logissue type=error]PUBLIC_ORIGIN must be an https origin with no path, query or trailing slash (e.g. https://arggonstores.com), got: ${PUBLIC_ORIGIN}" >&2
+      exit 1
+    fi
+    if [ "$public_origin" != "$SWA_ORIGIN" ]; then
+      POS_ORIGIN="$public_origin"
+      CORS_ADDITIONAL_ORIGINS="$SWA_ORIGIN"
+    fi ;;
+esac
 echo "POS_ORIGIN=$POS_ORIGIN"
+[ -z "$CORS_ADDITIONAL_ORIGINS" ] || echo "Additional CORS origins: $CORS_ADDITIONAL_ORIGINS"
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
@@ -120,13 +147,17 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # Transition CORS origins (PUBLIC_ORIGIN above): dashed key, read by the AppHost presence
+  # guard (Parameters:cors-additional-origins). Not passed at all when PUBLIC_ORIGIN is unset.
+  cors_param=()
+  [ -z "$CORS_ADDITIONAL_ORIGINS" ] || cors_param=("Parameters__cors-additional-origins=$CORS_ADDITIONAL_ORIGINS")
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" \
+    "${tax_param[@]}" "${cors_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 
@@ -146,9 +177,13 @@ echo "== Verify the new api revision is active and healthy"
 scripts/deploy/post-deploy-smoke.sh revision
 
 echo "== Verify CORS preflight"
-headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
-printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+# Every allowed origin: the public origin and, during the transition, the SWA default origin.
+for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
+  echo "Preflight from $cors_origin"
+  headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
+  printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+  printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+done
 
 echo "== Provision admin account"
 body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{name:"Tienda Principal",address:"Av. Principal 1",subdomain:"principal",ownerUsername:$u,ownerPassword:$p}')"
@@ -203,7 +238,7 @@ token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "prop
 swa deploy bin/publish/pos/wwwroot --env production --deployment-token "$token"
 
 echo "== Smoke test storefront over HTTPS"
-swa_host="${POS_ORIGIN%/}"; expected="https://${API_FQDN}/"
+swa_host="${SWA_ORIGIN%/}"; expected="https://${API_FQDN}/"
 for _ in $(seq 1 18); do
   if [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" 2>/dev/null | jq -r . 2>/dev/null)" = "{}" ] \
      && [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" 2>/dev/null | jq -r .ApiBaseUrl 2>/dev/null)" = "$expected" ]; then break; fi
