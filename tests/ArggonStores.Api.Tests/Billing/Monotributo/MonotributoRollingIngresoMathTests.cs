@@ -1,37 +1,9 @@
 using ArggonStores.Application.Billing.Monotributo;
-using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Monotributo;
 
 public sealed class MonotributoRollingIngresoMathTests
 {
-    private static readonly DateOnly From = new(2025, 11, 9);
-    private static readonly DateOnly To = new(2026, 11, 9);
-
-    [Theory]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Authorized, "123", true)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.PendingManual, "123", false)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Requesting, "123", false)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Rejected, "123", false)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Failed, "123", false)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Unknown, "123", false)]
-    [InlineData(PlatformSubscriptionInvoiceStatus.Authorized, null, false)]
-    public void Include_StatusAndCae_Gates(PlatformSubscriptionInvoiceStatus status, string? cae, bool expected)
-    {
-        Assert.Equal(
-            expected,
-            MonotributoRollingIngresoMath.IncludeAuthorizedDocument(status, cae, To, From, To));
-    }
-
-    [Fact]
-    public void Include_WindowEdges_Inclusive()
-    {
-        Assert.True(MonotributoRollingIngresoMath.IncludeAuthorizedDocument(
-            PlatformSubscriptionInvoiceStatus.Authorized, "1", From, From, To));
-        Assert.False(MonotributoRollingIngresoMath.IncludeAuthorizedDocument(
-            PlatformSubscriptionInvoiceStatus.Authorized, "1", From.AddDays(-1), From, To));
-    }
-
     [Fact]
     public void Net_SubtractsNc_AndFloorsAtZero()
     {
@@ -39,24 +11,41 @@ public sealed class MonotributoRollingIngresoMathTests
         Assert.Equal(0m, MonotributoRollingIngresoMath.NetIngresoBrutoArs(1_000m, 3_000m));
     }
 
-    [Theory]
-    [InlineData("2026-01-15", "2026-01-20", 1)]
-    [InlineData("2026-01-15", "2026-06-15", 5)]
-    [InlineData("2025-11-09", "2026-11-09", 12)]
-    [InlineData("2025-10-09", "2026-11-09", 13)]
-    public void CountMonthsOfHistory_Edges(string first, string eval, int expected)
+    [Fact]
+    public void CountMonthsOfHistory_SameDay_ClampsToOne()
     {
-        Assert.Equal(
-            expected,
-            MonotributoRollingIngresoMath.CountMonthsOfHistory(DateOnly.Parse(first), DateOnly.Parse(eval)));
+        var d = new DateOnly(2026, 1, 15);
+        Assert.Equal(1m, MonotributoRollingIngresoMath.CountMonthsOfHistory(d, d));
     }
 
-    [Theory]
-    [InlineData(1_000_000, 1, 12_000_000)]
-    [InlineData(5_000_000, 5, 12_000_000)]
-    [InlineData(12_000_000, 12, 12_000_000)]
-    public void Annualize_ScalesByMonths(decimal rolling, int months, decimal expected)
+    [Fact]
+    public void CountMonthsOfHistory_UsesExactFraction_NotWholeMonthFloor()
     {
-        Assert.Equal(expected, MonotributoRollingIngresoMath.Annualize(rolling, months));
+        // 5 calendar months by old floor (Jan 15 → Jun 15) but exact days = 151
+        // 151 / (365.25/12) ≈ 4.9637 — must NOT floor to 5.
+        var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(
+            new DateOnly(2026, 1, 15), new DateOnly(2026, 6, 15));
+        Assert.True(months < 5m, $"expected exact fraction < 5, got {months}");
+        Assert.True(months > 4.9m, $"expected ~4.96, got {months}");
+        Assert.Equal(
+            decimal.Round(151m / MonotributoDefaults.MeanMonthDays, 6, MidpointRounding.AwayFromZero),
+            decimal.Round(months, 6, MidpointRounding.AwayFromZero));
+    }
+
+    [Fact]
+    public void Annualize_UsesExactMonthsAsDivisor()
+    {
+        var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(
+            new DateOnly(2026, 1, 15), new DateOnly(2026, 6, 15));
+        var annualized = MonotributoRollingIngresoMath.Annualize(5_000_000m, months);
+        // With floor=5 → 12_000_000; exact fraction yields slightly higher pace.
+        Assert.True(annualized > 12_000_000m, $"exact fraction should inflate less conservatively than floor; got {annualized}");
+    }
+
+    [Fact]
+    public void Annualize_WholeNumbersStillScale()
+    {
+        Assert.Equal(12_000_000m, MonotributoRollingIngresoMath.Annualize(1_000_000m, 1m));
+        Assert.Equal(12_000_000m, MonotributoRollingIngresoMath.Annualize(12_000_000m, 12m));
     }
 }

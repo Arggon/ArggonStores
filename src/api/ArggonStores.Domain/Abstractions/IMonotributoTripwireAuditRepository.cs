@@ -5,6 +5,14 @@ namespace ArggonStores.Domain.Abstractions;
 /// <summary>#974 monotributo tripwire — append-only audit persistence.</summary>
 public interface IMonotributoTripwireAuditRepository
 {
+    /// <summary>
+    /// Latest recorded alert level for <paramref name="track"/> (any ART day), or null if none.
+    /// Used for alert-on-crossing (Finance: notify only when the level changes).
+    /// </summary>
+    Task<string?> GetLatestLevelForTrackAsync(
+        string track,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistsAsync(
         DateOnly evaluationDateArt,
         string track,

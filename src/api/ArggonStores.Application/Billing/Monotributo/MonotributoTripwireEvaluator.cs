@@ -28,21 +28,21 @@ public readonly record struct MonotributoTripwireEvaluation(
     DateOnly WindowToArt,
     bool IsProjection,
     bool IsAnnualized,
-    int? MonthsOfHistory);
+    decimal? MonthsOfHistory);
 
 /// <summary>
 /// Pure threshold math for the #974 monotributo tripwire (two independent tracks: A + K).
 /// </summary>
 public static class MonotributoTripwireEvaluator
 {
-    public const decimal DefaultWatchRatio = 0.70m;
-    public const decimal DefaultUrgentRatio = 0.85m;
+    public const decimal DefaultWatchRatio = MonotributoDefaults.WatchRatio;
+    public const decimal DefaultUrgentRatio = MonotributoDefaults.UrgentRatio;
 
     /// <summary>Default recategorization-track cap (categoría A tope, ARCA desde 1/08/2026).</summary>
-    public const decimal DefaultRecategorizationCapArs = 12_009_410.45m;
+    public const decimal DefaultRecategorizationCapArs = MonotributoDefaults.RecategorizationCapArs;
 
     /// <summary>Default regime-exit-track cap (categoría K tope, ARCA desde 1/08/2026).</summary>
-    public const decimal DefaultRegimeExitCapArs = 126_610_838.75m;
+    public const decimal DefaultRegimeExitCapArs = MonotributoDefaults.RegimeExitCapArs;
 
     public static MonotributoTripwireLevel Classify(
         decimal metricValueArs,
@@ -79,7 +79,7 @@ public static class MonotributoTripwireEvaluator
         MonotributoCapThresholds cap,
         bool isProjection = false,
         bool isAnnualized = false,
-        int? monthsOfHistory = null)
+        decimal? monthsOfHistory = null)
     {
         var level = Classify(metricValueArs, cap.CapArs, cap.WatchRatio, cap.UrgentRatio);
         var value = decimal.Round(metricValueArs, 2, MidpointRounding.AwayFromZero);

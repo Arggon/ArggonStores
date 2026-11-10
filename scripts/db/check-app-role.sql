@@ -155,6 +155,8 @@ BEGIN
                          ('PlatformSubscriptionCreditNotes', 'TRUNCATE'),
                          ('PlatformSubscriptionInvoiceAttempts', 'TRUNCATE'),
                          ('PlatformSubscriptionCreditNoteAttempts', 'TRUNCATE'),
+                         ('MonotributoTripwireAudits', 'UPDATE'), ('MonotributoTripwireAudits', 'DELETE'),
+                         ('MonotributoTripwireAudits', 'TRUNCATE'),
                          ('OperationalPurgeAuthorizations', 'INSERT'),
                          ('OperationalPurgeAuthorizations', 'DELETE'),
                          ('StoreOperationalPurgeStates', 'DELETE'),

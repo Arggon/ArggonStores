@@ -1,3 +1,4 @@
+using ArggonStores.Application.Billing.Monotributo;
 using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Application.Billing;
@@ -227,25 +228,25 @@ public sealed class BillingOptions
     /// Recategorization-track cap ARS (Billing:MonotributoCapArs). Configurable; default
     /// categoría A = 12.009.410,45 (Finance 2026-11-09). No auto-scrape.
     /// </summary>
-    public decimal MonotributoCapArs { get; set; } = 12_009_410.45m;
+    public decimal MonotributoCapArs { get; set; } = MonotributoDefaults.RecategorizationCapArs;
 
     /// <summary>Recategorization-track label. Default <c>A 2026-08</c>.</summary>
-    public string MonotributoCapLabel { get; set; } = "A 2026-08";
+    public string MonotributoCapLabel { get; set; } = MonotributoDefaults.RecategorizationCapLabel;
 
     /// <summary>
     /// Regime-exit-track cap ARS (Billing:MonotributoExitCapArs). Configurable; default
     /// categoría K = 126.610.838,75. Set ≤ 0 to disable the exit track.
     /// </summary>
-    public decimal MonotributoExitCapArs { get; set; } = 126_610_838.75m;
+    public decimal MonotributoExitCapArs { get; set; } = MonotributoDefaults.RegimeExitCapArs;
 
     /// <summary>Regime-exit-track label. Default <c>K 2026-08</c>.</summary>
-    public string MonotributoExitCapLabel { get; set; } = "K 2026-08";
+    public string MonotributoExitCapLabel { get; set; } = MonotributoDefaults.RegimeExitCapLabel;
 
     /// <summary>Watch threshold as a fraction of each track cap (default 0.70).</summary>
-    public decimal MonotributoWatchRatio { get; set; } = 0.70m;
+    public decimal MonotributoWatchRatio { get; set; } = MonotributoDefaults.WatchRatio;
 
     /// <summary>Urgent threshold as a fraction of each track cap (default 0.85).</summary>
-    public decimal MonotributoUrgentRatio { get; set; } = 0.85m;
+    public decimal MonotributoUrgentRatio { get; set; } = MonotributoDefaults.UrgentRatio;
 
     /// <summary>
     /// When true (default), emit soft FYI when paying MRR×12 trips the same thresholds.
@@ -264,4 +265,11 @@ public sealed class BillingOptions
     /// N/A and never block issuance.
     /// </summary>
     public bool MonotributoUnitPriceCheckEnabled { get; set; }
+
+    /// <summary>
+    /// Monotributo issuer CUIT (Billing:MonotributoIssuerCuit). When non-empty, rolling sums
+    /// only include Production invoices/NCs whose IssuerId matches an active Production
+    /// PlatformFiscalIssuer with this CUIT (homologación and other CUITs excluded).
+    /// </summary>
+    public string MonotributoIssuerCuit { get; set; } = string.Empty;
 }

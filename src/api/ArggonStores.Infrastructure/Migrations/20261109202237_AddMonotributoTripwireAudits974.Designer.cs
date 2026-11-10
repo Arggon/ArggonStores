@@ -1048,8 +1048,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal>("MetricValueArs")
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<int?>("MonthsOfHistory")
-                        .HasColumnType("integer");
+                    b.Property<decimal?>("MonthsOfHistory")
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<decimal>("Ratio")
                         .HasColumnType("numeric(18,6)");
@@ -1074,7 +1074,16 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UQ_MonotributoTripwireAudits_Day_Track_Level");
 
-                    b.ToTable("MonotributoTripwireAudits", (string)null);
+                    b.ToTable("MonotributoTripwireAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('watch','urgent','breach')");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_CapArs", "\"CapArs\" > 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MetricValueArs", "\"MetricValueArs\" >= 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Window", "\"WindowFromArt\" <= \"WindowToArt\"");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MonthsOfHistory", "\"MonthsOfHistory\" IS NULL OR \"MonthsOfHistory\" >= 1");
+                        });
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeAuthorization", b =>

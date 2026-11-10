@@ -15,6 +15,19 @@ public sealed class MonotributoTripwireAuditRepository : IMonotributoTripwireAud
         _db = db;
     }
 
+    public async Task<string?> GetLatestLevelForTrackAsync(
+        string track,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.MonotributoTripwireAudits
+            .AsNoTracking()
+            .Where(a => a.Track == track)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .Select(a => a.Level)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public Task<bool> ExistsAsync(
         DateOnly evaluationDateArt,
         string track,

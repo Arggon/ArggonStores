@@ -68,7 +68,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
         if (snapshot.FirstAuthorizedCbteFchArt is { } firstArt)
         {
             var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(firstArt, evaluationArt);
-            if (months < 12)
+            if (months < 12m)
             {
                 var annualized = MonotributoRollingIngresoMath.Annualize(
                     snapshot.RollingIngresoBrutoArs, months);
@@ -115,7 +115,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
     {
         yield return new MonotributoCapThresholds(
             _billing.MonotributoCapArs,
-            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? "A 2026-08" : _billing.MonotributoCapLabel.Trim(),
+            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? MonotributoDefaults.RecategorizationCapLabel : _billing.MonotributoCapLabel.Trim(),
             MonotributoTripwireAudit.Tracks.Recategorization,
             _billing.MonotributoWatchRatio,
             _billing.MonotributoUrgentRatio);
@@ -125,7 +125,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
             yield return new MonotributoCapThresholds(
                 _billing.MonotributoExitCapArs,
                 string.IsNullOrWhiteSpace(_billing.MonotributoExitCapLabel)
-                    ? "K 2026-08"
+                    ? MonotributoDefaults.RegimeExitCapLabel
                     : _billing.MonotributoExitCapLabel.Trim(),
                 MonotributoTripwireAudit.Tracks.RegimeExit,
                 _billing.MonotributoWatchRatio,
@@ -137,7 +137,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
     {
         yield return new MonotributoCapThresholds(
             _billing.MonotributoCapArs,
-            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? "A 2026-08" : _billing.MonotributoCapLabel.Trim(),
+            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? MonotributoDefaults.RecategorizationCapLabel : _billing.MonotributoCapLabel.Trim(),
             MonotributoTripwireAudit.Tracks.AnnualizedRecategorization,
             _billing.MonotributoWatchRatio,
             _billing.MonotributoUrgentRatio);
@@ -147,7 +147,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
             yield return new MonotributoCapThresholds(
                 _billing.MonotributoExitCapArs,
                 string.IsNullOrWhiteSpace(_billing.MonotributoExitCapLabel)
-                    ? "K 2026-08"
+                    ? MonotributoDefaults.RegimeExitCapLabel
                     : _billing.MonotributoExitCapLabel.Trim(),
                 MonotributoTripwireAudit.Tracks.AnnualizedRegimeExit,
                 _billing.MonotributoWatchRatio,
@@ -159,7 +159,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
     {
         yield return new MonotributoCapThresholds(
             _billing.MonotributoCapArs,
-            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? "A 2026-08" : _billing.MonotributoCapLabel.Trim(),
+            string.IsNullOrWhiteSpace(_billing.MonotributoCapLabel) ? MonotributoDefaults.RecategorizationCapLabel : _billing.MonotributoCapLabel.Trim(),
             MonotributoTripwireAudit.Tracks.ProjectionRecategorization,
             _billing.MonotributoWatchRatio,
             _billing.MonotributoUrgentRatio);
@@ -169,7 +169,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
             yield return new MonotributoCapThresholds(
                 _billing.MonotributoExitCapArs,
                 string.IsNullOrWhiteSpace(_billing.MonotributoExitCapLabel)
-                    ? "K 2026-08"
+                    ? MonotributoDefaults.RegimeExitCapLabel
                     : _billing.MonotributoExitCapLabel.Trim(),
                 MonotributoTripwireAudit.Tracks.ProjectionRegimeExit,
                 _billing.MonotributoWatchRatio,
@@ -187,6 +187,13 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
             return 0;
 
         var levelKey = MonotributoTripwireEvaluator.ToLevelKey(evaluation.Level);
+        // Finance: alert on crossing only — skip while the track stays at the same level.
+        var latest = await _audits
+            .GetLatestLevelForTrackAsync(evaluation.Track, cancellationToken)
+            .ConfigureAwait(false);
+        if (string.Equals(latest, levelKey, StringComparison.Ordinal))
+            return 0;
+
         if (await _audits.ExistsAsync(evaluationArt, evaluation.Track, levelKey, cancellationToken)
                 .ConfigureAwait(false))
             return 0;

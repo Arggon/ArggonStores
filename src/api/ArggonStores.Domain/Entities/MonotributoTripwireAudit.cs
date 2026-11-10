@@ -32,7 +32,7 @@ public sealed class MonotributoTripwireAudit
     public DateOnly WindowToArt { get; private set; }
     public bool IsProjection { get; private set; }
     public bool IsAnnualized { get; private set; }
-    public int? MonthsOfHistory { get; private set; }
+    public decimal? MonthsOfHistory { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
     public static class Tracks
@@ -65,7 +65,7 @@ public sealed class MonotributoTripwireAudit
         DateTime createdAtUtc,
         bool isProjection = false,
         bool isAnnualized = false,
-        int? monthsOfHistory = null,
+        decimal? monthsOfHistory = null,
         Guid? id = null)
     {
         if (string.IsNullOrWhiteSpace(track))
@@ -82,7 +82,7 @@ public sealed class MonotributoTripwireAudit
             throw new DomainValidationException("Ratio cannot be negative.");
         if (windowFromArt > windowToArt)
             throw new DomainValidationException("WindowFromArt cannot be after WindowToArt.");
-        if (monthsOfHistory is { } m && m < 1)
+        if (monthsOfHistory is { } m && m < 1m)
             throw new DomainValidationException("MonthsOfHistory must be ≥ 1 when set.");
 
         return new MonotributoTripwireAudit
@@ -99,7 +99,9 @@ public sealed class MonotributoTripwireAudit
             WindowToArt = windowToArt,
             IsProjection = isProjection,
             IsAnnualized = isAnnualized,
-            MonthsOfHistory = monthsOfHistory,
+            MonthsOfHistory = monthsOfHistory is { } mh
+                ? decimal.Round(mh, 6, MidpointRounding.AwayFromZero)
+                : null,
             CreatedAtUtc = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc),
         };
     }

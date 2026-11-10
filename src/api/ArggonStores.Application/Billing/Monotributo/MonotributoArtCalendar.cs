@@ -2,11 +2,11 @@ namespace ArggonStores.Application.Billing.Monotributo;
 
 /// <summary>
 /// ART calendar helpers for the #974 monotributo tripwire
-/// (America/Argentina/Buenos_Aires — same IANA id as <c>SubscriptionConstancia.ArtTimeZoneId</c>).
+/// (<see cref="MonotributoDefaults.ArtTimeZoneId"/>).
 /// </summary>
 public static class MonotributoArtCalendar
 {
-    public const string ArtTimeZoneId = "America/Argentina/Buenos_Aires";
+    public const string ArtTimeZoneId = MonotributoDefaults.ArtTimeZoneId;
 
     public static DateOnly TodayArt(DateTime utcNow)
     {
@@ -17,11 +17,13 @@ public static class MonotributoArtCalendar
 
     /// <summary>
     /// Rolling 12 calendar months ending on <paramref name="evaluationArt"/> inclusive:
-    /// <c>[evaluationArt.AddMonths(-12), evaluationArt]</c> (Finance docs/billing/monotributo-tripwire.md §3.3).
+    /// <c>[evaluationArt.AddMonths(-12).AddDays(1), evaluationArt]</c>.
+    /// The +1 day avoids counting 13 same-day-of-month invoices on the anniversary
+    /// (Finance + Reviewer + Data on #1255).
     /// </summary>
     public static (DateOnly FromInclusive, DateOnly ToInclusive) Rolling12MonthWindow(DateOnly evaluationArt)
     {
-        var from = evaluationArt.AddMonths(-12);
+        var from = evaluationArt.AddMonths(-12).AddDays(1);
         return (from, evaluationArt);
     }
 }

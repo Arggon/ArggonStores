@@ -8,6 +8,8 @@ namespace ArggonStores.Infrastructure.Migrations
     /// <summary>
     /// #974 monotributo tripwire: append-only audit table (track × level × ART day).
     /// Expand-only, reversible Down, lock_timeout 5s. Grants INSERT+SELECT only.
+    /// CHECK constraints mirror MonotributoTripwireAudit.Create; MonthsOfHistory is
+    /// numeric(18,6) for exact-fraction months (Finance #1255; min ≥ 1 when set).
     /// </summary>
     public partial class AddMonotributoTripwireAudits974 : Migration
     {
@@ -32,12 +34,33 @@ namespace ArggonStores.Infrastructure.Migrations
                     WindowToArt = table.Column<DateOnly>(type: "date", nullable: false),
                     IsProjection = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                     IsAnnualized = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
-                    MonthsOfHistory = table.Column<int>(type: "integer", nullable: true),
+                    MonthsOfHistory = table.Column<decimal>(type: "numeric(18,6)", nullable: true),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_MonotributoTripwireAudits", x => x.Id);
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_Track",
+                        "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_Level",
+                        "\"Level\" IN ('watch','urgent','breach')");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_CapArs",
+                        "\"CapArs\" > 0");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_MetricValueArs",
+                        "\"MetricValueArs\" >= 0");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_Ratio",
+                        "\"Ratio\" >= 0");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_Window",
+                        "\"WindowFromArt\" <= \"WindowToArt\"");
+                    table.CheckConstraint(
+                        "CK_MonotributoTripwireAudits_MonthsOfHistory",
+                        "\"MonthsOfHistory\" IS NULL OR \"MonthsOfHistory\" >= 1");
                 });
 
             migrationBuilder.CreateIndex(
@@ -56,7 +79,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 CREATE OR REPLACE FUNCTION public."MonotributoTripwireAudits_guard"()
                 RETURNS trigger
                 LANGUAGE plpgsql
-                SET search_path = public, pg_temp
+                SET search_path = pg_catalog, public, pg_temp
                 AS $$
                 BEGIN
                     IF TG_OP = 'INSERT' THEN

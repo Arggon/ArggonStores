@@ -1,29 +1,12 @@
-using ArggonStores.Domain.Enums;
-
 namespace ArggonStores.Application.Billing.Monotributo;
 
 /// <summary>
-/// Pure inclusion / netting / annualization rules for the #974 rolling ingresos-brutos metric.
-/// Keep in sync with <c>MonotributoRollingIngresoQuery</c>.
+/// Pure netting / annualization rules for the #974 rolling ingresos-brutos metric.
+/// Inclusion filters (Authorized + CAE + CbteTipo 11/13 + Production issuer) live in
+/// <c>MonotributoRollingIngresoQuery</c> (Postgres path) — no parallel copy here.
 /// </summary>
 public static class MonotributoRollingIngresoMath
 {
-    public static bool IncludeAuthorizedDocument(
-        PlatformSubscriptionInvoiceStatus status,
-        string? cae,
-        DateOnly? cbteFch,
-        DateOnly fromInclusiveArt,
-        DateOnly toInclusiveArt)
-    {
-        if (status != PlatformSubscriptionInvoiceStatus.Authorized)
-            return false;
-        if (string.IsNullOrWhiteSpace(cae))
-            return false;
-        if (cbteFch is null)
-            return false;
-        return cbteFch.Value >= fromInclusiveArt && cbteFch.Value <= toInclusiveArt;
-    }
-
     public static decimal NetIngresoBrutoArs(decimal facturaCSumArs, decimal notaCreditoCSumArs)
     {
         var net = decimal.Round(facturaCSumArs, 2, MidpointRounding.AwayFromZero)
@@ -32,24 +15,27 @@ public static class MonotributoRollingIngresoMath
     }
 
     /// <summary>
-    /// Whole months from first authorized invoice ART date to evaluation ART date (min 1).
-    /// first 2026-01-15 → eval 2026-01-20 = 1; → eval 2026-06-15 = 5; → eval 2027-01-15 = 12.
+    /// Exact elapsed months between first authorized invoice ART date and evaluation ART date.
+    /// <c>days / (365.25/12)</c>, clamped to a minimum of 1 so annualize never divides by zero.
+    /// Choice (Finance #1255 nit): do <b>not</b> floor to whole months — that inflated the
+    /// annualized pace (N+1 invoices / N months). Documented in the PR body.
     /// </summary>
-    public static int CountMonthsOfHistory(DateOnly firstInvoiceArt, DateOnly evaluationArt)
+    public static decimal CountMonthsOfHistory(DateOnly firstInvoiceArt, DateOnly evaluationArt)
     {
         if (evaluationArt < firstInvoiceArt)
             throw new ArgumentException("Evaluation date cannot be before first invoice date.");
 
-        var months = (evaluationArt.Year - firstInvoiceArt.Year) * 12
-                     + (evaluationArt.Month - firstInvoiceArt.Month);
-        if (evaluationArt.Day < firstInvoiceArt.Day)
-            months--;
-        return Math.Max(1, months);
+        var days = evaluationArt.DayNumber - firstInvoiceArt.DayNumber;
+        if (days <= 0)
+            return 1m;
+
+        var months = days / MonotributoDefaults.MeanMonthDays;
+        return months < 1m ? 1m : months;
     }
 
-    public static decimal Annualize(decimal rollingSumArs, int monthsOfHistory)
+    public static decimal Annualize(decimal rollingSumArs, decimal monthsOfHistory)
     {
-        var months = Math.Max(1, monthsOfHistory);
+        var months = monthsOfHistory < 1m ? 1m : monthsOfHistory;
         var rolling = decimal.Round(rollingSumArs, 2, MidpointRounding.AwayFromZero);
         return decimal.Round(rolling * 12m / months, 2, MidpointRounding.AwayFromZero);
     }
