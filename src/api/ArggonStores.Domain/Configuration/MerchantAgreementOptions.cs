@@ -22,6 +22,19 @@ public sealed class MerchantAgreementOptions
     public string CheckboxLabelVersion { get; set; } = DefaultCheckboxLabelVersion;
     public string DefaultLocaleCode { get; set; } = DefaultLocale;
 
+    /// <summary>
+    /// Release gate on the self-signup / Merchant Agreement acceptance step
+    /// (task-release-merchant-agreement-draft-gate, release plan O6 / G-7).
+    /// Config key <c>MerchantAgreement:SelfSignupEnabled</c> (env
+    /// <c>MerchantAgreement__SelfSignupEnabled</c>). <b>Default off</b>: while false,
+    /// <c>POST /api/stores/register</c> refuses every self-signup before it reads or writes
+    /// anything, so nobody can accept the draft Terms/DPA. Turning it on needs the lawyer
+    /// review of the Terms and DPA plus Gonzalo's OK, and ships with the final texts as a new
+    /// forward-only seed migration and a <see cref="TermsVersion"/> / <see cref="DpaVersion"/>
+    /// config change. Never edit the existing draft seeds.
+    /// </summary>
+    public bool SelfSignupEnabled { get; set; }
+
     public string VersionFor(Enums.MerchantAgreementDocumentType documentType) =>
         documentType switch
         {

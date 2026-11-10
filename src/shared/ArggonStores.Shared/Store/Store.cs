@@ -168,6 +168,18 @@ public record MerchantAgreementCurrentVersionsDto
     public string TermsDocumentPath { get; init; } = "docs/es-AR/legal/acuerdo-con-el-comercio.md";
     /// <summary>Repo-relative path of the DPA annex draft for this locale.</summary>
     public string DpaDocumentPath { get; init; } = "docs/es-AR/legal/anexo-encargado-tratamiento.md";
+    /// <summary>
+    /// Whether the server accepts self-signup (<c>MerchantAgreement:SelfSignupEnabled</c>).
+    /// Defaults to false so an older server or a missing field reads as closed (fail-closed).
+    /// </summary>
+    public bool SelfSignupOpen { get; init; }
+}
+
+/// <summary>Stable error codes for Merchant Agreement / self-signup rejections.</summary>
+public static class MerchantAgreementErrorCodes
+{
+    /// <summary>Self-signup is closed by the default-off release gate (draft Terms/DPA).</summary>
+    public const string SelfSignupClosed = "MerchantAgreement.SelfSignupClosed";
 }
 
 /// <summary>Whether the store has accepted the currently published Terms and DPA versions.</summary>

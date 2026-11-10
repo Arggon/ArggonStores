@@ -52,6 +52,7 @@ public class AnonymousNoTenantTests
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Billing:SubscriptionsEnabled"] = "true",
+                    ["MerchantAgreement:SelfSignupEnabled"] = "true",
                     ["MercadoPagoApplication:ClientId"] = "APP_ID_TEST",
                     ["MercadoPagoApplication:ClientSecret"] = "APP_SECRET_TEST",
                     ["MercadoPagoApplication:RedirectUri"] =

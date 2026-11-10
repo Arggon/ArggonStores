@@ -4,11 +4,13 @@ using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
+using Microsoft.Extensions.Options;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
 
@@ -30,9 +32,11 @@ public class StoreService : IStoreService
     private readonly TimeProvider _timeProvider;
     private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly ITenantContext _tenantContext;
+    private readonly MerchantAgreementOptions _merchantAgreementOptions;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, IOptions<MerchantAgreementOptions> merchantAgreementOptions, TimeProvider? timeProvider = null)
     {
+        _merchantAgreementOptions = merchantAgreementOptions.Value;
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
         _merchantAgreementAcceptance = merchantAgreementAcceptance;
@@ -122,6 +126,19 @@ public class StoreService : IStoreService
     // a 400 whose body contains "already exists" as idempotent success.
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
+        // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
+        // stays closed while MerchantAgreement:SelfSignupEnabled is off (the default), because the
+        // Terms/DPA are still unreviewed drafts. Checked first, before any lookup or write, so a
+        // closed signup never records an acceptance and never reveals whether a subdomain or
+        // username exists.
+        if (!_merchantAgreementOptions.SelfSignupEnabled)
+        {
+            return Error.Validation(
+                MerchantAgreementErrorCodes.SelfSignupClosed,
+                "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
+                new Dictionary<string, object>());
+        }
+
         if (!request.AcceptTerms || !request.AcceptDpa)
             return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
 

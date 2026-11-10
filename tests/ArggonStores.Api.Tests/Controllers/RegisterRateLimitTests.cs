@@ -32,7 +32,8 @@ public class RegisterRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Re
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["RateLimiting:Register:PermitLimit"] = "2",
-                        ["RateLimiting:Register:WindowMinutes"] = "1"
+                        ["RateLimiting:Register:WindowMinutes"] = "1",
+                        ["MerchantAgreement:SelfSignupEnabled"] = "true",
                     });
                 });
             });

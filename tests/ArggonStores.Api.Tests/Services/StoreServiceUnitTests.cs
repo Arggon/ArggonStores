@@ -25,7 +25,8 @@ public class StoreServiceUnitTests
         out Mock<IUserRepository> userRepository,
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
-        out Mock<IPasswordHasher> passwordHasher)
+        out Mock<IPasswordHasher> passwordHasher,
+        bool selfSignupEnabled = true)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -58,7 +59,8 @@ public class StoreServiceUnitTests
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
-            tenant.Object);
+            tenant.Object,
+            Options.Create(new MerchantAgreementOptions { SelfSignupEnabled = selfSignupEnabled }));
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -75,6 +77,42 @@ public class StoreServiceUnitTests
             AcceptTerms = true,
             AcceptDpa = true,
         };
+    }
+
+    // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
+
+    [Fact]
+    public void MerchantAgreementOptions_SelfSignupEnabled_DefaultsOff()
+    {
+        Assert.False(new MerchantAgreementOptions().SelfSignupEnabled);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Register_SelfSignupGateOff_RefusesBeforeAnyLookupOrWrite(bool terms, bool dpa)
+    {
+        var service = CreateService(
+            out var storeRepository, out var userRepository, out var settingsRepository, out var unitOfWork, out _,
+            selfSignupEnabled: false);
+        var request = BuildRequest();
+        request.AcceptTerms = terms;
+        request.AcceptDpa = dpa;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
+        Assert.NotNull(result.FirstError.Metadata);
+        Assert.Contains("borradores no vigentes", result.FirstError.Description);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+        settingsRepository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────
