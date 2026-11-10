@@ -524,8 +524,9 @@ echo "== Verify admin account (no self-signup)"
 # required), and #1299 closes the endpoint (MerchantAgreement.SelfSignupClosed).
 # Legal #1299 condition 3 / Security #1299 P2-2: do not record draft Merchant
 # Agreement / Terms / DPA acceptances (no acceptTerms/acceptDpa, no acceptance
-# rows) and never set or toggle MerchantAgreement__SelfSignupEnabled in any
-# letter case, not even briefly during the deploy window. Prod seed stays off
+# rows) and never set or toggle MerchantAgreement__SelfSignupEnabled or
+# MerchantAgreement__Published (#1305) in any letter case, not even briefly
+# during the deploy window. Prod seed stays off
 # (Parameters__db_seeddata=false). The admin must already exist; the login
 # smoke test below is the existence and credential check and is what the
 # post-deploy smokes use. If login fails, this deploy stops. Do not create
@@ -542,7 +543,7 @@ if [ "$code" = "200" ] && grep -q '"accessToken"' "$_login_file"; then
   response="$(cat "$_login_file")"
   rm -f "$_login_file"
 else
-  echo "Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled), then re-run." >&2
+  echo "Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published), then re-run." >&2
   if [ "$code" != "200" ]; then
     cat "$_login_file" >&2
   fi
