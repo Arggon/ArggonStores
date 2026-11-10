@@ -84,8 +84,8 @@ Option B (#1291): L1/L2 are hard-coded to `api_identity-zte5gyclyjcfe` and `db_s
 `-v api_login=api_identity-zte5gyclyjcfe` / `-v db_scripts_login=db_scripts_identity-zte5gyclyjcfe` are optional
 cross-checks that FAIL if they differ. The exception is inert until `c_dayc_expiry` is set, needs M57,
 and covers only the three named lines on the 10 helpers (app-db-role.md, incl. the Day C checklist:
-`Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR deletes L1 and L2
-and sets the earlier expiry. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
+`Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR removes all three constants
+(and L1/L2 with them) and never changes or bumps the date. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
 and on prod the ops admin identity from #1291 step 3, never the API login. A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
