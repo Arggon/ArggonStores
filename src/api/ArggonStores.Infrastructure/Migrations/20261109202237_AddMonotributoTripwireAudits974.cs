@@ -45,7 +45,7 @@ namespace ArggonStores.Infrastructure.Migrations
                         "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
                     table.CheckConstraint(
                         "CK_MonotributoTripwireAudits_Level",
-                        "\"Level\" IN ('watch','urgent','breach')");
+                        "\"Level\" IN ('none','watch','urgent','breach')");
                     table.CheckConstraint(
                         "CK_MonotributoTripwireAudits_CapArs",
                         "\"CapArs\" > 0");
@@ -125,6 +125,18 @@ namespace ArggonStores.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            // Same pattern as #1207 / #1215 channel-widen Down: refuse when history exists (ERRCODE 55000).
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM public."MonotributoTripwireAudits") THEN
+                        RAISE EXCEPTION
+                            '#974 Down refused: MonotributoTripwireAudits rows exist'
+                            USING ERRCODE = '55000';
+                    END IF;
+                END $$;
+                """);
             migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_MonotributoTripwireAudits_no_truncate" ON "MonotributoTripwireAudits";""");
             migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_MonotributoTripwireAudits_append_only" ON "MonotributoTripwireAudits";""");
             migrationBuilder.Sql("""DROP FUNCTION IF EXISTS public."MonotributoTripwireAudits_guard"();""");

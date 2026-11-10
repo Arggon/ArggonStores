@@ -67,13 +67,6 @@ public sealed class MonotributoTripwirePostgresTests
             await db.SaveChangesAsync();
         }
 
-        // Insert an authorized-looking row with null CbteTipo via SQL (bypass domain) to prove exclusion.
-        await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
-        {
-            await conn.OpenAsync();
-            // Skip null-tipo SQL forge if too fragile; covered by query filter unit via real tipo=11 only path.
-        }
-
         using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
@@ -204,6 +197,27 @@ public sealed class MonotributoTripwirePostgresTests
         await conn.OpenAsync();
         await AssertSqlState42501Async(conn, """UPDATE "MonotributoTripwireAudits" SET "CapLabel" = 'x' WHERE true;""");
         await AssertSqlState42501Async(conn, """DELETE FROM "MonotributoTripwireAudits" WHERE true;""");
+        await AssertSqlState42501Async(conn, """TRUNCATE "MonotributoTripwireAudits";""");
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT tg.tgname, tg.tgenabled
+            FROM pg_trigger tg
+            WHERE tg.tgrelid = 'public."MonotributoTripwireAudits"'::regclass
+              AND NOT tg.tgisinternal
+              AND tg.tgname IN (
+                  'trg_MonotributoTripwireAudits_append_only',
+                  'trg_MonotributoTripwireAudits_no_truncate')
+            """,
+            conn))
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            var found = new Dictionary<string, char>(StringComparer.Ordinal);
+            while (await reader.ReadAsync())
+                found[reader.GetString(0)] = reader.GetFieldValue<char>(1);
+            Assert.Equal(2, found.Count);
+            Assert.All(found.Values, enabled => Assert.NotEqual('D', enabled));
+        }
     }
 
     [Fact]
@@ -220,57 +234,26 @@ public sealed class MonotributoTripwirePostgresTests
                     DATE '2025-11-10', DATE '2026-11-09', false, false, @months, now());
             """;
 
-        await Assert.ThrowsAsync<PostgresException>(async () =>
-        {
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", Guid.NewGuid());
-            cmd.Parameters.AddWithValue("track", "not-a-track");
-            cmd.Parameters.AddWithValue("level", "watch");
-            cmd.Parameters.AddWithValue("cap", 1m);
-            cmd.Parameters.AddWithValue("metric", 1m);
-            cmd.Parameters.AddWithValue("ratio", 0.1m);
-            cmd.Parameters.AddWithValue("months", DBNull.Value);
-            await cmd.ExecuteNonQueryAsync();
-        });
+        await AssertCheckViolationAsync(conn, sql, "not-a-track", "watch", 1m, 1m, 0.1m, DBNull.Value);
 
-        await Assert.ThrowsAsync<PostgresException>(async () =>
+        await AssertCheckViolationAsync(conn, sql, "recategorization", "critical", 1m, 1m, 0.1m, DBNull.Value);
+
+        await AssertCheckViolationAsync(conn, sql, "recategorization", "watch", 0m, 1m, 0.1m, DBNull.Value);
+
+        await AssertCheckViolationAsync(conn, sql, "recategorization", "watch", 1m, 1m, 0.1m, 0.5m);
+
+        // 'none' is a recorded clear and must be accepted by the CHECK.
+        await using (var cmd = new NpgsqlCommand(sql, conn))
         {
-            await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("id", Guid.NewGuid());
             cmd.Parameters.AddWithValue("track", "recategorization");
-            cmd.Parameters.AddWithValue("level", "critical");
+            cmd.Parameters.AddWithValue("level", "none");
             cmd.Parameters.AddWithValue("cap", 1m);
-            cmd.Parameters.AddWithValue("metric", 1m);
-            cmd.Parameters.AddWithValue("ratio", 0.1m);
+            cmd.Parameters.AddWithValue("metric", 0m);
+            cmd.Parameters.AddWithValue("ratio", 0m);
             cmd.Parameters.AddWithValue("months", DBNull.Value);
-            await cmd.ExecuteNonQueryAsync();
-        });
-
-        await Assert.ThrowsAsync<PostgresException>(async () =>
-        {
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", Guid.NewGuid());
-            cmd.Parameters.AddWithValue("track", "recategorization");
-            cmd.Parameters.AddWithValue("level", "watch");
-            cmd.Parameters.AddWithValue("cap", 0m);
-            cmd.Parameters.AddWithValue("metric", 1m);
-            cmd.Parameters.AddWithValue("ratio", 0.1m);
-            cmd.Parameters.AddWithValue("months", DBNull.Value);
-            await cmd.ExecuteNonQueryAsync();
-        });
-
-        await Assert.ThrowsAsync<PostgresException>(async () =>
-        {
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", Guid.NewGuid());
-            cmd.Parameters.AddWithValue("track", "recategorization");
-            cmd.Parameters.AddWithValue("level", "watch");
-            cmd.Parameters.AddWithValue("cap", 1m);
-            cmd.Parameters.AddWithValue("metric", 1m);
-            cmd.Parameters.AddWithValue("ratio", 0.1m);
-            cmd.Parameters.AddWithValue("months", 0.5m); // < 1 rejected
-            await cmd.ExecuteNonQueryAsync();
-        });
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
     }
 
     [Fact]
@@ -344,6 +327,232 @@ public sealed class MonotributoTripwirePostgresTests
             // Active + PastDue-in-grace only
             Assert.Equal(decimal.Round(b0.AmountArs * 2m, 2), mrr);
         }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("201111111")]
+    [InlineData("2011111111A")]
+    public async Task RollingQuery_EmptyOrInvalidCuit_ReturnsZeroAndDoesNotSum(string cuit)
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-empty-cuit"))
+        {
+            var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c, h, p, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 21);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(cuit)));
+            var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.Equal(0m, snap.RollingIngresoBrutoArs);
+            Assert.Null(snap.FirstAuthorizedCbteFchArt);
+        }
+    }
+
+    [Fact]
+    public async Task RollingQuery_DashedCuit_StillFiltersToThatIssuer()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-dash-cuit"))
+        {
+            var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c, h, p, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 22);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing("20-11111111-2")));
+            var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.Equal(10_000m, snap.RollingIngresoBrutoArs);
+        }
+    }
+
+    [Fact]
+    public async Task RollingQuery_InactiveSameCuitIssuer_InvoicesStillCount()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+
+        PlatformFiscalIssuer inactive;
+        using (tenant.RunAsPlatform("seed-inactive-same-cuit"))
+        {
+            inactive = PlatformFiscalIssuer.Create(
+                code: $"old-{Guid.NewGuid():N}"[..20],
+                cuit: MonoCuit,
+                legalName: "Mono Prod rotated",
+                ivaCondition: "Monotributo",
+                defaultInvoiceLetter: "C",
+                defaultCbteTipo: 11,
+                defaultCreditNoteCbteTipo: 13,
+                manualPointOfSale: 5,
+                automatedRecePointOfSale: 6,
+                environment: "Production",
+                issuingMode: "ManualComprobantesEnLinea",
+                utcNow: now,
+                isActive: false);
+            db.PlatformFiscalIssuers.Add(inactive);
+            await db.SaveChangesAsync();
+        }
+
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-inactive-inv"))
+        {
+            var (subId, c1, h1, p1) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m, "act");
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c1, h1, p1, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 30);
+            var (_, c2, h2, p2) = await SeedSubChargeHookAsync(db, storeId, now, 4_000m, "old");
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c2, h2, p2, inactive.Id, "Production",
+                4_000m, new DateOnly(2026, 5, 2), now, 11, 31);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
+            var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.Equal(14_000m, snap.RollingIngresoBrutoArs);
+        }
+    }
+
+    [Fact]
+    public async Task RollingQuery_ExcludesRejectedFailedPendingWrongTipo_AndSumsSecondStore()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeA = await SeedStoreAsync(db, now, "sa");
+        var storeB = await SeedStoreAsync(db, now, "sb");
+
+        using (tenant.RunAs(storeA, "seed-exclusions"))
+        {
+            var (subId, c1, h1, p1) = await SeedSubChargeHookAsync(db, storeA, now, 10_000m, "ok");
+            await SeedAuthorizedInvoiceAsync(
+                db, storeA, subId, c1, h1, p1, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 6, 1), now, 11, 40);
+
+            var (_, cRej, hRej, pRej) = await SeedSubChargeHookAsync(db, storeA, now, 3_000m, "rj");
+            await SeedNonAuthorizedInvoiceAsync(
+                db, storeA, subId, cRej, hRej, pRej, prodIssuer.Id, 3_000m, now,
+                PlatformSubscriptionInvoiceStatus.Rejected);
+
+            var (_, cFail, hFail, pFail) = await SeedSubChargeHookAsync(db, storeA, now, 2_000m, "fl");
+            await SeedNonAuthorizedInvoiceAsync(
+                db, storeA, subId, cFail, hFail, pFail, prodIssuer.Id, 2_000m, now,
+                PlatformSubscriptionInvoiceStatus.Failed);
+
+            var (_, cPend, hPend, pPend) = await SeedSubChargeHookAsync(db, storeA, now, 6_000m, "pm");
+            await SeedNonAuthorizedInvoiceAsync(
+                db, storeA, subId, cPend, hPend, pPend, prodIssuer.Id, 6_000m, now,
+                PlatformSubscriptionInvoiceStatus.PendingManual, cbteTipo: 11, cbteNro: 42);
+
+            var (_, cWrong, hWrong, pWrong) = await SeedSubChargeHookAsync(db, storeA, now, 9_000m, "wt");
+            await SeedAuthorizedInvoiceAsync(
+                db, storeA, subId, cWrong, hWrong, pWrong, prodIssuer.Id, "Production",
+                9_000m, new DateOnly(2026, 6, 2), now, 1, 43);
+        }
+
+        using (tenant.RunAs(storeB, "seed-store-b"))
+        {
+            var (subB, cB, hB, pB) = await SeedSubChargeHookAsync(db, storeB, now, 8_000m, "b");
+            await SeedAuthorizedInvoiceAsync(
+                db, storeB, subB, cB, hB, pB, prodIssuer.Id, "Production",
+                8_000m, new DateOnly(2026, 6, 3), now, 11, 44);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
+            var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.Equal(18_000m, snap.RollingIngresoBrutoArs); // 10k store A + 8k store B
+        }
+    }
+
+    [Fact]
+    public async Task PayingMrr_GraceBoundary_Includes9d23h_ExcludesExactly10d()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var b0 = await db.SubscriptionPlans.AsNoTracking()
+            .SingleAsync(p => p.Id == SubscriptionPlan.SeedIds.B0);
+
+        async Task SeedPastDue(TimeSpan age, string tag)
+        {
+            var storeId = await SeedStoreAsync(db, now, tag);
+            using (tenant.RunAs(storeId, $"sub-{tag}"))
+            {
+                var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-40), SubscriptionPlan.SeedIds.B0);
+                db.StoreSubscriptions.Add(sub);
+                await db.SaveChangesAsync();
+                sub.ActivateFromTrialWithPeriod(now.AddDays(-30), now.AddDays(-30), now.AddDays(335));
+                sub.EnterPastDue(now - age, now);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        // PastDueGraceDays is a right-open window: now < GraceStartedAt + 10d.
+        // 9d23h is still inside grace; exactly 10d is not.
+        await SeedPastDue(TimeSpan.FromDays(10) - TimeSpan.FromHours(1), "g9");
+        await SeedPastDue(TimeSpan.FromDays(10), "g10");
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoPayingMrrQuery(
+                db,
+                Options.Create(new BillingOptions { PastDueGraceDays = 10 }),
+                new FakeTime(now));
+            var mrr = await q.SumPayingMrrArsAsync();
+            Assert.Equal(decimal.Round(b0.AmountArs, 2), mrr);
+        }
+    }
+
+    private static async Task AssertCheckViolationAsync(
+        NpgsqlConnection conn,
+        string sql,
+        string track,
+        string level,
+        decimal cap,
+        decimal metric,
+        decimal ratio,
+        object months)
+    {
+        var ex = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+            cmd.Parameters.AddWithValue("track", track);
+            cmd.Parameters.AddWithValue("level", level);
+            cmd.Parameters.AddWithValue("cap", cap);
+            cmd.Parameters.AddWithValue("metric", metric);
+            cmd.Parameters.AddWithValue("ratio", ratio);
+            cmd.Parameters.AddWithValue("months", months);
+            await cmd.ExecuteNonQueryAsync();
+        });
+        Assert.Equal(PostgresErrorCodes.CheckViolation, ex.SqlState);
     }
 
     private static async Task AssertSqlState42501Async(NpgsqlConnection conn, string sql)
@@ -474,6 +683,32 @@ public sealed class MonotributoTripwirePostgresTests
         db.PlatformSubscriptionInvoices.Add(inv);
         await db.SaveChangesAsync();
         return inv;
+    }
+
+    private static async Task SeedNonAuthorizedInvoiceAsync(
+        Infrastructure.Data.PosDbContext db,
+        Guid storeId,
+        Guid subId,
+        Guid chargeId,
+        Guid hookId,
+        string pay,
+        Guid issuerId,
+        decimal amount,
+        DateTime now,
+        PlatformSubscriptionInvoiceStatus status,
+        int? cbteTipo = null,
+        long? cbteNro = null)
+    {
+        var fyEnd = new DateOnly(now.Year, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
+        var inv = PlatformSubscriptionInvoice.CreatePending(
+            storeId, subId, chargeId, hookId, pay, issuerId, "Production",
+            "80", "20111111112", "Receiver SA", "Monotributo", amount,
+            "ManualComprobantesEnLinea", fyEnd, retain, now, status);
+        if (cbteTipo is { } tipo && cbteNro is { } nro)
+            inv.AssignNumber(tipo, 1, nro, now);
+        db.PlatformSubscriptionInvoices.Add(inv);
+        await db.SaveChangesAsync();
     }
 
     private sealed class FakeTime(DateTime utcNow) : TimeProvider

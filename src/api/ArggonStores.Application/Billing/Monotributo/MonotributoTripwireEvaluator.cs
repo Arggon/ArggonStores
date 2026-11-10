@@ -106,9 +106,10 @@ public static class MonotributoTripwireEvaluator
 
     public static string ToLevelKey(MonotributoTripwireLevel level) => level switch
     {
+        MonotributoTripwireLevel.None => MonotributoTripwireAudit.Levels.None,
         MonotributoTripwireLevel.Watch => MonotributoTripwireAudit.Levels.Watch,
         MonotributoTripwireLevel.Urgent => MonotributoTripwireAudit.Levels.Urgent,
         MonotributoTripwireLevel.Breach => MonotributoTripwireAudit.Levels.Breach,
-        _ => throw new ArgumentOutOfRangeException(nameof(level), level, "None is not an alert level."),
+        _ => throw new ArgumentOutOfRangeException(nameof(level), level, "Unknown tripwire level."),
     };
 }

@@ -840,6 +840,44 @@ BEGIN
             'SubscriptionConstanciaRetentionEvents append-only BEFORE UPDATE/DELETE trigger missing or disabled'];
     END IF;
 
+    -- #974 / Security #1255 P3: MonotributoTripwireAudits append-only triggers must exist
+    -- and stay enabled (tgenabled <> 'D'); the guard's search_path must start with pg_catalog.
+    IF to_regclass('public."MonotributoTripwireAudits"') IS NOT NULL THEN
+        problems := problems || ARRAY(
+            SELECT format('trigger %s on MonotributoTripwireAudits is missing or disabled', x.trg)
+            FROM (VALUES
+                      ('trg_MonotributoTripwireAudits_append_only'),
+                      ('trg_MonotributoTripwireAudits_no_truncate')
+                 ) AS x(trg)
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM pg_trigger tg
+                JOIN pg_proc p ON p.oid = tg.tgfoid
+                WHERE tg.tgrelid = 'public."MonotributoTripwireAudits"'::regclass
+                  AND NOT tg.tgisinternal
+                  AND tg.tgname = x.trg
+                  AND tg.tgenabled <> 'D'
+                  AND p.pronamespace = 'public'::regnamespace
+                  AND p.proname = 'MonotributoTripwireAudits_guard'
+            )
+        );
+        IF NOT EXISTS (
+            SELECT 1
+            FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND p.proname = 'MonotributoTripwireAudits_guard'
+              AND p.proconfig IS NOT NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM unnest(p.proconfig) cfg
+                  WHERE cfg LIKE 'search_path=pg_catalog%'
+              )
+        ) THEN
+            problems := problems || ARRAY[
+                'MonotributoTripwireAudits_guard search_path must start with pg_catalog'];
+        END IF;
+    END IF;
+
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;

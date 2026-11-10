@@ -1077,7 +1077,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("MonotributoTripwireAudits", null, t =>
                         {
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
-                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('watch','urgent','breach')");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('none','watch','urgent','breach')");
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_CapArs", "\"CapArs\" > 0");
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_MetricValueArs", "\"MetricValueArs\" >= 0");
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");

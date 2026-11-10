@@ -15,17 +15,21 @@ public sealed class MonotributoTripwireAuditRepository : IMonotributoTripwireAud
         _db = db;
     }
 
-    public async Task<string?> GetLatestLevelForTrackAsync(
+    public async Task<MonotributoTripwireLatestState?> GetLatestForTrackAsync(
         string track,
         CancellationToken cancellationToken = default)
     {
-        return await _db.MonotributoTripwireAudits
+        var row = await _db.MonotributoTripwireAudits
             .AsNoTracking()
             .Where(a => a.Track == track)
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .Select(a => a.Level)
+            .OrderByDescending(a => a.EvaluationDateArt)
+            .ThenByDescending(a => a.CreatedAtUtc)
+            .Select(a => new { a.Level, a.CapLabel, a.CapArs })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
+        return row is null
+            ? null
+            : new MonotributoTripwireLatestState(row.Level, row.CapLabel, row.CapArs);
     }
 
     public Task<bool> ExistsAsync(

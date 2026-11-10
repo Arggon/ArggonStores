@@ -46,6 +46,40 @@ public sealed class MonotributoTripwire974MigrationTests
         Assert.Contains(Tripwire, applied);
     }
 
+    [Fact]
+    public async Task Down_WhenRowsExist_Raises55000_AndKeepsTable()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+
+        NpgsqlConnection.ClearAllPools();
+        await context.Database.EnsureDeletedAsync();
+        await context.Database.MigrateAsync();
+        Assert.True(await TableExistsAsync("MonotributoTripwireAudits"));
+
+        await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO "MonotributoTripwireAudits"
+                ("Id","EvaluationDateArt","Track","Level","CapLabel","CapArs","MetricValueArs","Ratio",
+                 "WindowFromArt","WindowToArt","IsProjection","IsAnnualized","MonthsOfHistory","CreatedAtUtc")
+                VALUES (gen_random_uuid(), DATE '2026-11-09', 'recategorization', 'watch', 'A 2026-08',
+                        1, 1, 0.1, DATE '2025-11-10', DATE '2026-11-09', false, false, NULL, now());
+                """,
+                conn);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => migrator.MigrateAsync(BeforeTripwire));
+        var pg = FindPostgresException(ex);
+        Assert.NotNull(pg);
+        Assert.Equal("55000", pg.SqlState);
+        Assert.Contains("MonotributoTripwireAudits rows exist", pg.Message, StringComparison.Ordinal);
+        Assert.True(await TableExistsAsync("MonotributoTripwireAudits"));
+    }
+
     private async Task<bool> TableExistsAsync(string table)
     {
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
@@ -84,5 +118,17 @@ public sealed class MonotributoTripwire974MigrationTests
             """,
             conn);
         return (bool)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    private static PostgresException? FindPostgresException(Exception? ex)
+    {
+        while (ex is not null)
+        {
+            if (ex is PostgresException pg)
+                return pg;
+            ex = ex.InnerException;
+        }
+
+        return null;
     }
 }

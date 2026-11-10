@@ -1,4 +1,5 @@
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Monotributo;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
@@ -62,8 +63,28 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
                 return ValidateOptionsResult.Fail(
                     "Billing:MonotributoUnitPriceMaxArs must be > 0.");
             }
+
+            // Empty / invalid CUIT is a warning only (Finance: startup must not fail,
+            // because that would take billing down). The daily sweep logs Error and
+            // increments billing.monotributo_tripwire.skipped instead of summing.
         }
 
         return ValidateOptionsResult.Success;
+    }
+
+    /// <summary>
+    /// Warning when the tripwire is on and the issuer CUIT is missing or not 11 digits
+    /// (dashes/spaces stripped via <see cref="MonotributoIssuerCuit.TryNormalize"/>).
+    /// Never fails <see cref="Validate"/> / ValidateOnStart.
+    /// </summary>
+    public static string? GetMonotributoIssuerCuitWarning(BillingOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.MonotributoTripwireEnabled)
+            return null;
+        if (MonotributoIssuerCuit.TryNormalize(options.MonotributoIssuerCuit, out _))
+            return null;
+        return "Billing:MonotributoIssuerCuit must be an 11-digit CUIT when MonotributoTripwireEnabled=true; "
+            + "the tripwire skips the total until it is set. Warning only — startup does not fail.";
     }
 }

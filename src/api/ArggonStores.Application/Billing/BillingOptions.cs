@@ -267,9 +267,13 @@ public sealed class BillingOptions
     public bool MonotributoUnitPriceCheckEnabled { get; set; }
 
     /// <summary>
-    /// Monotributo issuer CUIT (Billing:MonotributoIssuerCuit). When non-empty, rolling sums
-    /// only include Production invoices/NCs whose IssuerId matches an active Production
-    /// PlatformFiscalIssuer with this CUIT (homologación and other CUITs excluded).
+    /// Monotributo issuer CUIT (Billing:MonotributoIssuerCuit). Rolling sums include
+    /// Production invoices/NCs whose IssuerId matches a Production PlatformFiscalIssuer
+    /// with this CUIT (active or not; homologación and other CUITs excluded). Dashes
+    /// and spaces are stripped (<see cref="ArggonStores.Domain.ValueObjects.Cuit.Normalize"/>);
+    /// the value must then be exactly 11 digits. When empty, whitespace, or not 11
+    /// digits and the tripwire is on, the sweep fail-closes (no total, Error log +
+    /// skipped metric) and does not fail API startup.
     /// </summary>
     public string MonotributoIssuerCuit { get; set; } = string.Empty;
 }

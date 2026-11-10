@@ -18,6 +18,8 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
     private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> AlertCounter =
         Meter.CreateCounter<long>("billing.monotributo_tripwire.alert");
+    private static readonly Counter<long> SkippedCounter =
+        Meter.CreateCounter<long>("billing.monotributo_tripwire.skipped");
 
     private readonly BillingOptions _billing;
     private readonly IMonotributoRollingIngresoQuery _rolling;
@@ -46,6 +48,16 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
     {
         if (!_billing.MonotributoTripwireEnabled)
             return 0;
+
+        if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out _))
+        {
+            // Fail-closed: never sum every issuer. Billing and startup keep running.
+            _logger.LogError("monotributo tripwire skipped: issuer CUIT not configured");
+            SkippedCounter.Add(
+                1,
+                new KeyValuePair<string, object?>("reason", "issuer_cuit_not_configured"));
+            return 0;
+        }
 
         var now = _time.GetUtcNow().UtcDateTime;
         var evaluationArt = MonotributoArtCalendar.TodayArt(now);
@@ -183,15 +195,19 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-        if (evaluation.Level == MonotributoTripwireLevel.None)
+        var levelKey = MonotributoTripwireEvaluator.ToLevelKey(evaluation.Level);
+        // Finance: alert on every level / cap / label change, including a drop to none.
+        // A first-ever None is not recorded (no prior state to clear).
+        var latest = await _audits
+            .GetLatestForTrackAsync(evaluation.Track, cancellationToken)
+            .ConfigureAwait(false);
+        if (evaluation.Level == MonotributoTripwireLevel.None && latest is null)
             return 0;
 
-        var levelKey = MonotributoTripwireEvaluator.ToLevelKey(evaluation.Level);
-        // Finance: alert on crossing only — skip while the track stays at the same level.
-        var latest = await _audits
-            .GetLatestLevelForTrackAsync(evaluation.Track, cancellationToken)
-            .ConfigureAwait(false);
-        if (string.Equals(latest, levelKey, StringComparison.Ordinal))
+        if (latest is { } previous
+            && string.Equals(previous.Level, levelKey, StringComparison.Ordinal)
+            && string.Equals(previous.CapLabel, evaluation.CapLabel, StringComparison.Ordinal)
+            && previous.CapArs == evaluation.CapArs)
             return 0;
 
         if (await _audits.ExistsAsync(evaluationArt, evaluation.Track, levelKey, cancellationToken)

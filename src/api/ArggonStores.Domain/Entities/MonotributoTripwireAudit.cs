@@ -21,7 +21,7 @@ public sealed class MonotributoTripwireAudit
     /// <c>projection-recategorization</c> / <c>projection-regime-exit</c>.
     /// </summary>
     public string Track { get; private set; } = string.Empty;
-    /// <summary><c>watch</c> / <c>urgent</c> / <c>breach</c>.</summary>
+    /// <summary><c>none</c> / <c>watch</c> / <c>urgent</c> / <c>breach</c>. <c>none</c> records a clear so a later re-cross can alert.</summary>
     public string Level { get; private set; } = string.Empty;
     public string CapLabel { get; private set; } = string.Empty;
     public decimal CapArs { get; private set; }
@@ -47,6 +47,7 @@ public sealed class MonotributoTripwireAudit
 
     public static class Levels
     {
+        public const string None = "none";
         public const string Watch = "watch";
         public const string Urgent = "urgent";
         public const string Breach = "breach";

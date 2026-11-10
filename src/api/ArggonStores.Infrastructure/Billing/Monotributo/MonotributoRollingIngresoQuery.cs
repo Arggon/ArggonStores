@@ -10,7 +10,8 @@ namespace ArggonStores.Infrastructure.Billing.Monotributo;
 
 /// <summary>
 /// Platform-scope sum of authorized Factura C − NC C by <c>CbteFch</c> (Finance #974).
-/// Production environment + monotributo issuer only; CbteTipo 11/13 required (null excluded).
+/// Production environment + monotributo issuer CUIT (active or not); CbteTipo 11/13 required (null excluded).
+/// Empty or non-11-digit CUIT fail-closes to an empty snapshot (no all-issuer sum).
 /// Caller must <c>RunAsPlatform</c> so ADR-0008 tenant filters are bypassed.
 /// </summary>
 public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQuery
@@ -86,12 +87,17 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
 
     private async Task<List<Guid>> ResolveProductionIssuerIdsAsync(CancellationToken cancellationToken)
     {
-        var cuit = (_billing.MonotributoIssuerCuit ?? string.Empty).Trim();
-        var q = _db.PlatformFiscalIssuers
+        // Fail-closed: empty / whitespace / not-11-digit CUIT never sums every issuer.
+        // No IsActive filter: a deactivated Production issuer with the same CUIT must
+        // still contribute invoices inside the 12-month window (Finance / Data #1255).
+        if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out var cuit))
+            return [];
+
+        return await _db.PlatformFiscalIssuers
             .AsNoTracking()
-            .Where(i => i.IsActive && i.Environment == ProductionEnvironment);
-        if (cuit.Length > 0)
-            q = q.Where(i => i.Cuit == cuit);
-        return await q.Select(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .Where(i => i.Environment == ProductionEnvironment && i.Cuit == cuit)
+            .Select(i => i.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 }

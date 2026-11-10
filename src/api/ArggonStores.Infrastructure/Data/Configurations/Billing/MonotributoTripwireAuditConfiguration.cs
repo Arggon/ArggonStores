@@ -15,7 +15,7 @@ public sealed class MonotributoTripwireAuditConfiguration : IEntityTypeConfigura
                 "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
             t.HasCheckConstraint(
                 "CK_MonotributoTripwireAudits_Level",
-                "\"Level\" IN ('watch','urgent','breach')");
+                "\"Level\" IN ('none','watch','urgent','breach')");
             t.HasCheckConstraint(
                 "CK_MonotributoTripwireAudits_CapArs",
                 "\"CapArs\" > 0");
