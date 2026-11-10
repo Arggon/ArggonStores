@@ -1,4 +1,5 @@
 using ArggonStores.Application.Email;
+using Microsoft.EntityFrameworkCore;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Tenancy;
@@ -126,9 +127,14 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             }
         }
 
-        // Reviewer L-n3: Unknown-with-operation-id older than the 24h window → alert + metric (no re-send).
+        // Security P3 / Reviewer L-b: alert once per window slice [now-48h, now-24h) — no forever re-alert.
+        var staleFloor = notBefore - EmailConstanciaDelivery.RetryWindow; // now-48h
         var staleUnknown = await _sends.ListStaleUnknownWithOperationIdAsync(
-            EmailConstanciaDelivery.MessageType, olderThanUtc: notBefore, take: 100, cancellationToken)
+            EmailConstanciaDelivery.MessageType,
+            olderThanUtc: notBefore,
+            notBeforeUtc: staleFloor,
+            take: 100,
+            cancellationToken)
             .ConfigureAwait(false);
         foreach (var record in staleUnknown)
         {
@@ -169,8 +175,20 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                     continue;
 
                 // DeliverAsync derives a new …:retry-{n} key (Architect H8).
-                await _delivery.DeliverAsync(constancia, cancellationToken).ConfigureAwait(false);
-                touched++;
+                // QA Low: concurrent sweeps racing the same retry must not abort the sweep.
+                try
+                {
+                    await _delivery.DeliverAsync(constancia, cancellationToken).ConfigureAwait(false);
+                    touched++;
+                }
+                catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+                {
+                    _logger.LogInformation(
+                        ex,
+                        "Acuse retry unique conflict ignored (concurrent sweep) store={StoreId} constanciaId={ConstanciaId}",
+                        record.StoreId,
+                        constancia.Id);
+                }
             }
         }
 
@@ -191,5 +209,16 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
         if (!AcuseEmailTemplates.TryParseTramiteId(idempotencyKey, out var tramiteId))
             return null;
         return await _constancias.FindByTramiteIdAsync(tramiteId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            var prop = e.GetType().GetProperty("SqlState");
+            if (prop?.GetValue(e) is string state && state == "23505")
+                return true;
+        }
+        return false;
     }
 }

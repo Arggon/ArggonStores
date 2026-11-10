@@ -5,9 +5,11 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
@@ -510,5 +512,64 @@ public class EmailConstanciaDeliveryTests
         email.Verify(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task DeliverAsync_ConcurrentInsertUniqueViolation_ReloadsWinnerAndContinues()
+    {
+        // QA Low: two sweeps racing the same first-send key must not abort — reload the winner.
+        var row = NewConstancia(tramite: "BAJA-RACE-23505");
+        var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
+        var winner = EmailSendRecord.Create(
+            StoreId, baseKey, EmailConstanciaDelivery.MessageType,
+            EmailAddressMasking.Mask("merchant@tienda.example"),
+            EmailSendRecord.StatusSucceeded, Now, providerMessageId: "op-winner");
+
+        var sut = CreateSut(out var email, out var sends, out var deliveries, out var uow, out var stores);
+        stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateStoreWithEmail("merchant@tienda.example"));
+        sends.Setup(s => s.FindLatestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.FindEarliestForKeyPrefixAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EmailSendRecord?)null);
+        sends.Setup(s => s.FindByIdempotencyKeyAsync(StoreId, baseKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(winner);
+        sends.Setup(s => s.AddAsync(It.IsAny<EmailSendRecord>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        deliveries.Setup(d => d.FindLatestAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionConstanciaDelivery?)null);
+        deliveries.Setup(d => d.TryAddAsync(It.IsAny<SubscriptionConstanciaDelivery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        email.Setup(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EmailSendResult.Ok("op-loser"));
+
+        // First SaveChanges is the PersistSend insert — unique conflict. Subsequent saves (delivery row) succeed.
+        var call = 0;
+        uow.Reset();
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                call++;
+                if (call == 1)
+                {
+                    return Task.FromException<int>(new Microsoft.EntityFrameworkCore.DbUpdateException(
+                        "duplicate",
+                        new Npgsql.PostgresException(
+                            "duplicate key value violates unique constraint",
+                            "ERROR",
+                            "ERROR",
+                            "23505")));
+                }
+                return Task.FromResult(1);
+            });
+        uow.Setup(u => u.ClearChangeTracker());
+
+        await sut.DeliverAsync(row);
+
+        sends.Verify(s => s.FindByIdempotencyKeyAsync(StoreId, baseKey, It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        uow.Verify(u => u.ClearChangeTracker(), Times.AtLeastOnce);
+        email.Verify(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
 
 }

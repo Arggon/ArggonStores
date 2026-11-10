@@ -11,7 +11,11 @@ public interface IPlatformMercadoPagoClient
         PlatformPreapprovalCreateRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(
+    /// <summary>
+    /// GET preapproval. Returns <see cref="PlatformPreapprovalGetResult.NotFound"/> only on
+    /// explicit 404; empty/malformed Id is <see cref="PlatformPreapprovalGetResult.Invalid"/> (#1264).
+    /// </summary>
+    Task<PlatformPreapprovalGetResult> GetPreapprovalAsync(
         string preapprovalId,
         CancellationToken cancellationToken = default);
 

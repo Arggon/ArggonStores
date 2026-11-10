@@ -338,4 +338,49 @@ public class EmailSendRecordRepositoryPostgreSqlTests
         Assert.Contains(listed, r => r.IdempotencyKey == "acuse:TRAMITE-LIVE-UNK:Baja");
         Assert.Single(listed);
     }
+
+    [Fact]
+    public async Task ListStaleUnknownWithOperationIdAsync_BoundsWindow_ExcludesTooOldAndTooNew()
+    {
+        // Security P3 / Reviewer L-b: only [notBefore, olderThan) so the same Unknown
+        // rows are not re-alerted forever once they age past the floor.
+        await _fixture.ResetDatabaseAsync();
+
+        var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000120");
+        var now = DateTime.Parse("2026-11-09T18:00:00Z").ToUniversalTime();
+        var olderThan = now.AddHours(-24);
+        var notBefore = now.AddHours(-48);
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "Stale Unknown Store", "120 Test St",
+                null, null, null, null, null, null, "stale-unk-1204", now));
+
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-OLD:Baja", AcuseEmailTemplates.MessageType,
+                "a***@e.com", EmailSendRecord.StatusUnknown, notBefore.AddHours(-1),
+                providerMessageId: "op-old"));
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-IN:Baja", AcuseEmailTemplates.MessageType,
+                "a***@e.com", EmailSendRecord.StatusUnknown, notBefore.AddHours(1),
+                providerMessageId: "op-in"));
+            seed.EmailSendRecords.Add(EmailSendRecord.Create(
+                storeId, "acuse:TRAMITE-NEW:Baja", AcuseEmailTemplates.MessageType,
+                "a***@e.com", EmailSendRecord.StatusUnknown, olderThan.AddHours(1),
+                providerMessageId: "op-new"));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var context = _fixture.CreateContext();
+        var repo = new EmailSendRecordRepository(context);
+        var listed = await repo.ListStaleUnknownWithOperationIdAsync(
+            AcuseEmailTemplates.MessageType,
+            olderThanUtc: olderThan,
+            notBeforeUtc: notBefore,
+            take: 100);
+
+        Assert.Single(listed);
+        Assert.Equal("acuse:TRAMITE-IN:Baja", listed[0].IdempotencyKey);
+    }
 }
