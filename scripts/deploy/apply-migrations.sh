@@ -13,6 +13,13 @@
 #                               the newest migration in this commit (the bundle's expected last one)
 #                               and nothing may be pending. Prints both names; exit 1 on a mismatch.
 #
+# Target (release prep, `migrateOnly` runs): MIGRATION_TARGET is a migration ID of this commit
+# (20261022142715_Name). Empty, "latest" or an unexpanded ADO "$(NAME)" = the newest migration,
+# the default. apply then stops at the target (the bundle's <MIGRATION> argument) and refuses
+# any target that would roll prod back (one already applied with later ones applied too);
+# verify then requires last applied == target and nothing pending up to it (pending after the
+# target is fine). list ignores it. Validated before any token is fetched (exit 2), never echoed.
+#
 # Auth (#820, Option A): the prod server only accepts Microsoft Entra sign-in. The script
 # runs under the arggonstores-prod-azure service connection (AzureCLI@2, az logged in) and
 # uses an Entra access token as the password, for the service principal registered as an
@@ -70,6 +77,18 @@ if ! [[ "$MIGRATION_COMMAND_TIMEOUT" =~ ^[0-9]+$ ]]; then
   echo "##vso[task.logissue type=error]MIGRATION_COMMAND_TIMEOUT is invalid: use whole seconds (default 900; 0 = no command timeout)." >&2
   exit 2
 fi
+MIGRATION_TARGET="${MIGRATION_TARGET:-}"
+case "$MIGRATION_TARGET" in latest|'$('*')') MIGRATION_TARGET="" ;; esac
+if [ -n "$MIGRATION_TARGET" ]; then
+  if ! [[ "$MIGRATION_TARGET" =~ ^[0-9]{14}_[A-Za-z0-9_]+$ ]]; then
+    echo "##vso[task.logissue type=error]MIGRATION_TARGET is invalid: use a migration ID like 20261022142715_Name (digits, '_', letters), or latest." >&2
+    exit 2
+  fi
+  if [ ! -f "$EF_PROJECT/Migrations/$MIGRATION_TARGET.cs" ]; then
+    echo "##vso[task.logissue type=error]MIGRATION_TARGET is not a migration in this commit ($EF_PROJECT/Migrations)." >&2
+    exit 2
+  fi
+fi
 # ADO parses logging commands per line and matches ##vso[ case-insensitively. Anything that
 # can carry DB- or env-controlled text goes through this before the step log: ##vso (any case)
 # and ##[ become #~#..., so no line can turn into a logging command (e.g. set MIGRATIONS_APPLIED).
@@ -119,10 +138,10 @@ expected_last_migration() {
 echo "== Restore packages for EF project and startup ($EF_STARTUP)"
 "$DOTNET" restore "$EF_STARTUP" --verbosity minimal
 
-if [ "$mode" = "verify" ]; then
-  expected="$(expected_last_migration)"
-  [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
-  prod_connection
+# Reads prod's migration history (read-only) into $ids ("<id>" or "<id> (Pending)" per line)
+# and $last_applied. Fails closed (exit 1) when EF can't read the history.
+read_history() {
+  local out rc
   out="$(mktemp)"
   set +e
   "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
@@ -135,8 +154,31 @@ if [ "$mode" = "verify" ]; then
     rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
   fi
   ids="$(grep -oE '^[0-9]{14}_[A-Za-z0-9_]+( \((Pending|Applied)\))?' "$out" || true)"; rm -f "$out"
-  pending="$(grep -c '(Pending)' <<<"$ids" || true)"
   last_applied="$(grep -v '(Pending)' <<<"$ids" | sed 's/ (Applied)$//' | grep -E '^[0-9]{14}_' | sort | tail -n 1 || true)"
+}
+
+if [ "$mode" = "verify" ]; then
+  expected="$(expected_last_migration)"
+  [ -n "$expected" ] || { echo "##vso[task.logissue type=error]No migrations found under $EF_PROJECT/Migrations." >&2; exit 1; }
+  prod_connection
+  read_history
+  if [ -n "$MIGRATION_TARGET" ]; then
+    # Target run: only migrations up to the target must be applied; later ones may stay pending.
+    pending="$(grep '(Pending)' <<<"$ids" | sed 's/ (Pending)$//' | awk -v t="$MIGRATION_TARGET" '$0 <= t' | grep -c . || true)"
+    later="$(grep '(Pending)' <<<"$ids" | sed 's/ (Pending)$//' | awk -v t="$MIGRATION_TARGET" '$0 > t' | grep -c . || true)"
+    echo "Expected last migration (target):      $MIGRATION_TARGET"
+    echo "Last applied migration (prod):         ${last_applied:-none}"
+    echo "Pending after the target (allowed):    $later"
+    if [ "$pending" != "0" ]; then
+      echo "##vso[task.logissue type=error]$pending migration(s) up to the target still pending in prod after apply." >&2; exit 1
+    fi
+    if [ "$last_applied" != "$MIGRATION_TARGET" ]; then
+      echo "##vso[task.logissue type=error]Last applied migration in prod does not match MIGRATION_TARGET." >&2; exit 1
+    fi
+    echo "Migration history check passed (target)"
+    exit 0
+  fi
+  pending="$(grep -c '(Pending)' <<<"$ids" || true)"
   echo "Expected last migration (this commit): $expected"
   echo "Last applied migration (prod):         ${last_applied:-none}"
   if [ "$pending" != "0" ]; then
@@ -217,14 +259,25 @@ ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTN
   --self-contained -r linux-x64 --configuration Release -o "$bundle" --force --no-color
 [ -x "$bundle" ] || { echo "EF bundle was not produced at $bundle" >&2; exit 1; }
 
-echo "== Apply EF migrations bundle to prod"
+echo "== Apply EF migrations bundle to prod${MIGRATION_TARGET:+ (up to target $MIGRATION_TARGET)}"
 prod_connection
+target_arg=()
+if [ -n "$MIGRATION_TARGET" ]; then
+  # A bundle given an already-applied migration REVERTS everything after it (Down()). A target
+  # run may only move prod forward: the target must be pending, or already the last applied (no-op).
+  read_history
+  if ! grep -qxF "$MIGRATION_TARGET (Pending)" <<<"$ids" && [ "$last_applied" != "$MIGRATION_TARGET" ]; then
+    echo "##vso[task.logissue type=error]MIGRATION_TARGET is already applied and later migrations are applied too: applying it would roll prod back. Nothing applied." >&2
+    exit 1
+  fi
+  target_arg=("$MIGRATION_TARGET")
+fi
 # Output is teed to a file only to name the failure; the bundle never prints the connection.
 # Its text can carry DB-controlled strings (exception messages), so ADO logging prefixes
 # goes through neutralize (see above) before it reaches the step log.
 blog="$dir/bundle.log"
 set +e
-"$bundle" --no-color 2>&1 | neutralize | tee "$blog"
+"$bundle" "${target_arg[@]}" --no-color 2>&1 | neutralize | tee "$blog"
 rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" -ne 0 ]; then

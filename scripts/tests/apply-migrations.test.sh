@@ -279,5 +279,62 @@ rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bu
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'
 
+# Release prep: MIGRATION_TARGET (migrateOnly runs). Real IDs of this commit ($PREV < $LAST).
+OLD="20260101000000_Init"
+MODE=apply MUST='^bundle --no-color$' case_am "target: unset -> bundle argv unchanged (no target argument)" 0
+MODE=apply MUST='^bundle --no-color$' MUSTNOT='migrations list' case_am "target: latest = unset (no history read, no argument)" 0 MIGRATION_TARGET=latest
+MODE=apply MUST='^bundle --no-color$' case_am "target: unexpanded ADO macro = unset" 0 'MIGRATION_TARGET=$(MIGRATION_TARGET)'
+MODE=apply MUST="^bundle $PREV --no-color\$" case_am "target: valid pending target passed to the bundle" 0 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV (Pending)
+$LAST (Pending)"
+no_leak "target apply"
+MODE=apply MUST="^bundle $PREV --no-color\$" case_am "target: target already last applied -> no-op allowed" 0 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=apply MUST='would roll prod back' MUSTNOT='^bundle ' case_am "target: applied target with later ones applied -> refused, nothing applied" 1 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV
+$LAST"
+MODE=apply MUST='Could not read applied migrations' MUSTNOT='^bundle ' case_am "target: unreadable history -> refused before the bundle" 1 MIGRATION_TARGET=$PREV LIST_UNREACHABLE=1
+MODE=apply MUST='MIGRATION_TARGET is invalid' MUSTNOT='get-access-token|migrations bundle|^bundle ' case_am "target: malformed ID rejected before build or token" 2 MIGRATION_TARGET=20261020_Bad
+MODE=apply MUST='MIGRATION_TARGET is not a migration in this commit' MUSTNOT='get-access-token|migrations bundle|^bundle ' case_am "target: unknown ID rejected before build or token" 2 MIGRATION_TARGET=29991231000000_NotHere
+MODE=apply MUST='MIGRATION_TARGET is invalid' MUSTNOT='--help|get-access-token|^bundle ' case_am "target: option-looking value rejected" 2 MIGRATION_TARGET=--help
+MODE=apply MUST='MIGRATION_TARGET is invalid' MUSTNOT="$VSO_BAD|get-access-token|^bundle " case_am "target: newline ##vso injection rejected, not echoed" 2 "MIGRATION_TARGET=$PREV$INJ"
+MODE=apply MUST='MIGRATION_TARGET is invalid' MUSTNOT='get-access-token' case_am "target: path traversal rejected" 2 "MIGRATION_TARGET=../../$PREV"
+MODE=verify MUST='Migration history check passed \(target\)' MUSTNOT='^bundle ' case_am "target verify: last applied = target, later pending allowed" 0 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=verify MUST='up to the target still pending' case_am "target verify: target still pending fails" 1 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV (Pending)
+$LAST (Pending)"
+MODE=verify MUST='up to the target still pending' case_am "target verify: earlier migration pending fails" 1 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD (Pending)
+$PREV
+$LAST (Pending)"
+MODE=verify MUST='does not match MIGRATION_TARGET' case_am "target verify: prod past the target fails" 1 MIGRATION_TARGET=$PREV "LIST_STDOUT=$OLD
+$PREV
+$LAST"
+MODE=verify MUST='still pending in prod after apply' case_am "verify without target still requires nothing pending" 1 "LIST_STDOUT=$OLD
+$PREV
+$LAST (Pending)"
+MODE=verify MUST='Could not read applied migrations' case_am "target verify: unreadable history fails" 1 MIGRATION_TARGET=$PREV LIST_UNREACHABLE=1
+MODE=list MUST='was not compared' case_am "target: list ignores the target (gate compares the full pending list)" 0 MIGRATION_TARGET=$PREV
+# Timeout override (migrationCommandTimeout -> MIGRATION_COMMAND_TIMEOUT): reaches the connection string.
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=5s$' case_am "timeout override: 0 (Day A W1) -> no command timeout" 0 MIGRATION_COMMAND_TIMEOUT=0
+MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=900;' case_am "timeout override: 900 (Day A W2 / Day B)" 0 MIGRATION_COMMAND_TIMEOUT=900
+# check-run-parameters.sh (pipeline validation step; runs before any DB action).
+crp() { (cd "$ROOT" && env -i PATH="/usr/bin:/bin" "$@" bash scripts/deploy/check-run-parameters.sh) >"$T/out" 2>&1; echo $?; }
+rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=False MIGRATIONS_APPLIED_ACK=False MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=default); check "params: migrateOnly with defaults ok" 0 "$rc" 'migrateOnly=true, target=latest, command timeout=default'
+rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=$PREV MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: migrateOnly + valid target + timeout 0 ok" 0 "$rc" "target=$PREV, command timeout=0s"
+rc=$(crp MIGRATE_ONLY=False MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=1800); check "params: timeout override alone (full deploy) ok" 0 "$rc" 'migrateOnly=false, target=latest, command timeout=1800s'
+rc=$(crp MIGRATE_ONLY=False MIGRATION_TARGET=$PREV); check "params: target without migrateOnly rejected" 2 "$rc" 'only allowed with migrateOnly'
+rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=20261020_Bad); check "params: malformed target rejected" 2 "$rc" 'migrationTarget is invalid'
+rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=29991231000000_NotHere); check "params: unknown target rejected" 2 "$rc" 'not a migration in this commit'
+rc=$(crp MIGRATE_ONLY=True "MIGRATION_TARGET=$PREV$INJ"); check "params: ##vso injection in target rejected, not echoed" 2 "$rc" 'migrationTarget is invalid' "$VSO_BAD"
+for bad in 15m -1 ' 900' '900s' "9$INJ" ''; do
+  rc=$(crp MIGRATE_ONLY=True "MIGRATION_COMMAND_TIMEOUT_OVERRIDE=$bad"); [ -z "$bad" ] && want=0 || want=2
+  check "params: timeout override '${bad%%$'\n'*}' -> exit $want" "$want" "$rc" '' "$VSO_BAD"
+done
+rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=True); check "params: migrateOnly + migrationDryRun rejected" 2 "$rc" "can't both be set"
+rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateOnly + migrationsApplied rejected" 2 "$rc" "can't both be set"
+
 echo "apply-migrations harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

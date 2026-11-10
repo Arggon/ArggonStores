@@ -117,6 +117,8 @@ because `coalesce` skips both). A `MIGRATION_COMMAND_TIMEOUT` value in variable 
 `arggonstores-prod` overrides it. A queue-time override only works if the variable is also defined
 in the pipeline's UI with "Let users override this value when running this pipeline"; it isn't
 today, so use the variable group. `MIGRATION_LOCK_TIMEOUT` is not mapped, so prod keeps `5s`.
+For one run, the `migrationCommandTimeout` runtime parameter overrides both (see
+[Release-prep parameters](#release-prep-parameters)); no variable-group change is needed.
 
 `0` (no command timeout) is for the **D2 release only** (`AddCatalogOwnership`, see
 [catalog-ownership-migration.md](catalog-ownership-migration.md)). It is never the standing
@@ -228,6 +230,42 @@ Manual steps:
 3. Verify (no pending migrations, no INVALID indexes:
    `select indexrelid::regclass from pg_index where not indisvalid;`), then run the
    pipeline with `migrationsApplied` ticked.
+
+## Release-prep parameters
+
+Three runtime parameters of the manual prod deploy (Run pipeline > master) support a staged
+release (schema first, app later). Their defaults change nothing: with all three at their
+default the compiled pipeline is identical to before (the validation and migrate-only steps are
+inserted only when a value differs). The deploy stage still runs only on a manual master run,
+and still needs the `production` environment approval.
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `migrateOnly` | `false` | Runs the read-only gates (pending-migrations list, table owners), then applies the migrations bundle (up to `migrationTarget`) and verifies it, then stops. `deployProd`, the only step that runs `aspire deploy` (and the POS publish and smokes), is skipped. Can't be combined with `migrationDryRun` or `migrationsApplied`. |
+| `migrationTarget` | `latest` | Only with `migrateOnly`. A migration ID of the release commit (`20261024123007_Name`, regex `^[0-9]{14}_[A-Za-z0-9_]+$`, and the file must exist under `src/api/ArggonStores.Infrastructure/Migrations`). The bundle stops at it; verify then requires last applied = target and nothing pending up to it (later ones may stay pending). `latest` = this commit's newest migration. |
+| `migrationCommandTimeout` | `default` | Per-run `MIGRATION_COMMAND_TIMEOUT` in whole seconds (`0` = no command timeout). `default` keeps the variable-group value or `900`. Applies to both the migrate-only step and `deployProd`. |
+
+Validation (`scripts/deploy/check-run-parameters.sh`, then `apply-migrations.sh`) runs before
+any DB action, and a bad value is never echoed. Values reach scripts only through env.
+
+**Forward only.** A bundle given an already-applied migration would run `Down` for everything
+after it. A target run refuses that: the target must be pending or already the last applied
+(a no-op re-run). Rolling back to a target is a manual, reviewed step (see the release plan's
+rollback table), never a pipeline run.
+
+**Recommended values (release plan Day A / Day B):**
+
+| Run | `migrateOnly` | `migrationTarget` | `migrationCommandTimeout` |
+|---|---|---|---|
+| Day A, W1 (D2 batch, maintenance window) | `true` | the W1 head migration ID | `0` |
+| Day A, W2 (D3) | `true` | the W2 head migration ID | `900` |
+| Day B, migrate-only wave(s) | `true` | the wave's head migration ID | `900` |
+| Day B, normal deploy (nothing left pending) | `false` | `latest` | `900` (or `default`) |
+
+Read the IDs from the release plan of the release commit; the pipeline rejects an ID that isn't
+in that commit. Each run logs `command timeout <n>s` at sign-in; record it in the release
+manifest. Because `0` is set per run, there is nothing to delete from the variable group
+afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
 
 ## If the migration step fails
 
