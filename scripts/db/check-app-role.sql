@@ -29,7 +29,7 @@
 -- subscription_constancia_release_legal_hold / subscription_constancia_retention_audit
 -- (#745 B2; EXECUTE withheld from arggon_app until Legal enables release) (pinned
 -- search_path=pg_catalog, public[, pg_temp]; EXECUTE revoked from PUBLIC; owner must be
--- NOLOGIN except bootstrap superusers). Superuser DEFINER owners always fail unless
+-- NOLOGIN except bootstrap superusers and the R-D2 migrator exception below). Superuser DEFINER owners always fail unless
 -- arggon.check_ci=1 (Testcontainers / CI). Running this script as a superuser without
 -- that GUC fails loudly — prod must use a non-superuser. mark_authorized helpers: EXECUTE to
 -- arggon_app only. attempts_purge_expired / constancia release: EXECUTE deliberately
@@ -87,6 +87,27 @@
 -- that FAIL if they differ. The release kit copies these constants from this file (gen.sh).
 -- Live only while c_dayc_expiry (DECLARE, starts NULL) is set and not passed, and M57 is recorded.
 -- The step 3 PR deletes L1 and L2 and sets the earlier expiry. See the strict block.
+--
+-- R-D2 / G-2 temporary SECURITY DEFINER owner exception (Security, release plan §9 b-prime, §15):
+-- every SECURITY DEFINER function in public whose owner can LOGIN fails (M3 below), except
+-- while the owner is EXACTLY the -v migrator role (non-superuser) and the function is one of
+-- these 10, matched by p.oid::regprocedure text (schema, name and identity argument types,
+-- rendered with search_path=pg_catalog) against this fixed list:
+--   public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)
+--   public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)
+--   public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)
+--   public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)
+--   public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)
+--   public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone)
+--   public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid)
+--   public.purge_state_transition(uuid,text,text,text,uuid)
+--   public.subscription_constancia_release_legal_hold(uuid,text,uuid)
+--   public.subscription_constancia_retention_audit()
+-- Each exempted function prints a NOTICE. Every other DEFINER rule (allowlist, pinned
+-- search_path, no PUBLIC EXECUTE, arggon_app EXECUTE / long-purge flags, superuser P3) still
+-- applies to these 10. No -v migrator (or empty), another owner, another signature or an 11th
+-- DEFINER is never exempt. Temporary until the NOLOGIN owner D3 release (Security-gated)
+-- does ALTER FUNCTION ... OWNER; that release deletes this exception.
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
 --   SELECT set_config('arggon.check_app_member_execute', '<role>', false);  -- optional, see above
@@ -160,6 +181,21 @@ DECLARE
     v_exec_problems text[];
     v_app_member_direct boolean;
     v_script_search_path text;
+    -- R-D2 (see header): the only DEFINERs a LOGIN migrator may own, until the NOLOGIN owner D3.
+    v_rd2_helpers constant text[] := ARRAY[
+        'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)',
+        'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
+        'public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer)',
+        'public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
+        'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
+        'public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone)',
+        'public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid)',
+        'public.purge_state_transition(uuid,text,text,text,uuid)',
+        'public.subscription_constancia_release_legal_hold(uuid,text,uuid)',
+        'public.subscription_constancia_retention_audit()'
+    ];
+    v_rd2_exempt int := 0;
+    v_search_path text;
 BEGIN
     -- Pin search_path for the whole check (Reviewer L2 on d887fc4d): every catalog name below must
     -- resolve to pg_catalog, never to a shadowing object in public. The script names public objects
@@ -961,29 +997,36 @@ BEGIN
     PERFORM pg_catalog.set_config('search_path', v_exec_search_path, true);
     problems := problems || v_exec_problems;
 
-    -- M3: DEFINER owner must be NOLOGIN (prod migrator / object-owner). Bootstrap superusers
-    -- (local Testcontainers) are exempt from the LOGIN check so CI still passes.
-    problems := problems || ARRAY(
-        SELECT format('SECURITY DEFINER helper public.%I owner %I can LOGIN (must be NOLOGIN)', p.proname, mint_owner.rolname)
+    -- M3: DEFINER owner must be NOLOGIN (prod object-owner). Applies to EVERY SECURITY DEFINER
+    -- function in public, not only the allowlisted names. Bootstrap superusers are left to the
+    -- P3 rule below (fail outside CI). R-D2 (see header): a LOGIN owner is accepted only when it
+    -- is exactly the -v migrator role and the function's regprocedure is one of the fixed 10.
+    -- regprocedure text depends on search_path, so pin it to pg_catalog (schema-qualified output)
+    -- for this block only, then restore it.
+    v_search_path := current_setting('search_path');
+    PERFORM set_config('search_path', 'pg_catalog', true);
+    FOR r IN
+        SELECT p.oid::regprocedure::text AS sig, n.nspname, p.proname,
+               oidvectortypes(p.proargtypes) AS args, o.rolname
         FROM pg_proc p
-        JOIN pg_roles mint_owner ON mint_owner.oid = p.proowner
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        JOIN pg_roles o ON o.oid = p.proowner
         WHERE p.pronamespace = 'public'::regnamespace
           AND p.prosecdef
-          AND p.proname IN (
-              'purge_authorization_mint',
-              'purge_state_mark_export_completed',
-              'purge_state_ensure_pending',
-              'purge_state_transition',
-              'platform_subscription_invoice_mark_authorized',
-              'platform_subscription_credit_note_mark_authorized',
-              'platform_subscription_invoice_attempts_purge_expired',
-              'platform_subscription_credit_note_attempts_purge_expired',
-              'subscription_constancia_release_legal_hold',
-              'subscription_constancia_retention_audit'
-          )
-          AND mint_owner.rolcanlogin
-          AND NOT mint_owner.rolsuper
-    );
+          AND o.rolcanlogin
+          AND NOT o.rolsuper
+        ORDER BY 1
+    LOOP
+        IF v_migrator <> '' AND r.rolname = v_migrator AND r.sig = ANY (v_rd2_helpers) THEN
+            v_rd2_exempt := v_rd2_exempt + 1;
+            RAISE NOTICE '%', format(
+                'R-D2: SECURITY DEFINER helper %s.%s(%s) owner %s can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3',
+                quote_ident(r.nspname), quote_ident(r.proname), r.args, quote_ident(r.rolname));
+        ELSE
+            problems := problems || format('SECURITY DEFINER helper %s owner %I can LOGIN (must be NOLOGIN)', r.sig, r.rolname);
+        END IF;
+    END LOOP;
+    PERFORM set_config('search_path', v_search_path, true);
 
     -- #1196 Security P3: DEFINER must not be owned by a superuser outside CI.
     -- Exemption is explicit arggon.check_ci=1 only (not session is_superuser).
@@ -1441,6 +1484,11 @@ BEGIN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;
     PERFORM pg_catalog.set_config('search_path', v_script_search_path, true);
+
+    IF v_rd2_exempt > 0 THEN
+        RAISE NOTICE 'R-D2 SECURITY DEFINER owner exception active: % of % named helpers owned by the LOGIN migrator %, temporary until the NOLOGIN owner D3',
+            v_rd2_exempt, cardinality(v_rd2_helpers), quote_ident(v_migrator);
+    END IF;
 
     IF v_exempt IS NOT NULL THEN
         RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator''s admin-only membership (%)', quote_ident(pg_get_userbyid(v_exempt));

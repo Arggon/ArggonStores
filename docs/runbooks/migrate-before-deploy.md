@@ -86,7 +86,11 @@ cross-checks that FAIL if they differ. The exception is inert until `c_dayc_expi
 and covers only the three named lines on the 10 helpers (app-db-role.md, incl. the Day C checklist:
 `Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR removes all three constants
 (and L1/L2 with them) and never changes or bumps the date. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
-and on prod the ops admin identity from #1291 step 3, never the API login. A pass **only
+and on prod the ops admin identity from #1291 step 3, never the API login.
+The same `-v migrator`
+also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
+named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
+NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
 exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
