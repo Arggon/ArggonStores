@@ -20,6 +20,13 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
 {
     public const int LastErrorCodeMaxLength = 64;
 
+    /// <summary>PostgreSQL <c>timestamp</c> precision — keep lease CAS equality stable.</summary>
+    public static DateTime TruncateToMicroseconds(DateTime value)
+    {
+        var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
+
     private SubscriptionInvoiceHook()
     {
     }
@@ -84,14 +91,18 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
             throw new DomainValidationException("Claim lease must be positive.");
 
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        UpdatedAt = now + leaseDuration;
+        UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
     }
 
-    /// <summary>Marks the hook Issued with the fiscal document the outbox issued for it.</summary>
+    /// <summary>
+    /// Marks the hook Issued with the fiscal document the outbox issued for it.
+    /// Pending→Issued is the happy path; Failed→Issued is the reconcile-adoption path
+    /// (a later CAE adopt for an Unknown invoice must still converge the hook).
+    /// </summary>
     public void MarkIssued(Guid fiscalDocumentId, DateTime utcNow)
     {
-        if (Status != SubscriptionInvoiceHookStatus.Pending)
-            throw new DomainValidationException($"Only Pending hooks can be marked Issued (was {Status}).");
+        if (Status is not (SubscriptionInvoiceHookStatus.Pending or SubscriptionInvoiceHookStatus.Failed))
+            throw new DomainValidationException($"Only Pending or Failed hooks can be marked Issued (was {Status}).");
         if (fiscalDocumentId == Guid.Empty)
             throw new DomainValidationException("FiscalDocumentId is required.");
 
@@ -99,6 +110,24 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         FiscalDocumentId = fiscalDocumentId;
         LastErrorCode = null;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// Extends the claim lease while the worker is still issuing a claimed Pending hook.
+    /// Same UpdatedAt lease convention as <see cref="MarkClaimed"/>.
+    /// </summary>
+    public void RenewLease(DateTime utcNow, TimeSpan leaseDuration)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.Pending)
+            throw new DomainValidationException("Only Pending hooks can renew a claim lease.");
+        if (leaseDuration <= TimeSpan.Zero)
+            throw new DomainValidationException("Claim lease must be positive.");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var candidate = TruncateToMicroseconds(now + leaseDuration);
+        // Never shorten a still-held (batch-sized) claim lease.
+        if (candidate > UpdatedAt)
+            UpdatedAt = candidate;
     }
 
     /// <summary>Marks the hook Failed with a controlled error code (no PII / no free text).</summary>
@@ -175,10 +204,11 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now;
     }
 
-    // #1259 (open at 79f56809, not in this branch) adds RequeueFromFailed with an allowlist of
-    // ISSUER_NOT_CONFIGURED, RECEIVER_CUIT_MISSING, and CHARGE_NOT_FOUND. This product path never
-    // marks a hook Failed for missing receptor data (NeedsReceptor instead), so that allowlist
-    // entry does not overlap the auto-path. When the PRs merge, drop RECEIVER_CUIT_MISSING from
-    // the #1259 allowlist (Architect H3: the ops hatch is ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND
-    // only). Failed stays terminal here except the #1259 Failed→Issued late-success reconcile.
+    // Binding state machine (#1266 Architect review 5837222419): no runtime Failed→NeedsReceptor
+    // or Failed→Pending. Failed→Issued remains the reconcile-adoption path. Legacy
+    // Failed+RECEIVER_CUIT_MISSING rows are moved to NeedsReceptor only by the one-shot
+    // 20261110013000_BackfillLegacyReceiverCuitMissingHooks1259 migration (StoreId+Id scoped,
+    // audited, idempotent). The ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND RequeueFromFailed hatch
+    // was removed: no caller or invoice-hook runbook used it, and Failed→Pending is not in the
+    // allowed table.
 }

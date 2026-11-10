@@ -32,7 +32,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         StoreSubscriptionId: SubscriptionId,
         AuthorizedPaymentId: PaymentId,
         AmountArs: amountArs,
-        CreatedAtUtc: createdAtUtc ?? Now);
+        CreatedAtUtc: createdAtUtc ?? Now,
+        LeaseUntilUtc: Now.AddMinutes(5));
 
     private static PlatformSubscriptionInvoiceContext NewContext() => new(
         SubscriptionChargeId: ChargeId,

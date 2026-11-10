@@ -39,6 +39,12 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
                 "Billing:ArrepentimientoRefundInFlightUnknownHours must be between 1 and 720.");
         }
 
+        if (options.PlatformInvoicingIssueSlaHours is < 1 or > 168)
+        {
+            return ValidateOptionsResult.Fail(
+                "Billing:PlatformInvoicingIssueSlaHours must be between 1 and 168.");
+        }
+
         if (options.MonotributoTripwireEnabled)
         {
             if (options.MonotributoCapArs <= 0m)

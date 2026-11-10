@@ -226,6 +226,12 @@ public sealed class BillingOptions
     /// </summary>
     public string? PlatformInvoicingQrBaseUrl { get; set; }
 
+    /// <summary>
+    /// Target issue window in hours from hook <c>CreatedAt</c> (Billing:PlatformInvoicingIssueSlaHours).
+    /// Hooks still Pending past this age emit a structured SLA alert (DLQ path). Default 24.
+    /// Valid range 1..168; out-of-range values fail startup validation (no silent fallback).
+    /// </summary>
+    public int PlatformInvoicingIssueSlaHours { get; set; } = 24;
 
     /// <summary>
     /// When false (default), the #974 monotributo tripwire daily job is a no-op.
