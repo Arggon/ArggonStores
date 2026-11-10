@@ -2,6 +2,7 @@ using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Billing.Sandbox;
@@ -175,17 +176,8 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     public async Task OutsideCbteFchWindow_Sweep_MarksHookFailed_WithoutGatewayCall()
     {
         // Hook created far outside the ±10 ART day window → auto-issue blocked, never backdated.
-        await using (var db = _fixture.CreateContext())
-        {
-            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(
-                h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
-            var ancient = DateTime.UtcNow.AddDays(-40);
-            typeof(SubscriptionInvoiceHook).GetProperty(nameof(SubscriptionInvoiceHook.CreatedAt))!
-                .SetValue(hook, ancient);
-            typeof(SubscriptionInvoiceHook).GetProperty(nameof(SubscriptionInvoiceHook.UpdatedAt))!
-                .SetValue(hook, ancient);
-            await db.SaveChangesAsync();
-        }
+        // CreatedAt comes from CreatePending(utcNow) — no private-setter reflection.
+        await ReplaceHookAsync(createdAtUtc: DateTime.UtcNow.AddDays(-40));
 
         _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
         await SweepAsync();
@@ -198,7 +190,7 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
                 .SingleAsync(h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
             Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hook.Status);
             Assert.Equal(
-                ArggonStores.Api.Services.PlatformSubscriptionInvoiceService.ErrorOutsideCbteFchWindow,
+                PlatformSubscriptionInvoiceProcessor.ErrorOutsideCbteFchWindow,
                 hook.LastErrorCode);
             Assert.False(await scoped.PlatformSubscriptionInvoices.AnyAsync(
                 i => i.SubscriptionInvoiceHookId == hook.Id));
@@ -206,17 +198,209 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         Assert.Equal(0, _gateway.RequestCaeCalls);
     }
 
-    private async Task SweepAsync()
+    [Fact]
+    public async Task AuthorizedInvoice_ReclaimedAfterWindow_ConvergesIssued_KeepsCae()
     {
-        var scopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
+        // Crash between Authorized and MarkIssued: hook still Pending, invoice has CAE,
+        // CreatedAt is outside the window. Gate must NOT MarkFailed — ProcessAsync converges.
+        var ancient = DateTime.UtcNow.AddDays(-40);
+        var hookId = await ReplaceHookAsync(createdAtUtc: ancient);
+        await SeedAuthorizedInvoiceAsync(hookId, PaymentId, HookAmountArs);
+
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        await SweepAsync();
+
+        var (hook, invoice, _) = await LoadAsync();
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, hook.Status);
+        Assert.Equal(invoice.Id, hook.FiscalDocumentId);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
+        Assert.Equal("12345678901234", invoice.Cae);
+        Assert.Null(hook.LastErrorCode);
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+    }
+
+    [Fact]
+    public async Task SlaBreach_HeldLeasePastSla_LogsWarning()
+    {
+        // Stuck Pending with held lease older than SLA — not claimable, must still alert.
+        await using (var db = _fixture.CreateContext())
+        {
+            var old = await db.SubscriptionInvoiceHooks.SingleAsync(
+                h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            db.SubscriptionInvoiceHooks.Remove(old);
+            var created = DateTime.UtcNow.AddHours(-48);
+            var hook = SubscriptionInvoiceHook.CreatePending(
+                StoreId, SubscriptionId, PaymentId, HookAmountArs, created);
+            hook.MarkClaimed(DateTime.UtcNow, TimeSpan.FromHours(2)); // held lease
+            db.SubscriptionInvoiceHooks.Add(hook);
+            await db.SaveChangesAsync();
+        }
+
+        await using var factory = NewFactory(slaHours: 24);
+        var logger = new CapturingLogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>();
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        await SweepAsync(factory, logger);
+
+        Assert.Contains(
+            logger.Entries,
+            e => e.Level == LogLevel.Warning && e.Message.Contains("PlatformInvoiceSlaBreach", StringComparison.Ordinal));
+        Assert.Equal(0, _gateway.RequestCaeCalls); // held lease → not claimed / not issued
+    }
+
+    [Fact]
+    public async Task SlaBreach_RequestingInvoicePastSla_LogsWarning()
+    {
+        var created = DateTime.UtcNow.AddHours(-48);
+        var hookId = await ReplaceHookAsync(createdAtUtc: created);
+        await SeedRequestingInvoiceAsync(hookId, PaymentId, HookAmountArs);
+
+        await using var factory = NewFactory(slaHours: 24);
+        var logger = new CapturingLogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>();
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        await SweepAsync(factory, logger);
+
+        Assert.Contains(
+            logger.Entries,
+            e => e.Level == LogLevel.Warning && e.Message.Contains("PlatformInvoiceSlaBreach", StringComparison.Ordinal));
+        Assert.Equal(0, _gateway.RequestCaeCalls);
+    }
+
+    [Fact]
+    public async Task SlaNonBreach_HeldLeaseWithinSla_DoesNotLog()
+    {
+        await using (var db = _fixture.CreateContext())
+        {
+            var old = await db.SubscriptionInvoiceHooks.SingleAsync(
+                h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+            db.SubscriptionInvoiceHooks.Remove(old);
+            var created = DateTime.UtcNow.AddMinutes(-30); // within 24h SLA
+            var hook = SubscriptionInvoiceHook.CreatePending(
+                StoreId, SubscriptionId, PaymentId, HookAmountArs, created);
+            hook.MarkClaimed(DateTime.UtcNow, TimeSpan.FromHours(2));
+            db.SubscriptionInvoiceHooks.Add(hook);
+            await db.SaveChangesAsync();
+        }
+
+        await using var factory = NewFactory(slaHours: 24);
+        var logger = new CapturingLogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>();
+        _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
+        await SweepAsync(factory, logger);
+
+        Assert.DoesNotContain(
+            logger.Entries,
+            e => e.Message.Contains("PlatformInvoiceSlaBreach", StringComparison.Ordinal));
+    }
+
+    private WebApplicationFactory<Program> NewFactory(int slaHours = 720) =>
+        new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["Billing:PlatformInvoicingEnabled"] = "true",
+                ["Billing:PlatformInvoicingEnvironment"] = "Homologacion",
+                ["Billing:PlatformInvoicingLeaseSeconds"] = "300",
+                ["Billing:PlatformInvoicingGatewayTimeoutSeconds"] = "5",
+                ["Billing:PlatformInvoicingIssueSlaHours"] = slaHours.ToString(),
+            },
+            configureTestServices: services =>
+            {
+                services.RemoveAll<IPlatformFiscalIssuerResolver>();
+                services.AddSingleton<IPlatformFiscalIssuerResolver>(_issuerResolver);
+                services.RemoveAll<IPlatformSubscriptionInvoicingGateway>();
+                services.AddSingleton<IPlatformSubscriptionInvoicingGateway>(_gateway);
+            });
+
+    private async Task SweepAsync(
+        WebApplicationFactory<Program>? factory = null,
+        ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>? logger = null)
+    {
+        var f = factory ?? _factory;
+        var scopeFactory = f.Services.GetRequiredService<IServiceScopeFactory>();
         var service = new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
             scopeFactory,
-            _factory.Services.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
+            logger ?? f.Services.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
             period: TimeSpan.FromHours(1),
-            timeProvider: _factory.Services.GetRequiredService<TimeProvider>());
+            timeProvider: f.Services.GetRequiredService<TimeProvider>());
         await service.SweepAsync(CancellationToken.None);
     }
 
+    private async Task<Guid> ReplaceHookAsync(DateTime createdAtUtc)
+    {
+        await using var db = _fixture.CreateContext();
+        var old = await db.SubscriptionInvoiceHooks.SingleAsync(
+            h => h.StoreId == StoreId && h.AuthorizedPaymentId == PaymentId);
+        db.SubscriptionInvoiceHooks.Remove(old);
+        var hook = SubscriptionInvoiceHook.CreatePending(
+            StoreId, SubscriptionId, PaymentId, HookAmountArs, createdAtUtc);
+        db.SubscriptionInvoiceHooks.Add(hook);
+        await db.SaveChangesAsync();
+        return hook.Id;
+    }
+
+    private async Task SeedAuthorizedInvoiceAsync(Guid hookId, string authorizedPaymentId, decimal amountArs)
+    {
+        await using var db = _fixture.CreateContext();
+        var charge = await db.SubscriptionCharges.SingleAsync(
+            c => c.StoreId == StoreId && c.ProviderPaymentId == authorizedPaymentId);
+        var fiscalYearEnd = new DateOnly(Now.Year, 12, 31);
+        var invoice = PlatformSubscriptionInvoice.CreatePending(
+            StoreId,
+            SubscriptionId,
+            charge.Id,
+            hookId,
+            authorizedPaymentId,
+            IssuerId,
+            "Homologacion",
+            "80",
+            "20111111112",
+            "974d Store SA",
+            "Monotributo",
+            amountArs,
+            "AutomatedRece",
+            fiscalYearEnd,
+            FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, 10),
+            Now);
+        db.PlatformSubscriptionInvoices.Add(invoice);
+        await db.SaveChangesAsync();
+        invoice.AssignNumber(PlatformFacturaCMoney.FacturaCCbteTipo, 2, 1000, Now);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT public.platform_subscription_invoice_mark_authorized(
+                {invoice.Id}, {"12345678901234"}, {new DateOnly(2026, 11, 16)}, {new DateOnly(2026, 10, 1)},
+                {(string?)null}, {(string?)null}, {(string?)null}, {(string?)null}, {(string?)null},
+                {"A"}, {(string?)null})
+            """);
+    }
+
+    private async Task SeedRequestingInvoiceAsync(Guid hookId, string authorizedPaymentId, decimal amountArs)
+    {
+        await using var db = _fixture.CreateContext();
+        var charge = await db.SubscriptionCharges.SingleAsync(
+            c => c.StoreId == StoreId && c.ProviderPaymentId == authorizedPaymentId);
+        var fiscalYearEnd = new DateOnly(Now.Year, 12, 31);
+        var invoice = PlatformSubscriptionInvoice.CreatePending(
+            StoreId,
+            SubscriptionId,
+            charge.Id,
+            hookId,
+            authorizedPaymentId,
+            IssuerId,
+            "Homologacion",
+            "80",
+            "20111111112",
+            "974d Store SA",
+            "Monotributo",
+            amountArs,
+            "AutomatedRece",
+            fiscalYearEnd,
+            FiscalArchiveGuards.ComputeRetainUntil(fiscalYearEnd, 10),
+            Now);
+        db.PlatformSubscriptionInvoices.Add(invoice);
+        await db.SaveChangesAsync();
+        invoice.AssignNumber(PlatformFacturaCMoney.FacturaCCbteTipo, 2, 1001, Now);
+        await db.SaveChangesAsync();
+    }
 
     private async Task SeedB0PlanAsync()
     {

@@ -21,4 +21,20 @@ public class PlatformFacturaCBusinessDateTests
         Assert.True(PlatformFacturaCBusinessDate.IsWithinServiceWindow(inside, now, windowDays: 10));
         Assert.False(PlatformFacturaCBusinessDate.IsWithinServiceWindow(outside, now, windowDays: 10));
     }
+
+    [Fact]
+    public void IsWithinServiceWindow_Boundary_Exactly10Days_IsInside()
+    {
+        var now = new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc); // ART 2026-11-20
+        var exactly10 = new DateOnly(2026, 11, 10);
+        Assert.True(PlatformFacturaCBusinessDate.IsWithinServiceWindow(exactly10, now, windowDays: 10));
+    }
+
+    [Fact]
+    public void IsWithinServiceWindow_Boundary_Exactly11Days_IsOutside()
+    {
+        var now = new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc); // ART 2026-11-20
+        var exactly11 = new DateOnly(2026, 11, 9);
+        Assert.False(PlatformFacturaCBusinessDate.IsWithinServiceWindow(exactly11, now, windowDays: 10));
+    }
 }

@@ -37,6 +37,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     public const string ErrorArcaUnknown = "ARCA_UNKNOWN";
     public const string ErrorArcaUnparseable = "ARCA_UNPARSEABLE";
     public const string ErrorGatewayNotConfigured = "GATEWAY_NOT_CONFIGURED";
+    /// <summary>Worker CbteFch window gate — never backdate; park for ops.</summary>
+    public const string ErrorOutsideCbteFchWindow = "OUTSIDE_CBTEFCH_WINDOW";
 
     private const int FiscalArchiveYears = 10;
     private const long FirstCbteNro = 1;

@@ -86,4 +86,13 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
             return Task.CompletedTask;
         }
     }
+
+    public Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
+        TimeSpan sla,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Unit fake: SLA coverage is exercised in PostgreSql worker tests.
+        return Task.FromResult<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>>([]);
+    }
 }

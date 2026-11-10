@@ -143,6 +143,49 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         await _db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
+        TimeSpan sla,
+        CancellationToken cancellationToken = default)
+    {
+        if (sla <= TimeSpan.Zero)
+            return [];
+
+        if (_tenant is not null && !_tenant.IsPlatform)
+            throw new InvalidOperationException(
+                "PlatformSubscriptionInvoiceOutbox.ListPendingSlaBreachesAsync requires RunAsPlatform (cross-tenant sweep).");
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var cutoff = now - sla;
+        var rows = await _db.Database
+            .SqlQuery<SlaBreachRow>(
+                $"""
+                SELECT h."Id" AS "HookId",
+                       h."StoreId" AS "StoreId",
+                       h."CreatedAt" AS "CreatedAtUtc"
+                FROM "SubscriptionInvoiceHooks" h
+                WHERE h."Status" = {(int)SubscriptionInvoiceHookStatus.Pending}
+                  AND h."CreatedAt" < {cutoff}
+                  AND (
+                      h."UpdatedAt" > {now}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM "PlatformSubscriptionInvoices" i
+                          WHERE i."SubscriptionInvoiceHookId" = h."Id"
+                            AND i."Status" IN (
+                                {(int)PlatformSubscriptionInvoiceStatus.Requesting},
+                                {(int)PlatformSubscriptionInvoiceStatus.Unknown})
+                      )
+                  )
+                ORDER BY h."CreatedAt"
+                LIMIT 200
+                """)
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new PlatformSubscriptionInvoiceSlaBreach(r.HookId, r.StoreId, r.CreatedAtUtc))
+            .ToList();
+    }
+
     private async Task<Domain.Entities.SubscriptionInvoiceHook> LoadHookAsync(
         Guid hookId,
         CancellationToken cancellationToken)
@@ -150,5 +193,12 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         return await _db.SubscriptionInvoiceHooks.SingleOrDefaultAsync(h => h.Id == hookId, cancellationToken)
             ?? throw new InvalidOperationException(
                 $"SubscriptionInvoiceHook {hookId} was not found in the current store scope.");
+    }
+
+    private sealed class SlaBreachRow
+    {
+        public Guid HookId { get; set; }
+        public Guid StoreId { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
     }
 }

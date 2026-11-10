@@ -23,4 +23,14 @@ public interface IPlatformSubscriptionInvoiceOutbox
         Guid hookId,
         string errorCode,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cross-tenant sweep (requires <c>RunAsPlatform</c>): Pending hooks older than
+    /// <paramref name="sla"/> that are stuck — held claim lease (<c>UpdatedAt &gt; now</c>)
+    /// or a live invoice in Requesting/Unknown (not claimable for auto-issue).
+    /// Caps at 200 rows ordered by <c>CreatedAt</c>.
+    /// </summary>
+    Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
+        TimeSpan sla,
+        CancellationToken cancellationToken = default);
 }

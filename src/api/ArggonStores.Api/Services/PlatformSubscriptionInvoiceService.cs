@@ -16,7 +16,9 @@ namespace ArggonStores.Api.Services;
 /// </para>
 /// <para>
 /// SLA (#974 worker-issue-sla): ART <c>CbteFch</c> window gate (never backdate — park with
-/// <c>OUTSIDE_CBTEFCH_WINDOW</c>); T+24h Pending structured alert for DevOps. See
+/// <c>OUTSIDE_CBTEFCH_WINDOW</c>) only when no invoice row exists yet (Authorized re-claim
+/// must converge, not fail); T+24h Pending structured alert via one cross-tenant sweep for
+/// stuck hooks (held lease or Requesting/Unknown invoice). See
 /// <c>docs/runbooks/platform-invoice-issue-sla.md</c>.
 /// </para>
 /// </summary>
@@ -24,7 +26,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 {
     public const string PlatformClaimReason = "platform-invoice-outbox-claim";
     public const string StoreIssueReason = "platform-invoice-outbox-store";
-    public const string ErrorOutsideCbteFchWindow = "OUTSIDE_CBTEFCH_WINDOW";
 
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan DefaultPeriod = TimeSpan.FromMinutes(1);
@@ -106,6 +107,22 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     var outbox = claimScope.ServiceProvider
                         .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
                     claims = await outbox.ClaimPendingAsync(batchSize, stoppingToken);
+
+                    // Cross-tenant SLA: stuck Pending (held lease or Requesting/Unknown invoice).
+                    // Runs even when this sweep claimed nothing so Requesting/Unknown backlog alerts.
+                    var breaches = await outbox.ListPendingSlaBreachesAsync(
+                        TimeSpan.FromHours(slaHours),
+                        stoppingToken);
+                    foreach (var breach in breaches)
+                    {
+                        var ageHours = (int)(_timeProvider.GetUtcNow().UtcDateTime - breach.CreatedAtUtc).TotalHours;
+                        _logger.LogWarning(
+                            "PlatformInvoiceSlaBreach: hook {HookId} store {StoreId} ageHours {AgeHours} slaHours {SlaHours} — still Pending; see docs/runbooks/platform-invoice-issue-sla.md",
+                            breach.HookId,
+                            breach.StoreId,
+                            ageHours,
+                            slaHours);
+                    }
                 }
             }
 
@@ -126,32 +143,30 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                     {
                         var outbox = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
+                        var store = storeScope.ServiceProvider
+                            .GetRequiredService<IPlatformSubscriptionInvoiceStore>();
 
-                        // SLA: alert (never auto-backdate) when the hook is older than T+N hours.
-                        var age = now - claim.CreatedAtUtc;
-                        if (age > TimeSpan.FromHours(slaHours))
+                        // Never backdate CbteFch: gate only when no invoice row exists yet.
+                        // Authorized re-claim (crash before MarkIssued) must converge via ProcessAsync
+                        // even outside the window — failing would park a CAE'd invoice as Failed.
+                        var existing = await store.FindByHookIdAsync(claim.HookId, stoppingToken);
+                        if (existing is null)
                         {
-                            _logger.LogWarning(
-                                "PlatformInvoiceSlaBreach: hook {HookId} store {StoreId} ageHours {AgeHours} slaHours {SlaHours} — still Pending; see docs/runbooks/platform-invoice-issue-sla.md",
-                                claim.HookId,
-                                claim.StoreId,
-                                (int)age.TotalHours,
-                                slaHours);
-                        }
-
-                        // Never backdate CbteFch: if the charge/hook ART date is outside the
-                        // ARCA service window, park for ops (DLQ) instead of issuing.
-                        var cbteFch = PlatformFacturaCBusinessDate.ToArtDate(claim.CreatedAtUtc);
-                        if (!PlatformFacturaCBusinessDate.IsWithinServiceWindow(cbteFch, now, windowDays))
-                        {
-                            _logger.LogError(
-                                "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-issue-sla.md",
-                                claim.HookId,
-                                claim.StoreId,
-                                cbteFch,
-                                windowDays);
-                            await outbox.MarkFailedAsync(claim.HookId, ErrorOutsideCbteFchWindow, stoppingToken);
-                            continue;
+                            var cbteFch = PlatformFacturaCBusinessDate.ToArtDate(claim.CreatedAtUtc);
+                            if (!PlatformFacturaCBusinessDate.IsWithinServiceWindow(cbteFch, now, windowDays))
+                            {
+                                _logger.LogError(
+                                    "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-issue-sla.md",
+                                    claim.HookId,
+                                    claim.StoreId,
+                                    cbteFch,
+                                    windowDays);
+                                await outbox.MarkFailedAsync(
+                                    claim.HookId,
+                                    PlatformSubscriptionInvoiceProcessor.ErrorOutsideCbteFchWindow,
+                                    stoppingToken);
+                                continue;
+                            }
                         }
 
                         var processor = storeScope.ServiceProvider
