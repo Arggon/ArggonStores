@@ -36,7 +36,8 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task CleanSetup_Passes()
     {
         var db = await DatabaseAsync();
-        var (exit, output) = await RunCheckAsync(db, "");
+        // Expiry forced NULL ('none', test mode) so the result does not depend on the calendar.
+        var (exit, output) = await RunCheckAsync(db, NoExpiry);
         Assert.True(exit == 0, output);
         Assert.Contains("app role check passed", output);
         Assert.DoesNotContain("is executable by", output);
@@ -886,6 +887,8 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         return $"-c \"SELECT {sets}\"";
     }
 
+    private const string NoExpiry = "-c \"SELECT set_config('arggon.check_test_dayc_expiry', 'none', false)\"";
+
     private static string DbScripts(string role) => $"-v db_scripts_login={role}";
 
     private static string Accepted(string line, string role, string fn, string how) =>
@@ -963,17 +966,60 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_NullExpiry_IsInert_AndFails()
     {
-        // No expiry override: the hard-coded c_dayc_expiry (NULL) applies.
+        // Expiry forced NULL ('none'): the pre-Day-C inert state.
         var db = await DatabaseAsync();
         var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
         {
-            var (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: null)} {Api(api)}");
+            var (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: "none")} {Api(api)}");
             Assert.True(exit == 3, output);
             Assert.Contains("strict DEFINER EXECUTE: option B exception inert (c_dayc_expiry is NULL); azure_pg_admin lines FAIL", output);
             Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
             Assert.Contains($"SECURITY DEFINER {FnText} {AzUnresolved}", output);
             Assert.DoesNotContain("option B accepted by Gonzalo", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_HardCodedExpiry_Is20261126_InclusiveInArt()
+    {
+        // No expiry override: the hard-coded c_dayc_expiry (Day C 2026-11-12 + 14 days) applies.
+        var db = await DatabaseAsync();
+        var api = ApiName;
+        await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: null, today: "2026-11-26")} {Api(api)}");
+            Assert.Contains("option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)", output);
+            Assert.Contains($"strict DEFINER EXECUTE: option B L1 accepted: {D(api)} on {FnText} via INHERIT membership {D(api)} -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)", output);
+            Assert.DoesNotContain("EXPIRED", output);
+
+            (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: null, today: "2026-11-27")} {Api(api)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains("option B exception EXPIRED: today 2026-11-27 is after c_dayc_expiry 2026-11-26 (Day C + 14 days); a new acceptance from Gonzalo is required", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
+            Assert.DoesNotContain("option B L", output);
+        });
+    }
+
+    [Theory]
+    [InlineData("2026-12-01", true, "option B exception EXPIRED (today 2026-12-01 > c_dayc_expiry 2026-11-30); inert, azure_pg_admin lines FAIL")]
+    [InlineData("2026-11-20", false, "option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL")]
+    public async Task OptionB_ExpiredOrM57Absent_WithNoAzurePgAdminPath_Passes_WithWarning(string today, bool m57, string warning)
+    {
+        // Inert, not a FAIL on its own: a database with no azure_pg_admin path (CI, dev) passes.
+        var db = await DatabaseAsync();
+        // No azure_pg_admin role or member at all; only the M57 history row varies.
+        await WithRolesAsync(db, [], [],
+            m57 ? $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{M57}', '10.0.0'); " : "SELECT 1;",
+            m57 ? $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';" : "SELECT 1;",
+            async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db,
+                $"-c \"SELECT set_config('arggon.check_test_today', '{today}', false), set_config('arggon.check_test_dayc_expiry', '{Expiry}', false)\"");
+            Assert.True(exit == 0, output);
+            Assert.Contains("app role check passed", output);
+            Assert.Contains($"strict DEFINER EXECUTE: {warning}", output);
+            Assert.DoesNotContain("option B L", output);
         });
     }
 
@@ -1046,7 +1092,8 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_TestOverrides_AreInert_OutsideTestMode()
     {
         // M1: a NON-superuser session with arggon.check_ci=1 and all three test overrides set behaves
-        // as if they were unset: the hard-coded NULL expiry (inert), no simulation, nothing accepted.
+        // as if they were unset: the hard-coded expiry (2026-11-26) and the real ART date apply, not the
+        // override (2026-11-30), and there is no L3 simulation.
         // dex_x's direct grant makes both runs FAIL, so the difference is only option B.
         var db = await DatabaseAsync();
         var runner = NewRole("run");
@@ -1061,9 +1108,10 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
 
                 var (exit, output) = await RunCheckAsync(db, OptB(), user: runner);
                 Assert.True(exit == 3, output);
-                Assert.Contains("strict DEFINER EXECUTE: option B exception inert (c_dayc_expiry is NULL); azure_pg_admin lines FAIL", output);
-                Assert.DoesNotContain("option B accepted by Gonzalo", output);
-                Assert.DoesNotContain("option B L", output);
+                // Accepted header before 2026-11-27 ART, EXPIRED warning after: both name the hard-coded date.
+                Assert.Contains("c_dayc_expiry 2026-11-26", output);
+                Assert.DoesNotContain($"c_dayc_expiry {Expiry}", output);
+                Assert.DoesNotContain("option B L3", output);
                 Assert.Contains($"SECURITY DEFINER {FnText} is executable by {x} via direct proacl entry {Rule}", output);
                 Assert.DoesNotContain("azure_pg_admin via an unresolved path", output);
             });

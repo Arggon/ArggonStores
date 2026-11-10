@@ -638,9 +638,16 @@ BEGIN
     -- Option B gate (#1291, Gonzalo 2026-11-10 09:45 ART). The exception is live ONLY when
     -- c_dayc_expiry is set, today (ART) <= c_dayc_expiry, and M57 is recorded. NULL expiry =
     -- inert: every line FAILs as before. Tests-only (v_test_mode):
-    -- arggon.check_test_dayc_expiry replaces the constant, arggon.check_test_today replaces today.
+    -- arggon.check_test_dayc_expiry replaces the constant ('none' = NULL), arggon.check_test_today
+    -- replaces today.
+    -- An EXPIRED exception, or one without M57 recorded, is inert: nothing is accepted, so every
+    -- azure_pg_admin line FAILs exactly as with a NULL expiry, and the reason is added to those
+    -- FAILs. It is not a FAIL on its own, so a database with no azure_pg_admin path (CI, dev) is not
+    -- failed by the calendar or by a missing M57 row. The accepted set is never wider.
     v_expiry := CASE WHEN v_test_mode AND coalesce(current_setting('arggon.check_test_dayc_expiry', true), '') <> ''
-                     THEN current_setting('arggon.check_test_dayc_expiry', true)::date ELSE c_dayc_expiry END;
+                     THEN CASE WHEN current_setting('arggon.check_test_dayc_expiry', true) = 'none' THEN NULL
+                               ELSE current_setting('arggon.check_test_dayc_expiry', true)::date END
+                     ELSE c_dayc_expiry END;
     v_today := CASE WHEN v_test_mode AND coalesce(current_setting('arggon.check_test_today', true), '') <> ''
                     THEN current_setting('arggon.check_test_today', true)::date
                     ELSE (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date END;
@@ -650,13 +657,17 @@ BEGIN
         RAISE NOTICE 'strict DEFINER EXECUTE: option B exception inert (c_dayc_expiry is NULL); azure_pg_admin lines FAIL';
     ELSIF v_today > v_expiry THEN
         v_optb_problems := v_optb_problems || format('option B exception EXPIRED: today %s is after c_dayc_expiry %s (Day C + 14 days); a new acceptance from Gonzalo is required', v_today, v_expiry);
+        RAISE WARNING 'strict DEFINER EXECUTE: option B exception EXPIRED (today % > c_dayc_expiry %); inert, azure_pg_admin lines FAIL', v_today, v_expiry;
     ELSE
-        IF pg_catalog.to_regclass('public."__EFMigrationsHistory"') IS NOT NULL THEN
+        -- A session that can't read the history (not the migrator) sees M57 as absent: inert, never wider.
+        IF pg_catalog.to_regclass('public."__EFMigrationsHistory"') IS NOT NULL
+           AND pg_catalog.has_table_privilege(pg_catalog.to_regclass('public."__EFMigrationsHistory"'), 'SELECT') THEN
             EXECUTE 'SELECT EXISTS (SELECT 1 FROM public."__EFMigrationsHistory" WHERE "MigrationId" = $1)'
                 USING '20261110140000_RevokeNonAppDefinerExecute1291' INTO v_m57;
         END IF;
         IF NOT coalesce(v_m57, false) THEN
             v_optb_problems := v_optb_problems || 'option B exception requires migration 20261110140000_RevokeNonAppDefinerExecute1291 (M57) in __EFMigrationsHistory; it is absent'::text;
+            RAISE WARNING 'strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL';
         ELSE
             v_optb := true;
             RAISE NOTICE 'strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry %)', v_expiry;
@@ -928,7 +939,10 @@ BEGIN
        v_optb, v_db_scripts, CASE WHEN v_test_mode AND pg_catalog.current_setting('arggon.check_test_platform_implicit', true) = 'on' THEN 'true' ELSE 'false' END,
        c_optb_api_login, c_optb_db_scripts_login, v_rd2_helpers)
         INTO v_exec_problems, v_admin_matched, v_api_blocked, v_optb_lines;
-    v_exec_problems := v_exec_problems || v_optb_problems;
+    -- The EXPIRED / M57-absent reason rides on the strict FAILs only (see the option B gate).
+    IF pg_catalog.cardinality(v_exec_problems) > 0 THEN
+        v_exec_problems := v_exec_problems || v_optb_problems;
+    END IF;
     FOREACH v_optb_line IN ARRAY v_optb_lines LOOP
         RAISE NOTICE 'strict DEFINER EXECUTE: % (expires c_dayc_expiry %)', v_optb_line, v_expiry;
     END LOOP;
