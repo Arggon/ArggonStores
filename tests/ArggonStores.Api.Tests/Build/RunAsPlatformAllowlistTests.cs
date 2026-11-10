@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace ArggonStores.Tests.Build;
 
 /// <summary>
-/// Security #1019 / ADR-0008: every <c>RunAsPlatform(</c> call site under <c>src/</c>
-/// must be on this allowlist. New call sites need an explicit Security/Architect review.
+/// Security #1019 / ADR-0008: every <c>RunAsPlatform(</c> call site under <c>src/</c> and
+/// <c>scripts/</c> (DbScripts jobs) must be on this allowlist. New call sites need an explicit Security/Architect review.
 /// </summary>
 public class RunAsPlatformAllowlistTests
 {
@@ -39,7 +39,12 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
         "src/api/ArggonStores.Application/Orders/OrderService.cs",
         "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+        // DbScripts: only commands that declare a PlatformReason (read-only
+        // check-missing-store-prices); backfill-payment-ids stays unset (raw SQL).
+        "scripts/ArggonStores.DbScripts/DbScriptsHost.cs",
     ];
+
+    private static readonly string[] ScannedRoots = ["src", "scripts"];
 
     private static readonly Regex CallSite = new(
         @"\.RunAsPlatform\s*\(",
@@ -52,13 +57,17 @@ public class RunAsPlatformAllowlistTests
     [Fact]
     public void RunAsPlatform_CallSites_AreAllowlisted()
     {
-        var srcRoot = Path.Combine(RepoRoot, "src");
-        Assert.True(Directory.Exists(srcRoot), $"src/ not found under {RepoRoot}");
-
         var offenders = new List<string>();
         var allowed = new HashSet<string>(AllowedRelativePaths, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        var files = ScannedRoots.SelectMany(root =>
+        {
+            var full = Path.Combine(RepoRoot, root);
+            Assert.True(Directory.Exists(full), $"{root}/ not found under {RepoRoot}");
+            return Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories);
+        });
+
+        foreach (var file in files)
         {
             var relative = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
             var text = File.ReadAllText(file);
