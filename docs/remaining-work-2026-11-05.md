@@ -19,14 +19,16 @@ Leaf status stays `in_progress` while its PR gates (`in_review` is not a valid b
 
 | Leaf | PR | Head | Notes |
 |---|---|---|---|
-| `task-1168-followup-lows` | in review (#1254) | `9912e2d2` | Architect H5 (ART window roll re-fires clamp/enterprise) and H6 (enterprise always fires with clamp after a B4 match) are folded into #1254 (leaf L-a/H5, L-d/H6) — no separate leaf |
+| `task-1168-followup-lows` | in review (#1254) | `552f781f` | Architect H5 (ART window roll re-fires clamp/enterprise) and H6 (enterprise always fires with clamp after a B4 match) are folded into #1254 (leaf L-a/H5, L-d/H6) — no separate leaf |
 | `task-974-pdf-qr-persistence` | in review (#1256) | `78a5e305` | Reviewer PASS at `78a5e305`; Legal: QR **PASS**, PDF archive **CHANGES** before production invoicing, contador items 12/13/17 open (see Decisions) |
 | `task-974-followup-outbox-hardening` | in review (#1259) | `79f56809` | Architect M1 fixed inside #1259 |
 | `task-974-worker-issue-sla` | in review (#1260) | `7a6be2ae` | |
-| `task-974-receptor-doc-required` | in review (#1266) | `ead52c81` | Legal PASS with conditions; flag-on blockers now on the board (below) |
-| `task-arggonstores-com-api-domain` | in review (#1268) | `76ead857` | Stacked on #1267 (merged); leaf + `task-csp-drop-azurecontainerapps-wildcard` arrive with #1268 |
+| `task-974-receptor-doc-required` | in review (#1266) | `cb936325` | Gates at `cb936325` the Reviewer listed as open: **Data** re-gate of the re-chained migration and the #1255 query — Data PASS posted 03:56 ART; **Legal** re-check of the restore (PITR) wording — Legal PASS with conditions posted 03:53 ART; **Architect** light pass — Architect + Data re-gate PASS posted 03:50 ART (Security PASS 04:01 ART). Reviewer + QA still open at this head. Flag-on blockers on the board (below) |
+| `task-arggonstores-com-api-domain` | in review (#1268) | `e7e92428` | Stacked on #1267 (merged); leaf + `task-csp-drop-azurecontainerapps-wildcard` arrive with #1268 |
 
 Merged this refresh (no longer in review): #1253, #1257, #1258, #1267 (and #1255).
+
+**Merge-order notes after #1266** (Reviewer / Architect on #1266 at `cb936325`): **#1260** must switch to `PlatformCbteFchWindow` and NeedsReceptor parking (recorded on `task-1260-cbtefch-art-date`); **#1259** (or whichever of #1259 / #1266 lands second) must drop `RECEIVER_CUIT_MISSING` from the allowlist and add the one-shot data move to Status 3 (only Failed + `RECEIVER_CUIT_MISSING` rows that never touched ARCA; store- and hook-scoped, idempotent, audited; allowlist drop in the same change). The #1259/#1260 leaves are owned by those PRs, so the notes live here and on `task-1260-cbtefch-art-date`.
 
 ## Parallel-ready (PM codeability check, 2026-11-09)
 
@@ -164,13 +166,14 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 
 ## Flag-on blockers added in refresh-24
 
-- **Legal #1266 prod blockers** (each blocks flag-on): `task-1266-condition-seed-or-feparam` (p0, before **2026-12-01**), `task-1266-nc-c-condicion-iva`, `task-1266-record-cae-admin-condicion-id`, and #1269 → `task-1269-startpreapproval-receptor-check` (`issue: 1269`, blocks `SubscriptionsEnabled`). Plus `task-1266-needsreceptor-out-of-window-ops` (**flag-on blocker on Legal's authority**: ops visibility — alert, list or metric — and an audited resolution path before flag-on). Optional: `task-1266-fecompconsultar-last-authorized`.
+- **Legal #1266 prod blockers** (each blocks flag-on): `task-1266-condition-seed-or-feparam` (p0, before **2026-12-01**), `task-1266-nc-c-condicion-iva`, `task-1266-record-cae-admin-condicion-id`, and #1269 → `task-1269-startpreapproval-receptor-check` (`issue: 1269`, blocks `SubscriptionsEnabled`). Plus `task-1266-needsreceptor-out-of-window-ops` (**flag-on blocker on Legal's authority**; now titled as such, labels `legal` + `ship-blocker`: ops visibility — alert, list or metric — and an audited resolution path before flag-on). Optional: `task-1266-fecompconsultar-last-authorized`.
+- **MonotributoTripwireEnabled flag-on:** `task-1255-tripwire-flag-on-conditions` (Legal PASS-with-conditions items C1–C3 + doc nits).
 - **Arrepentimiento refund flag-on:** `task-1257-sum-refunds-fail-closed` (p1; Architect H1 from the #1254 re-gate — `SumExistingRefundsAsync` returns a zero sum on any MP API error, incl. 5xx).
 - **PlatformInvoicing flag-on:** `task-974-factura-c-pdf-renderer` (p1), `task-1270-pdf-blob-adapter` (#1270), `task-1256-wsfe-parser-hardening` (p1, must-fix Resultado/CantReg/Errors).
 
 ## Engineer backlog (do not start until Agent Lead assigns; current assignments at top)
 
-- **New in refresh-24:** `task-974-factura-c-pdf-renderer` (p1), `task-1270-pdf-blob-adapter` (p1, #1270), `task-1256-wsfe-parser-hardening` (p1), `task-1256-data-security-followups` (p2, incl. #1263 fix 2), the #1266 leaves above, `task-1266-apiclient-401-retry-store-bind` (p2, Security), `task-1266-followup-lows` (p3), `task-1255-tripwire-followups` (p3), `task-1257-cancel-followup-p3s` (p3), `task-1257-sum-refunds-fail-closed` (p1, blocks refund flag-on; + #1254 Reviewer re-read catch), `task-1254-security-p3s` (p3), `task-mp-offline-date-of-expiration` (p2, #1268 Architect H1). DevOps: `task-1255-tripwire-alert-routing` (p2), `task-1267-1268-domain-lows` (p3; + #1268 Security P3s on `deploy-prod.sh`), `task-cors-remove-legacy-swa-origin` (p3). PM/Finance: `task-1255-contador-nc-window-questions` (p2; pack stays draft/unsent).
+- **New in refresh-24:** `task-974-factura-c-pdf-renderer` (p1), `task-1270-pdf-blob-adapter` (p1, #1270), `task-1256-wsfe-parser-hardening` (p1), `task-1256-data-security-followups` (p2, incl. #1263 fix 2), the #1266 leaves above, `task-1266-apiclient-401-retry-store-bind` (p2, Security), `task-1266-followup-lows` (p3), `task-1255-tripwire-followups` (p3), `task-1257-cancel-followup-p3s` (p3), `task-1257-sum-refunds-fail-closed` (p1, blocks refund flag-on; + #1254 Reviewer re-read catch), `task-1254-security-p3s` (p3), `task-mp-offline-date-of-expiration` (p2, #1268 Architect H1). DevOps: `task-1255-tripwire-alert-routing` (p2), `task-1267-1268-domain-lows` (p3; + #1268 Security P3s on `deploy-prod.sh`), `task-cors-remove-legacy-swa-origin` (p3). PM/Finance: `task-1255-contador-nc-window-questions` (p2; pack stays draft/unsent), `task-1255-tripwire-flag-on-conditions` (Finance, p1; Legal C1–C3; blocks `MonotributoTripwireEnabled`, which stays false).
 
 - task-1186-reconcile-sanitize-keep-previous — **blocked** on `task-974-worker-unknown-reconcile` (guard side already on dev)
 - ~~task-974-worker-invoice-outbox~~ **done** #1248
@@ -359,9 +362,9 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 ## Status update (2026-11-10 ~03:00 ART) — refresh-24
 
 - Dev @ `d00d14b6` (includes #1258 head `9dd733d2` / merge `135b0755`, #1267 `4791e04b`, #1257 `4e09d5cc`, #1255 `d00d14b6`; earlier #1262 refresh-23 `1e30523c`, #1253 `1e27bfcb`, #1265 `37dc7c1c`). This refresh is board-only.
-- **Leaves set done** (merged): `task-1204-deferred-lows` (#1258), `task-1165-followup-lows` (#1257), `task-974-monotributo-tripwire` (#1255), `task-arggonstores-com-public-origin` (#1267). Gate ticks match verdicts posted on GitHub; Reviewer verdicts are relayed agent-to-agent and left unticked on the leaves for Agent Lead to confirm. `task-1204-deferred-lows` no longer shows premature ticks.
+- **Leaves set done** (merged): `task-1204-deferred-lows` (#1258), `task-1165-followup-lows` (#1257), `task-974-monotributo-tripwire` (#1255), `task-arggonstores-com-public-origin` (#1267). Gate ticks match posted verdicts plus Reviewer PASS reported to Lead (#1258 at `9dd733d2`, #1267 at `0fd924e7`, #1257 at `39c17394`, #1255 at `daf8a291`) and #1255 Legal PASS with conditions (provisional, reported to Lead) at `daf8a291`. #1255's merged head `daf8a291` finished green on ADO 1362 (`ci` 01:57 ART, `e2e` and overall 02:17 ART). `task-1204-deferred-lows` no longer shows premature ticks.
 - **Doc/board fixes:** "in review (#N)" table added; `task-1259-outbox-lease-hardening` M1 duplicate sentence removed; DevOps gate recorded on the #1267 leaf; #1267 risk acceptance and #1270 / Legal #1256 decisions recorded above.
-- **New leaves:** 21 (listed under "Engineer backlog" and "Flag-on blockers added in refresh-24").
+- **New leaves:** 22 (listed under "Engineer backlog" and "Flag-on blockers added in refresh-24").
 - **Deduped:** #1258 lows (already on `task-1258-acuse-email-followups`); CSP `*.azurecontainerapps.io` drop (`task-csp-drop-azurecontainerapps-wildcard`, on #1268); #1268 api-domain leaf (on #1268); Architect H5/H6 (folded into #1254); Finance #1255 items 1–2 (fixed inside #1255).
 - **Not edited on `dev`** (owned by open PRs, to avoid conflicts on approved heads): `task-974-pdf-qr-persistence` (#1256 — its leaf says the PDF archive is "fine to merge with the flag off"; Legal's accurate verdict is recorded above and on `task-1270-pdf-blob-adapter`), `task-1168-followup-lows` (#1254), `task-974-receptor-doc-required` (#1266).
 - Issue states verified with `gh issue view`: #974, #973, #745, #1184, #1203, #1204, #1263, #1269, #1270 **OPEN**.
