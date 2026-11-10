@@ -356,7 +356,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     {
         // #1219 follow-up: the drift gate must fail closed if table-level UPDATE is re-granted.
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecCheckAppRoleAsync(owner, script);
@@ -378,7 +378,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     {
         // #1219 follow-up: fail-closed allowlist — any future column granted UPDATE must fail the gate.
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecCheckAppRoleAsync(owner, script);
@@ -399,7 +399,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     {
         // #1219 follow-up: a dropped/disabled freeze or insert guard must fail the drift gate.
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecCheckAppRoleAsync(owner, script);
@@ -540,7 +540,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     {
         // #1197: Architect H10 continuous check — PUBLIC CREATE on schema public must fail.
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecCheckAppRoleAsync(owner, script);
@@ -561,7 +561,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     {
         // #1197 Security P3: if SentAt is ever re-added, arggon_app must not UPDATE it.
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         await ExecCheckAppRoleAsync(owner, script);
@@ -615,7 +615,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     public async Task OwnershipCheck_Passes_ForNonOwnerLogin_AndFails_WhenLoginIsInOwnerRole()
     {
         var login = await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
 
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
@@ -699,7 +699,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     public async Task OwnershipCheck_Fails_OnSecurityP3Violations(string tag, string setup, string cleanup, string expected)
     {
         await EnsureAppLoginAsync();
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         var login = "p3_" + tag + "_853";
 
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -912,7 +912,7 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     public async Task DefinerOwner_Superuser_Fails_OutsideCi_AndSuperuserSessionRefusedWithoutCi()
     {
         // #1196: arggon.check_ci=1 is the only exemption. Superuser session without it fails loudly.
-        var script = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql"));
+        var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
 
