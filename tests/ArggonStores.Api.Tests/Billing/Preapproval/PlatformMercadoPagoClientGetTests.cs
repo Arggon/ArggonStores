@@ -517,6 +517,41 @@ public class PlatformMercadoPagoClientGetTests
     }
 
     [Fact]
+    public async Task RefundPaymentAsync_ListRefundsItemMissingAmount_ReturnsUnknown_WithoutPost()
+    {
+        // Security P2 #1281 repro: a 200 approved row with no amount must not POST.
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"status":"approved"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-list-refunds-malformed", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task RefundPaymentAsync_ListRefundsItemWithNonPositiveAmount_ReturnsUnknown_WithoutPost(decimal amount)
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: $$"""[{"id":11,"payment_id":123456789,"amount":{{amount}},"status":"approved"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-list-refunds-malformed", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Fact]
     public async Task RefundPaymentAsync_ListRefundsRejectedRow_IsExcluded_AndMayPost()
     {
         // Rejected/cancelled rows are not proof of a refunded amount; only approved/in-flight count.

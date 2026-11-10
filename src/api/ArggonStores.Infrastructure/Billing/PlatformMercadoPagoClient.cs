@@ -568,7 +568,20 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-        var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(chargeAmount, existing.TotalArs);
+        var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
+            chargeAmount, existing.TotalArs, existing.HasCountedRefunds);
+        if (classified == PlatformRefundOutcome.Unknown)
+        {
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.Unknown,
+                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ErrorCode = "mp-list-refunds-malformed",
+                RefundedTotalArs = existing.TotalArs,
+                RequestedAmountArs = amountArs,
+            };
+        }
+
         if (classified == PlatformRefundOutcome.AlreadyRefunded)
         {
             return new PlatformRefundResult
@@ -701,7 +714,19 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 }
 
                 var afterClass = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
-                    chargeAmount, afterConflict.TotalArs);
+                    chargeAmount, afterConflict.TotalArs, afterConflict.HasCountedRefunds);
+                if (afterClass == PlatformRefundOutcome.Unknown)
+                {
+                    return new PlatformRefundResult
+                    {
+                        Outcome = PlatformRefundOutcome.Unknown,
+                        PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ErrorCode = "mp-list-refunds-malformed",
+                        RefundedTotalArs = afterConflict.TotalArs,
+                        RequestedAmountArs = remaining,
+                    };
+                }
+
                 if (afterClass == PlatformRefundOutcome.AlreadyRefunded)
                 {
                     return new PlatformRefundResult
@@ -809,7 +834,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     private readonly record struct ExistingRefundSum(
         decimal TotalArs,
         string? LatestRefundId,
-        string? UnknownErrorCode = null)
+        string? UnknownErrorCode = null,
+        bool HasCountedRefunds = false)
     {
         public bool IsUnknown => UnknownErrorCode is not null;
 
@@ -858,11 +884,11 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             var anyCounted = false;
             foreach (var r in list)
             {
-                if (r.Amount is null)
+                if (r.Amount is not { } amt || amt <= 0m)
                 {
-                    // A missing amount would under-count the prior-refund total.
+                    // A missing or non-positive amount would under-count the prior-refund total.
                     _logger.LogWarning(
-                        "Platform MP list-refunds item missing amount (paymentIdLen={Len})",
+                        "Platform MP list-refunds item missing or non-positive amount (paymentIdLen={Len})",
                         paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
                     return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
                 }
@@ -878,13 +904,14 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 if (includeInSum)
                 {
                     anyCounted = true;
-                    if (r.Amount.Value > 0)
-                        total += r.Amount.Value;
+                    total += amt;
                     ConsiderLatestRefund(r, ref latestId, ref latestDate, ref latestNumericId);
                 }
             }
 
-            return anyCounted ? new ExistingRefundSum(total, latestId) : default;
+            return anyCounted
+                ? new ExistingRefundSum(total, latestId, HasCountedRefunds: true)
+                : default;
         }
         catch (MercadoPagoApiException ex)
         {

@@ -380,6 +380,17 @@ public sealed class ArrepentimientoRefundTrackerTests
         Assert.Equal(expected, PlatformRefundAmountGuard.ClassifyExistingRefundTotal(charge, prior));
     }
 
+    [Theory]
+    [InlineData(15000, 0)]
+    [InlineData(15000, -1)]
+    public void ClassifyExistingRefundTotal_NonEmptyNonPositiveTotal_ReturnsUnknown(decimal charge, decimal prior)
+    {
+        Assert.Equal(
+            PlatformRefundOutcome.Unknown,
+            PlatformRefundAmountGuard.ClassifyExistingRefundTotal(charge, prior, hasCountedRefunds: true));
+        Assert.Null(PlatformRefundAmountGuard.ClassifyExistingRefundTotal(charge, prior, hasCountedRefunds: false));
+    }
+
     private static void SetupPendingBatch(Mock<ISubscriptionChargeRefundAttemptRepository> attempts, SubscriptionCharge charge)
     {
         attempts.Setup(a => a.ListRefundPendingChargesAsync(It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
