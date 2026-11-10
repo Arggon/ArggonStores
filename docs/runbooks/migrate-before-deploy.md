@@ -305,11 +305,13 @@ afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
 
 A fourth runtime pair, `releasePrechecksOnly` (default `false`) and `releasePrechecksPhase`
 (`dayA` or `dayB`, default `dayB`), runs the pinned kit `scripts/db/release-prechecks.sql` as
-the migrator (`github-actions-arggonstores`) and then stops. It does not apply migrations, does
+the migrator (`github-actions-arggonstores`), then runs `scripts/db/d3-owner-checks.sql`
+non-strict (no `-v strict`) in **both** phases, and then stops. It does not apply migrations, does
 not run `aspire deploy`, and does not start the `db-scripts` job. The compiled `deploy` job is
 absent when the parameter is true; a slim Microsoft-hosted job takes its place. G5 and G6 are
-not in this job (default: no); Day A does not also run `d3-owner-checks.sql` (default: no).
-Those questions are for Data and Security on the PR.
+not in this job (Data: no — every `migrateOnly` run still re-runs them before apply). Day A
+**does** run `d3-owner-checks.sql` (Data: yes), and so does dayB, because dayB is only queued
+after W2.
 
 The job still uses the `production` environment, so it is gated by check **2** (Gonzalo's
 approval), check **12** (branch control, `refs/heads/master` only) and check **15** (exclusive
@@ -322,10 +324,14 @@ connection and variable group approvals, if still configured (checks 13 and 14 i
 `check-run-parameters.sh` refuses `releasePrechecksOnly` together with any migrate or deploy
 flag (`migrateOnly`, `migrationDryRun`, `migrationsApplied`, a non-`latest` target, a timeout
 override, or any API rollout parameter), refuses a non-master branch, and requires
-`releasePrechecksPhase` to be `dayA` or `dayB`. The wrapper verifies the kit sha256 pin,
-signs in with an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, and
-fails the job on a pin mismatch, a non-migrator identity, any `FAIL`, or a non-zero `psql`
-exit. The token and connection string are never echoed.
+`releasePrechecksPhase` to be `dayA` or `dayB`. The wrapper verifies both kit sha256 pins
+(`release-prechecks.sql` and `d3-owner-checks.sql`) before any token is fetched, signs in with
+an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, sets
+`PGOPTIONS='-c default_transaction_read_only=on'` on the `psql` children, and fails the job on
+a pin mismatch, a non-migrator identity, any `FAIL`, a missing dayB `PASS C14` / `INFO C14b` /
+`INFO C14c` line, or a non-zero `psql` exit (including d3). The token and connection string are
+never echoed. Both pins will be re-bumped to the final kit in a later commit after Security's
+gate; the copies and pins in this PR are the current committed bytes.
 
 ### How Gonzalo queues it
 
@@ -342,14 +348,17 @@ promotion; it does not need a separate freeze exception.
 3. After Postgres is Ready, approve the `production` environment (check 2; 12 and 15 are
    automatic). Do not also approve a `migrateOnly` W3 run until this job has passed and
    go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes.
-4. In the `releasePrechecks` step log, treat the run as **GO** only if all of these appear
-   and the step exits 0:
+4. In the `releasePrechecks` step log, treat a **dayB** run as **GO** only if all of these appear
+   and the step exits 0 (the wrapper enforces the C14 lines; a missing column is not a PASS):
    - `PASS C02 running as migrator`
-   - `PASS C14` (no duplicate `(Provider, ProviderPaymentId)` groups)
+   - `PASS C14 no duplicate (Provider,ProviderPaymentId)`
    - `INFO C14b` (NULL `ProviderPaymentId` count)
    - `INFO C14c` (whether `UX_PaymentTransactions_Provider_ProviderPaymentId` is present)
    - `RELEASE PRECHECK dayB PASSED`
-5. Any `FAIL`, a non-zero exit, or a missing banner is **NO-GO for W3**.
+   - `d3-owner-checks` printed as non-strict (`d3-owner-checks: strict 0`) and exited 0
+5. Any `FAIL`, a non-zero exit (including d3, which exits 3 on a FAIL), or a missing banner or
+   required C14 line is **NO-GO for W3**. On dayA, require `PASS C02`, `RELEASE PRECHECK dayA PASSED`,
+   and a 0 exit from non-strict `d3-owner-checks` (the D3/W2 entry gate).
 
 If this path is not on `master` in time, the plan's fallback is to re-run the M05 db-scripts
 dry-run job just before W3, which covers C14 only, not the rest of G7.

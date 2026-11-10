@@ -102,11 +102,14 @@ for s in "$mo" "$dp"; do
 done
 # Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
 # deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
-co="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 -- '- checkout: self' | cut -d: -f1)"; co=$(( ${stage:-1} + ${co:-1} - 1 ))
-rc_="$(line 'name: runCommit')"
+# The releasePrechecks job also has a runCommit step; pin the deploy job's (the one after
+# `deployment: deploy`), same first-match fix as runParameters.
+deploy_job="$(line '- deployment: deploy')"
+co="$(sed -n "${deploy_job:-1},\$p" "$Y" | grep -n -m1 -- '- checkout: self' | cut -d: -f1)"; co=$(( ${deploy_job:-1} + ${co:-1} - 1 ))
+rc_="$(awk -v s="${deploy_job:-0}" 'NR>=s && /name: runCommit/{print NR; exit}' "$Y")"
 [ -n "$rc_" ] && sed -n "$((rc_-1))p" "$Y" | grep -Eq -- "- bash: scripts/deploy/check-run-commit.sh$CR?\$" && ok "runCommit step runs scripts/deploy/check-run-commit.sh" || ko "runCommit step"
-first_az="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 'task: AzureCLI@2' | cut -d: -f1)"; first_az=$(( ${stage:-1} + ${first_az:-1} - 1 ))
-[ -n "$rc_" ] && [ "$co" -lt "$rc_" ] && [ "$rc_" -lt "$first_az" ] && [ "$rc_" -lt "$pm" ] && [ "$rc_" -lt "$(line 'name: migrateOnlyApply')" ] && [ "$rc_" -lt "$dp" ] \
+first_az="$(sed -n "${deploy_job:-1},\$p" "$Y" | grep -n -m1 'task: AzureCLI@2' | cut -d: -f1)"; first_az=$(( ${deploy_job:-1} + ${first_az:-1} - 1 ))
+[ -n "$rc_" ] && [ -n "$deploy_job" ] && [ "$co" -lt "$rc_" ] && [ "$rc_" -lt "$first_az" ] && [ "$rc_" -lt "$pm" ] && [ "$rc_" -lt "$(line 'name: migrateOnlyApply')" ] && [ "$rc_" -lt "$dp" ] \
   && ok "runCommit runs after the checkout and before every AzureCLI step (gates, migrateOnly apply, deployProd)" || ko "runCommit order"
 [ -n "$rc_" ] && ! sed -n "$((rc_-3)),$((rc_-2))p" "$Y" | grep -q '\${{ *if' && ! sed -n "$rc_,$((rc_+3))p" "$Y" | grep -qE 'condition:|continueOnError' \
   && ok "runCommit is unconditional (every prod run, any rollout mode, migrateOnly too)" || ko "runCommit must not be conditional"
@@ -169,6 +172,12 @@ grep -q 'vmImage: ubuntu-24.04' <<<"$blk" && ok "releasePrechecks runs on Micros
 grep -q 'azureSubscription: arggonstores-prod-azure' <<<"$blk" && ok "releasePrechecks uses arggonstores-prod-azure" || ko "prechecks service connection"
 grep -q 'scripts/deploy/run-release-prechecks.sh' <<<"$blk" && ok "releasePrechecks runs run-release-prechecks.sh" || ko "prechecks script"
 grep -q 'scripts/deploy/check-run-parameters.sh' <<<"$blk" && ok "releasePrechecks always validates run parameters" || ko "prechecks parameter check"
+# releasePrechecks also has its own unconditional runCommit after checkout, before its AzureCLI.
+pre_co="$(awk -v s="${rp_job:-0}" 'NR>=s && /- checkout: self/{print NR; exit}' "$Y")"
+pre_rc="$(awk -v s="${rp_job:-0}" 'NR>=s && /name: runCommit/{print NR; exit}' "$Y")"
+pre_az="$(awk -v s="${rp_job:-0}" 'NR>=s && /task: AzureCLI@2/{print NR; exit}' "$Y")"
+[ -n "$pre_co" ] && [ -n "$pre_rc" ] && [ "$pre_co" -lt "$pre_rc" ] && [ "$pre_rc" -lt "$pre_az" ] && [ "$pre_rc" -lt "$dp_if" ] \
+  && ! sed -n "$((pre_rc-3)),$((pre_rc-2))p" "$Y" | grep -q '\${{ *if' && ok "releasePrechecks runCommit is after checkout and before its AzureCLI" || ko "prechecks runCommit order"
 grep -q "RELEASE_PRECHECKS_PHASE: '\${{ parameters.releasePrechecksPhase }}'" <<<"$blk" && ok "phase reaches the job only through quoted env" || ko "phase env"
 echo "$blk" | grep -qE 'deploy-prod\.sh|apply-migrations\.sh|UseDotNet@2|Aspire.Cli|containerapp job start' \
   && ko "releasePrechecks job must not migrate, deploy, or start db-scripts" || ok "releasePrechecks job has no migrate, deploy or db-scripts steps"
