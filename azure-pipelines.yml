@@ -844,6 +844,12 @@ stages:
               steps:
                 - checkout: self
                   fetchDepth: 1
+                # Security P3-1: on EVERY prod run (any rollout mode, migrateOnly too), before any
+                # DB or Azure step: the checkout HEAD must be BUILD_SOURCEVERSION (fails closed when
+                # either is empty). Read-only, git only. deploy-prod.sh runs the same check again.
+                - bash: scripts/deploy/check-run-commit.sh
+                  name: runCommit
+                  displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
                 # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
                 - task: UseDotNet@2
                   inputs:

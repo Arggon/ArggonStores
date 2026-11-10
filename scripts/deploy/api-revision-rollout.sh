@@ -39,6 +39,17 @@
 #                                          end a hold without cutover: <new> must still be at 0% and
 #                                          <prev> at 100%; removes label rel and deactivates <new> so
 #                                          the unapproved code is no longer reachable (Security S4).
+#   api-revision-rollout.sh drop-entry <prev> <new>
+#                                          the ingress fallback (runbook "Fallback", rehearsal step 7),
+#                                          only when `retire` can't deactivate <prev> because it still
+#                                          has a traffic entry: with <new>=100 / <prev>=0, GET the app
+#                                          with `az rest` at ACA_API_VERSION, assert the entry naming
+#                                          <prev> (exactly one, weight 0, no label; the rest sum to 100,
+#                                          else exit 1, no PATCH), check the GET has every ingress field
+#                                          `az containerapp show` returns (H6), PATCH the ingress from
+#                                          that GET minus that one entry, wait (capped) for Succeeded,
+#                                          prove nothing else changed, then deactivate <prev>. Re-run
+#                                          safe (N4): entry already gone -> straight to deactivate.
 #
 # Never disables ingress (that would drop customDomains). Every failure prints the restore command.
 # Inputs: AZURE_RESOURCE_GROUP (required). Test seam (scripts/tests/api-revision-rollout.test.sh):
@@ -50,6 +61,18 @@ set +x
 AZ="${AZ:-az}"
 APP=api
 LABEL=rel
+# Architect H6 / Security P3-2: the ARM api-version of every `az rest` GET and PATCH (drop-entry) is
+# the one the deploy Bicep uses for Microsoft.App/containerApps. `aspire deploy` generates that Bicep
+# from Aspire.Hosting.Azure.AppContainers (Directory.Packages.props, 13.5.0), which writes
+# `Microsoft.App/containerApps@2025-10-02-preview` in api-containerapp.module.bicep. Never `az
+# containerapp show` for the GET: the CLI's own api-version can differ. A package bump must re-check
+# this (scripts/tests/deploy-gates-yaml.test.sh pins both values).
+ACA_API_VERSION=2025-10-02-preview
+# Every provisioning wait is capped (N4 / P3-2): ROLLOUT_WAIT_TRIES polls, ROLLOUT_WAIT_SECONDS apart
+# (default 60 x 5 s = 5 min); Failed or Canceled stops at once.
+WAIT_TRIES="${ROLLOUT_WAIT_TRIES:-60}"; WAIT_SECONDS="${ROLLOUT_WAIT_SECONDS:-5}"
+[[ "$WAIT_TRIES" =~ ^[1-9][0-9]{0,3}$ ]] && [[ "$WAIT_SECONDS" =~ ^[0-9]{1,3}$ ]] \
+  || { echo "##vso[task.logissue type=error]ROLLOUT_WAIT_TRIES must be 1-9999 and ROLLOUT_WAIT_SECONDS 0-999." >&2; exit 2; }
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 RG="$AZURE_RESOURCE_GROUP"
 
@@ -73,6 +96,19 @@ pinned_to() { # <traffic-json> <revision>: true when rel is on exactly one entry
 }
 active_revisions() { "$AZ" containerapp revision list -g "$RG" -n "$APP" --query "[?properties.active].name" -o tsv 2>/dev/null; }
 rollback_cmd() { echo "az containerapp ingress traffic set -g $RG -n $APP --revision-weight $1=100 $2=0"; }
+wait_succeeded() { # <url> <when>: poll provisioningState (capped); stop on Failed/Canceled or at the cap
+  local i=0 st
+  while :; do
+    st="$("$AZ" rest --method get --url "$1" --query properties.provisioningState -o tsv 2>/dev/null | tr -cd 'A-Za-z' || true)"
+    case "$st" in
+      Succeeded) return 0 ;;
+      Failed|Canceled) err "$2: Container App $APP provisioningState is $st. Stopped; $3" ;;
+    esac
+    i=$((i+1))
+    [ "$i" -lt "$WAIT_TRIES" ] || err "$2: Container App $APP provisioningState is still ${st:-unreadable} after $WAIT_TRIES checks ${WAIT_SECONDS}s apart (cap). Stopped; $3"
+    sleep "$WAIT_SECONDS"
+  done
+}
 
 cmd="${1:-}"
 case "$cmd" in
@@ -181,7 +217,7 @@ case "$cmd" in
     nw="$(weight_of "$new")"; pw="$(weight_of "$prev")"
     [ "$nw" = 100 ] && [ "$pw" = 0 ] || err "Not retiring $prev: the split is new $new=$nw%, previous $prev=$pw% (want 100/0)."
     "$AZ" containerapp revision deactivate -g "$RG" -n "$APP" --revision "$prev" -o none \
-      || err "Could not deactivate $prev; run: az containerapp revision deactivate -g $RG -n $APP --revision $prev"
+      || err "Could not deactivate $prev; run: az containerapp revision deactivate -g $RG -n $APP --revision $prev. If Azure refuses because $prev still has a traffic entry, use the fallback (runbook; on prod only with Gonzalo's OK): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh drop-entry $prev $new"
     echo "Retired previous revision $prev (deactivated). Rollback now needs: az containerapp revision activate -g $RG -n $APP --revision $prev && $(rollback_cmd "$prev" "$new")" ;;
   abort)
     new="${2:-}"; prev="${3:-}"; need_rev "$new" "new revision"; need_rev "$prev" "previous revision"
@@ -195,6 +231,86 @@ case "$cmd" in
     "$AZ" containerapp revision deactivate -g "$RG" -n "$APP" --revision "$new" -o none \
       || err "Could not deactivate $new (traffic unchanged, $prev keeps 100%)."
     echo "Hold aborted: $new deactivated, $prev keeps 100%" ;;
+  drop-entry)
+    prev="${2:-}"; new="${3:-}"; need_rev "$prev" "previous revision"; need_rev "$new" "new revision"
+    [ "$new" != "$prev" ] || { echo "##vso[task.logissue type=error]new and previous revision are the same." >&2; exit 2; }
+    nodeact="$prev was NOT deactivated and traffic is unchanged unless this message says the PATCH was sent."
+    nw="$(weight_of "$new")"; pw="$(weight_of "$prev")"
+    [ "$nw" = 100 ] && [ "$pw" = 0 ] || err "Not touching $prev: the split is new $new=$nw%, previous $prev=$pw% (want 100/0). $nodeact"
+    id="$("$AZ" containerapp show -g "$RG" -n "$APP" --query id -o tsv 2>/dev/null | tr -d '\r' || true)"
+    [[ "$id" =~ ^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/([A-Za-z0-9._()-]{1,90})/providers/Microsoft\.App/containerApps/api$ ]] \
+      && [ "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")" = "$(tr '[:upper:]' '[:lower:]' <<<"$RG")" ] \
+      || err "Could not read the resource id of Container App $APP in $RG (or it is in another resource group). $nodeact"
+    url="https://management.azure.com${id}?api-version=${ACA_API_VERSION}"
+    # Security P3-2: the snapshots live in a private temp dir, removed on any exit. Secret values are
+    # dropped before anything is written (names only), and no snapshot content is ever printed.
+    tmp="$(mktemp -d)"; chmod 700 "$tmp"; trap 'rm -rf "$tmp"' EXIT
+    names_only='.properties.configuration.secrets |= (if type == "array" then map({name: .name}) else . end)'
+    get_app() { # <file>: the app at ACA_API_VERSION, secrets reduced to their names
+      "$AZ" rest --method get --url "$url" -o json 2>/dev/null \
+        | jq -S "$names_only" > "$tmp/$1" 2>/dev/null \
+        && jq -e '.properties.configuration.ingress | type == "object"' "$tmp/$1" >/dev/null 2>&1 \
+        || err "Could not read Container App $APP with az rest at api-version $ACA_API_VERSION (no ingress object). $nodeact"
+    }
+    snap() { # <prefix>: app, active revisions, hostname bindings
+      get_app "$1.app.json"
+      active_revisions | sort > "$tmp/$1.active" || err "Could not list the active revisions of $APP. $nodeact"
+      "$AZ" containerapp hostname list -g "$RG" -n "$APP" -o json 2>/dev/null \
+        | jq -S '[.[]? | {name, bindingType, certificateId}] | sort_by(.name)' > "$tmp/$1.hosts" 2>/dev/null \
+        || err "Could not list the hostname bindings of $APP. $nodeact"
+    }
+    # Only the parts that must not change; secrets by name only (Reviewer: values never appear).
+    rest_of() { jq -S '{configuration: (.properties.configuration | del(.ingress.traffic) | .secrets |= (if type == "array" then map({name: .name}) else . end)), template: .properties.template, latestRevisionName: .properties.latestRevisionName}' "$tmp/$1"; }
+    traffic_minus() { jq -S --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName != $p)]' "$tmp/$1"; }
+    entries_of() { jq --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] | length' "$tmp/$1"; }
+    rest_is_100() { jq -e --arg p "$prev" '([.properties.configuration.ingress.traffic[]? | select(.revisionName != $p) | .weight // 0] | add // 0) == 100' "$tmp/$1" >/dev/null; }
+    wait_succeeded "$url" "Before the fallback" "$nodeact"
+    snap before
+    n="$(entries_of before.app.json)"
+    if [ "$n" = 0 ]; then
+      # Architect N4: a re-run after a successful PATCH: the entry is already gone. No second PATCH.
+      rest_is_100 before.app.json || err "No traffic entry names $prev, but the remaining weights do not sum to 100. Stopped; check 'az containerapp ingress traffic show -g $RG -n $APP'. $nodeact"
+      echo "Traffic entry for $prev is already removed (an earlier drop-entry PATCH was applied); skipping the PATCH, going to deactivate." >&2
+    else
+      # Assert (Architect H3 / Security P3-2): exactly one entry names $prev, weight 0, no label; the
+      # rest sum to 100. Anything else exits 1 before the PATCH.
+      jq -e --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] as $e
+          | ($e | length == 1) and ($e[0].weight // 0) == 0 and (($e[0].label // "") == "")' "$tmp/before.app.json" >/dev/null \
+        && rest_is_100 before.app.json \
+        || err "Assert failed: want exactly one traffic entry naming $prev at weight 0 with no label, and the other weights summing to 100 ($n entries name $prev). PATCH not sent. $nodeact"
+      # Architect H6: the pinned GET must carry every ingress field the CLI's `az containerapp show`
+      # returns (non-empty), and the same customDomains; else a PATCH at this version could drop one.
+      "$AZ" containerapp show -g "$RG" -n "$APP" -o json 2>/dev/null | jq -S "$names_only" > "$tmp/show.json" 2>/dev/null && jq -e '.properties.configuration.ingress | type == "object"' "$tmp/show.json" >/dev/null 2>&1 \
+        || err "Could not read Container App $APP with az containerapp show for the api-version check. PATCH not sent. $nodeact"
+      missing="$(jq -r --slurpfile g "$tmp/before.app.json" '($g[0].properties.configuration.ingress) as $p | .properties.configuration.ingress | to_entries
+          | map(select(.value != null and .value != [] and .value != {} and .value != "" and (.key as $k | $p | has($k) | not)) | .key) | join(" ")' "$tmp/show.json" | tr -cd 'A-Za-z0-9 ')"
+      [ -z "$missing" ] || err "The GET at api-version $ACA_API_VERSION lacks ingress fields that az containerapp show returns: $missing. A PATCH at this version could drop them. PATCH not sent. $nodeact"
+      doms='[.properties.configuration.ingress.customDomains // [] | .[] | {name, bindingType, certificateId}] | sort_by(.name)'
+      cmp -s <(jq -S "$doms" "$tmp/before.app.json") <(jq -S "$doms" "$tmp/show.json") \
+        || err "customDomains differ between the GET at api-version $ACA_API_VERSION and az containerapp show. PATCH not sent. $nodeact"
+      # PATCH body: the ingress object of the SAME GET with only that one entry filtered out.
+      jq --arg p "$prev" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' "$tmp/before.app.json" > "$tmp/patch.json"
+      echo "Removing the traffic entry of $prev (weight 0) with az rest PATCH at api-version $ACA_API_VERSION" >&2
+      "$AZ" rest --method patch --url "$url" --body @"$tmp/patch.json" -o none 2>/dev/null \
+        || err "The ingress PATCH failed. Check 'az containerapp ingress traffic show -g $RG -n $APP' and 'az containerapp hostname list -g $RG -n $APP'; re-running drop-entry is safe. $prev was NOT deactivated."
+      wait_succeeded "$url" "After the PATCH" "the PATCH was sent; $prev was NOT deactivated. Check the app before re-running drop-entry (re-run safe)."
+      snap after
+      bad=""
+      cmp -s <(rest_of before.app.json) <(rest_of after.app.json) || bad="$bad configuration-or-template-or-latestRevisionName"
+      cmp -s "$tmp/before.active" "$tmp/after.active" || bad="$bad active-revisions"
+      cmp -s "$tmp/before.hosts" "$tmp/after.hosts" || bad="$bad hostname-bindings"
+      cmp -s <(traffic_minus before.app.json) <(jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/after.app.json") || bad="$bad traffic"
+      [ -z "$bad" ] || err "After the PATCH these changed (values not printed):$bad. Stopped; $prev was NOT deactivated. Decide the next step with the Architect."
+      echo "PATCH verified: only the traffic entry of $prev was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)" >&2
+    fi
+    if grep -qxF -- "$prev" "$tmp/before.active"; then
+      "$AZ" containerapp revision deactivate -g "$RG" -n "$APP" --revision "$prev" -o none \
+        || err "Could not deactivate $prev after removing its traffic entry; run: az containerapp revision deactivate -g $RG -n $APP --revision $prev"
+      ! active_revisions | grep -qxF -- "$prev" || err "$prev is still active after deactivate; check 'az containerapp revision list -g $RG -n $APP'."
+      echo "Dropped the traffic entry of $prev and deactivated it ($new keeps 100%)"
+    else
+      echo "$prev has no traffic entry and is already inactive; nothing to do ($new keeps 100%)"
+    fi ;;
   *)
-    echo "usage: api-revision-rollout.sh current | label <prev> | held | commit-of <rev> | shift <new> <prev> | retire <prev> <new> | abort <new> <prev>" >&2; exit 2 ;;
+    echo "usage: api-revision-rollout.sh current | label <prev> | held | commit-of <rev> | shift <new> <prev> | retire <prev> <new> | abort <new> <prev> | drop-entry <prev> <new>" >&2; exit 2 ;;
 esac

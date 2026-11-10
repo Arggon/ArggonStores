@@ -212,7 +212,10 @@ $LAST (Applied)"
 SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net   # the SWA host hard-coded in canonical-host.js
 # dp() runs as an explicit local deploy (DEPLOY_ENV=local) so dev-path cases keep their warnings;
 # DPENV= (empty) drops it to test the fail-closed default, DPENV=DEPLOY_ENV=<v> sets another value.
-dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
+# Security P3-1: every prod run checks checkout HEAD = BUILD_SOURCEVERSION, so dp() passes this
+# checkout's HEAD (DPSV= drops it to test the fail-closed guard).
+DP_HEAD="$(git -C "$ROOT" rev-parse HEAD)"
+dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" ${DPSV-BUILD_SOURCEVERSION=$DP_HEAD} \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
   ${DPENV-DEPLOY_ENV=local} "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
@@ -308,6 +311,8 @@ rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=yes); chec
 rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=true); check "guard: only the literal 'yes' acknowledges" 1 "$rc" 'would REMOVE'
 rc=$(dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "guard (dev/local): az lookup error -> clear warning, continues" 42 "$rc" 'Could not list custom domains on Container App api \(ERROR: \(ResourceNotFound\)' 'would REMOVE'
 # Prod strictness (Security rulings 2+3, Architect M2): TF_BUILD=True or the prod RG.
+rc=$(DPSV= dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod (P3-1): TF_BUILD with no BUILD_SOURCEVERSION -> fails closed before migrations" 1 "$rc" 'BUILD_SOURCEVERSION is empty in an Azure Pipelines run' 'migrations list|ASPIRE_DEPLOY|bundle'
+rc=$(DPSV=BUILD_SOURCEVERSION=1111111111111111111111111111111111111111 dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod (P3-1): checkout is not BUILD_SOURCEVERSION -> refuses before migrations" 1 "$rc" 'is not BUILD_SOURCEVERSION' 'migrations list|ASPIRE_DEPLOY|bundle'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod: strictness detected from TF_BUILD=True" 42 "$rc" 'Deploy strictness: prod \(fail closed\)'
 rc=$(dp MIGRATIONS_APPLIED=no AZURE_RESOURCE_GROUP=ArggonStoresProd); check "prod: strictness detected from the prod resource group" 42 "$rc" 'Deploy strictness: prod \(fail closed\)'
 rc=$(dp MIGRATIONS_APPLIED=no); check "dev/local: explicit DEPLOY_ENV=local -> warnings mode" 42 "$rc" 'Deploy strictness: dev/local'

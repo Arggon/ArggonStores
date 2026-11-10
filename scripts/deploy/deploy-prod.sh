@@ -207,16 +207,13 @@ if [ "$API_SHIFT" = 1 ] && [ "$API_ROLLOUT" = 0 ]; then
 fi
 # The commit this run builds and deploys. A labeled deploy records it on the new revision (AppHost
 # env ARGGON_RELEASE_COMMIT); a cutover run must be the same commit. In Azure Pipelines it is
-# BUILD_SOURCEVERSION, and the checkout must match it.
+# BUILD_SOURCEVERSION, and the checkout must match it. Security P3-1: the guard runs on EVERY prod
+# run (any rollout mode, including off), and on every labeled/cutover run; only an explicit
+# dev/local off run skips it. Fails closed on an empty BUILD_SOURCEVERSION under TF_BUILD and on an
+# unreadable checkout HEAD (Architect H4 / Security N2).
 RUN_COMMIT=""
-if [ "$API_ROLLOUT" = 1 ]; then
-  RUN_COMMIT="${BUILD_SOURCEVERSION:-$(git rev-parse HEAD 2>/dev/null || true)}"
-  [[ "$RUN_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "##vso[task.logissue type=error]Could not read this run's commit (BUILD_SOURCEVERSION / git HEAD); a labeled or cutover run needs it. Nothing changed." >&2; exit 1; }
-  # Architect H4 / Security N2: fail closed when the checkout HEAD can't be read (not a git
-  # checkout, git missing or failing): a labeled or cutover run must prove what it builds.
-  checkout_head="$(git rev-parse HEAD 2>/dev/null || true)"
-  [[ "$checkout_head" =~ ^[0-9a-f]{40}$ ]] || { echo "##vso[task.logissue type=error]Could not read the checkout's HEAD commit (git rev-parse HEAD failed or returned nothing); a labeled or cutover run needs it to match BUILD_SOURCEVERSION ($RUN_COMMIT). Nothing changed." >&2; exit 1; }
-  [ "$checkout_head" = "$RUN_COMMIT" ] || { echo "##vso[task.logissue type=error]The checkout ($checkout_head) is not BUILD_SOURCEVERSION ($RUN_COMMIT). Nothing changed." >&2; exit 1; }
+if [ "$DEPLOY_IS_PROD" = 1 ] || [ "$API_ROLLOUT" = 1 ]; then
+  RUN_COMMIT="$(bash scripts/deploy/check-run-commit.sh)" || exit 1
 fi
 if [ "$API_ROLLOUT" = 1 ]; then
   echo "Previous revision after a shift: $([ "$API_SECURITY" = 1 ] && echo 'deactivated right after the public-host smokes (security fix)' || echo "deactivated after a ${API_BAKE_MIN}-minute bake window")"
