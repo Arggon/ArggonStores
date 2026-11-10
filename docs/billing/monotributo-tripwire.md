@@ -2,12 +2,62 @@
 
 **Owner:** ArggonStores Finance  
 **Audience:** PM (board task), Engineer (implementation), Legal & Contador (tax interpretation)  
-**Created:** 2026-11-03 (America/Buenos_Aires)  
+**Created:** 2026-11-03 (America/Buenos_Aires) · **Revised:** 2026-11-09 — default cap changed H → **A** (see §0)  
 **Status:** Finance recommendation. Not a purchase, billing change, or tax filing. Contador decides category changes and any exit to Responsable Inscripto / SAS. Legal owns tax interpretation.
 
-**CUIT context (relayed, not Gonzalo-direct):** SaaS subscription fees are planned to be invoiced as Factura C under Gonzalo’s personal monotributo CUIT. Marked `[RELAYED]` until Gonzalo confirms.
+**CUIT context (confirmed):** Gonzalo confirmed Nov 9, 2026 ~17:16 ART (via Agent Lead): ArggonStores invoices (Factura C) are issued under Gonzalo's personal CUIT as a monotributista, not a company CUIT. (Do not record the CUIT number in this doc.) Previously `[RELAYED]`; now confirmed.
 
 **Band fees (ARS / month, final under monotributo Factura C):** B0 19.999 · B1 44.999 · B2 99.999 · B3 199.999 · B4 349.999, indexed quarterly by INDEC IPC per product policy. Sources for band amounts: Finance `sales-bands-proposal.md` / pricing model (agent-relayed prices).
+
+---
+
+## 0. Revision 2026-11-09 — default cap = categoría A
+
+**Input (relayed by Agent Lead, Gonzalo's answer Nov 9 ~17:12 ART):** Gonzalo registers monotributo fresh at the base categoría **A**. He was registered once before for 1–2 months and then cancelled. `[RELAYED]`
+
+| Item | Value |
+|---|---|
+| Default `monotributo_cap_ars` | **12.009.410,45** (categoría A tope, ingresos brutos anuales) `[VERIFICADO: ARCA categorias.asp, valores desde 1/08/2026, accessed 2026-11-03]` |
+| `monotributo_cap_label` default | `"A 2026-08"` |
+| Watch 70% | **8.406.587,32** |
+| Urgent 85% | **10.207.998,88** |
+| Breach | > 12.009.410,45 |
+| Regime-exit cap (`monotributo_exit_cap_ars`) | **K = 126.610.838,75**, separate alert track (§0.3) |
+
+Cap stays **configurable**; Ops/Finance bump it on recategorización (contador-confirmed) and on ARCA republish (~Feb/Aug).
+
+### 0.1 How fast A is outgrown (examples, `[EJEMPLO]` not forecasts)
+
+| Mix | Annual per store | Stores to 70% A | 85% A | 100% A |
+|---|---:|---:|---:|---:|
+| All B0 (19.999) | 239.988 | 36 | 43 | 51 |
+| Blended ARPU 48.499 | 581.988 | 15 | 18 | 21 |
+| All B4 (349.999) | 4.199.988 | 3 | 3 | 3 |
+
+(Stores = smallest whole count that reaches the level on a full 12 months.) Roughly **~20 average paying stores, or 3 at B4, exceed A over a year**. Note the 3-month no-card trial: no Factura C during trial, so revenue starts ~3 months after onboarding.
+
+### 0.2 What changes with A
+
+1. **Early months (new registrant).** A fresh registration has < 12 months of history. A plain rolling-12m sum understates the annual pace. **Recommend** the job also computes `annualized = rolling_sum × 12 / months_since_first_invoice` (min 1 month) while history < 12 months, and alerts on whichever of rolling or annualized trips first; label the annualized figure as such. Whether ARCA/contador use annualization for a new registrant's first recategorización is `[NO VERIFICADO]` → contador.
+2. **Projection signal becomes more useful.** With a low cap, turn on the optional `projected_12m = paying MRR × 12` FYI (§3.5) by default.
+3. **Recategorize, don't wait for breach.** Recategorización windows are **February and August** on the last 12 months `[VERIFICADO: ARCA recategorizacion.asp, accessed 2026-11-03]`. Finance advice: at the **Watch (70%)** alert, ask the contador whether to move up at the next window; at **Urgent (85%)** the move should be planned for the next window. Exceeding A itself is **not** regime exclusion (that is K); it means paying the higher categoría's monthly tax from recategorización `[NO VERIFICADO tax reading]`. Monthly impuesto integrado rises by category — budget it in cost-sheet when the contador names the target category.
+4. **Prior registration cancelled after 1–2 months.** Whether a past baja or any exclusion affects re-registration is `[NO VERIFICADO]` → contador/Legal.
+5. **"New company" wording.** Monotributo is for persons (and certain small entities); an SAS does not invoice under monotributo `[NO VERIFICADO]`. **Confirmed 2026-11-09:** Factura C under Gonzalo's personal monotributo CUIT (not a company CUIT). If billing later moves to a company CUIT, this tripwire must be re-scoped → Legal.
+
+### 0.3 Addendum 2026-11-09 17:13 — two alert tracks (A + K)
+
+Legal verified (relayed by Agent Lead) that for services the monotributo ceiling is **K = 126.610.838,75** `[VERIFICADO by Legal: ARCA categorias.asp, valores desde 1/08/2026]`. This closes the H-vs-K open item in §1.1: **H is no longer used anywhere.**
+
+| Track | Parameter (configurable) | Default | 70% | 85% | 100% | On trip |
+|---|---|---:|---:|---:|---:|---|
+| **Recategorization** | `monotributo_cap_ars` + `monotributo_cap_label` | A = 12.009.410,45 (`"A 2026-08"`) | 8.406.587,32 | 10.207.998,88 | > 12.009.410,45 | Alert: talk to the contador about recategorizing at the next Feb/Aug window |
+| **Regime exit** | `monotributo_exit_cap_ars` + label | K = 126.610.838,75 (`"K 2026-08"`) | 88.627.587,13 | 107.619.212,94 | > 126.610.838,75 | Alert: plan the move out of monotributo (RI / SAS) with the contador. Breach = exclusion risk |
+
+Both tracks use the same metric (rolling 12m Factura C − NC C, CbteFch in ART dates, with the annualized pace while history < 12 months, and the projection FYI). Each track alerts independently and audits each trip. Alert only: no automatic recategorization or filing, and no blocking.
+
+Example `[EJEMPLO]`: at the blended ARPU 48.499/month, ~153 / 185 / 218 paying stores reach 70 / 85 / 100% of K; all-B4 ~22 / 26 / 31 stores.
+
+Sections below keep the original H/K analysis for reference; where they say H is the default, **§0 supersedes it**.
 
 ---
 
@@ -89,8 +139,8 @@ Early warning that rolling Factura C revenue is approaching the monotributo cate
 | Parameter | Spec |
 |---|---|
 | `monotributo_cap_ars` | **Configurable** decimal (ARS). **Required.** Updated whenever ARCA republishes category tables (expect Jan/Jul statutory; Feb/Aug application in practice). |
-| Recommended default at build | Set to the **tope de ingresos brutos of Gonzalo’s current registered categoría** (contador-confirmed). Until registration category is confirmed, use **H = 81.924.660,37** as the *conservative operational* primary cap and also compute against **K = 126.610.838,75** as a secondary “regime exit” watch. `[ASSUMPTION]` pending contador. |
-| `monotributo_cap_label` | Free text, e.g. `"H 2026-08"` / `"K 2026-08"`, for alert copy and audit. |
+| Recommended default at build | Set to the **tope de ingresos brutos of Gonzalo’s current registered categoría** (contador-confirmed). **Superseded 2026-11-09: default = A = 12.009.410,45 (§0).** Previously: use **H = 81.924.660,37** as the *conservative operational* primary cap and also compute against **K = 126.610.838,75** as a secondary “regime exit” watch. `[ASSUMPTION]` pending contador. |
+| `monotributo_cap_label` | Free text, e.g. `"A 2026-08"` / `"K 2026-08"`, for alert copy and audit. |
 | Who updates | Ops / Finance after ARCA publish; contador confirms category. **Not** auto-scraped without human check. |
 
 ### 3.3 Window and metric
