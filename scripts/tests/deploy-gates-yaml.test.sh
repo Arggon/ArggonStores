@@ -23,9 +23,11 @@ cond="$(sed -n "${stage:-1},$((${stage:-1}+12))p" "$Y" | grep -m1 '^    conditio
 echo "$cond" | grep -q "eq(variables\['Build.Reason'\], 'Manual')" && echo "$cond" | grep -q "eq(variables\['Build.SourceBranch'\], 'refs/heads/master')" && ok "deploy stage runs only on a manual master run" || ko "deploy condition must require Build.Reason Manual on refs/heads/master"
 echo "$cond" | grep -Eq "IndividualCI|BatchedCI|ne\(variables\['Build.Reason'\]|or\(" && ko "deploy condition must not accept IndividualCI/BatchedCI (no deploy on merge)" || ok "deploy condition does not accept IndividualCI/BatchedCI"
 # Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
+CR=$'\r'
 for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
   IFS=: read -r pn pt pd <<<"$n"
-  grep -A4 -- "- name: $pn\$" "$Y" | grep -q "type: $pt" && grep -A4 -- "- name: $pn\$" "$Y" | grep -q "default: $pd\$" && ok "$pn is a $pt runtime parameter, default $pd" || ko "$pn parameter/default"
+  # The CI checkout is CRLF (.gitattributes eol=crlf): allow an optional CR before end of line.
+  grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -q "type: $pt" && grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -Eq "default: $pd$CR?\$" && ok "$pn is a $pt runtime parameter, default $pd" || ko "$pn parameter/default"
 done
 mo="$(line 'name: migrateOnlyApply')"; rp="$(line 'name: runParameters')"
 [ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
