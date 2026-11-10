@@ -308,24 +308,27 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
 
 ## Zero-percent API rollout (API_REVISION_ROLLOUT=labeled)
 
-Optional, off by default, and set **per run** (never in the variable group): two queue-time
-parameters of the manual master run, mapped on `deployProd` as `API_REVISION_ROLLOUT` and
-`API_TRAFFIC_SHIFT`.
+Optional, off by default, and set **per run** (never in the variable group): queue-time
+parameters of the manual master run, mapped only on `deployProd` (quoted env).
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `apiRevisionRollout` | `off` | `off` = today's behavior (Single revision mode, 100% to the new revision at once). `labeled` = the new `api` revision lands at 0% traffic behind label `rel`, is smoked on its label URL, and the run **stops there**: the previous revision keeps 100%. |
-| `apiTrafficShift` | `false` | Only with `labeled` (otherwise the deploy stops before anything changes). After the label smokes pass, shift 100% to the new revision (steps 5-6 below) in the same run. |
+| `apiRevisionRollout` | `off` | `off` = today's behavior (Single revision mode, 100% to the new revision at once, SPA published, no rollout command). `labeled` = the new `api` revision lands at 0% traffic behind label `rel` (pinned to it **by name**), is smoked on its label URL, and the run **stops there**: the previous revision keeps 100% and the SPA is **not** published. |
+| `apiTrafficShift` | `false` | Only with `labeled` (otherwise the deploy stops before anything changes). After the label smokes pass, shift 100% to the new revision by name, run the public-host checks, then publish the SPA, in the same run. |
+| `apiPrevBakeMinutes` | `10` | `0`, `5`, `10` or `15` (the deploy job has a 55-minute timeout). After a shift, how long the previous revision stays active (instant rollback) once the SPA is published; then it is deactivated. |
+| `apiSecurityFix` | `false` | For a release that fixes a vulnerability: deactivate the previous revision right after the public-host smokes, before the SPA publish, with no bake window. |
 
-Release Day C uses `labeled` with `apiTrafficShift=false`: the deploy holds at 0%, the cutover
-waits for its own go/no-go, then runs as described in **Cutover** below. Any other
-`API_REVISION_ROLLOUT` / `API_TRAFFIC_SHIFT` value stops the deploy before anything changes.
+`migrateOnly=true` never deploys, so these parameters do nothing there; a run that sets any of
+them with `migrateOnly` gets a warning step (`migrateOnly=true ignores apiRevisionRollout, ...`).
+Any other `API_REVISION_ROLLOUT` / `API_TRAFFIC_SHIFT` / `API_PREV_BAKE_MINUTES` /
+`API_SECURITY_FIX` value stops the deploy before anything changes.
 
 How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
 
 1. **Before migrations (read-only):** the binding guard runs as always, then
    `api-revision-rollout.sh current` reads the one active revision at 100%
-   (`az containerapp revision list ... trafficWeight==100`). Zero or several = stop.
+   (`az containerapp revision list ... trafficWeight==100`). Zero or several = stop. More than two
+   active revisions = warning (each one is publicly reachable, see Clean-up).
 2. **`aspire deploy`** gets `Parameters__api-previous-revision=<that revision>`. The AppHost then
    publishes `activeRevisionsMode: 'Multiple'` and
    `traffic: [{revisionName: <prev>, weight: 100}, {latestRevision: true, weight: 0, label: 'rel'}]`.
@@ -334,47 +337,113 @@ How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
    Without the parameter the Bicep has no traffic block and Single mode.
 3. **After deploy:** the hostname list must still show the custom domain (when set); the new
    revision must be ready and Healthy; `api-revision-rollout.sh label` checks the split is
-   previous=100 / new=0 and puts `rel` on the new revision (`az containerapp revision label add`
-   only if it's missing). A new revision that already has traffic stops the deploy, unsmoked.
+   previous=100 / new=0 and **pins `rel` to the new revision by name**
+   (`az containerapp revision label add --revision <new>`), so the label no longer follows
+   "latest" (Security S1). A new revision that already has traffic stops the deploy, unsmoked.
 4. **Label smokes:** health, CORS preflight, admin register, login, logged-in read, 401, HSTS,
    `ready-mp`, OAuth callback and unsigned webhook run against
    `https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io` (three dashes). Any
    failure exits non-zero with the previous revision still at 100%: nothing to roll back.
-5. **Hold or shift.** Without `apiTrafficShift` the run prints
-   `HOLDING at 0% (<new> at 0% behind label rel, <prev> keeps 100%)` and the exact cutover command,
-   and goes on (custom-domain checks, POS publish) with traffic unchanged. With it:
-   `az containerapp ingress traffic set --label-weight rel=100 --revision-weight <prev>=0`,
-   verified on both revisions.
-6. **Public hosts after the shift** (`apiTrafficShift` only; after a manual cutover, run them by hand): health on the FQDN, the revision check, CORS on the FQDN
+5. **Hold or shift.**
+   - **Hold** (no `apiTrafficShift`): the run prints `Label smokes PASSED for <new> ...`,
+     `HOLDING at 0% (<new> at 0% behind label rel, <prev> keeps 100%)`, the exact cutover command
+     and the abort command. It still runs the custom-domain checks, the fallback check and waits for
+     the db-scripts job, then **skips the SPA publish** (`Publish WASM POS: SKIPPED`) and exits 0.
+     Nothing user-facing changes: the public hosts and the storefront keep the old API and old SPA.
+   - **Shift** (`apiTrafficShift=true`): `api-revision-rollout.sh shift <new> <prev>` (below),
+     the public-host checks (step 6), then the SPA publish, then the bake window and retire.
+6. **Public hosts after the shift:** health on the FQDN, the revision check, CORS on the FQDN
    and the custom domain, OAuth callback and webhook on the FQDN, the hostname list again, then the
    existing custom-domain checks. MercadoPago OAuth callbacks and webhooks always reach the
    revision with 100% (never the label), so they are only proven on the new code here. A failure
-   here exits non-zero and prints the rollback command.
+   here exits non-zero, prints the rollback command, and the SPA is **not** published.
 
-`DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic or
-labels. Ingress is never disabled (that would drop `customDomains`), and no revision is
-deactivated, so the previous revision stays active at 0% after the shift.
+**What `shift <new> <prev>` checks before moving traffic** (read-only; any mismatch exits 1 with
+`Cutover refused, traffic NOT changed`):
+- label `rel` is on exactly one traffic entry, and that entry names `<new>` (not `latestRevision`,
+  not another revision);
+- `<new>` is still the latest revision of `api`, i.e. no revision was created after the smokes
+  (an env, secret or scale edit, `az containerapp update` during a hold);
+- `<new>` is active and Healthy;
+- the split is still `<prev>`=100 / `<new>`=0.
 
-**Cutover after a hold** (after go/no-go #2, Gonzalo's OK, from the repo root under an az login
-that can change the `api` ingress):
-```bash
-AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh shift <new> <prev>
-```
-It sets `rel`=100 / `<prev>`=0 and verifies both weights (on failure it prints the restore
-command). Then repeat step 6 on the public hosts: `/health/ready` and `/health/live` on the FQDN
-and api.arggonstores.com, CORS preflight from both origins, OAuth callback (302), unsigned webhook
-rejected, and `az containerapp hostname list` still showing the custom domain.
+Then it runs `az containerapp ingress traffic set --revision-weight <new>=100 <prev>=0` (by name,
+never by label or latestRevision), verifies both weights, and prints the rollback with both
+names. **What it does not check:** that the label smokes passed (it does not re-run them), the
+FLAGS-OFF re-read or check-app-role (go/no-go #2), or that the image is the commit you approved
+beyond "the revision that was smoked in that deploy". That is why the cutover below requires
+reading the hold run's log first.
 
-**Rollback after the shift** (previous revision still active, so no mode change is needed):
+**Clean-up (Security S2).** In Multiple mode every *active* revision answers on its own public
+revision URL (`api--<suffix>.<env domain>`) whatever its weight, against the prod DB. So:
+- right after a verified shift, `shift` deactivates every active revision except `<new>` and
+  `<prev>` (never one with traffic); a failure there is a warning and exit 3 (shift done), and the
+  pipeline run / cutover fails at the end so it is not missed;
+- `<prev>` stays active for the bake window (`apiPrevBakeMinutes`, default 10 minutes, after the
+  SPA is published) so the rollback below is instant, then `api-revision-rollout.sh retire <prev>
+  <new>` deactivates it (only when `<new>`=100 / `<prev>`=0);
+- with `apiSecurityFix=true` (or `API_SECURITY_FIX=true` on the cutover) `<prev>` is retired right
+  after the public-host checks, before the SPA, with no bake window;
+- if a retire fails or the job times out during the bake, deactivate by hand:
+  `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`.
+
+`DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic, labels
+or revisions. Ingress is never disabled (that would drop `customDomains`).
+
+### Day C: hold, go/no-go #2, cutover
+
+1. **Hold run:** manual master run with `apiRevisionRollout=labeled`, `apiTrafficShift=false`
+   (`apiSecurityFix=true` if the release fixes a vulnerability). The run ends green with
+   `HOLDING at 0%` and the SPA unchanged.
+2. **Confirm the label smokes passed in that run's log** before anything else: the
+   `deployProd` step is green and shows `Label smokes PASSED for <new> on https://api---rel...`
+   and `HOLDING at 0%`. Copy the `Cutover (...)` line from that same log (it carries `<new>`,
+   `<prev>`, the commit and the SPA settings of that run). Do not build the command by hand from
+   another run. The cutover script does **not** re-check the smokes (see above).
+3. **Hold window (Security S4):** during the hold the label URL publicly serves code that is not
+   approved yet, against the prod DB. Keep the hold to the Day C window (go/no-go #2 the same
+   day, at most 4 hours). If go/no-go #2 is not reached in time or is a no-go, end the hold:
+   ```bash
+   AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh abort <new> <prev>
+   ```
+   (only with `<new>`=0 / `<prev>`=100: removes `rel` and deactivates `<new>`; traffic unchanged).
+4. **Go/no-go #2** (FLAGS-OFF re-read on `api` and the `rel` revision, check-app-role vs the B-0
+   baseline) and Gonzalo's OK.
+5. **Cutover**, from a clean checkout of the printed commit, under an az login that can change
+   the `api` ingress and read the SWA deployment token, with the .NET SDK (global.json), Node and
+   jq installed:
+   ```bash
+   git checkout --detach <commit>
+   AZURE_RESOURCE_GROUP=ArggonStoresProd API_FQDN=... SPA_API_BASE=... POS_ORIGIN=... SWA_ORIGIN=... \
+     API_CUSTOM_DOMAIN=... API_PREV_BAKE_MINUTES=10 API_SECURITY_FIX=false \
+     scripts/deploy/api-cutover.sh <new> <prev> <commit>      # the exact line printed by the hold run
+   ```
+   Order (Architect): it refuses unless `HEAD` is `<commit>` with no local changes under `src/`;
+   then `shift` (the checks above, by name); then the public-host checks (health, revision,
+   CORS from both origins on the FQDN and the custom domain, OAuth callback, unsigned webhook,
+   binding); then (security fix only) retire `<prev>`; then **the SPA publish from that commit**
+   (`publish-spa.sh`, same steps and storefront smoke as the deploy); then the bake window and
+   retire `<prev>`. A failure before the SPA step never publishes the SPA. If the SPA publish
+   fails, the API is already on `<new>` with the old SPA: re-run `publish-spa.sh` from the same
+   commit (same env) or roll the API back.
+
+**Rollback after the shift** (while `<prev>` is still active, i.e. during the bake window):
 ```bash
 az containerapp ingress traffic set -g ArggonStoresProd -n api --revision-weight <prev>=100 <new>=0
 az containerapp ingress traffic show -g ArggonStoresProd -n api -o table   # confirm <prev> = 100
 ```
-The deploy log prints both revision names (`Traffic shifted: <new>=100%, <prev>=0% (rollback: ...)`).
-Then check `/health/ready` and the login smoke on the FQDN and api.arggonstores.com. Same schema
-caveat as any revision rollback (prod-deploy-strategy.md §8): the previous image must work with the
-migrations already applied. A later run with `apiRevisionRollout=off` makes that
-deploy Single mode, and ACA deactivates the older revisions.
+After `<prev>` was retired, activate it first:
+`az containerapp revision activate -g ArggonStoresProd -n api --revision <prev>`, then the same
+`traffic set`. The deploy log prints both revision names (`Traffic shifted: <new>=100%,
+<prev>=0% (rollback: ...)`). The SPA was published after the shift, so after an API rollback
+check that the old API serves the new SPA, or re-publish the previous commit's SPA. Then check
+`/health/ready` and the login smoke on the FQDN and api.arggonstores.com. Same schema caveat as
+any revision rollback (prod-deploy-strategy.md §8): the previous image must work with the
+migrations already applied. A later run with `apiRevisionRollout=off` makes that deploy Single
+mode, and ACA deactivates the older revisions.
+
+**Open (not changed here):** a hold run still starts the db-scripts job (Security S5); the
+Architect rules on it separately.
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
 `set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),
@@ -385,4 +454,5 @@ first and synchronous),
 `AppHostPublishApiCustomDomainTests`, `SubdomainMiddlewareTests`, the CSP test in
 `PaymentPageScriptIntegrityTests` and the API_CUSTOM_DOMAIN / binding guard / API_PUBLIC_HOST
 cases in the apply-migrations harness; zero-percent rollout:
-`AppHostPublishApiZeroPercentRolloutTests` and `scripts/tests/api-revision-rollout.test.sh`.
+`AppHostPublishApiZeroPercentRolloutTests`, `scripts/tests/api-revision-rollout.test.sh` (helper, deploy flow,
+`api-cutover.sh`) and `scripts/tests/deploy-gates-yaml.test.sh` (parameters, no SPA publish on a hold).

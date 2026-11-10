@@ -30,6 +30,33 @@ grep -A4 -E -- "- name: apiTrafficShift$CR?\$" "$Y" | grep -q 'type: boolean' &&
 dpb="$(sed -n "${dp:-1},\$p" "$Y" | sed -n '1,/^ *- \(task\|bash\|stage\|job\):/p')"
 grep -q "API_REVISION_ROLLOUT: '\${{ parameters.apiRevisionRollout }}'" <<<"$dpb" && grep -q "API_TRAFFIC_SHIFT: '\${{ parameters.apiTrafficShift }}'" <<<"$dpb" && ok "deployProd maps API_REVISION_ROLLOUT / API_TRAFFIC_SHIFT from the parameters (quoted)" || ko "deployProd rollout env mapping"
 grep -q 'API_REVISION_ROLLOUT: \$(API_REVISION_ROLLOUT)' "$Y" && ko "API_REVISION_ROLLOUT must not come from the variable group" || ok "API_REVISION_ROLLOUT never mapped from a (sticky) variable"
+# #1280 S2: bake window + security-fix opt-in. Closed set / boolean, quoted, deployProd only, never a variable.
+grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | grep -q 'type: string' && grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | grep -Eq "default: '10'$CR?\$" && ok "apiPrevBakeMinutes is a string runtime parameter, default 10" || ko "apiPrevBakeMinutes parameter/default"
+[ "$(grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | sed -n '/values:/,/- name:/p' | grep -cE "^      - '(0|5|10|15)'$CR?\$")" = 4 ] && [ "$(grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | sed -n '/values:/,/- name:/p' | grep -cE "^      - ")" = 4 ] && ok "apiPrevBakeMinutes is a closed set (0, 5, 10, 15)" || ko "apiPrevBakeMinutes values"
+grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -q 'type: boolean' && grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" && ok "apiSecurityFix is a boolean runtime parameter, default false" || ko "apiSecurityFix parameter/default"
+grep -q "API_PREV_BAKE_MINUTES: '\${{ parameters.apiPrevBakeMinutes }}'" <<<"$dpb" && grep -q "API_SECURITY_FIX: '\${{ parameters.apiSecurityFix }}'" <<<"$dpb" && ok "deployProd maps API_PREV_BAKE_MINUTES / API_SECURITY_FIX from the parameters (quoted)" || ko "deployProd bake/security env mapping"
+for v in API_REVISION_ROLLOUT API_TRAFFIC_SHIFT API_PREV_BAKE_MINUTES API_SECURITY_FIX; do
+  [ "$(grep -cE "^ *$v:" "$Y")" = 1 ] && grep -qE "^ *$v:" <<<"$dpb" && ok "$v is mapped on deployProd only" || ko "$v mapped outside deployProd (or not at all)"
+  grep -qE "^ *$v: *\\\$\(" "$Y" && ko "$v must not come from the variable group" || ok "$v never mapped from a (sticky) variable"
+done
+grep -nE ': *\$\{\{ *parameters\.(apiRevisionRollout|apiTrafficShift|apiPrevBakeMinutes|apiSecurityFix) *\}\}' "$Y" | grep -q . && ko "unquoted API rollout parameter insertion" || ok "API rollout parameter insertions are quoted"
+awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" | grep -qE '\$\{\{ *parameters\.api' && ko "API rollout parameter interpolated into a script" || ok "no API rollout parameter is interpolated into a script body"
+# #1280 S6: migrateOnly + any rollout parameter -> a fixed-text warning step (no parameter value in it).
+mw="$(line 'name: migrateOnlyRolloutWarning')"
+[ -n "$mw" ] && sed -n "$((mw-2)),$((mw-1))p" "$Y" | grep -q "if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true)))" && ok "migrateOnly + rollout parameters inserts the warning step" || ko "migrateOnly rollout warning insertion"
+[ -n "$mw" ] && sed -n "$((mw-1))p" "$Y" | grep -q 'task.logissue type=warning\]migrateOnly=true ignores apiRevisionRollout' && ! sed -n "$((mw-1))p" "$Y" | grep -q '\${{' && ok "migrateOnly rollout warning is fixed text" || ko "migrateOnly rollout warning text"
+[ -n "$mw" ] && [ "$mw" -lt "$dp" ] && ok "migrateOnly rollout warning runs before deployProd" || ko "migrateOnly rollout warning order"
+# Architect (#1280): a hold (labeled, no shift) publishes no SPA. The SWA publish lives only in
+# publish-spa.sh, which deploy-prod.sh runs only after the hold exit; api-cutover.sh runs it only
+# after the shift.
+DP="$ROOT/scripts/deploy/deploy-prod.sh"; CU="$ROOT/scripts/deploy/api-cutover.sh"
+grep -qE 'swa deploy|staticwebapp secrets|dotnet publish src/blazor' "$DP" && ko "deploy-prod.sh must not publish the SPA itself (publish-spa.sh only)" || ok "deploy-prod.sh has no inline SPA publish"
+hx="$(grep -n 'Publish WASM POS: SKIPPED' "$DP" | head -1 | cut -d: -f1)"; px="$(grep -n 'scripts/deploy/publish-spa.sh' "$DP" | grep -v '^ *[0-9]*: *#' | head -1 | cut -d: -f1)"
+[ -n "$hx" ] && [ -n "$px" ] && [ "$hx" -lt "$px" ] && sed -n "$((hx-2)),$((hx+3))p" "$DP" | grep -q 'if \[ "$API_ROLLOUT" = 1 \] && \[ "$API_SHIFT" = 0 \]' && sed -n "$hx,$((hx+3))p" "$DP" | grep -q 'exit 0' \
+  && ok "labeled + no shift exits before the only SPA publish step" || ko "hold must exit before publish-spa.sh"
+[ "$(grep -c 'publish-spa.sh' <(grep -v '^ *#' "$DP"))" = 1 ] && ok "deploy-prod.sh calls publish-spa.sh once" || ko "publish-spa.sh call count"
+cs="$(grep -n 'api-revision-rollout.sh shift' "$CU" | head -1 | cut -d: -f1)"; cp="$(grep -n 'scripts/deploy/publish-spa.sh' "$CU" | grep -v '^[0-9]*: *#' | head -1 | cut -d: -f1)"
+[ -n "$cs" ] && [ -n "$cp" ] && [ "$cs" -lt "$cp" ] && ok "api-cutover.sh: shift before the SPA publish" || ko "api-cutover.sh order"
 # Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
 for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
   IFS=: read -r pn pt pd <<<"$n"

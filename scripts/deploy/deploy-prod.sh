@@ -163,7 +163,24 @@ esac
 # own go/no-go). API_TRAFFIC_SHIFT=true (separate explicit opt-in, default false, labeled only)
 # then shifts 100% to the new revision after the label smokes pass. Anything else stops here,
 # before anything changes.
-API_ROLLOUT=0; API_SHIFT=0
+# Hold (labeled, no shift) changes nothing user-facing: the SPA is NOT published (Architect); it is
+# published only after a successful shift, by this run (apiTrafficShift) or by the printed
+# api-cutover.sh. After a shift every active revision except new and previous is deactivated
+# (Security S2), and the previous one after API_PREV_BAKE_MINUTES (apiPrevBakeMinutes, default 10,
+# 0..120) once the SPA is published, or right after the public-host smokes with API_SECURITY_FIX=true
+# (apiSecurityFix, default false; for a release that fixes a vulnerability).
+API_ROLLOUT=0; API_SHIFT=0; API_SECURITY=0
+case "${API_SECURITY_FIX:-}" in
+  ""|False|false|'$(API_SECURITY_FIX)') ;;
+  True|true) API_SECURITY=1 ;;
+  *) echo "##vso[task.logissue type=error]API_SECURITY_FIX must be true or false (or unset)." >&2; exit 1 ;;
+esac
+case "${API_PREV_BAKE_MINUTES:-}" in
+  ""|'$(API_PREV_BAKE_MINUTES)') API_BAKE_MIN=10 ;;
+  *) [[ "$API_PREV_BAKE_MINUTES" =~ ^[0-9]{1,3}$ ]] && [ "$((10#$API_PREV_BAKE_MINUTES))" -le 120 ] \
+       || { echo "##vso[task.logissue type=error]API_PREV_BAKE_MINUTES must be whole minutes from 0 to 120 (or unset = 10)." >&2; exit 1; }
+     API_BAKE_MIN="$((10#$API_PREV_BAKE_MINUTES))" ;;
+esac
 case "${API_TRAFFIC_SHIFT:-}" in
   ""|False|false|'$(API_TRAFFIC_SHIFT)') ;;
   True|true) API_SHIFT=1 ;;
@@ -178,6 +195,9 @@ case "${API_REVISION_ROLLOUT:-}" in
 esac
 if [ "$API_SHIFT" = 1 ] && [ "$API_ROLLOUT" = 0 ]; then
   echo "##vso[task.logissue type=error]API_TRAFFIC_SHIFT=true needs API_REVISION_ROLLOUT=labeled (apiTrafficShift only applies to a labeled rollout)." >&2; exit 1
+fi
+if [ "$API_ROLLOUT" = 1 ]; then
+  echo "Previous revision after a shift: $([ "$API_SECURITY" = 1 ] && echo 'deactivated right after the public-host smokes (security fix)' || echo "deactivated after a ${API_BAKE_MIN}-minute bake window")"
 fi
 
 # Binding-loss guard (Reviewer L8, runbook "Binding-loss rule"): aspire deploy REMOVES any custom
@@ -275,7 +295,7 @@ fi
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
   # DRY_RUN never changes revision mode, traffic or labels.
-  [ "$API_ROLLOUT" = 0 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged; after the label smokes: $([ "$API_SHIFT" = 1 ] && echo 'shift 100% to it' || echo "hold at 0% ($API_PREV_REVISION keeps 100%)")"
+  [ "$API_ROLLOUT" = 0 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged; after the label smokes: $([ "$API_SHIFT" = 1 ] && echo 'shift 100% to it, then publish the SPA' || echo "hold at 0% ($API_PREV_REVISION keeps 100%, SPA not published)")"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
   az containerapp job show -g "$RG" -n db-scripts --query name -o tsv
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
@@ -390,6 +410,9 @@ echo "db-scripts execution: $db_exec"
 echo "== Resolve API FQDN"
 API_FQDN="$(az containerapp show -g "$RG" -n api --query properties.configuration.ingress.fqdn -o tsv)"
 [ -n "$API_FQDN" ] || { echo "API FQDN not found" >&2; exit 1; }
+# The SPA calls the API on its public base URL: the custom domain when configured (step 2),
+# else the Container App FQDN.
+SPA_API_BASE="${API_PUBLIC_BASE:-https://${API_FQDN}}/"
 
 # Binding check after aspire deploy (read-only): the custom domain this deploy declares is still bound.
 check_binding_kept() {
@@ -487,12 +510,22 @@ if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
   # Hold (default for labeled): no traffic change. The cutover is a separate, explicit step after
   # its own go/no-go (runbook "Zero-percent API rollout", Cutover).
   echo "== Rollout: label smokes passed; HOLDING at 0% ($API_NEW_REVISION at 0% behind label rel, $API_PREV_REVISION keeps 100%)"
-  echo "Cutover (separate go/no-go, not done by this run): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh shift $API_NEW_REVISION $API_PREV_REVISION; then the public-host checks in the runbook. Undo: az containerapp ingress traffic set -g $RG -n api --revision-weight $API_PREV_REVISION=100 $API_NEW_REVISION=0"
+  release_commit="${BUILD_SOURCEVERSION:-$(git rev-parse HEAD 2>/dev/null || true)}"
+  [[ "$release_commit" =~ ^[0-9a-f]{40}$ ]] || { echo "##vso[task.logissue type=warning]Could not read this run's commit; put it in the cutover command by hand."; release_commit="<commit-of-this-run>"; }
+  echo "Label smokes PASSED for $API_NEW_REVISION on https://$SMOKE_HOST (this line is printed only after all of them passed)."
+  echo "Cutover (separate go/no-go #2, not done by this run; it shifts by name, then publishes the SPA): from a clean checkout of $release_commit, AZURE_RESOURCE_GROUP=$RG API_FQDN=$API_FQDN SPA_API_BASE=$SPA_API_BASE POS_ORIGIN=$POS_ORIGIN SWA_ORIGIN=$SWA_ORIGIN API_CUSTOM_DOMAIN=$API_CUSTOM_DOMAIN_VALUE API_PREV_BAKE_MINUTES=$API_BAKE_MIN API_SECURITY_FIX=$([ "$API_SECURITY" = 1 ] && echo true || echo false) scripts/deploy/api-cutover.sh $API_NEW_REVISION $API_PREV_REVISION $release_commit"
+  echo "Abort the hold instead (no cutover): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh abort $API_NEW_REVISION $API_PREV_REVISION"
 fi
+ROLLOUT_INCOMPLETE=""
 if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 1 ]; then
   trap - EXIT; unset SMOKE_REVISION_AT_ZERO
   echo "== Rollout: label smokes passed, shift traffic to $API_NEW_REVISION (apiTrafficShift)"
-  scripts/deploy/api-revision-rollout.sh shift "$API_NEW_REVISION" "$API_PREV_REVISION"
+  shift_rc=0; scripts/deploy/api-revision-rollout.sh shift "$API_NEW_REVISION" "$API_PREV_REVISION" || shift_rc=$?
+  case "$shift_rc" in
+    0) ;;
+    3) ROLLOUT_INCOMPLETE="older api revisions still active after the shift (see the warnings above)" ;;
+    *) exit "$shift_rc" ;;
+  esac
   # MercadoPago OAuth callbacks and webhooks reach whichever revision has 100%: smoke them on the
   # public hosts now that it is the new one. A failure here leaves the new revision on 100%; the
   # rollback command is printed below and in the runbook.
@@ -516,6 +549,14 @@ if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
 fi
 # Public-host checks done: later failures (SWA publish) are not about the API rollout.
 [ "$API_ROLLOUT" = 0 ] || trap - EXIT
+retire_prev() { # deactivate the previous revision (Security S2); a failure fails the run at the end
+  scripts/deploy/api-revision-rollout.sh retire "$API_PREV_REVISION" "$API_NEW_REVISION" \
+    || ROLLOUT_INCOMPLETE="${ROLLOUT_INCOMPLETE:+$ROLLOUT_INCOMPLETE; }previous revision $API_PREV_REVISION not retired"
+}
+if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 1 ] && [ "$API_SECURITY" = 1 ]; then
+  echo "== Rollout: security fix, retire the previous revision now ($API_PREV_REVISION)"
+  retire_prev
+fi
 
 echo "== MercadoPago global fallback is off"
 scripts/deploy/post-deploy-smoke.sh fallback-off
@@ -523,45 +564,22 @@ scripts/deploy/post-deploy-smoke.sh fallback-off
 echo "== Wait for the db-scripts job result"
 scripts/deploy/post-deploy-smoke.sh db-scripts "$db_exec"
 
-echo "== Publish WASM POS"
-dotnet publish src/blazor/ArggonStores.Web -c Release -o bin/publish/pos
-# The SPA calls the API on its public base URL: the custom domain when configured (step 2),
-# else the Container App FQDN.
-SPA_API_BASE="${API_PUBLIC_BASE:-https://${API_FQDN}}/"
-jq -n --arg url "$SPA_API_BASE" '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: true}}}' \
-  > bin/publish/pos/wwwroot/appsettings.Production.json
-# dotnet publish pre-compresses wwwroot from the committed placeholder; SWA would
-# serve those stale .br/.gz variants.
-rm -f bin/publish/pos/wwwroot/appsettings.Production.json.br bin/publish/pos/wwwroot/appsettings.Production.json.gz
-# Canonical host redirect (#1267 B1): only with PUBLIC_ORIGIN set (gate above passed).
-if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
-  scripts/deploy/set-canonical-origin.sh bin/publish/pos/wwwroot "$POS_ORIGIN" "${SWA_ORIGIN#https://}"
+if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
+  # Hold: nothing user-facing changes (Architect). The SPA is published by the cutover, after the shift.
+  echo "== Publish WASM POS: SKIPPED (hold at 0%; api-cutover.sh publishes the SPA after the shift)"
+  echo "Hold complete: $API_NEW_REVISION at 0% (label rel), $API_PREV_REVISION keeps 100%, SPA unchanged"
+  exit 0
 fi
 
-echo "== Deploy WASM to Static Web Apps"
-npm install -g @azure/static-web-apps-cli@2.0.10
-token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "properties.apiKey" -o tsv)"
-[ -n "$token" ] || { echo "SWA deployment token not found" >&2; exit 1; }
-swa deploy bin/publish/pos/wwwroot --env production --deployment-token "$token"
+SWA_ORIGIN="$SWA_ORIGIN" POS_ORIGIN="$POS_ORIGIN" SPA_API_BASE="$SPA_API_BASE" AZURE_RESOURCE_GROUP="$RG" \
+  scripts/deploy/publish-spa.sh
 
-echo "== Smoke test storefront over HTTPS"
-swa_host="${SWA_ORIGIN%/}"; expected="$SPA_API_BASE"
-for _ in $(seq 1 18); do
-  if [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" 2>/dev/null | jq -r . 2>/dev/null)" = "{}" ] \
-     && [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" 2>/dev/null | jq -r .ApiBaseUrl 2>/dev/null)" = "$expected" ]; then break; fi
-  sleep 5
-done
-curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" | jq -e . >/dev/null || { echo "base appsettings.json is not valid JSON" >&2; exit 1; }
-actual="$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" | jq -r .ApiBaseUrl)"
-[ "$actual" = "$expected" ] || { echo "appsettings.ApiBaseUrl mismatch: expected $expected, got $actual" >&2; exit 1; }
-curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
-curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
-curl -sf -o /dev/null "$swa_host/login"
-if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
-  # The SWA host now serves the redirect switch on (the redirect itself is client-side), and the
-  # public origin serves the same SPA.
-  curl -sf "$swa_host/" | grep -qF '<meta name="arggon-canonical-redirect" content="on" />' \
-    || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
-  curl -sf "$POS_ORIGIN/" | grep -q '<div id="app">' || { echo "Public origin root check failed" >&2; exit 1; }
+if [ "$API_ROLLOUT" = 1 ] && [ "$API_SECURITY" = 0 ]; then
+  echo "== Rollout: bake window ${API_BAKE_MIN} min, then retire the previous revision $API_PREV_REVISION (rollback until then: az containerapp ingress traffic set -g $RG -n api --revision-weight $API_PREV_REVISION=100 $API_NEW_REVISION=0)"
+  [ "$API_BAKE_MIN" = 0 ] || sleep "$((API_BAKE_MIN * 60))"
+  retire_prev
 fi
-echo "Storefront smoke test passed"
+if [ -n "$ROLLOUT_INCOMPLETE" ]; then
+  echo "##vso[task.logissue type=error]Release is live (API shifted, SPA published), but the revision clean-up is incomplete: $ROLLOUT_INCOMPLETE. Deactivate them by hand (runbook Zero-percent API rollout, Clean-up)." >&2
+  exit 1
+fi

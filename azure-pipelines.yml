@@ -47,6 +47,23 @@ parameters:
     displayName: 'API rollout (labeled only): shift 100% to the new revision after its label smokes pass'
     type: boolean
     default: false
+  # After a shift (this run or the printed api-cutover.sh) every older revision is deactivated
+  # (Security S2); the previous one after this bake window (minutes, once the SPA is published),
+  # or right after the public-host smokes with apiSecurityFix (a release that fixes a vulnerability).
+  # Closed sets, per run only, mapped on deployProd. The job timeout is 55 min: keep the bake short.
+  - name: apiPrevBakeMinutes
+    displayName: 'API rollout: minutes before the previous revision is deactivated after a shift'
+    type: string
+    default: '10'
+    values:
+      - '0'
+      - '5'
+      - '10'
+      - '15'
+  - name: apiSecurityFix
+    displayName: 'API rollout: security fix, deactivate the previous revision right after the shift'
+    type: boolean
+    default: false
   # Release prep (docs/runbooks/migrate-before-deploy.md#release-prep-parameters). The defaults
   # change nothing: the validation and migrate-only steps are inserted only when a value differs.
   # Sentinels instead of '' because the Run pipeline pane requires a non-empty string.
@@ -844,6 +861,12 @@ stages:
                       MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
                       MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                       MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
+                # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
+                # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
+                - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
+                  - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
+                    name: migrateOnlyRolloutWarning
+                    displayName: 'Warn: migrateOnly ignores the API rollout parameters'
                 # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
                 # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
                 # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
@@ -945,6 +968,8 @@ stages:
                     # parameters only; this explicit mapping also shadows any variable-group value.
                     API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
                     API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
+                    API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
+                    API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
                     # #734/#820: manual ack for the migrations gate, from the runtime parameter
                     # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
                     # pass the gate through the bundle step (Entra token of this service connection).

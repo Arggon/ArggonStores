@@ -2,9 +2,10 @@
 # Hermetic tests for the zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API
 # rollout"): scripts/deploy/api-revision-rollout.sh on its own, and the deploy-prod.sh flow around
 # it (current revision read before migrations, label smokes at 0%, traffic shift only on success,
-# DRY_RUN never touches traffic). Fake az, dotnet, aspire, curl, npm and swa on PATH; no network,
-# no Azure. aspire exits 0 here; the fake `dotnet publish` (the SPA publish right after the API
-# smokes) exits 43, so 43 = every API smoke and the shift passed.
+# DRY_RUN never touches traffic), and the Day C cutover (api-cutover.sh). Fake az, dotnet, aspire,
+# curl, npm, swa and sleep on PATH; no network, no Azure. aspire exits 0 here; the fake `dotnet
+# publish` (the SPA publish) exits 43 unless SPA_OK=1, so 43 = every API smoke (and the shift)
+# passed and the SPA publish was reached.
 #   scripts/tests/api-revision-rollout.test.sh [repo-root]
 # No `set -e`: every case runs, failures are listed, exit 1 if any failed. Needs bash and jq.
 set -uo pipefail
@@ -22,10 +23,13 @@ payload="$(printf '{"oid":"%s","aud":"https://ossrdbms-aad.database.windows.net"
 TOKEN="eyJhbGciOiJSUzI1NiJ9.${payload}.sig"
 mkdir -p "$T/bin" "$T/tmp"
 
-# Fake az. Traffic state lives in $STATE (shifted after `ingress traffic set`). Knobs:
-#   CURRENT (revision list at 100%), LATEST (new revision), PRE_NEW_W/PRE_OLD_W (weights after
-#   deploy), POST_NEW_W/POST_OLD_W (after the shift), LABEL_ON (rel on the new revision: 1/0),
-#   BOUND_HOSTS, BOUND_AFTER (hostname list once aspire ran), LIST_EXIT, SET_EXIT.
+# Fake az. Traffic state lives in $STATE (shifted after `ingress traffic set`, labelled after
+# `revision label add`). Knobs: CURRENT (revision list at 100%), ACTIVE (active revisions; default
+# current + new), LATEST (new revision), LATEST_NAME (containerapp show latestRevisionName; default
+# LATEST), PRE_NEW_W/PRE_OLD_W (weights after deploy), POST_NEW_W/POST_OLD_W (after the shift),
+# LABEL_AT (where rel is before any label add: latest = the AppHost's latestRevision entry, name =
+# pinned to the new revision, other = pinned to api--0000043, none), NEW_HEALTH, BOUND_HOSTS,
+# BOUND_AFTER (hostname list once aspire ran), LIST_EXIT, SET_EXIT, DEACT_EXIT.
 cat > "$T/bin/az" <<SH
 #!/usr/bin/env bash
 echo "az \$*" >> "\$LOG"
@@ -35,25 +39,33 @@ case "\$q" in
   "account get-access-token"*) echo "$TOKEN"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*) echo arggonstores-prod-deploy; exit 0 ;;
   "account show"*) echo '{}'; exit 0 ;;
+  "staticwebapp secrets list"*) echo fake-swa-key; exit 0 ;;
   "staticwebapp show"*) echo "$SWAH"; exit 0 ;;
   "containerapp hostname list"*)
     if [ -e "\$STATE/deployed" ] && [ -n "\${BOUND_AFTER+x}" ]; then printf '%s' "\$BOUND_AFTER"; else printf '%s' "\${BOUND_HOSTS:-}"; fi; exit 0 ;;
-  "containerapp revision list"*) [ "\${LIST_EXIT:-0}" = 0 ] || exit "\$LIST_EXIT"; printf '%s\n' \${CURRENT-$OLD}; exit 0 ;;
+  "containerapp revision list"*"trafficWeight"*) [ "\${LIST_EXIT:-0}" = 0 ] || exit "\$LIST_EXIT"; printf '%s\n' \${CURRENT-$OLD}; exit 0 ;;
+  "containerapp revision list"*) printf '%s\n' \${ACTIVE-\${CURRENT-$OLD} \${LATEST-$NEW}}; exit 0 ;;
   "containerapp revision label add"*) : > "\$STATE/labelled"; exit 0 ;;
+  "containerapp revision label remove"*) rm -f "\$STATE/labelled"; exit 0 ;;
+  "containerapp revision deactivate"*) [ "\${DEACT_EXIT:-0}" = 0 ] || exit "\$DEACT_EXIT"; exit 0 ;;
   "containerapp ingress traffic set"*) [ "\${SET_EXIT:-0}" = 0 ] || exit "\$SET_EXIT"; : > "\$STATE/shifted"; exit 0 ;;
   "containerapp ingress traffic show"*)
-    if [ "\${LABEL_ON:-1}" = 1 ] || [ -e "\$STATE/labelled" ]; then
-      printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0,"label":"rel"}]\n' "\${CURRENT-$OLD}"
-    else printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0}]\n' "\${CURRENT-$OLD}"; fi; exit 0 ;;
+    at="\${LABEL_AT:-latest}"; [ -e "\$STATE/labelled" ] && at=name
+    case "\$at" in
+      latest) printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0,"label":"rel"}]\n' "\${CURRENT-$OLD}" ;;
+      name) printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0},{"revisionName":"%s","weight":0,"label":"rel"}]\n' "\${CURRENT-$OLD}" "\${LATEST-$NEW}" ;;
+      other) printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0},{"revisionName":"api--0000043","weight":0,"label":"rel"}]\n' "\${CURRENT-$OLD}" ;;
+      *) printf '[{"revisionName":"%s","weight":100},{"latestRevision":true,"weight":0}]\n' "\${CURRENT-$OLD}" ;;
+    esac; exit 0 ;;
   "containerapp revision show"*"trafficWeight"*)
     case "\$q" in
       *"--revision \${LATEST-$NEW} "*) if shifted; then echo "\${POST_NEW_W-100}"; else echo "\${PRE_NEW_W-0}"; fi ;;
       *) if shifted; then echo "\${POST_OLD_W-0}"; else echo "\${PRE_OLD_W-100}"; fi ;;
     esac; exit 0 ;;
-  "containerapp revision show"*) printf 'true\nHealthy\nProvisioned\nRunning\n'; exit 0 ;;
+  "containerapp revision show"*) printf 'true\n%s\nProvisioned\nRunning\n' "\${NEW_HEALTH:-Healthy}"; exit 0 ;;
   "containerapp show"*"FallbackEnabled"*) echo ""; exit 0 ;;
   "containerapp show"*"[properties.latestRevisionName, properties.latestReadyRevisionName]"*) printf '%s\n%s\n' "\${LATEST-$NEW}" "\${LATEST-$NEW}"; exit 0 ;;
-  "containerapp show"*"properties.latestRevisionName"*) echo "\${LATEST-$NEW}"; exit 0 ;;
+  "containerapp show"*"properties.latestRevisionName"*) echo "\${LATEST_NAME-\${LATEST-$NEW}}"; exit 0 ;;
   "containerapp show"*"ingress.fqdn"*) echo "$FQDN"; exit 0 ;;
   "containerapp show"*) echo '{}'; exit 0 ;;
   "containerapp job start"*) echo db-scripts-abc12; exit 0 ;;
@@ -67,12 +79,14 @@ cat > "$T/bin/dotnet" <<'SH'
 echo "dotnet $*" >> "$LOG"
 case "$1 $2 $3" in
   "ef migrations list") printf '%s\n' "$LIST_STDOUT"; exit 0 ;;
-  "publish "*) echo "SPA_PUBLISH" >> "$LOG"; exit 43 ;;
+  "publish "*) echo "SPA_PUBLISH" >> "$LOG"
+    [ "${SPA_OK:-}" = 1 ] || exit 43
+    o=""; p=""; for a in "$@"; do [ "$p" = "-o" ] && o="$a"; p="$a"; done; mkdir -p "$o/wwwroot"; exit 0 ;;
 esac
 exit 0
 SH
 printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(api-previous-revision|api-custom-domain)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\n: > "$STATE/deployed"\nexit 0\n' > "$T/bin/aspire"
-for t in npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$t" > "$T/bin/$t"; done
+for t in npm swa sleep; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$t" > "$T/bin/$t"; done
 # Fake curl: answers each smoke by URL. LABEL_FAIL=1 makes every request to the label host fail,
 # POST_SHIFT_FAIL=1 makes FQDN health fail once traffic has shifted.
 cat > "$T/bin/curl" <<'SH'
@@ -100,6 +114,9 @@ case "$method $path" in
   "POST /api/stores/register") code=201 ;;
   "POST /api/webhooks/mercadopago"*) code=403 ;;
   "GET /api/products"*) if [ "$hdr" = 1 ]; then body='{"items":[]}'; else code=401; fi ;;
+  "GET /appsettings.json") body='{}' ;;
+  "GET /appsettings.Production.json") body="{\"ApiBaseUrl\":\"https://$FQDN_HOST/\"}" ;;
+  "GET /") body='<div id="app">' ;;
   "GET /health/ready") body='{"status":"Healthy","entries":{"mercado_pago":{"status":"Healthy"}}}' ;;
   "GET /api/stores/settings/mercadopago/oauth/callback") code=302 ;;
   *) body='Healthy' ;;
@@ -145,14 +162,34 @@ rc=$(rr current "CURRENT=$OLD api--0000040"); check "helper current: two revisio
 rc=$(rr current CURRENT=); check "helper current: none at 100% -> fails" 1 "$rc" 'has 0 active revisions'
 rc=$(rr current 'CURRENT=web--1'); check "helper current: unexpected name shape -> fails" 1 "$rc" 'unexpected shape'
 rc=$(rr current LIST_EXIT=3); check "helper current: az error -> fails" 1 "$rc" 'Could not list the revisions'
-rc=$(rr "label $OLD"); check "helper label: split 100/0 with rel on the new revision -> prints it" 0 "$rc" "^$NEW\$" 'label add|traffic set'
-rc=$(rr "label $OLD" LABEL_ON=0); check "helper label: missing label -> label add on the new revision only" 0 "$rc" "revision label add -g rg -n api --label rel --revision $NEW --yes" 'traffic set'
+rc=$(rr "label $OLD" LABEL_AT=name); check "helper label: rel already pinned to the new revision by name -> prints it, no change" 0 "$rc" "^$NEW\$" 'label add|traffic set'
+rc=$(rr "label $OLD"); check "helper label (S1): rel on the AppHost's latestRevision entry -> pinned to the new revision by name" 0 "$rc" "revision label add -g rg -n api --label rel --revision $NEW --yes" 'traffic set'
+rc=$(rr "label $OLD" LABEL_AT=none); check "helper label: missing label -> label add on the new revision only" 0 "$rc" "revision label add -g rg -n api --label rel --revision $NEW --yes" 'traffic set'
+rc=$(rr "label $OLD" LABEL_AT=other); check "helper label: rel on another revision -> moved to the new revision by name" 0 "$rc" "revision label add -g rg -n api --label rel --revision $NEW --yes" 'traffic set'
 rc=$(rr "label $OLD" PRE_NEW_W=100 PRE_OLD_W=0); check "helper label: new revision already at 100% -> fails, no change" 1 "$rc" 'not split previous=100 / new=0' '^az containerapp (revision label add|ingress traffic set)'
 rc=$(rr "label $OLD" LATEST=$OLD); check "helper label: no new revision -> fails" 1 "$rc" 'created no new api revision' 'traffic set'
 rc=$(rr "label bad;name"); check "helper label: invalid previous revision -> usage error" 2 "$rc" 'not an api revision name' 'az '
-rc=$(rr "shift $NEW $OLD"); check "helper shift: rel=100, previous=0, verified" 0 "$rc" "ingress traffic set -g rg -n api --label-weight rel=100 --revision-weight $OLD=0 -o none"
-rc=$(rr "shift $NEW $OLD" POST_NEW_W=50 POST_OLD_W=50); check "helper shift: weights not 100/0 afterwards -> fails with the rollback command" 1 "$rc" "--revision-weight $OLD=100 $NEW=0"
-rc=$(rr "shift $NEW $OLD" SET_EXIT=1); check "helper shift: az error -> fails with the rollback command" 1 "$rc" 'Traffic shift to .* failed'
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name); check "helper shift (S1): by revision name, new=100 previous=0, verified" 0 "$rc" "ingress traffic set -g rg -n api --revision-weight $NEW=100 $OLD=0 -o none" 'label-weight|revision deactivate'
+check "helper shift: printed rollback names the previous revision" 0 "$rc" "rollback: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name POST_NEW_W=50 POST_OLD_W=50); check "helper shift: weights not 100/0 afterwards -> fails with the rollback command" 1 "$rc" "--revision-weight $OLD=100 $NEW=0"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name SET_EXIT=1); check "helper shift: az error -> fails with the rollback command" 1 "$rc" 'Traffic shift to .* failed'
+# Security S1: a revision created during a hold (config edit, az containerapp update) must not take traffic.
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name LATEST_NAME=api--0000043); check "helper shift (S1): revision created during the hold -> refuses, no traffic set" 1 "$rc" 'latest api revision is now api--0000043, not api--0000042' "$SET"
+rc=$(rr "shift $NEW $OLD"); check "helper shift (S1): rel still on latestRevision (not pinned) -> refuses, no traffic set" 1 "$rc" 'label rel is not pinned to api--0000042 alone \(label on: latest\)' "$SET"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=other); check "helper shift (S1): rel pinned to another revision -> refuses, no traffic set" 1 "$rc" 'label on: api--0000043' "$SET"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=none); check "helper shift (S1): no rel label -> refuses, no traffic set" 1 "$rc" 'label on: nothing' "$SET"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name NEW_HEALTH=Unhealthy); check "helper shift (S1): new revision not Healthy -> refuses, no traffic set" 1 "$rc" 'not active and Healthy' "$SET"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name PRE_NEW_W=10 PRE_OLD_W=90); check "helper shift (S1): split changed during the hold -> refuses, no traffic set" 1 "$rc" 'split is not previous=100 / new=0' "$SET"
+# Security S2: after the shift only new + previous stay active.
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000039 api--0000040 $OLD $NEW"); check "helper shift (S2): older active revisions deactivated after the shift" 0 "$rc" "revision deactivate -g rg -n api --revision api--0000040 -o none"
+grep -q -- "--revision api--0000039 -o none" "$T/out" && ! grep -qE -- "deactivate .*--revision ($OLD|$NEW) " "$T/out" && [ "$(first 'revision deactivate')" -gt "$(first "$SET")" ] \
+  && ok "helper shift (S2): deactivates every other active revision, never new or previous, only after the shift" || ko "helper shift (S2): deactivation set/order"
+rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000040 $OLD $NEW" DEACT_EXIT=1); check "helper shift (S2): deactivation fails -> exit 3 (shifted, clean-up incomplete)" 3 "$rc" 'Could not deactivate older revision api--0000040'
+rc=$(rr current "ACTIVE=api--0000040 $OLD $NEW"); check "helper current (S2): more than two active revisions -> warning" 0 "$rc" 'has 3 active revisions \(want at most 2'
+rc=$(rr current "ACTIVE=$OLD"); check "helper current: one or two active revisions -> no warning" 0 "$rc" "^$OLD\$" 'active revisions \(want at most 2'
+rc=$(rr "retire $OLD $NEW" STATE_SHIFTED=1); check "helper retire: before the shift (prev still 100%) -> refuses" 1 "$rc" 'Not retiring' 'revision deactivate'
+rc=$(rr "abort $NEW $OLD" LABEL_AT=name); check "helper abort (S4): hold ended -> rel removed, new revision deactivated, traffic unchanged" 0 "$rc" "revision deactivate -g rg -n api --revision $NEW -o none" "$SET"
+rc=$(rr "abort $NEW $OLD" PRE_NEW_W=100 PRE_OLD_W=0); check "helper abort: new revision has traffic -> refuses" 1 "$rc" 'Not aborting' 'revision deactivate'
 rc=$(rr "shift $NEW $NEW"); check "helper shift: same revision twice -> usage error" 2 "$rc" 'same' 'traffic set'
 rc=$(rr nope); check "helper: unknown command -> usage" 2 "$rc" 'usage'
 
@@ -171,7 +208,7 @@ check "flow: OAuth callback + webhook re-smoked on the FQDN after the shift" 43 
 check "flow: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_FAIL=1); check "flow: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True PRE_NEW_W=100 PRE_OLD_W=0); check "flow: new revision got traffic at deploy -> stops before any smoke or shift" 1 "$rc" 'not split previous=100 / new=0' "$SET|https://$LBL/api"
-rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_ON=0); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_AT=none); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True POST_SHIFT_FAIL=1); check "flow: public smoke fails after the shift -> exit non-zero with the rollback command" 22 "$rc" "Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True "CURRENT=$OLD api--0000040"); check "flow: current revision ambiguous -> stops before migrations and aspire" 1 "$rc" 'has 2 active revisions' 'ASPIRE_DEPLOY|migrations list'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DRY_RUN=1); check "flow: DRY_RUN reads the current revision but never changes traffic" 0 "$rc" "DRY RUN: a real run would add the new api revision at 0% \\(label rel\\) beside $OLD" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
@@ -188,22 +225,66 @@ rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True BOUND_HOSTS=$D BOUND
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True BOUND_HOSTS=$D); check "flow: #1268 guard still stops a deploy that would drop the binding" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY|revision list'
 
 # Architect M1: labeled alone holds at 0% (no shift); the shift is a separate opt-in.
-rc=$(dp API_REVISION_ROLLOUT=labeled); check "hold: labeled without apiTrafficShift -> label smokes, no traffic change, SPA publish reached" 43 "$rc" "HOLDING at 0% \\($NEW at 0% behind label rel, $OLD keeps 100%\\)" "$SET|Traffic shifted"
-check "hold: prints the separate cutover command and the undo" 43 "$rc" "Cutover \\(separate go/no-go, not done by this run\\): AZURE_RESOURCE_GROUP=rg scripts/deploy/api-revision-rollout.sh shift $NEW $OLD"
-check "hold: API smokes ran on the label URL" 43 "$rc" "^curl POST https://$LBL/api/auth/login\$"
-check "hold: the public FQDN is not re-smoked as the new code (no shift)" 43 "$rc" '' "^curl GET https://$FQDN/health/ready\$"
-check "hold: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
+rc=$(dp API_REVISION_ROLLOUT=labeled); check "hold: labeled without apiTrafficShift -> label smokes, no traffic change, exit 0" 0 "$rc" "HOLDING at 0% \\($NEW at 0% behind label rel, $OLD keeps 100%\\)" "$SET|Traffic shifted"
+HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
+check "hold: prints the cutover command (api-cutover.sh, by name, same commit)" 0 "$rc" "Cutover \\(separate go/no-go #2.*scripts/deploy/api-cutover.sh $NEW $OLD $HEAD_SHA\$"
+check "hold: cutover command carries the SPA settings of this run" 0 "$rc" "API_FQDN=$FQDN SPA_API_BASE=https://$FQDN/ POS_ORIGIN=https://$SWAH SWA_ORIGIN=https://$SWAH API_CUSTOM_DOMAIN= API_PREV_BAKE_MINUTES=10 API_SECURITY_FIX=false"
+check "hold: says the label smokes passed and prints the abort command" 0 "$rc" "scripts/deploy/api-revision-rollout.sh abort $NEW $OLD"
+check "hold: API smokes ran on the label URL" 0 "$rc" "^curl POST https://$LBL/api/auth/login\$"
+check "hold: the public FQDN is not re-smoked as the new code (no shift)" 0 "$rc" '' "^curl GET https://$FQDN/health/ready\$"
+check "hold: ingress never disabled, no revision deactivated" 0 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
+# Architect: nothing user-facing changes during a hold. No SPA build, no SWA token, no swa deploy.
+check "hold: SPA NOT published (no dotnet publish, no SWA token, no swa deploy)" 0 "$rc" 'Publish WASM POS: SKIPPED' 'SPA_PUBLISH|staticwebapp secrets|^swa deploy|^npm install'
 rc=$(dp API_REVISION_ROLLOUT=labeled LABEL_FAIL=1); check "hold: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH|HOLDING"
 for f in False false '$(API_TRAFFIC_SHIFT)' ''; do
-  rc=$(dp API_REVISION_ROLLOUT=labeled "API_TRAFFIC_SHIFT=$f"); check "hold: API_TRAFFIC_SHIFT '$f' = no shift" 43 "$rc" 'HOLDING at 0%' "$SET"
+  rc=$(dp API_REVISION_ROLLOUT=labeled "API_TRAFFIC_SHIFT=$f"); check "hold: API_TRAFFIC_SHIFT '$f' = no shift, no SPA" 0 "$rc" 'HOLDING at 0%' "$SET|SPA_PUBLISH"
 done
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true); check "shift: lowercase true also opts in" 43 "$rc" "Traffic shifted: $NEW=100%, $OLD=0%"
-rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "hold + custom domain: binding checked after deploy, still serving on the old revision" 43 "$rc" 'HOLDING at 0%' "$SET"
+rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "hold + custom domain: binding checked after deploy, still serving on the old revision" 0 "$rc" 'HOLDING at 0%' "$SET"
 [ "$(grep -c 'containerapp hostname list' "$T/log")" = 2 ] && ok "hold + custom domain: hostname list before and after deploy (no shift)" || ko "hold + custom domain: hostname list count"
-rc=$(dp API_REVISION_ROLLOUT=labeled DRY_RUN=1); check "hold: DRY_RUN plan says hold" 0 "$rc" "after the label smokes: hold at 0% \\($OLD keeps 100%\\)" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
+rc=$(dp API_REVISION_ROLLOUT=labeled DRY_RUN=1); check "hold: DRY_RUN plan says hold" 0 "$rc" "after the label smokes: hold at 0% \\($OLD keeps 100%, SPA not published\\)" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
 for off in "" off; do
   rc=$(dp "API_REVISION_ROLLOUT=$off" API_TRAFFIC_SHIFT=True); check "shift without labeled ('$off') -> stops before anything changes" 1 "$rc" 'API_TRAFFIC_SHIFT=true needs API_REVISION_ROLLOUT=labeled' 'ASPIRE_DEPLOY|revision list|migrations list'
 done
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=yes); check "invalid API_TRAFFIC_SHIFT -> stops before anything changes" 1 "$rc" 'API_TRAFFIC_SHIFT must be true or false' 'ASPIRE_DEPLOY|revision list'
+# Shift path end to end (SPA_OK: the fake SPA publish + storefront smoke pass).
+SP=(SPA_OK=1 SPA_PUBLISH_DIR="$T/pos")
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true "${SP[@]}" "ACTIVE=api--0000040 $OLD $NEW"); check "shift run: completes (shift, SPA, bake, retire)" 0 "$rc" 'Storefront smoke test passed'
+s="$(first "$SET")"; sp="$(first SPA_PUBLISH)"; bk="$(first '^sleep 600$')"; rt="$(first "revision deactivate -g rg -n api --revision $OLD ")"; o40="$(first 'revision deactivate .*api--0000040')"
+[ -n "$s" ] && [ -n "$sp" ] && [ -n "$o40" ] && [ "$s" -lt "$o40" ] && [ "$o40" -lt "$sp" ] && ok "shift run (S2): older revision deactivated after the shift, before the SPA" || ko "shift run: older-revision clean-up order"
+[ -n "$bk" ] && [ -n "$rt" ] && [ "$sp" -lt "$bk" ] && [ "$bk" -lt "$rt" ] && ok "shift run (S2): SPA, then the 10-minute bake window, then the previous revision is retired" || ko "shift run: bake/retire order"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true "${SP[@]}" API_PREV_BAKE_MINUTES=0); check "shift run: bake 0 -> retire right after the SPA, no wait" 0 "$rc" "revision deactivate -g rg -n api --revision $OLD " '^sleep [1-9]'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true "${SP[@]}" API_SECURITY_FIX=true); check "shift run (S2): security fix -> previous retired before the SPA, no bake wait" 0 "$rc" 'security fix, retire the previous revision now' '^sleep [1-9]'
+[ "$(first "revision deactivate -g rg -n api --revision $OLD ")" -lt "$(first SPA_PUBLISH)" ] && ok "shift run: security-fix retire precedes the SPA publish" || ko "shift run: security-fix retire order"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true "${SP[@]}" DEACT_EXIT=1); check "shift run: retire fails -> exit 1 at the end, after the SPA" 1 "$rc" 'revision clean-up is incomplete' ''
+grep -q 'Storefront smoke test passed' "$T/out" && ok "shift run: clean-up failure does not stop the SPA publish" || ko "shift run: SPA after clean-up failure"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true LABEL_FAIL=1); check "shift run: label smoke fails -> no SPA" 22 "$rc" '' 'SPA_PUBLISH'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true LATEST_NAME=api--0000043); check "shift run (S1): latest revision changed under the deploy -> stops, no shift, no SPA" 1 "$rc" 'Not smoking or shifting' "$SET|SPA_PUBLISH"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true); [ "$(first SPA_PUBLISH)" -gt "$(first "$SET")" ] && ok "shift run: SPA publish only after the traffic shift" || ko "shift run: SPA before the shift"
+for v in API_PREV_BAKE_MINUTES=121 API_PREV_BAKE_MINUTES=x API_SECURITY_FIX=yes; do
+  rc=$(dp API_REVISION_ROLLOUT=labeled "$v"); check "invalid $v -> stops before anything changes" 1 "$rc" 'must be' 'ASPIRE_DEPLOY|revision list'
+done
+# off (default) is unchanged: SPA published, no revision commands, no bake.
+rc=$(dp "${SP[@]}"); check "off: SPA published as before, no rollout commands, no bake" 0 "$rc" 'Storefront smoke test passed' 'revision (list|deactivate|label)|ingress traffic|^sleep [1-9]|HOLDING'
+
+# --- api-cutover.sh (Day C cutover after a hold)
+cu() { reset; : > "$T/state/labelled"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" TMPDIR="$T/tmp" HOME="$T" \
+  LBL_HOST="$LBL" FQDN_HOST="$FQDN" SMOKE_POLL_SECONDS=0 SPA_PUBLISH_DIR="$T/pos" AZURE_RESOURCE_GROUP=rg API_FQDN="$FQDN" \
+  SPA_API_BASE="https://$FQDN/" POS_ORIGIN="https://$SWAH" SWA_ORIGIN="https://$SWAH" "${@:2}" \
+  bash scripts/deploy/api-cutover.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1); check "cutover: shift by name, public checks, SPA, bake, retire" 0 "$rc" 'Cutover complete'
+s="$(first "$SET")"; h="$(first "^curl GET https://$FQDN/health/ready")"; sp="$(first SPA_PUBLISH)"; rt="$(first "revision deactivate -g rg -n api --revision $OLD ")"
+[ -n "$s" ] && [ -n "$h" ] && [ -n "$sp" ] && [ -n "$rt" ] && [ "$s" -lt "$h" ] && [ "$h" -lt "$sp" ] && [ "$sp" -lt "$rt" ] && ok "cutover: order shift < public-host checks < SPA publish < retire" || ko "cutover: order"
+check "cutover: shift by revision name" 0 "$rc" "ingress traffic set -g rg -n api --revision-weight $NEW=100 $OLD=0" 'label-weight'
+check "cutover: OAuth callback + webhook + CORS on the FQDN after the shift" 0 "$rc" "^curl POST https://$FQDN/api/webhooks/mercadopago\$"
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1 LATEST_NAME=api--0000043); check "cutover (S1): revision created during the hold -> refuses, no traffic set, no SPA" 1 "$rc" 'a revision was created after the smokes' "$SET|SPA_PUBLISH"
+rc=$(cu "$NEW $OLD 0000000000000000000000000000000000000000" SPA_OK=1); check "cutover: checkout is not the released commit -> refuses before any az" 2 "$rc" 'not the released commit' '^az |SPA_PUBLISH'
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1 POST_SHIFT_FAIL=1); check "cutover: public-host check fails after the shift -> rollback printed, no SPA" 22 "$rc" "SPA NOT published. Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1 API_SECURITY_FIX=true); check "cutover: security fix -> retire before the SPA, no bake wait" 0 "$rc" 'security fix, retire' '^sleep [1-9]'
+[ "$(first "revision deactivate -g rg -n api --revision $OLD ")" -lt "$(first SPA_PUBLISH)" ] && ok "cutover: security-fix retire precedes the SPA" || ko "cutover: security-fix order"
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1 API_SECURITY_FIX=maybe); check "cutover: invalid API_SECURITY_FIX -> usage, nothing changes" 2 "$rc" 'API_SECURITY_FIX must be' '^az '
+rc=$(cu "$NEW $NEW $HEAD_SHA"); check "cutover: same revision twice -> usage" 2 "$rc" 'same' '^az '
+rc=$(cu "$NEW $OLD $HEAD_SHA" SPA_OK=1 BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D); check "cutover + custom domain: domain smoked and still bound" 0 "$rc" "Custom domain $D still bound after the shift"
+check "cutover + custom domain: webhook rejected on the custom domain" 0 "$rc" "^curl POST https://$D/api/webhooks/mercadopago\$"
 echo "api-revision-rollout harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]
