@@ -1,3 +1,4 @@
+using ArggonStores.Web.Tests.Common;
 using ArggonStores.Shared.Billing;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
@@ -19,6 +20,7 @@ public class SubscriptionPageTest : BunitContext
         _access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(_billing.Object);
         Services.AddSingleton(_access.Object);
+        Services.AddReceptorBillingFakes();
     }
 
     [Fact]

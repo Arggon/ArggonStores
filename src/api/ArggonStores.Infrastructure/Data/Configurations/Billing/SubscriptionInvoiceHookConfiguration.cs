@@ -14,6 +14,7 @@ public sealed class SubscriptionInvoiceHookConfiguration : IEntityTypeConfigurat
         entity.Property(h => h.AmountArs).HasColumnType("numeric(18,2)");
         entity.Property(h => h.Status).HasConversion<int>();
         entity.Property(h => h.LastErrorCode).HasMaxLength(64);
+        entity.Property(h => h.ReceptorRequeuedAt);
 
         entity.HasIndex(h => h.AuthorizedPaymentId)
             .IsUnique()

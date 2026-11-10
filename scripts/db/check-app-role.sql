@@ -659,7 +659,7 @@ BEGIN
                 'Cae', 'CaeFchVto', 'QrJson', 'QrUrl',
                 'Id', 'StoreId', 'StoreSubscriptionId', 'SubscriptionChargeId',
                 'SubscriptionInvoiceHookId', 'AuthorizedPaymentId', 'IssuerId',
-                'CreatedAt', 'Environment', 'IssuingMode'
+                'CreatedAt', 'Environment', 'IssuingMode', 'CondicionIvaReceptorId'
             ]) AS c(col)
             WHERE has_column_privilege(
                 'arggon_app',

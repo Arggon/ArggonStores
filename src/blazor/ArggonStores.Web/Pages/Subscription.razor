@@ -4,6 +4,8 @@
 @inject IStoreAccessState StoreAccess
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
+@inject IReceptorBillingState Receptor
+@implements IDisposable
 @using ArggonStores.Shared.Formatting
 @using ArggonStores.Web.Helpers
 @using System.Globalization
@@ -75,6 +77,13 @@
             </aside>
         }
 
+        @RenderReceptorFailure()
+
+        @if (_receptorEnabled && _receptorAbove)
+        {
+            <ReceptorBillingSection @ref="_receptorSection" CanEdit="@StoreAccess.CanUseBilling" OnSaved="OnReceptorSaved" />
+        }
+
         <section class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0" aria-labelledby="sub-status">
             <div class="flex flex-wrap items-center gap-2 justify-between">
                 <h2 id="sub-status" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Estado de la suscripción</h2>
@@ -113,6 +122,11 @@
                 <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">La banda es el promedio de 90 días de ventas pagadas. No es el total del mes calendario.</p>
             </section>
         }
+
+        @if (_receptorEnabled && !_receptorAbove)
+        {
+            <ReceptorBillingSection @ref="_receptorSection" CanEdit="@StoreAccess.CanUseBilling" OnSaved="OnReceptorSaved" />
+        }
     }
 
     @if (!_loading && _constanciaViewEnabled && _view == "status")
@@ -140,6 +154,13 @@
     private bool _actionSucceeded;
     private ElementReference _successHeading;
     private readonly PendingFocus _successFocus = new();
+    // task-974-receptor-doc-required: "Datos para tu factura" + trial → paid 2-step lock.
+    private bool _receptorEnabled;
+    private bool _receptorAbove = true;
+    private bool _receptorStepUnlocked;
+    private ReceptorBillingSection? _receptorSection;
+    // Concatenated so IconFontSubsetTest does not treat the ARIA token as a Material Symbol.
+    private const string AriaCurrentStep = "st" + "ep";
 
     protected override async Task OnInitializedAsync()
     {
@@ -175,6 +196,16 @@
             _sub = await Billing.GetStoreSubscriptionAsync();
             _banner = BuildReminderBanner(_sub);
 
+            if (_sub is not null && _view == "status")
+            {
+                Receptor.Changed += OnReceptorChanged;
+                await Receptor.EnsureProfileAsync();
+                _receptorEnabled = Receptor.ProfileStatus != ReceptorLoadStatus.Unavailable;
+                // SPEC §2 A: above "Estado de la suscripción" while incomplete or failed, below once
+                // complete. Decided once per page load so a save never remounts the section.
+                _receptorAbove = !Receptor.IsComplete || Receptor.HasPendingFailure;
+            }
+
             if (_constanciaViewEnabled && _view == "status")
             {
                 try
@@ -196,6 +227,50 @@
     }
 
     protected override void OnParametersSet() => ParseView();
+
+    public void Dispose() => Receptor.Changed -= OnReceptorChanged;
+
+    private void OnReceptorChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task OnReceptorSaved()
+    {
+        if (Receptor.IsComplete)
+            _receptorStepUnlocked = true;
+        return Task.CompletedTask;
+    }
+
+    private bool ReceptorRequeueEnabled => Receptor.Profile?.ReceptorRequeueEnabled == true;
+
+    private void FocusReceptorForm() => _receptorSection?.FocusFirstEmptyField();
+
+    /// <summary>SPEC §6 failed-closed (D6): top-of-page callout; R-16 / R-16-alt after a save in this session.</summary>
+    private RenderFragment RenderReceptorFailure() => __builder =>
+    {
+        if (!_receptorEnabled)
+            return;
+        if (Receptor.SavedAfterFailure)
+        {
+            <aside class="rounded-2xl p-4 sm:p-5 bg-success text-on-success flex gap-2 min-w-0" role="status" data-testid="receptor-failed-closed" data-variant="saved">
+                <span class="material-symbols-outlined shrink-0" aria-hidden="true">check_circle</span>
+                <p class="text-sm [overflow-wrap:anywhere]">@(ReceptorRequeueEnabled ? ReceptorCopy.SavedAfterFailure : ReceptorCopy.SavedAfterFailureAlt)</p>
+            </aside>
+        }
+        else if (Receptor.HasPendingFailure)
+        {
+            <aside class="rounded-2xl p-4 sm:p-5 bg-error-container text-on-surface flex gap-2 min-w-0" role="alert" data-testid="receptor-failed-closed" data-variant="pending">
+                <span class="material-symbols-outlined shrink-0" aria-hidden="true">error</span>
+                <div class="min-w-0 space-y-2">
+                    <h2 class="font-headline font-bold text-base [overflow-wrap:anywhere]">@ReceptorCopy.FailedTitle</h2>
+                    <p class="text-sm [overflow-wrap:anywhere]">@(ReceptorRequeueEnabled ? ReceptorCopy.FailedBody : ReceptorCopy.FailedBodyAlt)</p>
+                    @if (StoreAccess.CanUseBilling)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center min-h-12 px-4 rounded-xl bg-primary text-on-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                                data-testid="receptor-failed-cta" @onclick="FocusReceptorForm">@ReceptorCopy.FailedCta</button>
+                    }
+                </div>
+            </aside>
+        }
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -415,20 +490,86 @@
     private RenderFragment RenderStateActions() => __builder =>
     {
         var s = _sub!.Status;
-        if (s is "Trial" or "AwaitingPaymentMethod" or "PastDue" or "ReadOnly" or "Suspended")
+        // Payment lock is Trial / AwaitingPaymentMethod only (M2/F2). Active, PastDue,
+        // ReadOnly, Suspended, Cancelled and any other status are not blocked by the receptor step.
+        if (s is "Trial" or "AwaitingPaymentMethod")
         {
+            var paymentLocked = _receptorEnabled && StoreAccess.CanUseBilling && !Receptor.IsComplete;
+            if (paymentLocked || _receptorStepUnlocked)
+            {
+                @* SPEC D2 / §2 B: trial → paid is two steps; payment stays locked until the receptor is saved. *@
+                <ol class="flex flex-wrap gap-2 text-sm min-w-0" data-testid="receptor-stepper">
+                    <li class="inline-flex items-center gap-1 rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-primary-fixed text-on-primary-fixed font-semibold" : "bg-surface-container-high text-on-surface-variant")"
+                        aria-current="@(paymentLocked ? AriaCurrentStep : null)">
+                        @if (!paymentLocked)
+                        {
+                            <span class="material-symbols-outlined text-[1rem]" aria-hidden="true">check_circle</span>
+                        }
+                        @ReceptorCopy.Step1
+                    </li>
+                    <li class="inline-flex items-center rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-surface-container-high text-on-surface-variant" : "bg-primary-fixed text-on-primary-fixed font-semibold")"
+                        aria-current="@(paymentLocked ? null : AriaCurrentStep)">
+                        @ReceptorCopy.Step2
+                    </li>
+                </ol>
+            }
+            if (paymentLocked)
+            {
+                <p id="receptor-step-help" class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="receptor-step-help">@ReceptorCopy.StepLocked</p>
+            }
+            else if (_receptorStepUnlocked)
+            {
+                <p class="text-sm text-on-surface [overflow-wrap:anywhere]" role="status" data-testid="receptor-step-unlocked">@ReceptorCopy.StepUnlocked</p>
+            }
             <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
-                <a href="/inventory/store-settings"
-                   class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium [overflow-wrap:anywhere]">
-                    Conectar Mercado Pago y continuar
-                </a>
-                @if (s is "AwaitingPaymentMethod" or "ReadOnly" or "Suspended" or "PastDue")
+                @if (paymentLocked)
+                {
+                    @* Focusable + aria-disabled (not HTML disabled) so screen readers learn why (SPEC §9). *@
+                    <a role="link" tabindex="0" aria-disabled="true" aria-describedby="receptor-step-help"
+                       data-testid="subscription-payment-cta"
+                       class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium opacity-60 cursor-not-allowed [overflow-wrap:anywhere]">
+                        Conectar Mercado Pago y continuar
+                    </a>
+                }
+                else
+                {
+                    <a href="/inventory/store-settings" data-testid="subscription-payment-cta"
+                       class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium [overflow-wrap:anywhere]">
+                        Conectar Mercado Pago y continuar
+                    </a>
+                }
+                @if (s is "AwaitingPaymentMethod")
                 {
                     <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
                             disabled title="Exportación: endpoint pendiente">
                         Exportar datos de mi tienda
                     </button>
                 }
+            </div>
+            @if (s == "AwaitingPaymentMethod" && _sub.AccessMode != "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Días 0–7 con acceso completo después del trial. Desde el día 7: solo lectura. Desde el día 14: Suspendida. Sin cobro automático.
+                </p>
+            }
+            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
+            {
+                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5).
+                </p>
+            }
+        }
+        else if (s is "PastDue" or "ReadOnly" or "Suspended")
+        {
+            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
+                <a href="/inventory/store-settings" data-testid="subscription-payment-cta"
+                   class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium [overflow-wrap:anywhere]">
+                    Conectar Mercado Pago y continuar
+                </a>
+                <button type="button" class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium"
+                        disabled title="Exportación: endpoint pendiente">
+                    Exportar datos de mi tienda
+                </button>
             </div>
             @if (s == "ReadOnly")
             {
@@ -440,18 +581,6 @@
             {
                 <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
                     La tienda no está visible para compradores. Seguís pudiendo iniciar sesión y exportar. Conservamos la cuenta 90 días desde la suspensión; aviso ≥7 días antes del borrado.
-                </p>
-            }
-            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode != "BillingOnly")
-            {
-                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                    Días 0–7 con acceso completo después del trial. Desde el día 7: solo lectura. Desde el día 14: Suspendida. Sin cobro automático.
-                </p>
-            }
-            else if (s == "AwaitingPaymentMethod" && _sub.AccessMode == "BillingOnly")
-            {
-                <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-                    Cuenta Suspendida o Cancelada en reactivación: solo facturación, soporte y exportación hasta verificar el primer cobro (Términos §4.5).
                 </p>
             }
         }

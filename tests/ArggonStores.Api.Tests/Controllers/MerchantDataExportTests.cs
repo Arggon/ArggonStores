@@ -768,6 +768,44 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
+    [Fact]
+    public async Task Export_IncludesReceptorProfileFields_FormatVersion4()
+    {
+        var updated = new DateTime(2026, 11, 10, 3, 0, 0, DateTimeKind.Utc);
+        await using (var ctx = _fixture.CreateContext())
+        {
+            var store = await ctx.Stores.SingleAsync(s => s.Id == StoreA);
+            store.SetReceptorProfile("Monotributo", 91, 80, "20123456786", "Kiosco Export SA", updated);
+            await ctx.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+
+        var jsonResponse = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, jsonResponse.StatusCode);
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(
+            await jsonResponse.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal("4", doc.FormatVersion);
+        Assert.Equal("Monotributo", doc.Store.ReceptorConditionKey);
+        Assert.Equal(91, doc.Store.ReceptorCondicionIvaId);
+        Assert.Equal(80, doc.Store.ReceptorDocTipo);
+        Assert.Equal("20123456786", doc.Store.ReceptorDocNro);
+        Assert.Equal("Kiosco Export SA", doc.Store.ReceptorName);
+        Assert.Equal(1, doc.Store.ReceptorProfileVersion);
+        Assert.Equal(updated, doc.Store.ReceptorUpdatedAt);
+
+        var csvResponse = await client.GetAsync("/api/export/merchant?format=csv");
+        Assert.Equal(HttpStatusCode.OK, csvResponse.StatusCode);
+        var csv = await csvResponse.Content.ReadAsStringAsync();
+        Assert.Contains("receptorConditionKey", csv, StringComparison.Ordinal);
+        Assert.Contains("receptorDocNro", csv, StringComparison.Ordinal);
+        Assert.Contains("20123456786", csv, StringComparison.Ordinal);
+        Assert.Contains("Kiosco Export SA", csv, StringComparison.Ordinal);
+        Assert.Contains("Monotributo", csv, StringComparison.Ordinal);
+    }
+
     private static string Token(Guid storeId, Guid userId, string role)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";

@@ -1,3 +1,4 @@
+using ArggonStores.Web.Tests.Common;
 using ArggonStores.Shared.Billing;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services;
@@ -23,6 +24,7 @@ public class SubscriptionPageCancelGateTest : BunitContext
         _access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(_billing.Object);
         Services.AddSingleton(_access.Object);
+        Services.AddReceptorBillingFakes();
     }
 
     private void Setup(bool selfServiceCancelEnabled, StoreSubscriptionDto? sub = null, bool constanciaViewEnabled = false)

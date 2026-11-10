@@ -1120,6 +1120,16 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
+            // #974 receptor billing profile (task-974-receptor-doc-required).
+            entity.Property(s => s.ReceptorConditionKey)
+                .HasMaxLength(30);
+
+            entity.Property(s => s.ReceptorDocNro)
+                .HasMaxLength(11);
+
+            entity.Property(s => s.ReceptorName)
+                .HasMaxLength(200);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);

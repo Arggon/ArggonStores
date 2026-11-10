@@ -37,6 +37,14 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public string? LastErrorCode { get; private set; }
 
+    /// <summary>
+    /// Audit / manual-review stamp for a <see cref="SubscriptionInvoiceHookStatus.NeedsReceptor"/>
+    /// hook: set when a complete receptor save promotes it to Pending, or when it is flagged
+    /// <c>OUTSIDE_CBTEFCH_WINDOW</c> and left not-claimable. Not a once-only guard — promotion
+    /// is repeatable while the row is still NeedsReceptor and inside the window.
+    /// </summary>
+    public DateTime? ReceptorRequeuedAt { get; private set; }
+
     public static SubscriptionInvoiceHook CreatePending(
         Guid storeId,
         Guid storeSubscriptionId,
@@ -109,4 +117,68 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         LastErrorCode = code;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
+
+    /// <summary>
+    /// Pending → NeedsReceptor: missing receptor data or a pre-CAE park (CbteFch window / WSFEv1
+    /// 10016). No invoice row and no ARCA call. Not claimable.
+    /// </summary>
+    public void MarkNeedsReceptor(string errorCode, DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.Pending)
+            throw new DomainValidationException($"Only Pending hooks can enter NeedsReceptor (was {Status}).");
+        if (string.IsNullOrWhiteSpace(errorCode))
+            throw new DomainValidationException("LastErrorCode is required.");
+        var code = errorCode.Trim();
+        if (code.Length > LastErrorCodeMaxLength)
+            throw new DomainValidationException(
+                $"LastErrorCode must be at most {LastErrorCodeMaxLength} characters.");
+
+        Status = SubscriptionInvoiceHookStatus.NeedsReceptor;
+        LastErrorCode = code;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// NeedsReceptor → Pending after a complete receptor save (or an in-window date resolve).
+    /// <c>UpdatedAt = now</c> so the next sweep can claim the row. Production promotion uses a
+    /// compare-and-swap UPDATE (Id + StoreId + Status=NeedsReceptor + CbteFch window).
+    /// </summary>
+    public void PromoteFromNeedsReceptor(DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
+            throw new DomainValidationException($"Only NeedsReceptor hooks can be promoted to Pending (was {Status}).");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        Status = SubscriptionInvoiceHookStatus.Pending;
+        LastErrorCode = null;
+        ReceptorRequeuedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Stays NeedsReceptor and stamps a manual-review code (typically <c>OUTSIDE_CBTEFCH_WINDOW</c>).
+    /// </summary>
+    public void FlagManualReview(string manualReviewCode, DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
+            throw new DomainValidationException($"Only NeedsReceptor hooks can be flagged for manual review (was {Status}).");
+        if (string.IsNullOrWhiteSpace(manualReviewCode))
+            throw new DomainValidationException("LastErrorCode is required.");
+        var code = manualReviewCode.Trim();
+        if (code.Length > LastErrorCodeMaxLength)
+            throw new DomainValidationException(
+                $"LastErrorCode must be at most {LastErrorCodeMaxLength} characters.");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        LastErrorCode = code;
+        ReceptorRequeuedAt = now;
+        UpdatedAt = now;
+    }
+
+    // #1259 (open at 79f56809, not in this branch) adds RequeueFromFailed with an allowlist of
+    // ISSUER_NOT_CONFIGURED, RECEIVER_CUIT_MISSING, and CHARGE_NOT_FOUND. This product path never
+    // marks a hook Failed for missing receptor data (NeedsReceptor instead), so that allowlist
+    // entry does not overlap the auto-path. When the PRs merge, drop RECEIVER_CUIT_MISSING from
+    // the #1259 allowlist (Architect H3: the ops hatch is ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND
+    // only). Failed stays terminal here except the #1259 Failed→Issued late-success reconcile.
 }

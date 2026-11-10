@@ -1801,6 +1801,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("CondicionIvaReceptorId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ReceiverName")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -2391,6 +2394,30 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("Phone")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<int?>("ReceptorCondicionIvaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReceptorConditionKey")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ReceptorDocNro")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<int?>("ReceptorDocTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReceptorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ReceptorProfileVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReceptorUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Subdomain")
                         .IsRequired()
@@ -3334,6 +3361,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("LastErrorCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ReceptorRequeuedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

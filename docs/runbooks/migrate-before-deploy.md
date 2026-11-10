@@ -249,16 +249,30 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
 - A destructive schema rollback is a restore from backup (point-in-time restore), needs
   Gonzalo's explicit OK, and loses writes made after the restore point.
 
-
 ## #974 Monotributo tripwire audit history
 
 `Down` of `20261109202237_AddMonotributoTripwireAudits974` raises Postgres `55000` when `MonotributoTripwireAudits` still has rows. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration in production.
 
-Append-only audit triggers block `UPDATE` / `DELETE` / `TRUNCATE` for the app role, so cleanup has to run as the migration owner.
+The preferred path is an app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The table stays in place. Set `Billing:MonotributoTripwireEnabled=false` so the sweep does not keep writing.
 
-Before `Down`, either:
+If you must run `Down` after rows exist, do it as the migration owner, in this order:
 
-1. Export the rows (for example `\copy public."MonotributoTripwireAudits" to 'monotributo-tripwire-audits.csv' csv header` as the owner role), then `DELETE FROM public."MonotributoTripwireAudits";` as that same owner, then run `Down`; or
-2. Keep the migration and roll back only the app (see [Rollback](#rollback)): redeploy the previous revision. The table stays in place.
+1. Set `Billing:MonotributoTripwireEnabled=false`
+2. Export the rows (for example `\copy public."MonotributoTripwireAudits" to 'monotributo-tripwire-audits.csv' csv header` as the owner role)
+3. `ALTER TABLE "MonotributoTripwireAudits" DISABLE TRIGGER "trg_MonotributoTripwireAudits_append_only"` as the owner
+4. `DELETE FROM public."MonotributoTripwireAudits"`
+5. Run `Down`
+6. Re-enable the trigger if the table remains
 
 Do not drop the table by hand. Gonzalo's explicit OK is required for any destructive history loss.
+
+## #974 Receptor profile and invoice snapshot
+
+`Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.
+
+Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks have no supported product path out of Status 3, and `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
+
+1. An app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The columns, Status 3 rows, and invoice snapshots stay in place.
+2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point. Any Factura C, CAE, QR or XML authorized after the restore point would disappear from our books while still being authorized at ARCA. Re-issuing those comprobantes could hit error 10016 or reuse comprobante numbers. A PITR MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes.
+
+If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.

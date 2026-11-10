@@ -23,4 +23,13 @@ public interface IPlatformSubscriptionInvoiceOutbox
         Guid hookId,
         string errorCode,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pending → NeedsReceptor (not claimable). Idempotent if the hook is already NeedsReceptor.
+    /// Used for a missing receptor profile and for a pre-CAE CbteFch-window / 10016 park.
+    /// </summary>
+    Task MarkNeedsReceptorAsync(
+        Guid hookId,
+        string errorCode,
+        CancellationToken cancellationToken = default);
 }

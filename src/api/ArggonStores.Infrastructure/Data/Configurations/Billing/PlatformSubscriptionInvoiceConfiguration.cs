@@ -38,6 +38,7 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
         entity.Property(i => i.ReceiverDocNro).IsRequired().HasMaxLength(32);
         entity.Property(i => i.ReceiverName).IsRequired().HasMaxLength(256);
         entity.Property(i => i.ReceiverIvaCondition).IsRequired().HasMaxLength(64);
+        entity.Property(i => i.CondicionIvaReceptorId);
         entity.Property(i => i.AmountArs).HasColumnType("numeric(18,2)");
         entity.Property(i => i.Currency).IsRequired().HasMaxLength(3);
         entity.Property(i => i.Cae).HasMaxLength(32);

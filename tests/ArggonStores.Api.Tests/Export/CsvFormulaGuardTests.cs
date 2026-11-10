@@ -124,4 +124,30 @@ public class CsvFormulaGuardTests
         Assert.DoesNotContain("\n=HYPERLINK", csv, StringComparison.Ordinal);
         Assert.DoesNotContain("\n=CMD", csv, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToCsv_NeutralizesReceptorNameStartingWithEquals()
+    {
+        var doc = new MerchantDataExportDocument
+        {
+            ExportedAtUtc = new DateTime(2026, 11, 10, 3, 0, 0, DateTimeKind.Utc),
+            StoreId = Guid.Parse("10020000-0000-4000-8000-000000000001"),
+            Store = new MerchantStoreExportRow
+            {
+                Id = Guid.Parse("10020000-0000-4000-8000-000000000001"),
+                Name = "Tienda",
+                Address = "Calle 1",
+                Subdomain = "tienda",
+                ReceptorName = "=CMD|'/C calc'!A0",
+                CreatedAt = DateTime.UnixEpoch,
+                UpdatedAt = DateTime.UnixEpoch,
+            },
+        };
+
+        var csv = MerchantDataExportService.ToCsv(doc);
+        Assert.Contains("# store", csv, StringComparison.Ordinal);
+        Assert.Contains("'=CMD|'/C calc'!A0", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n=CMD", csv, StringComparison.Ordinal);
+        Assert.DoesNotMatch(new System.Text.RegularExpressions.Regex(@"(^|,)=CMD", System.Text.RegularExpressions.RegexOptions.Multiline), csv);
+    }
 }

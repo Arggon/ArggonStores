@@ -20,6 +20,12 @@ public enum PlatformInvoicingProcessOutcome
 
     /// <summary>Transient pre-number failure (issuer/gateway timeout): hook stays Pending for retry.</summary>
     RetryLater = 5,
+
+    /// <summary>
+    /// Hook parked <c>NeedsReceptor</c> (not claimable): incomplete receptor, or CbteFch outside
+    /// the official window / AFIP error 10016. No invoice row and no ARCA call.
+    /// </summary>
+    ParkedForReview = 6,
 }
 
 /// <summary>
