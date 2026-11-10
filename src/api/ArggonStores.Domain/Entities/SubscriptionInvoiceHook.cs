@@ -124,7 +124,10 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
             throw new DomainValidationException("Claim lease must be positive.");
 
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
+        var candidate = TruncateToMicroseconds(now + leaseDuration);
+        // Never shorten a still-held (batch-sized) claim lease.
+        if (candidate > UpdatedAt)
+            UpdatedAt = candidate;
     }
 
     /// <summary>Marks the hook Failed with a controlled error code (no PII / no free text).</summary>
