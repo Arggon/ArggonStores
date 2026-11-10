@@ -61,13 +61,22 @@ public class PlatformInvoicingArchitectureTests
     [Fact]
     public void Program_WiresInMemoryPdfBlobStore_NotAzureAdapter()
     {
-        // Security #1256 P3: real Azure/blob PDF adapter must stay isolated / not registered yet.
-        // Default DI stays on the process-local stub.
+        // #1256 M2: in-memory blob + stub renderer only inside Development/Testing.
+        // Other environments leave IPlatformInvoicePdfBlobStore unwired → PdfBlobUri null.
         var program = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs");
         Assert.True(File.Exists(program), $"Missing {program}");
         var text = File.ReadAllText(program);
         Assert.Contains("InMemoryPlatformInvoicePdfBlobStore", text, StringComparison.Ordinal);
         Assert.Contains("StubPlatformInvoicePdfRenderer", text, StringComparison.Ordinal);
+        Assert.Contains("IsDevelopment()", text, StringComparison.Ordinal);
+        Assert.Contains("IsEnvironment(\"Testing\")", text, StringComparison.Ordinal);
+        // Registration is gated — the AddSingleton lines must sit inside the Dev/Testing if.
+        var gatedIdx = text.IndexOf(
+            "if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment(\"Testing\"))",
+            StringComparison.Ordinal);
+        Assert.True(gatedIdx >= 0, "Dev/Testing gate for PDF DI is missing");
+        var memIdx = text.IndexOf("InMemoryPlatformInvoicePdfBlobStore", gatedIdx, StringComparison.Ordinal);
+        Assert.True(memIdx > gatedIdx, "InMemory blob store must be registered inside the Dev/Testing gate");
         Assert.DoesNotContain("AzurePlatformInvoicePdf", text, StringComparison.Ordinal);
         Assert.DoesNotContain("BlobServiceClient", text, StringComparison.Ordinal);
 

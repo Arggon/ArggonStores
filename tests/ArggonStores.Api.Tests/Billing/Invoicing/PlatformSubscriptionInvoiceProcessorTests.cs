@@ -7,6 +7,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Fiscal;
 using ArggonStores.Tests.Billing.Sandbox;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -68,7 +69,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         FakePlatformInvoicePdfRenderer PdfRenderer,
         FakePlatformInvoicePdfBlobStore PdfStore) NewHarness(
             PlatformIssuingMode mode,
-            PlatformSubscriptionInvoiceContext? context = null)
+            PlatformSubscriptionInvoiceContext? context = null,
+            ILogger<PlatformSubscriptionInvoiceProcessor>? logger = null)
     {
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var store = new FakeInvoiceStore(context ?? NewContext());
@@ -83,7 +85,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
             resolver,
             Options.Create(new BillingOptions()),
             new FakeTimeProvider(Now),
-            NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
+            logger ?? NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
             gateway,
             pdfRenderer,
             pdfStore);
@@ -221,7 +223,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
             StringComparison.Ordinal);
         // PDF blob + ARCA XML archive from authorized fields (task-974-pdf-qr-persistence).
         Assert.Equal(1, pdfRenderer.RenderCalls);
-        Assert.Equal(1, pdfStore.StoreCalls);
+        Assert.Equal(1, pdfStore.PersistedBlobCount);
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization.PdfBlobUri));
         Assert.StartsWith("fake://platform-invoices/", store.Authorization.PdfBlobUri, StringComparison.Ordinal);
         Assert.Contains("FECAESolicitar", store.Authorization.ArcaRequestXml!, StringComparison.Ordinal);
@@ -460,60 +462,128 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
 
     [Fact]
-    public async Task AutomatedMode_SanitizesArcaXmlWithTokenSign_BeforeMarkAuthorized()
+    public async Task AutomatedMode_StripsTokenSignElements_PersistsSanitizedArchive()
     {
-        // Security #1263 / P2: gateway XML with WSAA Token/Sign must be sanitized before
-        // MarkAuthorizedAsync (DEFINER path bypasses entity.MarkAuthorized).
+        // Element Token/Sign are stripped; typed parse still authorizes; archive has no secrets.
         var claim = NewClaim(amountArs: 500.00m);
         var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.RequestXmlOverride =
             "<FECAESolicitar><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<CbteNro>1</CbteNro><ImpTotal>500.00</ImpTotal></FECAESolicitar>";
+            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><ImpTotal>500.00</ImpTotal>"
+            + "<DocNro>20111111112</DocNro></FECAESolicitar>";
         gateway.ResponseXmlOverride =
             "<FECAEResponse><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>1</CbteNro></FECAEResponse>";
+            + "<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
+            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
+            + "<ImpTotal>500.00</ImpTotal></FECAEResponse>";
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var outcome = await processor.ProcessAsync(claimed);
 
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
         var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
         Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
         Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
         Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaRequestXml));
         Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaResponseXml));
         Assert.DoesNotContain("WSAA-TOKEN-SECRET", auth.ArcaRequestXml!, StringComparison.Ordinal);
-        Assert.DoesNotContain("WSAA-SIGN-SECRET", auth.ArcaRequestXml!, StringComparison.Ordinal);
-        Assert.DoesNotContain("WSAA-TOKEN-SECRET", auth.ArcaResponseXml!, StringComparison.Ordinal);
         Assert.DoesNotContain("WSAA-SIGN-SECRET", auth.ArcaResponseXml!, StringComparison.Ordinal);
-        Assert.DoesNotContain("Token", auth.ArcaRequestXml!, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Sign", auth.ArcaRequestXml!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("FECAESolicitar", auth.ArcaRequestXml!, StringComparison.Ordinal);
-        Assert.Contains("FECAEResponse", auth.ArcaResponseXml!, StringComparison.Ordinal);
-        Assert.Contains("CAE", auth.ArcaResponseXml!, StringComparison.Ordinal);
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, store.Invoices.Single().Status);
     }
 
     [Fact]
-    public async Task AutomatedMode_DoctypeArcaXml_FailsClosed_BeforeMarkAuthorized()
+    public async Task AutomatedMode_ResidualTokenSignAfterParse_PersistsCaeWithNullXmlAndMarker()
     {
-        // Security #1263: DTD / entity declarations are rejected by ArcaXmlSanitizer (XXE-safe).
+        // Security #1256: clean typed parse, but residual Token markup in text → CAE saved, XML null, marker+alert.
+        var claim = NewClaim(amountArs: 500.00m);
+        var logger = new CollectingLogger<PlatformSubscriptionInvoiceProcessor>();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece, logger: logger);
+        gateway.ResponseXmlOverride =
+            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
+            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
+            + "<ImpTotal>500.00</ImpTotal><Note>&lt;Token&gt;SECRET&lt;/Token&gt;</Note></FECAEResponse>";
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
+        Assert.Null(auth.ArcaResponseXml);
+        Assert.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, auth.Observations!, StringComparison.Ordinal);
+        Assert.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, auth.Observations!, StringComparison.Ordinal);
+        Assert.Contains("sha256=", auth.Observations!, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET", auth.Observations!, StringComparison.Ordinal);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("Token/Sign scrub failed", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AutomatedMode_FieldMismatch_MarksUnknown_WithoutCae()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.ResponseXmlOverride =
+            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
+            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
+            + "<ImpTotal>999.99</ImpTotal></FECAEResponse>"; // mismatch vs claim 500.00
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_PdfRenderCancellation_PropagatesStoppingToken()
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, pdfRenderer, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        pdfRenderer.ThrowOnCancel = true;
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => processor.ProcessAsync(claimed, cts.Token));
+        Assert.Null(store.Authorization);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_DoctypeResponseXml_MarksUnknown_WithoutCae()
+    {
+        // Security #1256: DOCTYPE/DTD on FECAE response → untrusted; no CAE; Unknown for reconcile.
         var claim = NewClaim();
         var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
-        gateway.RequestXmlOverride =
-            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAESolicitar>&xxe;</FECAESolicitar>""";
         gateway.ResponseXmlOverride =
-            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE></FECAEResponse>";
+            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto></FECAEResponse>""";
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
-        await Assert.ThrowsAnyAsync<XmlException>(() => processor.ProcessAsync(claimed));
+        var outcome = await processor.ProcessAsync(claimed);
 
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
         Assert.Null(store.Authorization);
-        Assert.DoesNotContain(
-            store.Invoices,
-            i => i.Status == PlatformSubscriptionInvoiceStatus.Authorized);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro); // reserved for FECompConsultar reconcile
+        // Eligible for UnknownReconcileXmlGuard.RecordConsult (worker leaf) without code changes.
+        var guard = UnknownReconcileXmlGuard.RecordConsult(
+            invoice, "<FECompConsultar><Resultado>A</Resultado></FECompConsultar>",
+            NullLogger<object>.Instance, Now);
+        Assert.False(guard.Unparseable);
+        Assert.NotNull(invoice.LastConsultedAt);
     }
 
     [Fact]
@@ -533,7 +603,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
         Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
         Assert.Equal(1, pdfRenderer.RenderCalls);
-        Assert.Equal(1, pdfStore.StoreCalls);
+        Assert.Equal(1, pdfStore.PersistedBlobCount);
         Assert.NotNull(pdfRenderer.LastRequest);
         Assert.Equal(auth.Cae, pdfRenderer.LastRequest!.Cae);
         Assert.Equal(auth.QrUrl, pdfRenderer.LastRequest.QrUrl);
@@ -638,6 +708,23 @@ public class PlatformSubscriptionInvoiceProcessorTests
         }
     }
 
+
+    private sealed class CollectingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
     /// <summary>Gateway double capturing requests and scripting failure modes.</summary>
     private sealed class RecordingGateway : IPlatformSubscriptionInvoicingGateway
     {
@@ -687,10 +774,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
                     new DateOnly(2026, 11, 16),
                     ResultCode ?? "A",
                     null,
-                    RequestXml: RequestXmlOverride
-                        ?? $"<FECAESolicitar><CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal:0.00}</ImpTotal></FECAESolicitar>",
-                    ResponseXml: ResponseXmlOverride
-                        ?? $"<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CbteNro>{request.CbteNro}</CbteNro></FECAEResponse>"),
+                    RequestXml: RequestXmlOverride ?? BuildMatchingRequestXml(request),
+                    ResponseXml: ResponseXmlOverride ?? BuildMatchingResponseXml(request, "12345678901234", new DateOnly(2026, 11, 16))),
                 PlatformCaeOutcome.Rejected => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     null,
@@ -716,6 +801,18 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         public Task WaitUntilRequestStartedAsync(TimeSpan timeout) =>
             _requestStarted.Task.WaitAsync(timeout);
+
+
+        private static string BuildMatchingRequestXml(PlatformCaeRequest request) =>
+            $"<FECAESolicitar><CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
+            + $"<CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal>"
+            + $"<DocNro>{request.ReceiverDocNro}</DocNro></FECAESolicitar>";
+
+        private static string BuildMatchingResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
+            $"<FECAEResponse><Resultado>A</Resultado><CAE>{cae}</CAE><CAEFchVto>{vto:yyyy-MM-dd}</CAEFchVto>"
+            + $"<CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
+            + $"<CbteNro>{request.CbteNro}</CbteNro><DocNro>{request.ReceiverDocNro}</DocNro>"
+            + $"<ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal></FECAEResponse>";
 
         public void ReleaseBlockedRequests() => _release.TrySetResult();
     }

@@ -5,6 +5,8 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
@@ -19,11 +21,16 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
 
     private readonly PosDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<PlatformSubscriptionInvoiceStore> _logger;
 
-    public PlatformSubscriptionInvoiceStore(PosDbContext db, TimeProvider? timeProvider = null)
+    public PlatformSubscriptionInvoiceStore(
+        PosDbContext db,
+        TimeProvider? timeProvider = null,
+        ILogger<PlatformSubscriptionInvoiceStore>? logger = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<PlatformSubscriptionInvoiceStore>.Instance;
     }
 
     public Task<PlatformSubscriptionInvoice?> FindByHookIdAsync(
@@ -100,10 +107,12 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
-        // Security #1263 / P2: this DEFINER path does not go through entity.MarkAuthorized,
-        // so sanitize ARCA XML here (fail closed on residual Token/Sign / DTD) before UPDATE.
-        var arcaRequestXml = ArcaXmlSanitizer.SanitizeForStore(authorization.ArcaRequestXml);
-        var arcaResponseXml = ArcaXmlSanitizer.SanitizeForStore(authorization.ArcaResponseXml);
+        // Security #1263 / #1256: DEFINER bypasses entity.MarkAuthorized — sanitize here.
+        // Never persist unsanitized XML; scrub/parse failure → null (CAE already decided upstream).
+        var arcaRequestXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaRequestXml, _logger, "ArcaRequestXml", invoiceId);
+        var arcaResponseXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaResponseXml, _logger, "ArcaResponseXml", invoiceId);
 
         // CAE/QR columns are not writable by the app role; the DEFINER helper is the only path
         // (#1162 review / design-974 §9.6). It refuses already-Authorized or CbteNro-null rows.

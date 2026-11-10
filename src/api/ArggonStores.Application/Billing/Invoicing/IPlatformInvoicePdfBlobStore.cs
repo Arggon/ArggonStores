@@ -8,6 +8,8 @@ namespace ArggonStores.Application.Billing.Invoicing;
 public interface IPlatformInvoicePdfBlobStore
 {
     /// <summary>Stores <paramref name="pdfBytes"/> and returns a durable key (max 1024 chars).</summary>
+    /// <remarks>Real adapters MUST be idempotent per <paramref name="invoiceId"/> (overwrite or set-once)
+    /// so a retry after a failed authorize cannot orphan a different blob.</remarks>
     Task<string> StoreAsync(
         Guid invoiceId,
         byte[] pdfBytes,

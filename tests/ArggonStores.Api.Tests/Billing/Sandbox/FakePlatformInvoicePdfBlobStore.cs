@@ -8,7 +8,7 @@ public sealed class FakePlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlobSto
 {
     private readonly ConcurrentDictionary<Guid, byte[]> _blobs = new();
 
-    public int StoreCalls { get; private set; }
+    public int PersistedBlobCount { get; private set; }
     public Guid? LastInvoiceId { get; private set; }
     public byte[]? LastBytes { get; private set; }
 
@@ -20,7 +20,7 @@ public sealed class FakePlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlobSto
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(pdfBytes);
-        StoreCalls++;
+        PersistedBlobCount++;
         LastInvoiceId = invoiceId;
         LastBytes = pdfBytes;
         _blobs[invoiceId] = pdfBytes;

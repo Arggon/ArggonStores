@@ -11,7 +11,7 @@ public sealed class InMemoryPlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlo
 {
     private readonly ConcurrentDictionary<Guid, (byte[] Bytes, string ContentType)> _blobs = new();
 
-    public int StoreCalls => _blobs.Count;
+    public int PersistedBlobCount => _blobs.Count;
 
     public bool TryGet(Guid invoiceId, out byte[] bytes, out string contentType)
     {

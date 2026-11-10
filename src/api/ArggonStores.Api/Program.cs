@@ -282,11 +282,15 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformS
     ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
-// #974 PDF/QR persistence: fake PDF renderer + in-memory blob store (no Azure / no live ARCA).
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfRenderer,
-    ArggonStores.Infrastructure.Billing.Invoicing.StubPlatformInvoicePdfRenderer>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfBlobStore,
-    ArggonStores.Infrastructure.Billing.Invoicing.InMemoryPlatformInvoicePdfBlobStore>();
+// #974 PDF/QR persistence: stub renderer + in-memory blob only in Development/Testing.
+// Other environments leave PdfBlobUri null until a durable adapter is registered (#1256 M2).
+if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfRenderer,
+        ArggonStores.Infrastructure.Billing.Invoicing.StubPlatformInvoicePdfRenderer>();
+    builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfBlobStore,
+        ArggonStores.Infrastructure.Billing.Invoicing.InMemoryPlatformInvoicePdfBlobStore>();
+}
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(

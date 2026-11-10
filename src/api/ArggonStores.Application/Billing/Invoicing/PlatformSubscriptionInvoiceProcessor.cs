@@ -346,17 +346,11 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
         switch (result.Outcome)
         {
-            case PlatformCaeOutcome.Authorized when string.IsNullOrWhiteSpace(result.Cae) || result.CaeFchVto is null:
-                // Cannot persist an Authorized without CAE+expiry; keep the reserved number.
-                _logger.LogWarning(
-                    "Invoice outbox received Authorized without CAE/expiry for hook {HookId}; treating as Unknown",
-                    claim.HookId);
-                return await RecordUnknownAsync(
-                    claim, invoice, cbteNro, result.ResultCode, result.Observations, unparseable: true, cancellationToken);
-
             case PlatformCaeOutcome.Authorized:
-                await PersistAuthorizedAsync(claim, issuer, receiver, invoice, request, result, now, cancellationToken);
-                return PlatformInvoicingProcessOutcome.Issued;
+                // Security #1256: CAE only from hardened typed FECAE parse (DTD prohibit). Gateway
+                // typed fields alone are not enough; DOCTYPE/mismatch → Unknown for reconcile.
+                return await PersistAuthorizedAsync(
+                    claim, issuer, receiver, invoice, request, result, now, cancellationToken);
 
             case PlatformCaeOutcome.Rejected:
                 // The DB release trigger requires the attempt audit row in the same transaction.
@@ -378,7 +372,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
     }
 
-    private async Task PersistAuthorizedAsync(
+    private async Task<PlatformInvoicingProcessOutcome> PersistAuthorizedAsync(
         PlatformSubscriptionInvoiceHookClaim claim,
         PlatformFiscalIssuerSnapshot issuer,
         PlatformInvoiceReceiver receiver,
@@ -388,31 +382,84 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, result.Cae!);
+        // 1) Hardened typed parse of the response XML (DTD prohibit; no regex).
+        var parse = ArcaFecaeAuthorizedParser.TryParse(result.ResponseXml);
+        if (parse.Failure is ArcaFecaeAuthorizedParser.FailureKind.UntrustedParse
+            or ArcaFecaeAuthorizedParser.FailureKind.MissingRequired
+            || parse.Value is null)
+        {
+            _logger.LogWarning(
+                "Invoice outbox: FECAE response untrusted/incomplete for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_UNTRUSTED_OR_INCOMPLETE",
+                unparseable: true, cancellationToken);
+        }
+
+        long? expectedDocNro = long.TryParse(receiver.DocNro, out var docNro) ? docNro : null;
+        var match = ArcaFecaeAuthorizedParser.ValidateAgainstInvoice(
+            parse.Value,
+            expectedPtoVta: request.PtoVta,
+            expectedCbteTipo: request.CbteTipo,
+            expectedCbteNro: request.CbteNro,
+            expectedDocNro: expectedDocNro,
+            expectedImpTotal: request.ImpTotal);
+        if (match != ArcaFecaeAuthorizedParser.FailureKind.None)
+        {
+            _logger.LogWarning(
+                "Invoice outbox: FECAE field mismatch for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_FIELD_MISMATCH",
+                unparseable: true, cancellationToken);
+        }
+
+        // Validated typed fields only — never take CAE from unsanitized XML text for QR/PDF.
+        var cae = parse.Value.Cae;
+        var caeFchVto = parse.Value.CaeFchVto;
+
+        // 2) Archive sanitize: Token/Sign scrub failure → null XML + audit marker (CAE still saved).
+        var reqArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
+            result.RequestXml, _logger, "ArcaRequestXml", invoice.Id);
+        var respArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
+            result.ResponseXml, _logger, "ArcaResponseXml", invoice.Id);
+        var observations = result.Observations;
+        if (reqArchive.ScrubFailed || respArchive.ScrubFailed)
+        {
+            var markers = new[] { reqArchive.AuditMarker, respArchive.AuditMarker }
+                .Where(m => !string.IsNullOrWhiteSpace(m));
+            var markerText = string.Join("|", markers);
+            observations = string.IsNullOrWhiteSpace(observations)
+                ? markerText
+                : $"{observations}; {markerText}";
+        }
+
+        // 3) QR/PDF from validated stored fields (typed CAE + request/receiver), never from XML.
+        var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, cae);
         var pdfBlobUri = await TryRenderAndStorePdfAsync(
             issuer,
             receiver,
             invoice.Id,
             request,
-            result.Cae!,
-            result.CaeFchVto!.Value,
+            cae,
+            caeFchVto,
             qrJson,
             qrUrl,
             cancellationToken);
 
-        // Security #1263 / P2: DEFINER mark_authorized bypasses the entity's SanitizeForStore.
-        // Sanitize here (and again in the store) so Token/Sign / DTD never reach the DB path.
         var authorization = new PlatformInvoiceAuthorization(
-            Cae: result.Cae!,
-            CaeFchVto: result.CaeFchVto!.Value,
+            Cae: cae,
+            CaeFchVto: caeFchVto,
             CbteFch: request.CbteFch,
             QrJson: qrJson,
             QrUrl: qrUrl,
             ArcaResultCode: result.ResultCode,
-            Observations: result.Observations,
+            Observations: observations,
             PdfBlobUri: pdfBlobUri,
-            ArcaRequestXml: ArcaXmlSanitizer.SanitizeForStore(result.RequestXml),
-            ArcaResponseXml: ArcaXmlSanitizer.SanitizeForStore(result.ResponseXml));
+            ArcaRequestXml: reqArchive.SanitizedXml,
+            ArcaResponseXml: respArchive.SanitizedXml);
 
         await _store.MarkAuthorizedAsync(invoice.Id, authorization, cancellationToken);
         await _outbox.MarkIssuedAsync(claim.HookId, invoice.Id, cancellationToken);
@@ -423,6 +470,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             request.PtoVta,
             request.CbteNro,
             claim.HookId);
+        return PlatformInvoicingProcessOutcome.Issued;
     }
 
     /// <summary>
@@ -469,6 +517,10 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                     QrJson: qrJson),
                 cancellationToken);
             return await _pdfBlobStore.StoreAsync(invoiceId, pdf.PdfBytes, pdf.ContentType, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
