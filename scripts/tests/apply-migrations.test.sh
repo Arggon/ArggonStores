@@ -23,6 +23,7 @@ case "\$*" in
   "account get-access-token"*) [ "\${AZ_TOKEN_EXIT:-0}" = 0 ] || exit "\$AZ_TOKEN_EXIT"; [ -n "\${AZ_TOKEN_EMPTY:-}" ] || echo "$TOKEN"; exit 0 ;;
   "containerapp hostname list"*) [ "\${HOSTLIST_EXIT:-0}" = 0 ] || { echo "ERROR: (ResourceNotFound) hostname lookup failed" >&2; exit "\$HOSTLIST_EXIT"; }; printf '%s' "\${BOUND_HOSTS:-}"; exit 0 ;;
   "containerapp show"*"ingress.fqdn"*) echo "\${FAKE_FQDN:-x}"; exit 0 ;;
+  "staticwebapp show"*"defaultHostname"*) echo "\${FAKE_SWA_HOST:-x}"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*)
     case "\$*" in *"$OID"*) echo "\${ADMIN_NAME-arggonstores-prod-deploy}" ;; *) echo "None" ;; esac; exit 0 ;;
 esac
@@ -208,6 +209,7 @@ $LAST (Applied)"
 # deploy-prod.sh gate (#734 + #820). aspire exits 42, so 42 = reached `aspire deploy`.
 # dp() injects LIST_STDOUT=$LAST into every deploy test (DRY_RUN too), so these no longer exercise
 # the fake's default '(Pending)' output; the `list` cases above cover it (#962).
+SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net   # the SWA host hard-coded in canonical-host.js
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
@@ -231,9 +233,9 @@ rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes
 # SWA default origin is https://x.
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: PUBLIC_ORIGIN unset -> pos_origin is the SWA origin, no extra CORS origins" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
 rc=$(dp MIGRATIONS_APPLIED=no 'PUBLIC_ORIGIN=$(PUBLIC_ORIGIN)'); check "deploy: ADO literal PUBLIC_ORIGIN = unset" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN -> pos_origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
-check "deploy: PUBLIC_ORIGIN keeps the SWA origin as an extra CORS origin" 42 "$rc" '^ASPIRE_ENV Parameters__cors-additional-origins=https://x$'
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=HTTPS://ArggonStores.com/); check "deploy: PUBLIC_ORIGIN normalized (lowercase, no trailing slash)" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN -> pos_origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
+check "deploy: PUBLIC_ORIGIN keeps the SWA origin as an extra CORS origin" 42 "$rc" "^ASPIRE_ENV Parameters__cors-additional-origins=https://$SWAH\$"
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=HTTPS://ArggonStores.com/); check "deploy: PUBLIC_ORIGIN normalized (lowercase, no trailing slash)" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
 rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://x); check "deploy: PUBLIC_ORIGIN equal to the SWA origin -> no extra CORS origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
 # canonical-host.js redirect behavior (exact SWA host only; previews/localhost/public origin untouched; path+query+hash kept).
 if command -v node >/dev/null 2>&1; then
@@ -243,32 +245,35 @@ else
 fi
 # L1: PUBLIC_ORIGIN never changes the MP OAuth callback (explicit value wins; default stays on the API FQDN).
 CB=/api/stores/settings/mercadopago/oauth/callback
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN leaves an explicit MERCADOPAGO_REDIRECT_URI unchanged" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
-rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN with no explicit redirect -> callback stays on the API FQDN" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN leaves an explicit MERCADOPAGO_REDIRECT_URI unchanged" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN with no explicit redirect -> callback stays on the API FQDN" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
 # B1 gate: the public origin must already serve the SPA over valid HTTPS (read-only, before migrations).
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN gate passes when the apex serves the SPA" 42 "$rc" 'Public origin gate passed'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN gate passes when the apex serves the SPA" 42 "$rc" 'Public origin gate passed'
 grep -q '^curl .*https://arggonstores.com/$' "$T/out" && ok "deploy: gate probes https://arggonstores.com/ (cert verified, no -k)" || ko "deploy: gate probes the apex"
 ! grep -qE '^curl .* (-k|--insecure)( |$)' "$T/out" && ok "deploy: gate never skips TLS verification" || ko "deploy: gate never skips TLS verification"
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=000 GATE_EXIT=60); check "deploy: apex TLS/connection failure -> stops before migrations" 1 "$rc" 'is not serving the SPA over valid HTTPS' 'ASPIRE_DEPLOY|^bundle '
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404); check "deploy: apex 404 -> stops before migrations" 1 "$rc" 'HTTP 404' 'ASPIRE_DEPLOY|^bundle '
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_BODY=parked); check "deploy: apex 200 without the SPA -> stops before migrations" 1 "$rc" 'is not serving the SPA' 'ASPIRE_DEPLOY|^bundle '
-rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404 DRY_RUN=1); check "deploy: DRY_RUN runs the apex gate too" 1 "$rc" 'is not serving the SPA' 'migrations list'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=000 GATE_EXIT=60); check "deploy: apex TLS/connection failure -> stops before migrations" 1 "$rc" 'is not serving the SPA over valid HTTPS' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404); check "deploy: apex 404 -> stops before migrations" 1 "$rc" 'HTTP 404' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_BODY=parked); check "deploy: apex 200 without the SPA -> stops before migrations" 1 "$rc" 'is not serving the SPA' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404 DRY_RUN=1); check "deploy: DRY_RUN runs the apex gate too" 1 "$rc" 'is not serving the SPA' 'migrations list'
 rc=$(dp MIGRATIONS_APPLIED=no GATE_CODE=404); check "deploy: PUBLIC_ORIGIN unset -> no apex gate, no curl" 42 "$rc" '' 'Public origin gate|^curl '
-# set-canonical-origin.sh (fills the canonical-host meta in the published SPA).
-sco() { mkdir -p "$T/www"; printf '%s' "$1" > "$T/www/index.html"; : > "$T/www/index.html.br"; : > "$T/www/index.html.gz"
+# set-canonical-origin.sh: turns on the redirect switch; target/host are hard-coded in canonical-host.js.
+sco() { mkdir -p "$T/www/js"; printf '%s' "$1" > "$T/www/index.html"; : > "$T/www/index.html.br"; : > "$T/www/index.html.gz"
+  cp "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" "$T/www/js/"
   (cd "$ROOT" && bash scripts/deploy/set-canonical-origin.sh "$T/www" "${@:2}") > "$T/out" 2>&1; echo $?; }
-PH='<head><meta name="arggon-canonical-origin" content="" data-redirect-from="" /><script src="js/canonical-host.js"></script></head>'
-rc=$(sco "$PH" https://arggonstores.com lively-rock-0b3899b0f.7.azurestaticapps.net)
-[ "$rc" = 0 ] && grep -qF '<meta name="arggon-canonical-origin" content="https://arggonstores.com" data-redirect-from="lively-rock-0b3899b0f.7.azurestaticapps.net" />' "$T/www/index.html" \
-  && [ ! -e "$T/www/index.html.br" ] && [ ! -e "$T/www/index.html.gz" ] && ok "canonical: meta filled, stale .br/.gz removed" || ko "canonical: meta filled (rc $rc)"
-rc=$(sco '<head></head>' https://arggonstores.com lively-rock-0b3899b0f.7.azurestaticapps.net); check "canonical: missing placeholder fails" 1 "$rc" 'found 0'
-rc=$(sco "$PH$PH" https://arggonstores.com lively-rock-0b3899b0f.7.azurestaticapps.net); check "canonical: duplicated placeholder fails" 1 "$rc" 'found 2'
-rc=$(sco "$PH" 'https://arggonstores.com/x' lively-rock-0b3899b0f.7.azurestaticapps.net); check "canonical: origin with a path fails" 1 "$rc" 'invalid public origin'
-rc=$(sco "$PH" 'https://evil.example" onload="x' lively-rock-0b3899b0f.7.azurestaticapps.net); check "canonical: attribute injection in origin fails" 1 "$rc" 'invalid public origin'
-rc=$(sco "$PH" https://arggonstores.com 'x" y="z'); check "canonical: invalid redirect-from host fails" 1 "$rc" 'invalid redirect-from host'
-rc=$(sco "$PH" https://arggonstores.com arggonstores.com); check "canonical: redirect-from equal to the public origin fails" 1 "$rc" 'equals the public origin'
-grep -cF '<meta name="arggon-canonical-origin" content="" data-redirect-from="" />' "$ROOT/src/blazor/ArggonStores.Web/wwwroot/index.html" | grep -qx 1 \
-  && ok "canonical: committed index.html has the empty placeholder exactly once (off by default)" || ko "canonical: committed index.html placeholder"
+PH='<head><meta name="arggon-canonical-redirect" content="" /><script src="js/canonical-host.js"></script></head>'
+rc=$(sco "$PH" https://arggonstores.com $SWAH)
+[ "$rc" = 0 ] && grep -qF '<meta name="arggon-canonical-redirect" content="on" />' "$T/www/index.html" \
+  && [ ! -e "$T/www/index.html.br" ] && [ ! -e "$T/www/index.html.gz" ] && ok "canonical: switch on, stale .br/.gz removed" || ko "canonical: switch on (rc $rc)"
+! grep -q 'arggonstores.com' "$T/www/index.html" && ok "canonical: the meta never carries the target URL" || ko "canonical: the meta never carries the target URL"
+rc=$(sco '<head></head>' https://arggonstores.com $SWAH); check "canonical: missing switch fails" 1 "$rc" 'found 0'
+rc=$(sco "$PH$PH" https://arggonstores.com $SWAH); check "canonical: duplicated switch fails" 1 "$rc" 'found 2'
+rc=$(sco "$PH" https://evil.example $SWAH); check "canonical: PUBLIC_ORIGIN not the hard-coded target fails" 1 "$rc" 'hard-coded'
+rc=$(sco "$PH" https://arggonstores.com other-host.azurestaticapps.net); check "canonical: SWA host not the hard-coded one fails" 1 "$rc" 'hard-coded'
+rc=$( (cd "$ROOT" && bash scripts/deploy/set-canonical-origin.sh --check https://arggonstores.com $SWAH) > "$T/out" 2>&1; echo $?); check "canonical: --check passes for the hard-coded pair" 0 "$rc" 'matches'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://shop.example.com); check "deploy: PUBLIC_ORIGIN other than the hard-coded target -> stops before the gate/migrations" 1 "$rc" "don't match the hard-coded" 'Public origin gate|ASPIRE_DEPLOY|^bundle |^curl '
+rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: SWA host other than the hard-coded one -> stops before the gate/migrations" 1 "$rc" "don't match the hard-coded" 'ASPIRE_DEPLOY|^bundle |^curl '
+grep -cF '<meta name="arggon-canonical-redirect" content="" />' "$ROOT/src/blazor/ArggonStores.Web/wwwroot/index.html" | grep -qx 1 \
+  && ok "canonical: committed index.html has the empty switch exactly once (off by default)" || ko "canonical: committed index.html switch"
 for bad in http://arggonstores.com arggonstores.com https://arggonstores.com/marketplace 'https://arggonstores.com?x=1' 'https://user@arggonstores.com'; do
   rc=$(dp MIGRATIONS_APPLIED=no "PUBLIC_ORIGIN=$bad"); check "deploy: invalid PUBLIC_ORIGIN '$bad' stops before migrations/aspire" 1 "$rc" 'PUBLIC_ORIGIN must be an https origin' 'ASPIRE_DEPLOY|^bundle '
 done

@@ -204,6 +204,10 @@ fi
 # dead end. Read-only; fails closed before migrations or anything else changes. curl verifies
 # the certificate (no -k).
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  # The redirect target and SWA host are hard-coded in canonical-host.js (Security ruling):
+  # PUBLIC_ORIGIN and this SWA host must match them, checked before anything changes.
+  scripts/deploy/set-canonical-origin.sh --check "$POS_ORIGIN" "${SWA_ORIGIN#https://}" || {
+    echo "##vso[task.logissue type=error]PUBLIC_ORIGIN/SWA host don't match the hard-coded canonical-host.js redirect" >&2; exit 1; }
   echo "== Gate: public origin $POS_ORIGIN serves the SPA over valid HTTPS"
   gate_body="$(mktemp)"
   gate_code="$(curl -sS --max-time 20 -o "$gate_body" -w '%{http_code}' "$POS_ORIGIN/" 2>/dev/null || true)"
@@ -432,9 +436,9 @@ curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root chec
 curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
 curl -sf -o /dev/null "$swa_host/login"
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
-  # The SWA host now carries the canonical-host meta (the browser redirect itself is client-side),
-  # and the public origin serves the same SPA.
-  curl -sf "$swa_host/" | grep -qF "content=\"$POS_ORIGIN\" data-redirect-from=\"${SWA_ORIGIN#https://}\"" \
+  # The SWA host now serves the redirect switch on (the redirect itself is client-side), and the
+  # public origin serves the same SPA.
+  curl -sf "$swa_host/" | grep -qF '<meta name="arggon-canonical-redirect" content="on" />' \
     || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
   curl -sf "$POS_ORIGIN/" | grep -q '<div id="app">' || { echo "Public origin root check failed" >&2; exit 1; }
 fi

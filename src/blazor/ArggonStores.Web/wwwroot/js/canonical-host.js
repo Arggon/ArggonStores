@@ -1,27 +1,21 @@
-// Canonical host redirect (domain step 1, docs/runbooks/public-origin.md).
-// Classic script, loaded synchronously in <head> BEFORE Blazor boots, so a visitor on the old
-// SWA default host lands on the public origin before any auth/session/order-token handling
-// (browser storage is per origin). No-op unless the prod deploy filled the meta tag
-// (scripts/deploy/set-canonical-origin.sh, only when PUBLIC_ORIGIN is set): content = the
-// public origin, data-redirect-from = the exact SWA default host. Exact host match means
-// localhost, the public origin itself and SWA preview environments (other host names) never
-// redirect. Path, query and hash are preserved. Any error leaves the page alone.
+// Canonical host redirect (domain step 1, docs/runbooks/public-origin.md; Security ruling on #1267).
+// Static same-origin classic script (CSP script-src 'self'), loaded synchronously first in <head>
+// before Blazor boots. It only ever sends the single SWA default host to the hard-coded public
+// origin, keeping path + query + hash. The deploy-filled meta is ONLY an on/off switch (non-empty
+// content = on); its value is never used as a URL. Everything else (localhost, the apex, SWA
+// preview environments) is left alone. Inventory: ArggonManager/docs/security/payment-page-scripts.md.
 (function () {
+    var SWA_DEFAULT_HOST = 'lively-rock-0b3899b0f.7.azurestaticapps.net';
+    var PUBLIC_ORIGIN = 'https://arggonstores.com';
     try {
-        var meta = document.querySelector('meta[name="arggon-canonical-origin"]');
-        if (!meta) {
+        var meta = document.querySelector('meta[name="arggon-canonical-redirect"]');
+        if (!meta || !meta.getAttribute('content')) {
             return;
         }
-        var target = (meta.getAttribute('content') || '').trim();
-        var from = (meta.getAttribute('data-redirect-from') || '').trim().toLowerCase();
-        if (!target || !from || window.location.hostname.toLowerCase() !== from) {
+        if (window.location.hostname !== SWA_DEFAULT_HOST) {
             return;
         }
-        var url = new URL(target);
-        if (url.protocol !== 'https:' || url.host === window.location.host) {
-            return;
-        }
-        window.location.replace(url.origin + window.location.pathname + window.location.search + window.location.hash);
+        window.location.replace(PUBLIC_ORIGIN + window.location.pathname + window.location.search + window.location.hash);
     } catch (e) {
         // Never block the app boot.
     }
