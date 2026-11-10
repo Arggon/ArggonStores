@@ -20,8 +20,9 @@ Leaf status stays `in_progress` while its PR gates (`in_review` is not a valid b
 | Leaf | PR | Head | Notes |
 |---|---|---|---|
 | `task-974-pdf-qr-persistence` | in review (#1256) | `78a5e305` | Reviewer PASS at `78a5e305`; Legal: QR **PASS**, PDF archive **CHANGES** before production invoicing, contador items 12/13/17 open (see Decisions) |
-| `task-974-followup-outbox-hardening` | in review (#1259) | `79f56809` | Architect M1 fixed inside #1259. #1266 landed first, so #1259 must drop `RECEIVER_CUIT_MISSING` from the allowlist and add the one-shot move to Status 3 (Architect binding, [review 5837222419](https://github.com/Arggon/ArggonStores/pull/1266#pullrequestreview-5837222419)) |
+| `task-974-followup-outbox-hardening` | in review (#1259) | `205f63e6` | Architect + Data **CHANGES** at `205f63e6` ([review 5839734993](https://github.com/Arggon/ArggonStores/pull/1259#pullrequestreview-5839734993): M1 Security #1282, the `20261110013000` Down must not unguard #1266 Down; M2 hatch → `task-1259-failed-hook-ops-hatch` / #1283). #1259 removes `RequeueFailedAsync` and adds data migration `20261110013000`. Earlier: Architect M1 fixed inside #1259. #1266 landed first, so #1259 must drop `RECEIVER_CUIT_MISSING` from the allowlist and add the one-shot move to Status 3 (Architect binding, [review 5837222419](https://github.com/Arggon/ArggonStores/pull/1266#pullrequestreview-5837222419)) |
 | `task-974-worker-issue-sla` | in review (#1260) | `7a6be2ae` | |
+| `task-1257-sum-refunds-fail-closed` | in review (#1276) | `7afadbb0` | Needs one more fix push (Architect M1/H2) before merge |
 
 Merged in refresh-24: #1253, #1257, #1258, #1267, #1255. Merged in refresh-25: #1254, #1274. Merged in refresh-26: #1275, #1266, #1268. Other open PRs (not leaf-gating): #1199 (held for prod), #945 (rollout/identity-gated).
 
@@ -196,9 +197,12 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
   - M05 waits on the payment-id checks (C14/C14b/C14c) plus Gonzalo's sign-off.
   - The purge and invoicing flags must read false.
   - Every merge, DNS change, MercadoPago panel step, promotion and deploy needs Gonzalo's own explicit OK.
+  - **Migration count:** 55 on `dev` @ `7f3f0d3e` (M01–M55). If #1259 merges before the cut, its data migration `20261110013000` makes **56**; regenerate the manifest and G5 lists.
+- **Engineer order (refresh-26):** #1276 (`task-1257-sum-refunds-fail-closed`, head `7afadbb0`) needs one more fix push (Architect M1/H2) before it can merge. The Engineer also authors the #1036 fill-trigger PR (`task-1036-storeid-fill-trigger`), with **Architect** and **Data** gating it.
 - **Release blocker (master..dev, Legal):** `task-release-merchant-agreement-draft-gate` (p1). On `dev`, `StoreService.RegisterAsync` requires Merchant Agreement acceptance against draft Terms `2026-11-02-draft-3` / DPA `2026-10-31-draft-2` (`MerchantAgreementOptions` defaults), and no flag turns it off. Accepted: prod self-signup stays **closed** via a default-off acceptance gate until a lawyer reviews the Terms and DPA. Final texts ship as a new forward-only seed + `MerchantAgreement:TermsVersion`/`DpaVersion` config. Release plan: `/workspace/release-plan-master-dev/RELEASE-PLAN.md`.
 - **Release blocker (master..dev Day B, Architect):** `task-1036-storeid-fill-trigger` (p1). It adds a new migration between `20261103140000` and `20261103183115` (M27) with a BEFORE INSERT OR UPDATE fill trigger on `PaymentTransactions."StoreId"`, so the master app's payment INSERTs don't fail on the #1036 CHECK. Per the plan (Architect memo §1), it first runs `ADD COLUMN IF NOT EXISTS "StoreId"` (the column is otherwise added by M27). Drop later via `task-1036-storeid-fill-trigger-drop` (p2, after cutover + green prod smoke).
 - **Release blocker (Plan A, DevOps):** DevOps owes a migrate-only / `MIGRATION_TARGET` pipeline PR → `task-release-migrate-only-pipeline` (p1).
+- **PlatformInvoicing flag-on (refresh-26):** `task-1259-failed-hook-ops-hatch` (p1, `issue: 1283`; Architect #1259 M2, review 5839734993). It is an ops-only Failed→Pending hatch for `ISSUER_NOT_CONFIGURED` / `CHARGE_NOT_FOUND` / `GATEWAY_NOT_CONFIGURED`, needed because #1259 removes `RequeueFailedAsync`. Depends on #1259 merging.
 - **Arrepentimiento refund flag-on:** `task-1257-sum-refunds-fail-closed` (p1; Architect H1 from the #1254 re-gate — `SumExistingRefundsAsync` returns a zero sum on any MP API error, incl. 5xx).
 - **PlatformInvoicing flag-on:** `task-974-factura-c-pdf-renderer` (p1), `task-1270-pdf-blob-adapter` (#1270), `task-1256-wsfe-parser-hardening` (p1, must-fix Resultado/CantReg/Errors).
 
