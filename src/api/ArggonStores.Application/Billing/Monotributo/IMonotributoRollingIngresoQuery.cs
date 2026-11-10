@@ -2,7 +2,8 @@ namespace ArggonStores.Application.Billing.Monotributo;
 
 public readonly record struct MonotributoRollingIngresoSnapshot(
     decimal RollingIngresoBrutoArs,
-    DateOnly? FirstAuthorizedCbteFchArt);
+    DateOnly? FirstAuthorizedCbteFchArt,
+    bool IssuerFound = true);
 
 /// <summary>
 /// Sums authorized Factura C ImpTotal (− linked NC C) by <c>CbteFch</c> in an ART window.

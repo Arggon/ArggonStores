@@ -206,6 +206,28 @@ public sealed class MonotributoTripwireTrackerTests
     }
 
     [Fact]
+    public async Task Sweep_WhenIssuerNotFound_Skips_LogsError_DoesNotWriteAudit()
+    {
+        var rolling = new Mock<IMonotributoRollingIngresoQuery>(MockBehavior.Strict);
+        rolling.Setup(r => r.GetSnapshotAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MonotributoRollingIngresoSnapshot(10_000m, new DateOnly(2026, 5, 1), IssuerFound: false));
+        var repo = new Mock<IMonotributoTripwireAuditRepository>(MockBehavior.Strict);
+        var mrr = new Mock<IMonotributoPayingMrrQuery>(MockBehavior.Strict);
+        var log = new CapturingLogger<MonotributoTripwireTracker>();
+        var now = DateTime.Parse("2026-11-09T18:00:00Z").ToUniversalTime();
+
+        var sut = CreateSut(rolling.Object, repo.Object, mrr.Object, flagOn: true, projection: false, now, logger: log);
+        Assert.Equal(0, await sut.SweepAsync());
+        rolling.Verify(r => r.GetSnapshotAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
+        repo.VerifyNoOtherCalls();
+        mrr.VerifyNoOtherCalls();
+        Assert.Contains(log.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message == "monotributo tripwire skipped: issuer not found");
+        Assert.DoesNotContain(log.Entries, e => e.Message.Contains("20111111112", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Sweep_WhenIssuerCuitHasDashes_StillRuns()
     {
         var now = DateTime.Parse("2026-11-09T18:00:00Z").ToUniversalTime();

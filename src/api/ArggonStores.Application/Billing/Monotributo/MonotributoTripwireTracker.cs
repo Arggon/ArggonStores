@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Shared.Billing;
 using ArggonStores.Domain.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,7 +14,7 @@ namespace ArggonStores.Application.Billing.Monotributo;
 public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
 {
     public const string PlatformSweepReason = "monotributo-tripwire-sweep";
-    public const string MeterName = "ArggonStores.Billing.MonotributoTripwire";
+    public const string MeterName = MonotributoTripwireMeters.Name;
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
     private static readonly Counter<long> AlertCounter =
@@ -66,6 +67,14 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
         var snapshot = await _rolling
             .GetSnapshotAsync(fromArt, toArt, cancellationToken)
             .ConfigureAwait(false);
+        if (!snapshot.IssuerFound)
+        {
+            _logger.LogError("monotributo tripwire skipped: issuer not found");
+            SkippedCounter.Add(
+                1,
+                new KeyValuePair<string, object?>("reason", "issuer_not_found"));
+            return 0;
+        }
 
         var written = 0;
         foreach (var cap in BuildRollingTracks())

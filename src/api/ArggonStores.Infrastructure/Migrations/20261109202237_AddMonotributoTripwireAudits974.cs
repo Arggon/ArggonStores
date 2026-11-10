@@ -132,7 +132,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEGIN
                     IF EXISTS (SELECT 1 FROM public."MonotributoTripwireAudits") THEN
                         RAISE EXCEPTION
-                            '#974 Down refused: MonotributoTripwireAudits rows exist'
+                            '#974 Down refused: MonotributoTripwireAudits rows exist; export and delete MonotributoTripwireAudits rows first, or keep the migration. See docs/runbooks/migrate-before-deploy.md#974-monotributo-tripwire-audit-history'
                             USING ERRCODE = '55000';
                     END IF;
                 END $$;

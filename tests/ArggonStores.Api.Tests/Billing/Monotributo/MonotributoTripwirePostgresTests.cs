@@ -9,6 +9,7 @@ using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -24,6 +25,7 @@ public sealed class MonotributoTripwirePostgresTests
 {
     private const string MonoCuit = "20111111112";
     private const string OtherCuit = "20999999991";
+    private const string UnknownCuit = "20333333339";
 
     private readonly PostgreSqlDatabaseFixture<MonotributoTripwirePostgresTests> _fixture;
 
@@ -50,8 +52,7 @@ public sealed class MonotributoTripwirePostgresTests
                 10_000m, new DateOnly(2026, 6, 1), now, cbteTipo: 11, cbteNro: 1);
             invId = inv.Id;
 
-            // Null CbteTipo lookalike: authorized but tipo null must not count — seed via raw SQL update after authorize is blocked by append-only on invoices? Column update may work for CbteTipo before authorize.
-            // Instead seed a second pending→authorized with tipo 11, then a draft with wrong tipo is simply not authorized.
+            // Second authorized Factura C (5k) so the net is 10k+5k-3k NC.
             var (_, charge2, hook2, pay2) = await SeedSubChargeHookAsync(db, storeId, now, 5_000m, suffix: "b");
             await SeedAuthorizedInvoiceAsync(
                 db, storeId, subId, charge2, hook2, pay2, prodIssuer.Id, "Production",
@@ -71,6 +72,7 @@ public sealed class MonotributoTripwirePostgresTests
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
             var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.True(snap.IssuerFound);
             Assert.Equal(12_000m, snap.RollingIngresoBrutoArs); // 10k+5k - 3k
             Assert.Equal(new DateOnly(2026, 6, 1), snap.FirstAuthorizedCbteFchArt);
         }
@@ -354,6 +356,7 @@ public sealed class MonotributoTripwirePostgresTests
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(cuit)));
             var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.False(snap.IssuerFound);
             Assert.Equal(0m, snap.RollingIngresoBrutoArs);
             Assert.Null(snap.FirstAuthorizedCbteFchArt);
         }
@@ -380,7 +383,171 @@ public sealed class MonotributoTripwirePostgresTests
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing("20-11111111-2")));
             var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.True(snap.IssuerFound);
             Assert.Equal(10_000m, snap.RollingIngresoBrutoArs);
+        }
+    }
+
+    [Fact]
+    public async Task RollingQuery_UnknownWellFormedCuit_ReturnsIssuerNotFound()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-unknown-cuit"))
+        {
+            var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c, h, p, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 23);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(UnknownCuit)));
+            var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+            Assert.False(snap.IssuerFound);
+            Assert.Equal(0m, snap.RollingIngresoBrutoArs);
+            Assert.Null(snap.FirstAuthorizedCbteFchArt);
+        }
+    }
+
+    [Fact]
+    public async Task RollingQuery_IssuerStoredWithDashes_StillMatches()
+    {
+        await ResetAsync();
+        var now = DateTime.UtcNow;
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-stored-dash"))
+        {
+            var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c, h, p, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 24);
+        }
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        try
+        {
+            await using (var alter = new NpgsqlCommand(
+                """ALTER TABLE public."PlatformFiscalIssuers" ALTER COLUMN "Cuit" TYPE varchar(16);""",
+                conn))
+            {
+                await alter.ExecuteNonQueryAsync();
+            }
+
+            await using (var upd = new NpgsqlCommand(
+                """UPDATE public."PlatformFiscalIssuers" SET "Cuit" = '20-11111111-2' WHERE "Id" = @id;""",
+                conn))
+            {
+                upd.Parameters.AddWithValue("id", prodIssuer.Id);
+                Assert.Equal(1, await upd.ExecuteNonQueryAsync());
+            }
+
+            using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+            {
+                await using var qdb = _fixture.CreateContext(tenant);
+                var q = new MonotributoRollingIngresoQuery(qdb, Options.Create(Billing(MonoCuit)));
+                var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+                Assert.True(snap.IssuerFound);
+                Assert.Equal(10_000m, snap.RollingIngresoBrutoArs);
+            }
+        }
+        finally
+        {
+            await using (var restore = new NpgsqlCommand(
+                """
+                UPDATE public."PlatformFiscalIssuers"
+                SET "Cuit" = regexp_replace("Cuit", '[^0-9]', '', 'g')
+                WHERE "Cuit" ~ '[^0-9]';
+                """,
+                conn))
+            {
+                await restore.ExecuteNonQueryAsync();
+            }
+
+            await using (var shrink = new NpgsqlCommand(
+                """ALTER TABLE public."PlatformFiscalIssuers" ALTER COLUMN "Cuit" TYPE varchar(11);""",
+                conn))
+            {
+                await shrink.ExecuteNonQueryAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Sweep_UnknownWellFormedCuit_Skips_DoesNotWriteAudit_DoesNotClearWatch()
+    {
+        await ResetAsync();
+        var now = DateTime.Parse("2026-11-09T18:00:00Z").ToUniversalTime();
+        var tenant = NewTenant();
+        await using var db = _fixture.CreateContext(tenant);
+        var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
+        var storeId = await SeedStoreAsync(db, now);
+        using (tenant.RunAs(storeId, "seed-unknown-sweep"))
+        {
+            var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
+            await SeedAuthorizedInvoiceAsync(
+                db, storeId, subId, c, h, p, prodIssuer.Id, "Production",
+                10_000m, new DateOnly(2026, 5, 1), now, 11, 25);
+        }
+
+        using (tenant.RunAsPlatform(MonotributoTripwireTracker.PlatformSweepReason))
+        {
+            var repo = new MonotributoTripwireAuditRepository(db);
+            var prior = MonotributoTripwireAudit.Create(
+                new DateOnly(2026, 11, 8),
+                MonotributoTripwireAudit.Tracks.Recategorization,
+                MonotributoTripwireAudit.Levels.Watch,
+                MonotributoDefaults.RecategorizationCapLabel,
+                MonotributoDefaults.RecategorizationCapArs,
+                8_406_587.32m, 0.7m,
+                new DateOnly(2025, 11, 9), new DateOnly(2026, 11, 8), now);
+            Assert.True(await repo.TryAddAsync(prior));
+
+            var options = new BillingOptions
+            {
+                MonotributoTripwireEnabled = true,
+                MonotributoIssuerCuit = UnknownCuit,
+                MonotributoCapArs = MonotributoDefaults.RecategorizationCapArs,
+                MonotributoCapLabel = MonotributoDefaults.RecategorizationCapLabel,
+                MonotributoExitCapArs = MonotributoDefaults.RegimeExitCapArs,
+                MonotributoExitCapLabel = MonotributoDefaults.RegimeExitCapLabel,
+                MonotributoWatchRatio = MonotributoDefaults.WatchRatio,
+                MonotributoUrgentRatio = MonotributoDefaults.UrgentRatio,
+                MonotributoTripwireProjectionEnabled = false,
+            };
+            var log = new CapturingLogger<MonotributoTripwireTracker>();
+            var time = new FakeTime(now);
+            var sut = new MonotributoTripwireTracker(
+                Options.Create(options),
+                new MonotributoRollingIngresoQuery(db, Options.Create(options)),
+                new MonotributoPayingMrrQuery(db, Options.Create(options), time),
+                repo,
+                time,
+                log);
+
+            Assert.Equal(0, await sut.SweepAsync());
+            Assert.Contains(
+                log.Entries,
+                e => e.Level == LogLevel.Error
+                     && e.Message == "monotributo tripwire skipped: issuer not found");
+            Assert.DoesNotContain(log.Entries, e => e.Message.Contains(UnknownCuit, StringComparison.Ordinal));
+
+            Assert.Equal(1, await db.Set<MonotributoTripwireAudit>().CountAsync());
+            Assert.Empty(await db.Set<MonotributoTripwireAudit>()
+                .Where(a => a.Level == MonotributoTripwireAudit.Levels.None)
+                .ToListAsync());
+            var latest = await repo.GetLatestForTrackAsync(MonotributoTripwireAudit.Tracks.Recategorization);
+            Assert.True(latest.HasValue);
+            Assert.Equal(MonotributoTripwireAudit.Levels.Watch, latest.Value.Level);
         }
     }
 

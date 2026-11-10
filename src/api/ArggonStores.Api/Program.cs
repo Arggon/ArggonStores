@@ -553,6 +553,7 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
     period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
+builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
 var monotributoJobSection = builder.Configuration.GetSection("Billing:MonotributoTripwireJob");
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MonotributoTripwireService(
     sp.GetRequiredService<IServiceScopeFactory>(),

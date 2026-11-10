@@ -11,12 +11,21 @@ namespace ArggonStores.Infrastructure.Billing.Monotributo;
 /// <summary>
 /// Platform-scope sum of authorized Factura C − NC C by <c>CbteFch</c> (Finance #974).
 /// Production environment + monotributo issuer CUIT (active or not); CbteTipo 11/13 required (null excluded).
-/// Empty or non-11-digit CUIT fail-closes to an empty snapshot (no all-issuer sum).
+/// Issuer CUIT is compared as digits only:
+/// <c>regexp_replace("Cuit", '[^0-9]', '', 'g')</c> equals the normalized config CUIT.
+/// Empty, malformed, or unmatched CUIT fail-closes with <c>IssuerFound = false</c>
+/// (no all-issuer sum, no silent zero).
 /// Caller must <c>RunAsPlatform</c> so ADR-0008 tenant filters are bypassed.
 /// </summary>
 public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQuery
 {
     private const string ProductionEnvironment = "Production";
+
+    /// <summary>
+    /// Digit-only CUIT comparison used in the issuer lookup and composed into the rolling sums.
+    /// </summary>
+    internal const string IssuerCuitDigitsSql =
+        """regexp_replace("Cuit", '[^0-9]', '', 'g')""";
 
     private readonly PosDbContext _db;
     private readonly BillingOptions _billing;
@@ -32,11 +41,12 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
         DateOnly toInclusiveArt,
         CancellationToken cancellationToken = default)
     {
-        var issuerIds = await ResolveProductionIssuerIdsAsync(cancellationToken).ConfigureAwait(false);
-        if (issuerIds.Count == 0)
-        {
-            return new MonotributoRollingIngresoSnapshot(0m, null);
-        }
+        if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out var cuit))
+            return new MonotributoRollingIngresoSnapshot(0m, null, IssuerFound: false);
+
+        var issuerIds = MatchingProductionIssuerIds(cuit);
+        if (!await issuerIds.AnyAsync(cancellationToken).ConfigureAwait(false))
+            return new MonotributoRollingIngresoSnapshot(0m, null, IssuerFound: false);
 
         var fc = await _db.PlatformSubscriptionInvoices
             .AsNoTracking()
@@ -82,22 +92,27 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
 
         return new MonotributoRollingIngresoSnapshot(
             MonotributoRollingIngresoMath.NetIngresoBrutoArs(fc, nc),
-            firstFc);
+            firstFc,
+            IssuerFound: true);
     }
 
-    private async Task<List<Guid>> ResolveProductionIssuerIdsAsync(CancellationToken cancellationToken)
-    {
-        // Fail-closed: empty / whitespace / not-11-digit CUIT never sums every issuer.
-        // No IsActive filter: a deactivated Production issuer with the same CUIT must
-        // still contribute invoices inside the 12-month window (Finance / Data #1255).
-        if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out var cuit))
-            return [];
-
-        return await _db.PlatformFiscalIssuers
+    /// <summary>
+    /// Production issuers whose stored CUIT digits match <paramref name="cuitDigits"/>.
+    /// Composed into the rolling invoice/NC queries so both the lookup and the sums
+    /// use <c>regexp_replace("Cuit", '[^0-9]', '', 'g') = @cuit</c>.
+    /// </summary>
+    private IQueryable<Guid> MatchingProductionIssuerIds(string cuitDigits) =>
+        _db.PlatformFiscalIssuers
+            .FromSqlInterpolated($"""
+                SELECT "Id", "Code", "Cuit", "LegalName", "IvaCondition", "DefaultInvoiceLetter",
+                       "DefaultCbteTipo", "DefaultCreditNoteCbteTipo", "ManualPointOfSale",
+                       "AutomatedRecePointOfSale", "Environment", "IssuingMode",
+                       "KeyVaultCertName", "KeyVaultCertVersion", "IsActive",
+                       "CreatedAt", "UpdatedAt", xmin
+                FROM public."PlatformFiscalIssuers"
+                WHERE "Environment" = {ProductionEnvironment}
+                  AND regexp_replace("Cuit", '[^0-9]', '', 'g') = {cuitDigits}
+                """)
             .AsNoTracking()
-            .Where(i => i.Environment == ProductionEnvironment && i.Cuit == cuit)
-            .Select(i => i.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }
+            .Select(i => i.Id);
 }

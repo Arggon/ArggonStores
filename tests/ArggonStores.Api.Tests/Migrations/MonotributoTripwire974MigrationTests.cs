@@ -76,7 +76,8 @@ public sealed class MonotributoTripwire974MigrationTests
         var pg = FindPostgresException(ex);
         Assert.NotNull(pg);
         Assert.Equal("55000", pg.SqlState);
-        Assert.Contains("MonotributoTripwireAudits rows exist", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("MonotributoTripwireAudits rows exist; export and delete MonotributoTripwireAudits rows first, or keep the migration", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("docs/runbooks/migrate-before-deploy.md#974-monotributo-tripwire-audit-history", pg.Message, StringComparison.Ordinal);
         Assert.True(await TableExistsAsync("MonotributoTripwireAudits"));
     }
 

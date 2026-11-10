@@ -10,6 +10,14 @@ namespace ArggonStores.Api.Options;
 /// </summary>
 public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
 {
+    /// <summary>
+    /// Constant startup / validator warning when the tripwire is on and the issuer CUIT
+    /// is missing or not 11 digits. Contains no CUIT value.
+    /// </summary>
+    public const string IssuerCuitNotConfiguredWarning =
+        "Billing:MonotributoIssuerCuit must be an 11-digit CUIT when MonotributoTripwireEnabled=true; "
+        + "the tripwire skips the total until it is set. Warning only — startup does not fail.";
+
     public ValidateOptionsResult Validate(string? name, BillingOptions options)
     {
         if (options.ArrepentimientoAutoRefundEnabled && !options.ConstanciaViewEnabled)
@@ -84,7 +92,6 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
             return null;
         if (MonotributoIssuerCuit.TryNormalize(options.MonotributoIssuerCuit, out _))
             return null;
-        return "Billing:MonotributoIssuerCuit must be an 11-digit CUIT when MonotributoTripwireEnabled=true; "
-            + "the tripwire skips the total until it is set. Warning only — startup does not fail.";
+        return IssuerCuitNotConfiguredWarning;
     }
 }
