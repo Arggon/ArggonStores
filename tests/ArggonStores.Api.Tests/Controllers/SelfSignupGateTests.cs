@@ -361,20 +361,33 @@ public class SelfSignupGateConfigTests
     }
 
     /// <summary>
-    /// Matches a line that <em>sets</em> a gate key, not one that merely mentions it (Reviewer M-A):
-    /// <c>MerchantAgreement:Published</c> or the legacy <c>MerchantAgreement:SelfSignupEnabled</c>
-    /// (#1299; no longer read, but still must not be set), in the <c>:</c> or <c>__</c> form,
-    /// directly followed by <c>=</c> or <c>:</c> (env/CLI <c>KEY=</c>, <c>--set KEY=</c>,
-    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>); a YAML/JSON/Bicep env-list entry
-    /// (<c>name: KEY</c>, <c>"name": "KEY"</c>); or a nested <c>SelfSignupEnabled:</c> key at the
-    /// start of a line (a bare nested <c>Published:</c> is too common a word to flag on its own).
-    /// Config keys ignore case, so the match does too. Same approach as #1303's <c>gate_pat</c>
-    /// in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
+    /// Matches a line that <em>sets</em> a gate key, not one that merely mentions it (Reviewer M-A, M-B, L1;
+    /// Security P2/P3). Key = <c>MerchantAgreement:Published</c> or the legacy
+    /// <c>MerchantAgreement:SelfSignupEnabled</c> (#1299; no longer read, but still must not be set),
+    /// in its <c>:</c> or <c>__</c> form, any case:
+    /// <list type="bullet">
+    /// <item>the key followed by <c>=</c> or <c>:</c> (env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>);</item>
+    /// <item>a quoted key followed by <c>,</c> or <c>]</c>: Aspire <c>.WithEnvironment("KEY", v)</c>,
+    /// <c>context.EnvironmentVariables["KEY"] = v</c>, PowerShell
+    /// <c>[Environment]::SetEnvironmentVariable("KEY", v)</c>, C# <c>Configuration["KEY"] = v</c>
+    /// (not <c>)</c>, so a jq <c>select(.name=="KEY")</c> read-back passes);</item>
+    /// <item>a space-separated CLI switch <c>--KEY true|false|$var</c>;</item>
+    /// <item>an env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>);</item>
+    /// <item>one-line nested <c>"MerchantAgreement": { "Published"|"SelfSignupEnabled": v }</c>;</item>
+    /// <item>a nested <c>SelfSignupEnabled:</c> key at the start of a line, after <c>{</c> or <c>,</c>,
+    /// or quoted. A bare nested <c>Published:</c> is too common a word to flag on its own.</item>
+    /// </list>
+    /// Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
         @"merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
+        + @"|[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*[,\]]"
+        + @"|--merchantagreement(?::|__)(?:published|selfsignupenabled)\s+[""']?(?:true\b|false\b|\$)"
         + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)(?:published|selfsignupenabled)\b"
-        + @"|^\s*[""']?selfsignupenabled[""']?\s*:",
+        + @"|merchantagreement[""']?\s*:\s*\{\s*[""']?(?:published|selfsignupenabled)[""']?\s*:"
+        + @"|(?:^|[{,])\s*[""']?selfsignupenabled[""']?\s*:"
+        + @"|[""']selfsignupenabled[""']\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -462,6 +475,14 @@ public class SelfSignupGateConfigTests
     [InlineData("      MERCHANTAGREEMENT__PUBLISHED: 'false'")]
     [InlineData("        - name: merchantagreement__published")]
     [InlineData("{ \"name\": \"MerchantAgreement__Published\", \"value\": \"true\" }")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\", \"true\")")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__Published\"] = \"true\"")]
+    [InlineData("builder.Configuration[\"MerchantAgreement:Published\"] = \"true\";")]
+    [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\", \"Process\")")]
+    [InlineData("dotnet run -- --MerchantAgreement:Published true")]
+    [InlineData("{\"MerchantAgreement:Published\":true}")]
+    [InlineData("{\"MerchantAgreement\":{\"Published\":true}}")]
+    [InlineData("MerchantAgreement: { Published: true }")]
     // The legacy key (#1299) is not read any more, but setting it deploy-side is still flagged.
     [InlineData("MerchantAgreement__SelfSignupEnabled=true")]
     [InlineData("merchantagreement__selfsignupenabled=true")]
@@ -476,6 +497,24 @@ public class SelfSignupGateConfigTests
     [InlineData("$env:MerchantAgreement__SelfSignupEnabled = 'true'")]
     [InlineData("    \"SelfSignupEnabled\": true")]
     [InlineData("  selfSignupEnabled: true")]
+    // Reviewer M-B: Aspire AppHost and C# indexer forms.
+    [InlineData("    .WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
+    [InlineData("    .WithEnvironment(\"merchantagreement__selfsignupenabled\", selfSignupParam)")]
+    [InlineData("builder.Configuration[\"MerchantAgreement:SelfSignupEnabled\"] = \"true\";")]
+    [InlineData("config['MERCHANTAGREEMENT__SELFSIGNUPENABLED'] = 'true'")]
+    // Security P2 (issuecomment-6782581697): the two planted AppHost forms, exactly.
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\"")]
+    // Security P3: compact single-line nested JSON.
+    [InlineData("{\"MerchantAgreement\":{\"SelfSignupEnabled\":true}}")]
+    // Reviewer L1: space-separated CLI, one-line JSON/YAML, PowerShell.
+    [InlineData("dotnet run -- --MerchantAgreement:SelfSignupEnabled true")]
+    [InlineData("dotnet ArggonStores.Api.dll --merchantagreement__selfsignupenabled \"$OPEN\"")]
+    [InlineData("{\"MerchantAgreement:SelfSignupEnabled\":true}")]
+    [InlineData("{ \"MerchantAgreement\": { \"SelfSignupEnabled\": true } }")]
+    [InlineData("MerchantAgreement: { SelfSignupEnabled: true }")]
+    [InlineData("env: { MerchantAgreement__SelfSignupEnabled: 'true' }")]
+    [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__SelfSignupEnabled\", \"true\", \"Process\")")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
@@ -511,16 +550,55 @@ public class SelfSignupGateConfigTests
     [InlineData("public bool Published { get; set; }")]
     [InlineData("    types: [published]")]
     [InlineData("check \"off: SPA published as before, no rollout commands, no bake\" 0 \"$rc\"")]
+    // Read-backs: a jq select on the env entry name, and a getenv call.
+    [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env | jq -r '.[] | select(.name==\"MerchantAgreement__SelfSignupEnabled\") | .value'")]
+    [InlineData("val=$(printenv \"MerchantAgreement__SelfSignupEnabled\")")]
+    [InlineData("jq -r '.[] | select(.name==\"MerchantAgreement__Published\") | .value'")]
+    [InlineData("echo \"STOP: --MerchantAgreement:SelfSignupEnabled must never be passed\"")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
     }
 
+    /// <summary>
+    /// Security P2: plant each AppHost form in a temp copy of a real <c>aspire/ArggonStores.AppHost/</c>
+    /// file and check the same per-file scan <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> uses flags it,
+    /// while the unmodified copy passes. The AppHost file must also be one of the guarded files.
+    /// </summary>
+    [Theory]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\";")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__Published\"] = \"true\";")]
+    public void DeploySurfaceScan_FlagsGatePlantedInAppHost(string planted)
+    {
+        var appHost = Path.Combine(RepoRoot, "aspire", "ArggonStores.AppHost", "Program.cs");
+        Assert.Contains(appHost, GuardedFiles());
+
+        var original = File.ReadAllText(appHost);
+        var temp = Path.Combine(Path.GetTempPath(), $"apphost-{Guid.NewGuid():N}.cs");
+        try
+        {
+            File.WriteAllText(temp, original);
+            Assert.False(SetsGate(temp), "The unmodified AppHost copy must pass the scan.");
+
+            File.WriteAllText(temp, original + Environment.NewLine + "    " + planted + Environment.NewLine);
+            Assert.True(SetsGate(temp), $"The scan must flag a planted '{planted}'.");
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    /// <summary>The per-file check <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> applies.</summary>
+    private static bool SetsGate(string path) => GateSettingLines(File.ReadAllText(path)).Count > 0;
+
     [Fact]
     public void DeploySurfaces_DoNotSetSelfSignupGate()
     {
         var offenders = GuardedFiles()
-            .Where(f => GateSettingLines(File.ReadAllText(f)).Count > 0)
+            .Where(SetsGate)
             .Select(f => Path.GetRelativePath(RepoRoot, f))
             .ToList();
 

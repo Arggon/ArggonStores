@@ -159,7 +159,9 @@ fi
 body=""; code=200
 case "$method $path" in
   "OPTIONS /") printf 'HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: %s\r\n\r\n' "$origin"; exit 0 ;;
-  "POST /api/auth/login") printf '{"accessToken":"tok"}'; exit 0 ;;
+  "POST /api/auth/login")
+    if [ "${LOGIN_FAIL:-}" = 1 ]; then code=401; body=""
+    else code=200; body='{"accessToken":"tok"}'; fi ;;
   "POST /api/stores/register") code=201 ;;
   "POST /api/webhooks/mercadopago"*) code=403 ;;
   "GET /api/products"*) if [ "$hdr" = 1 ]; then body='{"items":[]}'; else code=401; fi ;;
@@ -527,15 +529,17 @@ check "flow (S7): AppHost gets api-release-commit = this run's commit (recorded 
 check "flow (S8): SPA publish fails after the shift -> prints the retire command for the still-active previous revision" 43 "$rc" "SPA publish failed AFTER the API shift.*retire it with AZURE_RESOURCE_GROUP=rg scripts/deploy/api-revision-rollout.sh retire $OLD $NEW"
 [ "$(first 'revision list')" -lt "$(first 'ASPIRE_DEPLOY')" ] && ok "flow: current revision read before aspire deploy" || ko "flow: current revision read before aspire deploy"
 check "flow: API smokes hit the label URL" 43 "$rc" "^curl POST https://$LBL/api/auth/login\$"
-for p in /health/ready /health/live /api/stores/register /api/products /api/webhooks/mercadopago /api/stores/settings/mercadopago/oauth/callback /health; do
+for p in /health/ready /health/live /api/auth/login /api/products /api/webhooks/mercadopago /api/stores/settings/mercadopago/oauth/callback /health; do
   n="$(first "^curl [A-Z]+ https://$LBL$p")"; s="$(first "$SET")"
   [ -n "$n" ] && [ -n "$s" ] && [ "$n" -lt "$s" ] && ok "flow: $p smoked on the label URL before the shift" || ko "flow: $p on the label URL before the shift"
 done
+! grep -qE '/api/stores/register|acceptTerms|acceptDpa' "$T/log" && ok "flow: no self-signup and no agreement-acceptance request (Legal #1299 condition 3)" || ko "flow: must not POST /api/stores/register or send acceptTerms/acceptDpa"
 [ "$(lastl "https://$LBL")" -lt "$(first "$SET")" ] && ok "flow: no label-URL request after the shift" || ko "flow: label requests after the shift"
 [ "$(first "^curl GET https://$FQDN/health/ready")" -gt "$(first "$SET")" ] && ok "flow: public FQDN smoked only after the shift" || ko "flow: FQDN smoked before the shift"
 check "flow: OAuth callback + webhook re-smoked on the FQDN after the shift" 43 "$rc" "^curl POST https://$FQDN/api/webhooks/mercadopago\$"
 check "flow: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_FAIL=1); check "flow: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LOGIN_FAIL=1); check "flow: admin login fails -> exit 1, no self-signup, traffic NOT shifted" 1 "$rc" 'does not create the admin via public self-signup' "$SET|SPA_PUBLISH|^curl POST https://.*/api/stores/register"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True PRE_NEW_W=100 PRE_OLD_W=0); check "flow: new revision got traffic at deploy -> stops before any smoke or shift" 1 "$rc" 'not split previous=100 / new=0' "$SET|https://$LBL/api"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_AT=none); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True POST_SHIFT_FAIL=1); check "flow: public smoke fails after the shift -> exit non-zero with the rollback command" 22 "$rc" "Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
