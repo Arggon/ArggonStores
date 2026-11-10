@@ -9,13 +9,13 @@ namespace ArggonStores.Tests.Migrations;
 
 /// <summary>
 /// #1266 Data: Up/Down/Up of <c>20261110002435_AddStoreReceptorProfile974</c> with parent
-/// <c>20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188</c>. CHECKs are NOT VALID
+/// <c>20261109202237_AddMonotributoTripwireAudits974</c>. CHECKs are NOT VALID
 /// then VALIDATE; violations return SqlState 23514. Down drops receptor profiles.
 /// </summary>
 public sealed class AddStoreReceptorProfile974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreReceptorProfile974MigrationTests>>
 {
-    private const string Parent = "20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188";
+    private const string Parent = "20261109202237_AddMonotributoTripwireAudits974";
     private const string Receptor = "20261110002435_AddStoreReceptorProfile974";
 
     private static readonly string[] ReceptorStoreColumns =

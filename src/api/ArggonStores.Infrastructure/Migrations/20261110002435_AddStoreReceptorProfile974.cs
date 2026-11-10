@@ -12,8 +12,7 @@ namespace ArggonStores.Infrastructure.Migrations
     /// on PG 15/16). Down DROPS the receptor profile columns (CUIT/DNI, name, condition) and
     /// ReceptorRequeuedAt — stored receptor PII is removed on rollback and cannot be recovered
     /// from this migration. lock_timeout 5s on Up and Down. CHECKs added NOT VALID then VALIDATE.
-    /// Parent: 20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188 (re-chain after
-    /// #1255 if that PR lands first).
+    /// Parent: 20261109202237_AddMonotributoTripwireAudits974 (#1255, re-chained on merge).
     /// </summary>
     public partial class AddStoreReceptorProfile974 : Migration
     {
@@ -116,7 +115,7 @@ namespace ArggonStores.Infrastructure.Migrations
                   IF EXISTS (SELECT 1 FROM public."SubscriptionInvoiceHooks" WHERE "Status" = 3)
                      OR EXISTS (SELECT 1 FROM public."PlatformSubscriptionInvoices" WHERE "CondicionIvaReceptorId" IS NOT NULL) THEN
                     RAISE EXCEPTION
-                      '#974 Down refused: NeedsReceptor hooks (Status=3) or PlatformSubscriptionInvoices.CondicionIvaReceptorId snapshots exist; promote or resolve those hooks and clear invoice receptor-condition snapshots first, or keep the migration. See docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot'
+                      '#974 Down refused: NeedsReceptor hooks (Status=3) or PlatformSubscriptionInvoices.CondicionIvaReceptorId snapshots exist. Down is not supported once those rows exist; keep the migration and roll back only the app. A point-in-time restore needs Gonzalo''s explicit OK. See docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot'
                       USING ERRCODE = '55000';
                   END IF;
                 END $$;

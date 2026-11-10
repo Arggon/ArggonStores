@@ -1010,6 +1010,82 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MonotributoTripwireAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CapArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CapLabel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("EvaluationDateArt")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsAnnualized")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsProjection")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal>("MetricValueArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("MonthsOfHistory")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("Ratio")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
+
+                    b.Property<DateOnly>("WindowFromArt")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("WindowToArt")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_MonotributoTripwireAudits_CreatedAtUtc");
+
+                    b.HasIndex("EvaluationDateArt", "Track", "Level")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MonotributoTripwireAudits_Day_Track_Level");
+
+                    b.ToTable("MonotributoTripwireAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('none','watch','urgent','breach')");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_CapArs", "\"CapArs\" > 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MetricValueArs", "\"MetricValueArs\" >= 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Window", "\"WindowFromArt\" <= \"WindowToArt\"");
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MonthsOfHistory", "\"MonthsOfHistory\" IS NULL OR \"MonthsOfHistory\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeAuthorization", b =>
                 {
                     b.Property<Guid>("Id")

@@ -21,12 +21,6 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
 {
     private const string ProductionEnvironment = "Production";
 
-    /// <summary>
-    /// Digit-only CUIT comparison used in the issuer lookup and composed into the rolling sums.
-    /// </summary>
-    internal const string IssuerCuitDigitsSql =
-        """regexp_replace("Cuit", '[^0-9]', '', 'g')""";
-
     private readonly PosDbContext _db;
     private readonly BillingOptions _billing;
 
@@ -102,17 +96,10 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
     /// use <c>regexp_replace("Cuit", '[^0-9]', '', 'g') = @cuit</c>.
     /// </summary>
     private IQueryable<Guid> MatchingProductionIssuerIds(string cuitDigits) =>
-        _db.PlatformFiscalIssuers
-            .FromSqlInterpolated($"""
-                SELECT "Id", "Code", "Cuit", "LegalName", "IvaCondition", "DefaultInvoiceLetter",
-                       "DefaultCbteTipo", "DefaultCreditNoteCbteTipo", "ManualPointOfSale",
-                       "AutomatedRecePointOfSale", "Environment", "IssuingMode",
-                       "KeyVaultCertName", "KeyVaultCertVersion", "IsActive",
-                       "CreatedAt", "UpdatedAt", xmin
-                FROM public."PlatformFiscalIssuers"
-                WHERE "Environment" = {ProductionEnvironment}
-                  AND regexp_replace("Cuit", '[^0-9]', '', 'g') = {cuitDigits}
-                """)
-            .AsNoTracking()
-            .Select(i => i.Id);
+        _db.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value"
+            FROM public."PlatformFiscalIssuers"
+            WHERE "Environment" = {ProductionEnvironment}
+              AND regexp_replace("Cuit", '[^0-9]', '', 'g') = {cuitDigits}
+            """);
 }
