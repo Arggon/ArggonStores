@@ -1,4 +1,6 @@
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
@@ -9,15 +11,31 @@ public sealed class StoreAccessState : IStoreAccessState
 
     private readonly IApiClient _api;
     private readonly IAuthState _authState;
-    private bool _loaded;
+    private readonly ILogger _logger;
+    private readonly object _gate = new();
 
-    public StoreAccessState(IApiClient api, IAuthState authState)
+    // Generation bumps on Invalidate so an in-flight load cannot mark a superseded snapshot as current.
+    private int _generation;
+    private int _loadedGeneration = -1;
+    private Task? _loadTask;
+    private Task? _deniedRefreshTask;
+
+    public StoreAccessState(IApiClient api, IAuthState authState, ILogger<StoreAccessState>? logger = null)
     {
         _api = api;
         _authState = authState;
+        _logger = logger ?? NullLogger<StoreAccessState>.Instance;
     }
 
-    public bool Loaded => _loaded;
+    public bool Loaded
+    {
+        get
+        {
+            lock (_gate)
+                return _loadedGeneration == _generation;
+        }
+    }
+
     public bool SubscriptionsEnabled { get; private set; }
     public string? Status { get; private set; }
     public string? AccessMode { get; private set; }
@@ -70,37 +88,125 @@ public sealed class StoreAccessState : IStoreAccessState
     public string BillingCtaHref => DefaultBillingCtaHref;
     public string BillingCtaLabel => "Ir a Facturación";
 
-    public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
-    {
-        if (_loaded || !_authState.IsAuthenticated)
-            return;
+    public event Action? OnChange;
 
+    public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_authState.IsAuthenticated)
+            return Task.CompletedTask;
+
+        lock (_gate)
+        {
+            if (_loadedGeneration == _generation)
+                return Task.CompletedTask;
+
+            if (_loadTask is { IsCompleted: false })
+                return _loadTask;
+
+            var generation = _generation;
+            var task = LoadCoreAsync(generation, cancellationToken);
+            _loadTask = task;
+            return task;
+        }
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _generation++;
+            // Drop the parked handle so the next EnsureLoaded starts a fresh fetch.
+            // An in-flight LoadCoreAsync still completes but will not publish a superseded generation.
+            _loadTask = null;
+        }
+    }
+
+    public Task RefreshAfterAccessDeniedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_authState.IsAuthenticated)
+            return Task.CompletedTask;
+
+        lock (_gate)
+        {
+            // Join an in-flight denied-refresh so concurrent 403s share one Invalidate + one GET.
+            if (_deniedRefreshTask is { IsCompleted: false })
+                return _deniedRefreshTask;
+
+            // Bump generation once for this flight (do not call Invalidate() per caller —
+            // that would supersede the in-flight load and leave Loaded=false).
+            _generation++;
+            _loadTask = null;
+
+            var task = RefreshDeniedCoreAsync(cancellationToken);
+            _deniedRefreshTask = task;
+            return task;
+        }
+    }
+
+    private async Task RefreshDeniedCoreAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EnsureLoadedAsync(cancellationToken);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (_deniedRefreshTask?.IsCompleted == true)
+                    _deniedRefreshTask = null;
+            }
+        }
+    }
+
+    private async Task LoadCoreAsync(int generation, CancellationToken cancellationToken)
+    {
         try
         {
             var dto = await _api.GetAsync<AccessDto>("/api/billing/access", cancellationToken);
-            SubscriptionsEnabled = dto.SubscriptionsEnabled;
-            Status = dto.Status;
-            AccessMode = dto.AccessMode;
-            if (dto.Capabilities is { } c)
+
+            lock (_gate)
             {
-                CanMutateCatalog = c.CanMutateCatalog;
-                CanCreatePosSale = c.CanCreatePosSale;
-                CanStaffCashierLogin = c.CanStaffCashierLogin;
-                CanBrowseStorefront = c.CanBrowseStorefront;
-                CanUseBilling = c.CanUseBilling;
-                CanExport = c.CanExport;
+                if (generation != _generation)
+                    return; // superseded by Invalidate while in flight
+
+                SubscriptionsEnabled = dto.SubscriptionsEnabled;
+                Status = dto.Status;
+                AccessMode = dto.AccessMode;
+                if (dto.Capabilities is { } c)
+                {
+                    CanMutateCatalog = c.CanMutateCatalog;
+                    CanCreatePosSale = c.CanCreatePosSale;
+                    CanStaffCashierLogin = c.CanStaffCashierLogin;
+                    CanBrowseStorefront = c.CanBrowseStorefront;
+                    CanUseBilling = c.CanUseBilling;
+                    CanExport = c.CanExport;
+                }
+
+                _loadedGeneration = generation;
             }
 
-            _loaded = true;
+            NotifyStateChanged();
         }
         catch
         {
             // Fail open in UI only; API remains authoritative.
             // L3: do not mark loaded on failure so a later EnsureLoadedAsync can retry.
         }
+        finally
+        {
+            lock (_gate)
+            {
+                // Clear only a completed parked task. Invalidate may have nulled us already and
+                // a newer load may be parked — do not wipe that newer handle.
+                if (_loadTask?.IsCompleted == true)
+                    _loadTask = null;
+            }
+        }
     }
 
-    public void Invalidate() => _loaded = false;
+    private void NotifyStateChanged() =>
+        GuardedOnChange.Invoke(OnChange, _logger, nameof(StoreAccessState));
 
     private sealed class AccessDto
     {

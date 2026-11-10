@@ -6,6 +6,7 @@ using ArggonStores.Shared;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Services;
 
@@ -14,14 +15,18 @@ public class ApiClient(
     JsonSerializerOptions jsonOptions,
     IAuthState authState,
     NavigationManager navigation,
-    ITokenManager tokenManager
+    ITokenManager tokenManager,
+    IServiceProvider? services = null
 ) : IApiClient
 {
+    // Re-entrancy guard: RefreshAfterAccessDeniedAsync calls GetAsync("/api/billing/access").
+    // If that somehow 403'd with store_access_denied we must not recurse.
+    private int _accessDeniedRefreshDepth;
 
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
     {
         var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public string ResolveApiUrl(string path) =>
@@ -31,38 +36,38 @@ public class ApiClient(
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
         var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public async Task<T> PutAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
         var response = await SendAuthenticatedAsync(HttpMethod.Put, endpoint, content, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public async Task DeleteAsync(string endpoint, CancellationToken ct = default)
     {
         var response = await SendAuthenticatedAsync(HttpMethod.Delete, endpoint, null, ct);
-        await HandleResponseAsync<object>(response);
+        await HandleResponseAsync<object>(response, endpoint);
     }
 
     public async Task<T> PublicGetAsync<T>(string endpoint, CancellationToken ct = default)
     {
         var response = await http.GetAsync(endpoint, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public async Task<T> PublicPostAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
         var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public async Task PublicDeleteAsync(string endpoint, CancellationToken ct = default)
     {
         var response = await http.DeleteAsync(endpoint, ct);
-        await HandleResponseAsync<object>(response);
+        await HandleResponseAsync<object>(response, endpoint);
     }
 
     public async Task<T> PublicGetWithHeadersAsync<T>(string endpoint, Dictionary<string, string> headers, CancellationToken ct = default)
@@ -73,7 +78,7 @@ public class ApiClient(
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
         var response = await http.SendAsync(request, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     public async Task<T> PublicPostWithHeadersAsync<T>(string endpoint, object body, Dictionary<string, string> headers, CancellationToken ct = default)
@@ -87,7 +92,7 @@ public class ApiClient(
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
         var response = await http.SendAsync(request, ct);
-        return await HandleResponseAsync<T>(response);
+        return await HandleResponseAsync<T>(response, endpoint);
     }
 
     private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content, CancellationToken ct)
@@ -148,7 +153,7 @@ public class ApiClient(
         }
     }
 
-    private async Task<T> HandleResponseAsync<T>(HttpResponseMessage response)
+    private async Task<T> HandleResponseAsync<T>(HttpResponseMessage response, string endpoint)
     {
         var statusCode = (int)response.StatusCode;
         var body = await response.Content.ReadAsStringAsync();
@@ -164,7 +169,9 @@ public class ApiClient(
             return JsonSerializer.Deserialize<T>(body, jsonOptions)!;
         }
 
-        throw CreateApiException(statusCode, body, response);
+        var ex = CreateApiException(statusCode, body, response);
+        await TryRefreshAccessCapsAfterDeniedAsync(ex, endpoint);
+        throw ex;
     }
 
     private static async Task<byte[]> HandleRawResponseAsync(HttpResponseMessage response)
@@ -188,17 +195,99 @@ public class ApiClient(
         };
     }
 
+    /// <summary>
+    /// #973: on 403 <c>store_access_denied</c>, invalidate + reload IStoreAccessState so
+    /// banners / inert nav / /pos redirect catch up without a full page reload.
+    /// Skips the access endpoint itself and never swallows the original exception.
+    /// </summary>
+    private async Task TryRefreshAccessCapsAfterDeniedAsync(ApiException ex, string endpoint)
+    {
+        if (services is null || _accessDeniedRefreshDepth > 0)
+            return;
+
+        if (!IsStoreAccessDenied(ex))
+            return;
+
+        if (IsBillingAccessEndpoint(endpoint))
+            return;
+
+        var access = services.GetService<IStoreAccessState>();
+        if (access is null)
+            return;
+
+        _accessDeniedRefreshDepth++;
+        try
+        {
+            await access.RefreshAfterAccessDeniedAsync();
+        }
+        catch
+        {
+            // Caps refresh is best-effort; the caller's original 403 still throws below.
+        }
+        finally
+        {
+            _accessDeniedRefreshDepth--;
+        }
+    }
+
+    internal static bool IsStoreAccessDenied(ApiException ex)
+    {
+        if (ex.StatusCode != (int)HttpStatusCode.Forbidden)
+            return false;
+
+        if (!ex.TryGetProblemDetails(out var problem) || problem is null)
+            return false;
+
+        if (string.Equals(problem.Title, "store_access_denied", StringComparison.Ordinal))
+            return true;
+
+        if (problem.Extensions is { } extensions
+            && extensions.TryGetValue("code", out var code)
+            && code.ValueKind == JsonValueKind.String
+            && string.Equals(code.GetString(), "store_access_denied", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsBillingAccessEndpoint(string endpoint)
+    {
+        if (string.IsNullOrEmpty(endpoint))
+            return false;
+
+        var path = endpoint.Split('?', 2)[0];
+        return path.Contains("/api/billing/access", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<byte[]> GetRawAsync(string endpoint, CancellationToken ct = default)
     {
         var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct);
-        return await HandleRawResponseAsync(response);
+        try
+        {
+            return await HandleRawResponseAsync(response);
+        }
+        catch (ApiException ex)
+        {
+            await TryRefreshAccessCapsAfterDeniedAsync(ex, endpoint);
+            throw;
+        }
     }
 
     public async Task<byte[]> PostRawAsync(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
         var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content, ct);
-        return await HandleRawResponseAsync(response);
+        try
+        {
+            return await HandleRawResponseAsync(response);
+        }
+        catch (ApiException ex)
+        {
+            await TryRefreshAccessCapsAfterDeniedAsync(ex, endpoint);
+            throw;
+        }
     }
 
     public HttpClient HttpClient => http;
