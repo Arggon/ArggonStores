@@ -6,7 +6,8 @@
 
 Purpose (Architect H2, Security re-gate of 05347a77): prove on a real Container App the two
 behaviours the harness only simulates, plus the helper's `label`, `shift`, `retire`, `abort`,
-`held` and `commit-of` against the real az CLI:
+`held`, `commit-of` and `drop-entry` (the ingress fallback at the deploy Bicep's api-version,
+Architect H6) against the real az CLI:
 
 - **(a)** `az containerapp revision deactivate` on a 0% revision that still has a traffic entry
   (`retire`, the post-shift clean-up, `abort`);
@@ -29,7 +30,10 @@ resource group.
   - shows 2FA, a passkey or a captcha (stop and hand it to Gonzalo);
   - or shows an output that differs from "Expected" (record it; it means the code must change
     before Day C).
-- No secrets are involved: a public sample image, no registry credentials, no app secrets.
+- No real secrets are involved: a public sample image and no registry credentials. The app gets
+  one **dummy** secret (`rehearsal-dummy`, a fixed non-sensitive string) referenced by the env var
+  `DUMMY_SECRET`, only so step 7 proves that an ingress-only PATCH keeps secrets (Security P3-A).
+  Read it back by name only, never with `az containerapp secret show` or `--show-values`.
 
 ```bash
 export RG=rg-arggon-rehearsal-1280 LOC=brazilsouth ENV=cae-rehearsal-1280 AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280
@@ -45,13 +49,19 @@ az group create -n "$RG" -l "$LOC" -o none
 az containerapp env create -g "$RG" -n "$ENV" -l "$LOC" --logs-destination none -o none
 az containerapp create -g "$RG" -n api --environment "$ENV" --image "$IMG" \
   --ingress external --target-port 80 --revisions-mode multiple --min-replicas 0 --max-replicas 1 \
+  --secrets rehearsal-dummy=not-a-real-secret-1280 --env-vars DUMMY_SECRET=secretref:rehearsal-dummy \
   --revision-suffix r0 -o none
 az containerapp update -g "$RG" -n api --revision-suffix r1 --set-env-vars STEP=r1 -o none
 az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r1=100 api--r0=0 -o none
 az containerapp revision list -g "$RG" -n api --query "[].{n:name,a:properties.active,w:properties.trafficWeight}" -o table
 ```
 Expected: `api--r0` active at 0 and `api--r1` active at 100. `r0` is the older active revision that
-the post-shift clean-up has to deactivate.
+the post-shift clean-up has to deactivate. The dummy secret, by name only (Security P3-A):
+```bash
+SECQ="{secrets: sort(properties.configuration.secrets[].name), ref: properties.template.containers[0].env[?name=='DUMMY_SECRET'].secretRef | [0]}"
+az containerapp show -g "$RG" -n api --query "$SECQ" -o json
+```
+Expected: `{"secrets": ["rehearsal-dummy"], "ref": "rehearsal-dummy"}`.
 
 ## 2. Simulate the AppHost's labeled deploy (the hold)
 
@@ -68,6 +78,9 @@ az containerapp show -g "$RG" -n api -o yaml > app.yaml
 # and set properties.template.revisionSuffix: r2, plus a template.containers[0].env entry
 #   - name: ARGGON_RELEASE_COMMIT
 #     value: 1111111111111111111111111111111111111111
+# Keep properties.configuration.secrets and the DUMMY_SECRET env entry (secretRef) as they are. If
+# ACA rejects the yaml because the exported secret has no value, set only that dummy value
+# (not-a-real-secret-1280), never a real one.
 az containerapp update -g "$RG" -n api --yaml app.yaml -o none
 az containerapp ingress traffic show -g "$RG" -n api -o json
 ```
@@ -117,59 +130,101 @@ scripts/deploy/api-revision-rollout.sh retire api--r1 api--r2; echo "rc=$?"
 az containerapp revision list -g "$RG" -n api --query "[?properties.active].name" -o tsv
 ```
 Expected: `Retired previous revision api--r1 (deactivated)`, `rc=0`, and only `api--r2` active.
-If it exits 1 with `Could not deactivate api--r1`, (a) does **not** hold: run step 7 (the fallback),
-and the code must remove the entry before it deactivates (follow-up before Day C).
+If it exits 1 with `Could not deactivate api--r1`, (a) does **not** hold: run step 7 (the fallback)
+now, on the still-active `api--r1`. If `retire` passed, run step 7 anyway: it proves the fallback's
+pinned api-version and the PATCH on the deactivated `api--r1`, whose traffic entry is still listed.
 
-## 7. Fallback: remove the traffic entry, then deactivate (only if step 6 failed)
+## 7. Fallback `drop-entry`: pinned api-version (H6), PATCH, re-run, then deactivate
 
-Architect H3 rules: GET and PATCH with `az rest` at the **same pinned api-version**, assert the
-entry before touching it, and prove that nothing but that one traffic entry changed.
+The fallback is the helper's `drop-entry <prev> <new>` subcommand, so the rehearsal runs the same
+code as prod (Architect H3/H6/N4, Security P3-2). It GETs and PATCHes with `az rest` at
+`ACA_API_VERSION`, which is the api-version the deploy Bicep uses for `Microsoft.App/containerApps`
+(`2025-10-02-preview`, written by Aspire.Hosting.Azure.AppContainers 13.5.0 in
+`api-containerapp.module.bicep`). Before the PATCH it checks that the GET at that version has every
+non-empty ingress field that `az containerapp show` returns, and the same `customDomains`. It asserts
+the entry (exactly one entry names `<prev>`, at weight 0 and with no label, and the other weights
+sum to 100). Otherwise it exits 1 and sends no PATCH. Each wait is capped at 60 checks 5 s apart
+(`ROLLOUT_WAIT_TRIES` / `ROLLOUT_WAIT_SECONDS`) and stops at once on `Failed` or `Canceled`. The
+snapshots stay in a `mktemp -d` directory (mode 700) that is removed on exit. Secrets are kept by
+name only, and no snapshot content is printed: a failed diff names the section, never values.
+
+**7a. The pinned api-version (H6), read-only:**
 ```bash
-PREV=api--r1
-API=2024-03-01                                   # pinned; the GET and the PATCH both use it
+grep -n '^ACA_API_VERSION=' scripts/deploy/api-revision-rollout.sh
+# Expected: ACA_API_VERSION=2025-10-02-preview
+API=$(sed -n 's/^ACA_API_VERSION=//p' scripts/deploy/api-revision-rollout.sh)
+az provider show -n Microsoft.App --query "resourceTypes[?resourceType=='containerApps'].apiVersions | [0]" -o tsv | tr '\t' '\n' | grep -x "$API"
+# Expected: 2025-10-02-preview (the version is offered; a no-output result means stop)
 ID=$(az containerapp show -g "$RG" -n api --query id -o tsv)
-URL="https://management.azure.com${ID}?api-version=${API}"
-snap() { # $1 = prefix: the app at $API, the active revisions, the hostname bindings
-  az rest --method get --url "$URL" -o json > "$1.app.json"
-  az containerapp revision list -g "$RG" -n api --query "sort([?properties.active].name)" -o json > "$1.active.json"
-  az containerapp hostname list -g "$RG" -n api -o json | jq -S 'sort_by(.name)' > "$1.hosts.json"
-}
-rest_of() { jq -S '{configuration: (.properties.configuration | del(.ingress.traffic)), template: .properties.template, latestRevisionName: .properties.latestRevisionName}' "$1"; }
-snap before
-
-# Assert before the PATCH: exactly one entry names $PREV, at weight 0 with no label; the rest sum to 100.
-jq -e --arg p "$PREV" '.properties.configuration.ingress.traffic as $t
-  | ([$t[] | select(.revisionName == $p)] | length == 1)
-  and ([$t[] | select(.revisionName == $p)][0] | .weight == 0 and ((.label // "") == ""))
-  and (([$t[] | select(.revisionName != $p) | .weight] | add) == 100)' before.app.json \
-  && echo "assert ok" || echo "STOP: entry/weights not as expected; do not run the PATCH"
+az rest --method get --url "https://management.azure.com${ID}?api-version=${API}" \
+  --query "{state: properties.provisioningState, ingress: keys(properties.configuration.ingress), domains: length(properties.configuration.ingress.customDomains || \`[]\`)}" -o json
+# Expected: state Succeeded; ingress lists external, targetPort, traffic, customDomains, ... (key names only)
 ```
-Continue **only if** that printed `assert ok`:
+**Optional** (from any checkout with the .NET SDK, no Azure): `aspire publish -o /tmp/apphost-bicep`
+from `aspire/ArggonStores.AppHost`, then `grep -rho 'Microsoft.App/containerApps@[0-9a-z-]*'
+/tmp/apphost-bicep` should print `Microsoft.App/containerApps@2025-10-02-preview`. If the Aspire
+package is bumped, re-check this and `ACA_API_VERSION` (`deploy-gates-yaml.test.sh` pins both).
+
+**7b. `drop-entry`:** run nothing else on the app meanwhile: the GET and the PATCH use no
+If-Match/ETag (Security P3-B), and the helper prints that warning first.
 ```bash
-# PATCH: the ingress object from the SAME GET with only that entry filtered out.
-jq --arg p "$PREV" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' before.app.json > patch.json
-az rest --method patch --url "$URL" --body @patch.json -o none
-until [ "$(az rest --method get --url "$URL" --query properties.provisioningState -o tsv)" = Succeeded ]; do sleep 5; done
-snap after
-
-# Prove nothing else changed.
-diff <(rest_of before.app.json) <(rest_of after.app.json) && echo "configuration (minus traffic), template, latestRevisionName unchanged"
-diff before.active.json after.active.json && echo "active revisions unchanged (no new revision)"
-diff before.hosts.json after.hosts.json && echo "hostname bindings unchanged"
-diff <(jq -S --arg p "$PREV" '.properties.configuration.ingress.traffic | map(select(.revisionName != $p))' before.app.json) \
-     <(jq -S '.properties.configuration.ingress.traffic' after.app.json) && echo "traffic = before minus $PREV"
-
-az containerapp revision deactivate -g "$RG" -n api --revision "$PREV" -o none && echo deactivated
+az containerapp show -g "$RG" -n api --query "$SECQ" -o json      # P3-A before: names only
+scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+az containerapp show -g "$RG" -n api --query "$SECQ" -o json      # P3-A after: must be identical
+az containerapp ingress traffic show -g "$RG" -n api -o json
+az containerapp revision list -g "$RG" -n api --query "[?properties.active].name" -o tsv
 ```
-Expected output, in order:
-- `assert ok`;
-- the four "unchanged" / "traffic = before minus api--r1" lines;
-- `deactivated`.
+Expected, in order:
+- `WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App api may run while drop-entry runs ...`;
+- `Removing the traffic entry of api--r1 (weight 0) with az rest PATCH at api-version 2025-10-02-preview`;
+- `customDomains before:  | after: ` (none on the dev app; on prod the same names on both sides);
+- `PATCH verified: only the traffic entry of api--r1 was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)`;
+- `Dropped the traffic entry of api--r1 and deactivated it (api--r2 keeps 100%)` if `api--r1` was
+  still active, or `api--r1 has no traffic entry and is already inactive; nothing to do` if step 6
+  retired it;
+- `rc=0`, a traffic list with no `api--r1` entry, and only `api--r2` active;
+- the two `$SECQ` outputs are identical, `{"secrets": ["rehearsal-dummy"], "ref": "rehearsal-dummy"}`:
+  the ingress-only PATCH kept the secret and its env `secretRef` (Security P3-A).
 
-On prod, this proves that `customDomains`, secrets (by name), registries, the template and the
-bindings survive. **Stop** (do not deactivate) if the assert fails or any diff prints a line. The
-prod fallback then needs a different method, decided with the Architect. On prod the same block
-runs with `RG=ArggonStoresProd` and `PREV=<prev>`, and only with Gonzalo's OK.
+**7c. Re-run (Architect N4/M1).** The PATCH is already applied, so the re-run never sends a
+second one. It repeats every check it still can, and it deactivates only with an explicit ack:
+```bash
+scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+```
+Expected: `Re-run: the traffic entry of api--r1 is already removed ... Re-checked now: api--r1 gone,
+the rest sums to 100 with api--r2=100, ingress fields and customDomains match az containerapp show,
+hostname bindings = customDomains, configuration/template projection = az containerapp show,
+latestRevisionName = api--r2 ...`, then `api--r1 has no traffic entry and is already inactive;
+nothing to do`, and `rc=0`. The log shows no `az rest --method patch`.
+
+**7d. Re-run against an active revision (Architect M1, Reviewer 5847502466).** This is the case
+of a PATCH that errored or timed out after ARM applied it. Make `api--r1` active again (its entry
+is already gone), then:
+```bash
+az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
+scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+```
+Expected: the same `Re-checked now: ...` line, then `Refusing to deactivate api--r1 on a re-run:
+this run did not send or verify the PATCH ...`, and `rc=1` (nothing deactivated). Only after
+checking by hand (secret names as in the `$SECQ` query, registries, template, bindings) and
+deciding with the Architect:
+```bash
+DROP_ENTRY_REVERIFIED=yes scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+```
+Expected: `Dropped the traffic entry of api--r1 and deactivated it (api--r2 keeps 100%)` and
+`rc=0`. `DROP_ENTRY_REVERIFIED` is a per-run operator ack on the command line only. It is never
+set in a variable group, pipeline variable, profile or file, and the helper refuses it in a
+pipeline run (`TF_BUILD` set).
+
+**Stop** (do not deactivate by hand, and do NOT re-run drop-entry blindly) on any exit 1 other than
+the expected 7d refusal. That includes `Assert failed`, `lacks ingress fields that az containerapp
+show returns`, `customDomains differ`, `The ingress PATCH returned an error; ARM may still have
+applied it`, a `provisioningState is Failed`, the wait cap (`after 60 checks`), `After the PATCH these
+changed` (exit 1), and a re-run's `projection ... differs`. Every one of these messages says "Do NOT
+re-run drop-entry blindly". Record the message. The prod
+fallback then needs a different method, decided with the Architect. On prod the same command runs
+as `AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh drop-entry <prev>
+<new>`, and only with Gonzalo's OK.
 
 ## 8. `abort` on a new hold: proves (a) on the latest revision
 
@@ -190,8 +245,10 @@ abort step then needs the fallback order (remove the label and the entry first).
 
 ```bash
 az group delete -n "$RG" --yes
-az group exists -n "$RG"        # Expected: false (deletion takes a few minutes; re-check)
-rm -f app.yaml app-r3.yaml before.*.json after.*.json patch.json
+# Capped re-check (at most 10 min), never an open-ended loop:
+for i in $(seq 1 60); do [ "$(az group exists -n "$RG")" = false ] && break; sleep 10; done
+az group exists -n "$RG"        # Expected: false. If still true after the cap, record it and re-check by hand.
+rm -f app.yaml app-r3.yaml
 ```
 
 ## Cost
@@ -206,7 +263,8 @@ deleted at the end.
 Paste into the leaf task (`task-api-zero-percent-revision-rollout.md`):
 - the date and who ran it;
 - (a) and (b) as **holds** or **differs**, with the az output;
-- whether step 7 was needed and its diff result;
+- whether step 6 needed the fallback, and the step 7 output (7a api-version, 7b result and the
+  P3-A secret check, 7c re-run, 7d refusal and the acked re-run);
 - the outcome of step 8.
 
 Either "differs" result blocks the first prod labeled run until the code is fixed.

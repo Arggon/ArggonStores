@@ -97,5 +97,53 @@ sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly
 for s in "$mo" "$dp"; do
   sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
 done
+# Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
+# deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
+co="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 -- '- checkout: self' | cut -d: -f1)"; co=$(( ${stage:-1} + ${co:-1} - 1 ))
+rc_="$(line 'name: runCommit')"
+[ -n "$rc_" ] && sed -n "$((rc_-1))p" "$Y" | grep -Eq -- "- bash: scripts/deploy/check-run-commit.sh$CR?\$" && ok "runCommit step runs scripts/deploy/check-run-commit.sh" || ko "runCommit step"
+first_az="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 'task: AzureCLI@2' | cut -d: -f1)"; first_az=$(( ${stage:-1} + ${first_az:-1} - 1 ))
+[ -n "$rc_" ] && [ "$co" -lt "$rc_" ] && [ "$rc_" -lt "$first_az" ] && [ "$rc_" -lt "$pm" ] && [ "$rc_" -lt "$(line 'name: migrateOnlyApply')" ] && [ "$rc_" -lt "$dp" ] \
+  && ok "runCommit runs after the checkout and before every AzureCLI step (gates, migrateOnly apply, deployProd)" || ko "runCommit order"
+[ -n "$rc_" ] && ! sed -n "$((rc_-3)),$((rc_-2))p" "$Y" | grep -q '\${{ *if' && ! sed -n "$rc_,$((rc_+3))p" "$Y" | grep -qE 'condition:|continueOnError' \
+  && ok "runCommit is unconditional (every prod run, any rollout mode, migrateOnly too)" || ko "runCommit must not be conditional"
+DPS="$ROOT/scripts/deploy/deploy-prod.sh"
+grep -Eq '^if \[ "\$DEPLOY_IS_PROD" = 1 \] \|\| \[ "\$API_ROLLOUT" = 1 \]; then' "$DPS" && grep -q 'RUN_COMMIT="$(bash scripts/deploy/check-run-commit.sh)" || exit 1' "$DPS" \
+  && ok "deploy-prod.sh runs the commit guard on every prod run and every labeled/cutover run" || ko "deploy-prod.sh commit guard condition"
+gl="$(grep -n 'check-run-commit.sh)" || exit 1' "$DPS" | cut -d: -f1)"; hl="$(grep -n 'az containerapp hostname list' "$DPS" | head -1 | cut -d: -f1)"
+[ -n "$gl" ] && [ -n "$hl" ] && [ "$gl" -lt "$hl" ] && ! sed -n "1,${gl}p" "$DPS" | grep -vE '^\s*#' | grep -qE 'az containerapp (update|ingress traffic set|revision (deactivate|label)|job start)|az rest|apply-migrations|aspire deploy|swa deploy' \
+  && ok "deploy-prod.sh: commit guard precedes every Azure change, DB call and aspire deploy" || ko "deploy-prod.sh commit guard order"
+# Architect H6 / Security P3-2: the fallback's az rest api-version is the deploy Bicep's. aspire deploy
+# generates that Bicep from Aspire.Hosting.Azure.AppContainers; a package bump must re-check the pin.
+RR="$ROOT/scripts/deploy/api-revision-rollout.sh"
+grep -Eq '^ACA_API_VERSION=2025-10-02-preview$' "$RR" && ok "rollout helper pins ACA_API_VERSION=2025-10-02-preview" || ko "ACA_API_VERSION pin"
+grep -Eq '<PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="13.5.0" />' "$ROOT/Directory.Packages.props" \
+  && ok "Aspire.Hosting.Azure.AppContainers is 13.5.0 (its Bicep writes containerApps@2025-10-02-preview; bump -> re-check ACA_API_VERSION)" || ko "Aspire.Hosting.Azure.AppContainers changed: re-check ACA_API_VERSION against the generated api-containerapp.module.bicep"
+dll="${NUGET_PACKAGES:-$HOME/.nuget/packages}/aspire.hosting.azure.appcontainers/13.5.0/lib/net8.0/Aspire.Hosting.Azure.AppContainers.dll"
+if [ -f "$dll" ] && command -v strings >/dev/null; then
+  strings -el "$dll" | grep -x '2025-10-02-preview' >/dev/null && ok "the restored Aspire.Hosting.Azure.AppContainers 13.5.0 carries api-version 2025-10-02-preview" || ko "restored Aspire package lacks 2025-10-02-preview"
+fi
+ver="$(grep -o 'ACA_API_VERSION=[0-9a-z-]*' "$RR" | head -1 | cut -d= -f2)"
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  grep -q -- "$ver" "$ROOT/$f" && ! grep -q '2024-03-01' "$ROOT/$f" && ok "$f names the pinned api-version ($ver), no stale 2024-03-01" || ko "$f api-version reference"
+done
+grep -vE '^\s*#' "$RR" | grep -q 'az containerapp show[^|]*--query properties.configuration.ingress[^.]' && ko "fallback must not GET the ingress with az containerapp show" || ok "fallback GET is az rest at the pinned version (show only for the H6 field check)"
+# N4 / P3-2 / Reviewer: no unbounded wait loop in the helper or the rehearsal doc.
+RH="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
+grep -nE '^\s*(until |while true|while :)' "$RH" | grep -q . && ko "rehearsal doc has an unbounded wait loop (until/while true)" || ok "rehearsal doc: no unbounded wait loop"
+grep -vE '^\s*#' "$RR" | grep -nE '^\s*(until |while true)' | grep -q . && ko "rollout helper has an unbounded loop" || ok "rollout helper: only the capped wait loop"
+grep -q 'rest_of() { jq' "$RH" && ko "rehearsal doc still defines its own rest_of (secret values could print)" || ok "rehearsal doc uses the helper's drop-entry (secrets by name, nothing printed)"
+# Architect M1 / Reviewer 5847502466: DROP_ENTRY_REVERIFIED is a per-run operator ack only, never
+# from the pipeline, a variable group or a file; and no message invites a blind re-run.
+grep -q 'DROP_ENTRY_REVERIFIED' "$Y" && ko "DROP_ENTRY_REVERIFIED must never appear in azure-pipelines.yml" || ok "DROP_ENTRY_REVERIFIED never set or mapped by the pipeline"
+[ "$(grep -vE '^\s*#' "$RR" | grep -c 'DROP_ENTRY_REVERIFIED:-')" = 1 ] && ! grep -vE '^\s*#' "$RR" | grep -qE '^\s*(source|\.) ' \
+  && ok "rollout helper reads DROP_ENTRY_REVERIFIED once from its environment, sources no file" || ko "DROP_ENTRY_REVERIFIED read path"
+grep -A3 'case "${DROP_ENTRY_REVERIFIED:-}" in' "$RR" | grep -q 'TF_BUILD' && ok "DROP_ENTRY_REVERIFIED refused under TF_BUILD" || ko "DROP_ENTRY_REVERIFIED TF_BUILD refusal"
+grep -viE '^\s*#' "$RR" | grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|\(re-run safe\)' && ko "rollout helper still says a re-run is safe" || ok "rollout helper never says a re-run is safe"
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  ! grep -qiE 're-run(ning)? (drop-entry )?(is )?safe|Re-run safe' "$ROOT/$f" && grep -q 'DROP_ENTRY_REVERIFIED=yes' "$ROOT/$f" && grep -q 'If-Match' "$ROOT/$f" \
+    && ok "$f: documents DROP_ENTRY_REVERIFIED and the no-If-Match warning, no 're-run safe'" || ko "$f: M1/P3-B docs"
+done
+grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]
