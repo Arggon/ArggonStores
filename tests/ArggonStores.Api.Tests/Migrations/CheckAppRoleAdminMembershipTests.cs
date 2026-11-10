@@ -20,6 +20,9 @@ public class CheckAppRoleAdminMembershipCollection;
 /// shape fails (psql exit 3). The membership is reproduced here with
 /// <c>GRANT arggon_app TO … WITH ADMIN TRUE, INHERIT FALSE, SET FALSE</c> (same catalog row), and
 /// the script runs through the real <c>psql</c> in the shared PG16 container.
+/// The script's version gate is <c>server_version_num &gt;= 160000</c> (PG16+), not 15:
+/// <c>inherit_option</c> and <c>set_option</c> exist only on PG16+. On PG &lt; 16 the exemption
+/// block does not run and every member is walked (fail closed).
 /// </summary>
 [Collection(nameof(CheckAppRoleAdminMembershipTests))]
 public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlContainerLease>
@@ -35,6 +38,8 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
         var (exit, output) = await RunCheckAsync(db, "");
         Assert.True(exit == 0, output);
         Assert.Contains("app role check passed", output);
+        Assert.Contains("no ADMIN membership of arggon_app is present", output);
+        Assert.DoesNotContain("not owner/admin members", output);
     }
 
     [Fact]
@@ -47,6 +52,9 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
             var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
             Assert.True(exit == 0, output);
             Assert.Contains("app role check passed", output);
+            Assert.Contains("the only accepted ADMIN member is the named migrator's admin-only membership", output);
+            Assert.Contains(mig, output);
+            Assert.DoesNotContain("not owner/admin members", output);
         });
     }
 
@@ -153,6 +161,49 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
         });
     }
 
+    [Theory]
+    [InlineData("INHERIT TRUE, SET FALSE")]
+    [InlineData("INHERIT FALSE, SET TRUE")]
+    public async Task MigratorAdminOnly_PlusInheritOrSetRowFromAnotherGrantor_VoidsExemption(string options)
+    {
+        // check-app-role.sql:127 — PG16 allows one membership row per grantor. An extra inherit/set
+        // row for the same migrator voids the exemption, so the migrator is walked as an app role.
+        // The second grantor is given ADMIN only long enough to make the grant, then reduced to a
+        // plain member so the "exactly one ADMIN member" check does not fire first.
+        var db = await DatabaseAsync();
+        var mig = NewRole("mig");
+        var grantor = NewRole("gr");
+        await WithRolesAsync(db, [mig, grantor],
+            $"ALTER ROLE {QuoteIdent(mig)} CREATEROLE; " +
+            $"GRANT arggon_app TO {QuoteIdent(mig)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; " +
+            $"GRANT arggon_app TO {QuoteIdent(grantor)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; " +
+            $"GRANT arggon_app TO {QuoteIdent(mig)} WITH ADMIN FALSE, {options} GRANTED BY {QuoteIdent(grantor)}; " +
+            $"GRANT arggon_app TO {QuoteIdent(grantor)} WITH ADMIN FALSE, INHERIT FALSE, SET FALSE;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"{mig} has an elevated attribute", output);
+                Assert.DoesNotContain("arggon_app has 2 ADMIN members", output);
+            });
+    }
+
+    [Fact]
+    public async Task HyphenatedMigratorName_AdminOnly_Passes()
+    {
+        // Prod migrator is github-actions-arggonstores. Pin the psql -v path with a hyphenated name.
+        var db = await DatabaseAsync();
+        var mig = $"car-mig-{Guid.NewGuid():N}"[..20];
+        await WithRolesAsync(db, [mig], $"GRANT arggon_app TO {QuoteIdent(mig)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
+            Assert.True(exit == 0, output);
+            Assert.Contains("app role check passed", output);
+            Assert.Contains("the only accepted ADMIN member is the named migrator's admin-only membership", output);
+            Assert.Contains(mig, output);
+        });
+    }
+
     /// <summary>Same contract as the other psql gates: the script sets ON_ERROR_STOP itself.</summary>
     [Fact]
     public async Task Script_SetsOnErrorStopItself()
@@ -182,10 +233,12 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
 
     private static string NewRole(string prefix) => $"car_{prefix}_{Guid.NewGuid():N}"[..20];
 
+    private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
     private static async Task WithRolesAsync(string db, string[] roles, string setup, Func<Task> body)
     {
         await using var conn = await OpenAsync(db);
-        await ExecAsync(conn, string.Concat(roles.Select(r => $"CREATE ROLE {r} LOGIN; ")));
+        await ExecAsync(conn, string.Concat(roles.Select(r => $"CREATE ROLE {QuoteIdent(r)} LOGIN; ")));
         try
         {
             await ExecAsync(conn, setup);
@@ -193,9 +246,16 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
         }
         finally
         {
-            foreach (var r in roles)
+            // REVOKE without GRANTED BY only drops the current user's grants. A second grantor
+            // (the :127 case) leaves a row that would block DROP ROLE, so revoke every pair first.
+            foreach (var member in roles)
             {
-                await ExecAsync(conn, $"REVOKE arggon_app FROM {r} CASCADE; DROP ROLE IF EXISTS {r};");
+                foreach (var grantor in roles)
+                {
+                    await ExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} GRANTED BY {QuoteIdent(grantor)};");
+                }
+
+                await ExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} CASCADE; DROP ROLE IF EXISTS {QuoteIdent(member)};");
             }
         }
     }

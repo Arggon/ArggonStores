@@ -60,7 +60,9 @@
 -- direct member with admin_option=t, an admin member with inherit_option or set_option
 -- true, a second admin member, or an admin member while -v migrator is missing/empty.
 -- Members without admin_option (the API login) are always walked and checked as app roles.
--- PG < 16 (no inherit_option/set_option columns): nothing is exempt; every member is walked.
+-- The exemption is gated on server_version_num >= 160000 (PG16+), not 15: inherit_option and
+-- set_option exist only on PG16+. On PG < 16 those columns are absent, the block never runs, and
+-- every member is walked (fail closed; prod is PG16).
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
 -- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
@@ -949,6 +951,10 @@ BEGIN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;
 
-    RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public and are not owner/admin members';
+    IF v_exempt IS NOT NULL THEN
+        RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator''s admin-only membership (%I)', pg_get_userbyid(v_exempt);
+    ELSE
+        RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; no ADMIN membership of arggon_app is present';
+    END IF;
 END
 $$;
