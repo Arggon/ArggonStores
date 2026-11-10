@@ -1,5 +1,6 @@
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Tenancy;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,8 @@ namespace ArggonStores.Api.Services;
 /// waits on ARCA (design-974 §3), so a slow or failing gateway cannot block access.
 /// </para>
 /// <para>
-/// SLA (#974 worker-issue-sla): ART <c>CbteFch</c> window gate (never backdate — park with
+/// SLA (#974 worker-issue-sla): ART <c>CbteFch</c> window gate via
+/// <see cref="PlatformCbteFchWindow"/> (never backdate — park <c>NeedsReceptor</c> with
 /// <c>OUTSIDE_CBTEFCH_WINDOW</c>) only when no invoice row exists yet (Authorized re-claim
 /// must converge, not fail); T+24h Pending structured alert via one cross-tenant sweep for
 /// stuck hooks (held lease or Requesting/Unknown invoice). See
@@ -76,7 +78,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
         {
             int batchSize;
             int slaHours;
-            int windowDays;
             using (var optsScope = _scopeFactory.CreateScope())
             {
                 var options = optsScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
@@ -89,9 +90,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                 slaHours = options.PlatformInvoicingIssueSlaHours <= 0
                     ? 24
                     : options.PlatformInvoicingIssueSlaHours;
-                windowDays = options.PlatformInvoicingCbteFchServiceWindowDays < 0
-                    ? PlatformFacturaCBusinessDate.DefaultServiceWindowDays
-                    : options.PlatformInvoicingCbteFchServiceWindowDays;
             }
 
             IReadOnlyList<PlatformSubscriptionInvoiceHookClaim> claims;
@@ -110,6 +108,7 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 
                     // Cross-tenant SLA: stuck Pending (held lease or Requesting/Unknown invoice).
                     // Runs even when this sweep claimed nothing so Requesting/Unknown backlog alerts.
+                    // Loop order (Architect): renew (#1259, not yet on this base) → SLA → gate → process.
                     var breaches = await outbox.ListPendingSlaBreachesAsync(
                         TimeSpan.FromHours(slaHours),
                         stoppingToken);
@@ -146,24 +145,29 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                         var store = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceStore>();
 
+                        // RenewLeaseAsync lands with #1259; insert as the first call in this
+                        // loop (renew → SLA already ran above → gate → process).
+
                         // Never backdate CbteFch: gate only when no invoice row exists yet.
+                        // Reuses #1266 PlatformCbteFchWindow (ART date, official ±10 service window).
                         // Authorized re-claim (crash before MarkIssued) must converge via ProcessAsync
-                        // even outside the window — failing would park a CAE'd invoice as Failed.
+                        // even outside the window — never park a CAE'd invoice.
                         var existing = await store.FindByHookIdAsync(claim.HookId, stoppingToken);
                         if (existing is null)
                         {
-                            var cbteFch = PlatformFacturaCBusinessDate.ToArtDate(claim.CreatedAtUtc);
-                            if (!PlatformFacturaCBusinessDate.IsWithinServiceWindow(cbteFch, now, windowDays))
+                            if (!PlatformCbteFchWindow.IsWithin(
+                                    PlatformFacturaCMoney.ConceptoServicios, claim.CreatedAtUtc, now))
                             {
+                                var cbteFch = PlatformCbteFchWindow.ToIssueDate(claim.CreatedAtUtc);
                                 _logger.LogError(
                                     "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-issue-sla.md",
                                     claim.HookId,
                                     claim.StoreId,
                                     cbteFch,
-                                    windowDays);
-                                await outbox.MarkFailedAsync(
+                                    PlatformCbteFchWindow.ServiceWindowDays);
+                                await outbox.MarkNeedsReceptorAsync(
                                     claim.HookId,
-                                    PlatformSubscriptionInvoiceProcessor.ErrorOutsideCbteFchWindow,
+                                    PlatformCbteFchWindow.ErrorOutsideCbteFchWindow,
                                     stoppingToken);
                                 continue;
                             }
@@ -173,7 +177,8 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                             .GetRequiredService<IPlatformSubscriptionInvoiceProcessor>();
                         var outcome = await processor.ProcessAsync(claim, stoppingToken);
                         if (outcome is not (PlatformInvoicingProcessOutcome.Ignored
-                            or PlatformInvoicingProcessOutcome.PendingManual))
+                            or PlatformInvoicingProcessOutcome.PendingManual
+                            or PlatformInvoicingProcessOutcome.ParkedForReview))
                         {
                             _logger.LogInformation(
                                 "Platform invoice outbox hook {HookId} => {Outcome}",

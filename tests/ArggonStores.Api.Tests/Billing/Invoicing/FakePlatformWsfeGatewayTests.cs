@@ -23,7 +23,8 @@ public class FakePlatformWsfeGatewayTests
         FchVtoPago: new DateOnly(2026, 11, 3),
         ReceiverDocTipo: PlatformFacturaCMoney.ReceiverDocTipoCuit,
         ReceiverDocNro: 30712345671L,
-        AssociatedOriginal: null);
+        AssociatedOriginal: null,
+        CondicionIvaReceptorId: 91);
 
     [Fact]
     public async Task Authorize_ThenDuplicateNumber_Conflicts()

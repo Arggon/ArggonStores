@@ -1,7 +1,7 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
 /// <summary>
-/// Outbox over <c>SubscriptionInvoiceHook</c>: claim Pending rows and mark Issued/Failed.
+/// Outbox over <c>SubscriptionInvoiceHook</c>: claim Pending rows and mark Issued/Failed/NeedsReceptor.
 /// Billing never blocks store access on invoice latency (ADR-0012 §8).
 /// </summary>
 public interface IPlatformSubscriptionInvoiceOutbox
@@ -20,6 +20,15 @@ public interface IPlatformSubscriptionInvoiceOutbox
         CancellationToken cancellationToken = default);
 
     Task MarkFailedAsync(
+        Guid hookId,
+        string errorCode,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pending → NeedsReceptor (not claimable). Idempotent if the hook is already NeedsReceptor.
+    /// Used for a missing receptor profile and for a pre-CAE CbteFch-window / 10016 park.
+    /// </summary>
+    Task MarkNeedsReceptorAsync(
         Guid hookId,
         string errorCode,
         CancellationToken cancellationToken = default);

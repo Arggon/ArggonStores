@@ -168,11 +168,74 @@ public class BillingArchitectureTests
         Assert.Contains("TryValidatePreapprovalBind", text, StringComparison.Ordinal);
         Assert.Contains("AmountPutIdempotencyKey", text, StringComparison.Ordinal);
         Assert.Contains("MpAmountReconcileExhausted", text, StringComparison.Ordinal);
-        Assert.Contains("SetTestVolumeOverrideArs", text, StringComparison.Ordinal);
+        Assert.Contains("internal void SetTestVolumeOverrideArs", text, StringComparison.Ordinal);
+        Assert.Contains("permanent_4xx", text, StringComparison.Ordinal);
+        Assert.Contains("upstream_exhausted", text, StringComparison.Ordinal);
+        Assert.Contains("cause={cause}", text, StringComparison.Ordinal);
+        Assert.Contains("priorSuggestedPlanId", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("40_000_000m", text, StringComparison.Ordinal);
 
         var iface = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "IBandEvaluationProcessor.cs");
         var ifaceText = File.ReadAllText(iface);
         Assert.DoesNotContain("volumeOverride", ifaceText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("SetTestVolumeOverride", ifaceText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IReceptorConditionSource_LivesInApplication_AndBillingDoesNotReferenceWsfeAdapters()
+    {
+        var source = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "Receptor", "ReceptorConditionSource.cs");
+        Assert.True(File.Exists(source), source);
+        Assert.Contains("interface IReceptorConditionSource", File.ReadAllText(source), StringComparison.Ordinal);
+        Assert.Contains("class ConfigSeedReceptorConditionSource", File.ReadAllText(source), StringComparison.Ordinal);
+
+        var billingDir = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing");
+        var forbidden = new[]
+        {
+            "using ArggonStores.Infrastructure",
+            "ArggonStores.Infrastructure.Billing.Invoicing",
+            "FakePlatformWsfeGateway",
+            "IPlatformWsfeGateway",
+            "WsaaLogin",
+        };
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(billingDir, "*.cs", SearchOption.AllDirectories))
+        {
+            foreach (var line in File.ReadLines(file))
+            {
+                var trimmed = line.TrimStart();
+                if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("///", StringComparison.Ordinal))
+                    continue;
+                foreach (var token in forbidden)
+                {
+                    if (line.Contains(token, StringComparison.Ordinal))
+                        violations.Add($"{Path.GetFileName(file)}: {token}");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "Application.Billing must not bypass IReceptorConditionSource or reference WSFE adapters:\n  - " +
+            string.Join("\n  - ", violations));
+    }
+
+    [Fact]
+    public void BandGmvMath_HasNoLegacyUtcResolveHistoryDays()
+    {
+        var path = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "BandGmvMath.cs");
+        var text = File.ReadAllText(path);
+        Assert.Contains("ResolveArtHistoryDays", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResolveHistoryDays(", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SubscriptionBillingDtos_DoNotExposeRawGmv30DigestField()
+    {
+        // Security P3 nit: processor digests/logs may record gmv30; shared DTO must not grow a raw gmv30 field.
+        var path = Path.Combine(RepoRoot, "src", "shared", "ArggonStores.Shared", "Billing", "SubscriptionBillingDtos.cs");
+        Assert.True(File.Exists(path), path);
+        var text = File.ReadAllText(path);
+        Assert.DoesNotContain("gmv30", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Gmv30", text, StringComparison.Ordinal);
     }
 }

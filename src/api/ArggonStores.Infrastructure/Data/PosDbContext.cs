@@ -114,6 +114,7 @@ public class PosDbContext : DbContext
     public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
     public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
     public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
+    public DbSet<MonotributoTripwireAudit> MonotributoTripwireAudits => Set<MonotributoTripwireAudit>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1119,6 +1120,16 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
+            // #974 receptor billing profile (task-974-receptor-doc-required).
+            entity.Property(s => s.ReceptorConditionKey)
+                .HasMaxLength(30);
+
+            entity.Property(s => s.ReceptorDocNro)
+                .HasMaxLength(11);
+
+            entity.Property(s => s.ReceptorName)
+                .HasMaxLength(200);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);
@@ -1531,6 +1542,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new MonotributoTripwireAuditConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

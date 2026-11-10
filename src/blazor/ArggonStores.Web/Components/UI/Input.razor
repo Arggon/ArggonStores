@@ -18,10 +18,12 @@
                    value="@Value"
                    @oninput="OnInput"
                    @onchange="OnChange"
+                   @onblur="ForwardBlur"
                    @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
                    aria-required="@(Required ? "true" : null)"
-                   aria-describedby="@(string.IsNullOrEmpty(Error) ? null : errorId)"
+                   aria-describedby="@DescribedBy"
+                   aria-invalid="@(string.IsNullOrEmpty(Error) ? null : "true")"
                    placeholder=" "
                    @ref="_inputRef"
                    @attributes="GetSplatAttributes()" />
@@ -46,12 +48,18 @@
                    value="@Value"
                    @oninput="OnInput"
                    @onchange="OnChange"
+                   @onblur="ForwardBlur"
                    @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
-                   aria-describedby="@(string.IsNullOrEmpty(Error) ? null : errorId)"
+                   aria-describedby="@DescribedBy"
+                   aria-invalid="@(string.IsNullOrEmpty(Error) ? null : "true")"
                    @ref="_inputRef"
                    @attributes="GetSplatAttributes()" />
         </div>
+    }
+    @if (!string.IsNullOrEmpty(Help) && !string.IsNullOrEmpty(HelpId))
+    {
+        <span id="@HelpId" class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">@Help</span>
     }
     @if (!string.IsNullOrEmpty(Error))
     {
@@ -79,6 +87,15 @@
     /// Purely presentational — validation stays the caller's job.
     /// </summary>
     [Parameter] public bool Required { get; set; }
+    /// <summary>
+    /// Optional helper text rendered under the field with the stable id <see cref="HelpId"/>.
+    /// <c>aria-describedby</c> lists the helper and, when present, the error (SPEC 974 receptor §9).
+    /// Callers must use these instead of splatting a second <c>aria-describedby</c>.
+    /// </summary>
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? HelpId { get; set; }
+    /// <summary>Blur handler wired to the rendered <c>&lt;input&gt;</c> (validate-on-blur forms).</summary>
+    [Parameter] public EventCallback OnBlur { get; set; }
 
     [Inject]
     private ILogger<Input> Logger { get; set; } = default!;
@@ -109,6 +126,18 @@
         // otherwise override the component's own binding.
         return SplatGuard.Filter(AdditionalAttributes, "Input", Logger);
     }
+
+    private string? DescribedBy
+    {
+        get
+        {
+            var help = !string.IsNullOrEmpty(Help) && !string.IsNullOrEmpty(HelpId) ? HelpId : null;
+            var error = string.IsNullOrEmpty(Error) ? null : errorId;
+            return help is null ? error : error is null ? help : $"{help} {error}";
+        }
+    }
+
+    private Task ForwardBlur(FocusEventArgs e) => OnBlur.InvokeAsync();
 
     private async Task ForwardKeyDown(KeyboardEventArgs e)
     {

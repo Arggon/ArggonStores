@@ -1,4 +1,5 @@
 using ArggonStores.Application.Email;
+using Microsoft.EntityFrameworkCore;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -375,9 +376,15 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         if (IsRetriesExhausted(latest))
             return;
 
+        // Architect L5: keep the last real ErrorCode as the metric tag; row still gets retries-exhausted.
+        var priorCause = string.IsNullOrWhiteSpace(latest.ErrorCode) || latest.ErrorCode == ErrorRetriesExhausted
+            ? metricReason
+            : latest.ErrorCode!;
+
         _logger.LogError(
-            "Acuse email retries exhausted ({Reason}) store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
+            "Acuse email retries exhausted ({Reason}) prior={Prior} store={StoreId} constanciaId={ConstanciaId} kind={Kind}",
             metricReason,
+            EmailMetrics.BoundErrorCode(priorCause),
             constancia.StoreId,
             constancia.Id,
             constancia.Kind);
@@ -393,7 +400,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             providerMessageId: latest.ProviderMessageId,
             errorCode: ErrorRetriesExhausted,
             cancellationToken).ConfigureAwait(false);
-        EmailMetrics.RecordFailed(MessageType, metricReason);
+        EmailMetrics.RecordFailed(MessageType, EmailMetrics.BoundErrorCode(priorCause));
     }
 
     private static int NextAttemptAfter(EmailSendRecord? latest)
@@ -466,14 +473,37 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 providerMessageId,
                 errorCode);
             await _sendRecords.AddAsync(row, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            existing.ApplyOutcome(status, now, providerMessageId, errorCode);
-            row = existing;
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                // Concurrent sweep already inserted this idempotency key — reload winner.
+                _unitOfWork.ClearChangeTracker();
+                var winner = await _sendRecords.FindByIdempotencyKeyAsync(
+                    storeId, idempotencyKey, cancellationToken).ConfigureAwait(false);
+                if (winner is null)
+                    throw;
+                return winner.Id;
+            }
+            return row.Id;
         }
 
+        existing.ApplyOutcome(status, now, providerMessageId, errorCode);
+        row = existing;
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return row.Id;
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            var prop = e.GetType().GetProperty("SqlState");
+            if (prop?.GetValue(e) is string state && state == "23505")
+                return true;
+        }
+        return false;
     }
 }

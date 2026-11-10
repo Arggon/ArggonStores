@@ -9,6 +9,7 @@
 @inject IJSRuntime JS
 @inject ILogger<ManagerLayout> Logger
 @inject IStoreAccessState StoreAccess
+@inject IReceptorBillingState Receptor
 
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -75,6 +76,16 @@
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true" data-testid="store-access-banner-icon">@StoreAccess.BannerIcon</span>
             <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@StoreAccess.BannerText</p>
             <a href="@StoreAccess.BillingCtaHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="store-access-banner-cta">@StoreAccess.BillingCtaLabel</a>
+        </div>
+    }
+    else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure && !IsInventorySubscriptionPage)
+    {
+        @* task-974-receptor-doc-required (SPEC §2 C, D6): fail-closed invoice banner; never stacks with the access banner.
+           F8 / R-17: hide on /inventory/subscription so it does not duplicate the page callout. *@
+        <div class="bg-error-container text-on-surface px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="status" data-testid="receptor-layout-banner">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
+            <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@ReceptorCopy.LayoutBanner</p>
+            <a href="@ReceptorCopy.SectionHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="receptor-layout-banner-cta">@ReceptorCopy.LayoutBannerCta</a>
         </div>
     }
 
@@ -164,6 +175,18 @@
 
 @code {
     private bool mobileSidebarOpen = false;
+
+    // F8: the layout banner duplicates the in-page fail-closed callout on Mi suscripción.
+    private bool IsInventorySubscriptionPage
+    {
+        get
+        {
+            var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var path = relative.Split('?', '#')[0].Trim('/');
+            return path.Equals(AppRoutes.InventorySubscription, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
     private IAsyncDisposable? _escapeHandle;
@@ -242,6 +265,21 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
+        // Dispose may have run while access was loading — do not subscribe after teardown.
+        if (_disposed)
+        {
+            return;
+        }
+
+        // #973: caps refresh on 403 store_access_denied (and billing Invalidate) notifies here
+        // so the banner / inert nav update without a full page reload.
+        StoreAccess.OnChange += OnStoreAccessChanged;
+        Receptor.Changed += OnStoreAccessChanged;
+        if (StoreAccess.SubscriptionsEnabled && StoreAccess.CanUseBilling)
+        {
+            // Fire-and-forget: the banner appears via Changed; failures leave it hidden.
+            _ = Receptor.EnsureProfileAsync();
+        }
 
         // Same Escape binding as PosLayout: the mobile sidebar closes no matter
         // where focus rests (spec keyboard-navigation-060).
@@ -375,6 +413,8 @@
         }
         if (_escapeHandle != null)
             await _escapeHandle.DisposeAsync();
+        StoreAccess.OnChange -= OnStoreAccessChanged;
+        Receptor.Changed -= OnStoreAccessChanged;
         AuthState.OnChange -= OnAuthStateChanged;
         await BarcodeScanService.StopListeningAsync();
         await KeyboardShortcutService.StopListeningAsync(KeyboardScope.EscapeOnly);
@@ -395,6 +435,11 @@
     // logout, instead of re-rendering the authed shell with a dead session. The
     // authenticated check comes first so a cleared session routes to login, never
     // to the manager Home fallback.
+    private void OnStoreAccessChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void OnAuthStateChanged()
     {
         StateHasChanged();

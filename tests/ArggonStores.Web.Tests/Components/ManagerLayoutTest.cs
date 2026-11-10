@@ -1,6 +1,8 @@
+using ArggonStores.Web.Tests.Common;
 using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Services.Abstractions;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -27,7 +29,10 @@ public class ManagerLayoutTest : BunitContext
         // and assert against the recorded invocations; everything else never
         // touches JS, so looser only ever widens what bUnit tolerates.
         JSInterop.Mode = JSRuntimeMode.Loose;
+        Receptor = Services.AddReceptorBillingFakes();
     }
+
+    private FakeReceptorBillingClient Receptor { get; }
 
     private Mock<IKeyboardShortcutService> KeyboardMock()
     {
@@ -92,6 +97,7 @@ public class ManagerLayoutTest : BunitContext
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
         access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        access.Setup(a => a.RefreshAfterAccessDeniedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return access;
     }
 
@@ -756,6 +762,98 @@ public class ManagerLayoutTest : BunitContext
 
         var cut = Render<ManagerLayout>();
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+    }
+    // task-974-receptor-doc-required AC-13: fail-closed invoice banner, never stacked with the access banner.
+    [Fact]
+    public void ReceptorFailure_NoAccessBanner_ShowsReceptorBanner()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='receptor-layout-banner']")));
+        var banner = cut.Find("[data-testid='receptor-layout-banner']");
+        Assert.Contains(ArggonStores.Web.Components.Billing.ReceptorCopy.LayoutBanner, banner.TextContent);
+        var cta = cut.Find("[data-testid='receptor-layout-banner-cta']");
+        Assert.Equal("/inventory/subscription#receptor-billing", cta.GetAttribute("href"));
+        Assert.Equal(ArggonStores.Web.Components.Billing.ReceptorCopy.LayoutBannerCta, cta.TextContent.Trim());
+        Assert.Empty(cut.FindAll("[data-testid='store-access-banner']"));
+        Assert.DoesNotContain("RECEIVER", banner.TextContent);
+    }
+
+    [Fact]
+    public void ReceptorFailure_WithAccessBanner_OnlyAccessBanner()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: true, status: "PastDue", bannerText: "Hay un pago pendiente.").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.NotNull(cut.Find("[data-testid='store-access-banner']"));
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorComplete_NoReceptorBanner()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorComplete_OutOfWindowInvoice_NoReceptorBanner()
+    {
+        // Designer N1 / AC-13: a complete save with only an OUTSIDE_CBTEFCH_WINDOW
+        // hook leaves HasPendingReceptorFailure=false, so the layout banner stays hidden.
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorFailure_HiddenOnInventorySubscriptionPage()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/inventory/subscription");
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
     }
 }
 

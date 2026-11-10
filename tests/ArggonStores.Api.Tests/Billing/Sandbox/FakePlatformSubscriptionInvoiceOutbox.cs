@@ -87,6 +87,24 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         }
     }
 
+    public Task MarkNeedsReceptorAsync(Guid hookId, string errorCode, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+        lock (_gate)
+        {
+            var row = _hooks.Single(h => h.Claim.HookId == hookId);
+            if (row.Status is "Issued" or "Failed")
+                throw new InvalidOperationException($"Hook {hookId} is already {row.Status}.");
+            if (row.Status == "NeedsReceptor")
+                return Task.CompletedTask;
+            row.Status = "NeedsReceptor";
+            row.LastErrorCode = errorCode.Trim();
+            row.Locked = false;
+            return Task.CompletedTask;
+        }
+    }
+
     public Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
         TimeSpan sla,
         CancellationToken cancellationToken = default)

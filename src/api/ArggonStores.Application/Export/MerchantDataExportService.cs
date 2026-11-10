@@ -218,7 +218,7 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         }
 
         sb.AppendLine("# store");
-        sb.AppendLine(string.Join(',', "id", "name", "address", "phone", "email", "hours", "subdomain", "cuit", "legalName", "ivaCondition", "grossIncomeNumber", "activityStartDate", "isActive", "createdAt", "updatedAt"));
+        sb.AppendLine(string.Join(',', "id", "name", "address", "phone", "email", "hours", "subdomain", "cuit", "legalName", "ivaCondition", "grossIncomeNumber", "activityStartDate", "receptorConditionKey", "receptorCondicionIvaId", "receptorDocTipo", "receptorDocNro", "receptorName", "receptorProfileVersion", "receptorUpdatedAt", "isActive", "createdAt", "updatedAt"));
         var s = doc.Store;
         sb.AppendLine(string.Join(',',
             CsvFormulaGuard.Cell(s.Id.ToString()),
@@ -233,6 +233,13 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
             CsvFormulaGuard.Cell(s.IvaCondition),
             CsvFormulaGuard.Cell(s.GrossIncomeNumber),
             CsvFormulaGuard.Cell(s.ActivityStartDate?.ToString("yyyy-MM-dd")),
+            CsvFormulaGuard.Cell(s.ReceptorConditionKey),
+            CsvFormulaGuard.Cell(s.ReceptorCondicionIvaId?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorDocTipo?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorDocNro),
+            CsvFormulaGuard.Cell(s.ReceptorName),
+            CsvFormulaGuard.Cell(s.ReceptorProfileVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorUpdatedAt?.ToString("O")),
             CsvFormulaGuard.Cell(s.IsActive ? "true" : "false"),
             CsvFormulaGuard.Cell(s.CreatedAt.ToString("O")),
             CsvFormulaGuard.Cell(s.UpdatedAt.ToString("O"))));

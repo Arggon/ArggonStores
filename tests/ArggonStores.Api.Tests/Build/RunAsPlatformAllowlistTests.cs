@@ -26,6 +26,8 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/Services/BandEvaluationService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
+        // #974 monotributo tripwire: platform rolling FC−NC sweep; audit writes are platform-scoped.
+        "src/api/ArggonStores.Api/Services/MonotributoTripwireService.cs",
         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
         // #974 Slice 2b: platform invoice outbox claim only; per-hook issuance under RunAs(storeId).
