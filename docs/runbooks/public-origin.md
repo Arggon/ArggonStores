@@ -36,7 +36,9 @@ custom-domain DNS.
 3. Set `PUBLIC_ORIGIN=https://arggonstores.com` and deploy (manual master run). From this
    revision the API allows both origins, and MP return pages / OAuth return go to the apex,
    which already serves (step 2). Don't set `PUBLIC_ORIGIN` before step 2 is Ready, or MP
-   buyers would be sent back to a host that doesn't resolve yet.
+   buyers would be sent back to a host that doesn't resolve yet. If `api.arggonstores.com` is
+   already bound in the portal, this deploy **removes** that binding unless step 2's variables
+   are set in the same deploy (see the binding-loss rule below).
 4. Smoke from the apex (login, catalog, a checkout), then announce.
 5. Keep the SWA origin allowed until the apex has been stable for 1–2 weeks.
 
@@ -56,10 +58,29 @@ of new payments) and the default `MERCADOPAGO_REDIRECT_URI` (only when that vari
 an explicit value still wins, with a warning if it is on another host, because the OAuth
 `__Host-` nonce cookie is set on the host the SPA starts the flow on).
 
-**Off by default (both unset = unchanged).** Setting only one fails the deploy before
-migrations. Declaring the domain makes ACA validate the DNS records and the certificate at
-deploy time, so set the variables only after the portal shows the domain **Secured**:
+**Off by default (both unset = no custom domain in the Bicep).** Setting only one fails the
+deploy before migrations. Declaring the domain makes ACA validate the DNS records and the
+certificate at deploy time, so set the variables only after the portal shows the domain
+**Secured**.
 
+> **Binding-loss rule (Architect H1).** With `API_CUSTOM_DOMAIN`/`API_CUSTOM_DOMAIN_CERTIFICATE`
+> unset, `aspire deploy` generates Bicep with **no `customDomains`** and **removes** the
+> `api.arggonstores.com` binding, including one made in the portal. Aspire does not create the
+> certificate: `API_CUSTOM_DOMAIN_CERTIFICATE` names the **existing** portal managed certificate
+> (resource name as shown in the Container Apps environment's *Certificates* blade, *Managed
+> certificate* tab).
+> - Once the portal shows the domain **Secured**, **no prod deploy** until both variables are
+>   set in variable group `arggonstores-prod`.
+> - Any Aspire upgrade must keep `ConfigureCustomDomain` (the AppHost publish test
+>   `AppHostPublishApiCustomDomainTests` fails if the `customDomains` block disappears).
+> - Turning the flag off is a deliberate rollback: move the MP webhook and OAuth redirect URLs
+>   back to the old host **first**.
+> - Prod deploys are manual-only runs on master (`azure-pipelines.yml` deploy stage), so merges
+>   to dev/master never drop the binding. But the **step-1 (#1267) prod deploy will drop it**
+>   unless step 2 ships in the **same** deploy with both variables set, or the binding is
+>   re-added in the portal afterwards.
+
+Order:
 1. DNS (DNS only / grey): TXT `asuid.api` = the environment's custom domain verification ID,
    CNAME `api` → the Container App FQDN.
 2. Portal: Container App `api` → Custom domains → Add → Managed certificate → `api.arggonstores.com`.
@@ -67,9 +88,9 @@ deploy time, so set the variables only after the portal shows the domain **Secur
    Managed certificate).
 3. MP developer panel: add `https://api.arggonstores.com/api/stores/settings/mercadopago/oauth/callback`
    as a redirect URL (keep the old one while both exist).
-4. Set both variables (clear or update `MERCADOPAGO_REDIRECT_URI`) and deploy. Smoke runs on
-   the Container App FQDN **and** the custom domain (health, HSTS, unsigned webhook rejected,
-   OAuth callback).
+4. Set both variables (clear or update `MERCADOPAGO_REDIRECT_URI`) and deploy, with step 1 and
+   step 2 in the same release if step 1 hasn't been deployed yet. Smoke runs on the Container
+   App FQDN **and** the custom domain (health, HSTS, unsigned webhook rejected, OAuth callback).
 5. Last: switch the MP panel webhook URL to `https://api.arggonstores.com/api/webhooks/mercadopago`.
 
 The Container App FQDN keeps serving (ingress unchanged); webhook handling doesn't depend on
@@ -78,8 +99,15 @@ old host. CSP `connect-src` allows both `https://api.arggonstores.com` and
 `https://*.azurecontainerapps.io` (drop the wildcard after the transition).
 `SubdomainMiddleware` never treats `api.*` as a store.
 
-Rollback: clear both variables and redeploy. The SPA goes back to the FQDN; the binding is most likely
-removed by that deploy (unverified; ACA keeps the managed certificate). Switch the MP panel back first.
+**Managed certificate renewal (Architect H3).** ACA renews managed certificates automatically
+(HTTP/CNAME validation against the app). `api` runs with `MinReplicas = 0`; watch the **first
+renewal** (about 6 months after issuance; portal → environment → Certificates shows the expiry)
+and confirm it succeeds while the app is scaled to zero. Fallback if renewal fails: set
+`MinReplicas = 1` on `api` in the AppHost (small always-on cost) and redeploy.
+
+Rollback: move the MP webhook/OAuth URLs back to the old host, then clear both variables and
+redeploy. The SPA goes back to the FQDN and that deploy removes the binding (ACA keeps the
+managed certificate resource).
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side),
 `tests/ArggonStores.E2E.Tests/AppHostPublishCorsOriginsTests.cs` (published bicep) and

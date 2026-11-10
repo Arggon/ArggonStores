@@ -77,8 +77,11 @@ var corsAdditionalOrigins = ParseCorsAdditionalOrigins(builder.Configuration["Pa
 // managed certificate bound in the portal). OFF unless configured (same presence pattern as
 // taxes-enabled): declaring a custom domain makes ACA validate its DNS records and
 // certificate at deploy time, so it is only set once the portal shows the domain Secured.
-// When on, every `aspire deploy` re-declares the binding (a portal-only binding would be
-// dropped when the app is redeployed) and the API's public base URL becomes https://<domain>.
+// When on, every `aspire deploy` re-declares the binding and the API's public base URL becomes
+// https://<domain>. When OFF, the generated Bicep has no customDomains, so a deploy REMOVES any
+// existing binding (portal-made too): once the domain is Secured, never deploy prod without
+// both values, and keep ConfigureCustomDomain across Aspire upgrades. Aspire does not create
+// the certificate: api-custom-domain-certificate names the existing portal managed certificate.
 // The default ACA FQDN keeps serving: ingress is unchanged and webhooks are host-agnostic.
 var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"]?.Trim().ToLowerInvariant();
 var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"]?.Trim();
@@ -156,9 +159,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
 
         if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
         {
-#pragma warning disable ASPIREACADOMAINS001 // custom-domain API is marked experimental
             containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
-#pragma warning restore ASPIREACADOMAINS001
         }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
