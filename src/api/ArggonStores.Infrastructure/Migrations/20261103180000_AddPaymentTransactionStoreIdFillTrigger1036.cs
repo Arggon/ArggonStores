@@ -57,7 +57,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 RETURNS trigger
                 LANGUAGE plpgsql
                 SECURITY INVOKER
-                SET search_path = pg_catalog, public
+                SET search_path = pg_catalog, public, pg_temp
                 AS $fn$
                 DECLARE
                     parent_store uuid;
@@ -107,7 +107,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     FOR r IN
                         SELECT DISTINCT a.grantee
                           FROM pg_catalog.pg_proc p,
-                               pg_catalog.aclexplode(p.proacl) a
+                               pg_catalog.aclexplode(COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
                          WHERE p.oid = fn AND a.grantee <> p.proowner AND a.grantee <> 0
                     LOOP
                         EXECUTE pg_catalog.format('REVOKE ALL ON FUNCTION %s FROM %I', fn, pg_catalog.pg_get_userbyid(r.grantee));
@@ -118,7 +118,7 @@ namespace ArggonStores.Infrastructure.Migrations
                                || ' (grantor ' || pg_catalog.pg_get_userbyid(a.grantor) || ')', ', ')
                       INTO leftover
                       FROM pg_catalog.pg_proc p,
-                           pg_catalog.aclexplode(p.proacl) a
+                           pg_catalog.aclexplode(COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
                      WHERE p.oid = fn AND a.grantee <> p.proowner;
                     IF leftover IS NOT NULL THEN
                         RAISE EXCEPTION '#1036: % keeps non-owner EXECUTE entries: %', fn, leftover;

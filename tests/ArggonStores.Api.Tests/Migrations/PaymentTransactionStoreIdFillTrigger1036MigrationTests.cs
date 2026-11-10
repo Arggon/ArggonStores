@@ -571,7 +571,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
     private static Task<bool> FunctionShapeIsPinnedAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT NOT p.prosecdef
-               AND p.proconfig = ARRAY['search_path=pg_catalog, public']
+               AND p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']
             FROM pg_proc p WHERE p.oid = 'public.{FunctionName}()'::regprocedure
             """);
 
