@@ -1855,9 +1855,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_CreatedAt");
 
-                    b.HasIndex("InvoiceId")
-                        .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_InvoiceId");
-
                     b.HasIndex("LegalHold")
                         .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
 
