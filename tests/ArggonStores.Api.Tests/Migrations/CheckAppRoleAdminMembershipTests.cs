@@ -69,6 +69,7 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
             Assert.DoesNotContain("\\if", script, StringComparison.Ordinal);
             await using var conn = await OpenAsync(db);
             await ExecAsync(conn, "SELECT set_config('arggon.check_ci', '1', false);");
+            await ExecAsync(conn, "SELECT set_config('arggon.check_allow_app_member_execute', '1', false);");
             await ExecAsync(conn, $"SELECT set_config('arggon.check_migrator', '{mig}', false);");
             await ExecAsync(conn, script);
             await ExecAsync(conn, "SELECT set_config('arggon.check_migrator', '', false);");
@@ -301,7 +302,9 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
         var path = $"/tmp/{Guid.NewGuid():N}-check-app-role.sql";
         await container.CopyAsync(await File.ReadAllBytesAsync(ScriptPath()), path);
         // No -v ON_ERROR_STOP here: the script must set it itself.
-        var cmd = $"psql -U postgres -d {db} -X {Ci} {vars} -f {path}";
+        // -v allow_app_member_execute=1: other test classes leave arggon_app member logins in the shared
+        // cluster (post-PR-B shape); the strict EXECUTE rule is covered by CheckAppRoleDefinerExecuteTests.
+        var cmd = $"psql -U postgres -d {db} -X {Ci} -v allow_app_member_execute=1 {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
     }

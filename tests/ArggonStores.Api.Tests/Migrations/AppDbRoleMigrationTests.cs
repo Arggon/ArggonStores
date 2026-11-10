@@ -1257,8 +1257,10 @@ public class AppDbRoleMigrationTests : IClassFixture<PostgreSqlDatabaseFixture<A
     }
 
     /// <summary>#1196: CI exemption for check-app-role when the session is a bootstrap superuser.</summary>
+    /// <remarks>Also accepts EXECUTE through arggon_app membership: these tests model the post-PR-B
+    /// shape (the app login is an arggon_app member). The strict rule is in CheckAppRoleDefinerExecuteTests.</remarks>
     private static async Task EnableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
-        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '1', false);");
+        await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '1', false); SELECT set_config('arggon.check_allow_app_member_execute', '1', false);");
 
     private static async Task DisableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
         await ExecAsync(connection, "SELECT set_config('arggon.check_ci', '', false);");
