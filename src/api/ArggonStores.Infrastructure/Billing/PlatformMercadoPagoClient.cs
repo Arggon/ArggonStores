@@ -376,6 +376,18 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 "Mercado Pago rejected the preapproval cancel.",
                 StatusOf(ex));
         }
+        catch (Exception ex)
+        {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
+            _logger.LogWarning(
+                timedOut
+                    ? "Platform MP preapproval cancel timed out (idLen={IdLen})"
+                    : "Platform MP preapproval cancel transport fault (idLen={IdLen})",
+                id.Length);
+            throw fault;
+        }
     }
 
     public async Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(

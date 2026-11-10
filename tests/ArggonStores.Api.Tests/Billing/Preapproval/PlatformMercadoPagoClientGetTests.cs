@@ -230,6 +230,52 @@ public class PlatformMercadoPagoClientGetTests
     }
 
     [Fact]
+    public async Task CancelPreapprovalAsync_WrappedPutTimeout_ThrowsUpstream()
+    {
+        // PUT itself times out (SDK wraps as MercadoPagoException); no GET recovery.
+        var handler = new StubHandler((_, _) => throw new TaskCanceledException("HTTP timeout"));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId));
+
+        Assert.IsType<TaskCanceledException>(ex.InnerException);
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CancelPreapprovalAsync_WrappedPutHttpRequestException_ThrowsUpstream()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("connection reset"));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId));
+
+        Assert.IsType<HttpRequestException>(ex.InnerException);
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CancelPreapprovalAsync_WrappedPutCallerCancellation_PropagatesCancel()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var handler = new StubHandler((_, ct) =>
+            throw new TaskCanceledException("canceled", innerException: null, ct));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId, cts.Token));
+
+        Assert.Equal(cts.Token, ex.CancellationToken);
+    }
+
+    [Fact]
     public async Task CancelPreapprovalAsync_Http400ThenEmptyIdGet_ThrowsRequestException()
     {
         var handler = new StubHandler(request =>
