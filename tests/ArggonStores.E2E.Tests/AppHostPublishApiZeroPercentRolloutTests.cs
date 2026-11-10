@@ -133,6 +133,29 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_outputPath, "api", "api.bicep")));
     }
 
+    [Fact]
+    public async Task Publish_ContainerAppApiVersion_EqualsTheRolloutHelpersPinnedAcaApiVersion()
+    {
+        // Architect R1 (#1296, H6 tripwire): drop-entry GETs and PATCHes Container App api with az rest
+        // at ACA_API_VERSION (scripts/deploy/api-revision-rollout.sh). It must be the api-version the
+        // deploy Bicep uses for Microsoft.App/containerApps, so any drift (package bump or not) fails here.
+        var flat = await PublishApiBicepAsync($"Parameters:api-previous-revision={PreviousRevision}");
+        var generated = Regex.Matches(flat, @"'Microsoft\.App/containerApps@([0-9a-z-]+)'")
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scripts", "deploy", "api-revision-rollout.sh")))
+        {
+            dir = dir.Parent;
+        }
+        Assert.NotNull(dir);
+        var helper = await File.ReadAllTextAsync(Path.Combine(dir.FullName, "scripts", "deploy", "api-revision-rollout.sh"));
+        var pinned = Regex.Match(helper, @"^ACA_API_VERSION=([0-9a-z-]+)\r?$", RegexOptions.Multiline);
+
+        Assert.True(pinned.Success, "ACA_API_VERSION not found in api-revision-rollout.sh");
+        Assert.Equal([pinned.Groups[1].Value], generated);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_outputPath))
