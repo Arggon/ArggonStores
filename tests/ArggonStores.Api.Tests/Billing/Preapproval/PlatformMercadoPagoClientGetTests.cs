@@ -6,6 +6,7 @@ using ArggonStores.Infrastructure.Billing;
 using MercadoPago.Client.AuthorizedPayment;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preapproval;
+using MercadoPago.Error;
 using MercadoPago.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -113,6 +114,123 @@ public class PlatformMercadoPagoClientGetTests
     }
 
     [Fact]
+    public async Task GetPreapprovalAsync_Http200JsonNull_ReturnsInvalid()
+    {
+        // mercadopago-sdk 2.11.0 ParseResponse NREs on a 200 JSON-null body.
+        // Map that to Invalid (mp_unavailable at the cancel endpoint); never finalize.
+        var handler = new StubHandler(HttpStatusCode.OK, "null");
+        var sut = CreateSut(handler);
+
+        var result = await sut.GetPreapprovalAsync(PreapprovalId);
+
+        Assert.IsType<PlatformPreapprovalGetResult.Invalid>(result);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task GetPreapprovalAsync_WrappedHttpRequestException_ThrowsUpstream()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("connection reset"));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.GetPreapprovalAsync(PreapprovalId));
+
+        Assert.IsType<HttpRequestException>(ex.InnerException);
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task GetPreapprovalAsync_WrappedHttpClientTimeout_ThrowsUpstream()
+    {
+        var handler = new StubHandler((_, _) => throw new TaskCanceledException("HTTP timeout"));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.GetPreapprovalAsync(PreapprovalId));
+
+        Assert.IsType<TaskCanceledException>(ex.InnerException);
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task GetPreapprovalAsync_WrappedCallerCancellation_PropagatesCancel()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var handler = new StubHandler((_, ct) =>
+            throw new TaskCanceledException("canceled", innerException: null, ct));
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => sut.GetPreapprovalAsync(PreapprovalId, cts.Token));
+
+        Assert.Equal(cts.Token, ex.CancellationToken);
+        Assert.IsType<TaskCanceledException>(ex.InnerException);
+    }
+
+    [Fact]
+    public async Task GetPreapprovalAsync_WrappedOtherInnerException_RethrowsUnchanged()
+    {
+        var inner = new InvalidOperationException("sdk-bug");
+        var handler = new StubHandler((_, _) => throw inner);
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<MercadoPagoException>(
+            () => sut.GetPreapprovalAsync(PreapprovalId));
+
+        Assert.IsType<InvalidOperationException>(ex.InnerException);
+        Assert.Equal("sdk-bug", ex.InnerException!.Message);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CancelPreapprovalAsync_Http400ThenJsonNullGet_ThrowsRequestException()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.Method == System.Net.Http.HttpMethod.Put)
+            {
+                return JsonResponse(HttpStatusCode.BadRequest, """{"message":"cannot cancel","status":400}""");
+            }
+
+            return JsonResponse(HttpStatusCode.OK, "null");
+        });
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoRequestException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId));
+        Assert.Equal(400, ex.StatusCode);
+        Assert.True(handler.Calls >= 2);
+    }
+
+    [Fact]
+    public async Task CancelPreapprovalAsync_Http400ThenWrappedTimeoutGet_ThrowsUpstream()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.Method == System.Net.Http.HttpMethod.Put)
+            {
+                return JsonResponse(HttpStatusCode.BadRequest, """{"message":"cannot cancel","status":400}""");
+            }
+
+            throw new TaskCanceledException("HTTP timeout");
+        });
+        var sut = CreateSut(handler);
+
+        var ex = await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(
+            () => sut.CancelPreapprovalAsync(PreapprovalId));
+        Assert.IsType<TaskCanceledException>(ex.InnerException);
+        Assert.False(ex.RateLimited);
+        Assert.Null(ex.StatusCode);
+        Assert.True(handler.Calls >= 2);
+    }
+
+    [Fact]
     public async Task CancelPreapprovalAsync_Http400ThenEmptyIdGet_ThrowsRequestException()
     {
         var handler = new StubHandler(request =>
@@ -160,11 +278,17 @@ public class PlatformMercadoPagoClientGetTests
 
     private sealed class StubHandler : HttpMessageHandler
     {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+        private readonly Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> _respond;
 
         public int Calls { get; private set; }
 
-        public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
+        public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond)
+            : this((request, _) => respond(request))
+        {
+        }
+
+        public StubHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> respond) =>
+            _respond = respond;
 
         public StubHandler(HttpStatusCode status, string body)
             : this(_ => JsonResponse(status, body))
@@ -176,7 +300,7 @@ public class PlatformMercadoPagoClientGetTests
             CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult(_respond(request));
+            return Task.FromResult(_respond(request, cancellationToken));
         }
     }
 

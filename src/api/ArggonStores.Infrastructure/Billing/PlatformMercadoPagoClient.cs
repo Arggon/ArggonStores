@@ -159,10 +159,30 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         var token = RequireAccessToken();
         try
         {
-            var snap = await _preapprovalClient.GetAsync(
-                preapprovalId.Trim(),
-                new RequestOptions { AccessToken = token },
-                cancellationToken);
+            Preapproval? snap;
+            try
+            {
+                snap = await _preapprovalClient.GetAsync(
+                    preapprovalId.Trim(),
+                    new RequestOptions { AccessToken = token },
+                    cancellationToken);
+            }
+            catch (NullReferenceException)
+            {
+                // mercadopago-sdk 2.11.0 ParseResponse: a 200 JSON-null body
+                // deserializes to a null Preapproval, then setting ApiResponse NREs.
+                snap = null;
+            }
+            catch (Exception ex)
+            {
+                if (!TryMapGetTransport(ex, cancellationToken, out var fault))
+                    throw;
+                _logger.LogWarning(
+                    "Platform MP preapproval GET transport or timeout failure (idLen={IdLen})",
+                    preapprovalId.Trim().Length);
+                throw fault!;
+            }
+
             // Security #1264 P2: null body / empty Id is NOT a 404 — callers must not finalize cancel.
             if (snap is null || string.IsNullOrEmpty(snap.Id))
             {
@@ -708,4 +728,52 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
     private static PlatformMercadoPagoUpstreamException ToServerError(MercadoPagoApiException ex) =>
         new("MercadoPago returned a server error.", StatusOf(ex), rateLimited: false);
+
+    private static PlatformMercadoPagoUpstreamException ToGetTransportFault(Exception ex) =>
+        new("Mercado Pago transport or timeout failure.", statusCode: null, rateLimited: false, inner: ex);
+
+    /// <summary>
+    /// Maps SDK-wrapped (and raw) HTTP-layer exceptions on GET to a retryable
+    /// transport/timeout <see cref="PlatformMercadoPagoUpstreamException"/>, or
+    /// propagates a caller cancel. mercadopago-sdk 2.11.0
+    /// <c>MercadoPagoClient.SendAsync</c> wraps every HTTP-layer exception as
+    /// <see cref="MercadoPagoException"/> whose <see cref="Exception.InnerException"/>
+    /// is the <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
+    /// Raw exceptions are accepted as belt-and-braces. Any other inner exception
+    /// is not mapped (the caller rethrows the original unchanged).
+    /// Kept as a small private helper so a shared mapper can absorb it later.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">
+    /// The caller cancelled <paramref name="cancellationToken"/>. Never wrap this
+    /// as a transport fault. The thrown exception keeps the inner exception and
+    /// the caller token.
+    /// </exception>
+    private static bool TryMapGetTransport(
+        Exception ex,
+        CancellationToken cancellationToken,
+        out PlatformMercadoPagoUpstreamException? fault)
+    {
+        fault = null;
+        if (ex is MercadoPagoApiException)
+            return false;
+
+        var inner = ex is MercadoPagoException { InnerException: { } wrapped } ? wrapped : ex;
+
+        if (inner is HttpRequestException http)
+        {
+            fault = ToGetTransportFault(http);
+            return true;
+        }
+
+        if (inner is OperationCanceledException oce)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw new OperationCanceledException(oce.Message, oce, cancellationToken);
+
+            fault = ToGetTransportFault(oce);
+            return true;
+        }
+
+        return false;
+    }
 }
