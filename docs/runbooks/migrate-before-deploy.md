@@ -70,7 +70,10 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
 as a **non-superuser**. `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
-membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). A pass **only
+membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). The same `-v migrator`
+also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
+named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
+NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
 exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
