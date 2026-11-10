@@ -11,12 +11,15 @@ namespace ArggonStores.Tests.Migrations;
 /// #1259 Data: one-shot Failed+RECEIVER_CUIT_MISSING → NeedsReceptor backfill
 /// (<c>20261110013000_BackfillLegacyReceiverCuitMissingHooks1259</c>), parent
 /// <c>20261110002435_AddStoreReceptorProfile974</c>. Each UPDATE is Id+StoreId
-/// scoped; CAE / reserved number / invoice rows stay Failed; re-run is a no-op;
-/// each moved hook gets a PlatformAudits row.
+/// scoped; CAE / reserved number / invoice rows stay Failed; the procedure is
+/// dropped at the end of Up; re-applying Up writes no second audit for already-moved
+/// rows; Down is a no-op (Status 3 stays so #1266's 55000 guard still holds);
+/// each moved hook gets a PlatformAudits row with no CUIT/DNI in jsonb.
 /// </summary>
 public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests>>
 {
+    private const string Tripwire = "20261109202237_AddMonotributoTripwireAudits974";
     private const string Parent = "20261110002435_AddStoreReceptorProfile974";
     private const string Backfill = "20261110013000_BackfillLegacyReceiverCuitMissingHooks1259";
     private const string Procedure = "backfill_legacy_receiver_cuit_missing_hooks_1259";
@@ -76,63 +79,11 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
         Assert.Equal(0, await AuditCountForHookAsync(excludedCae));
         Assert.Equal(0, await AuditCountForHookAsync(excludedReserved));
         Assert.Equal(0, await AuditCountForHookAsync(excludedInvoice));
+        Assert.False(await ProcedureExistsAsync());
     }
 
     [Fact]
-    public async Task Procedure_ReRun_IsIdempotent()
-    {
-        await using var context = _fixture.CreateContext();
-        var migrator = context.GetService<IMigrator>();
-        await context.Database.EnsureDeletedAsync();
-        await migrator.MigrateAsync(Parent);
-
-        var storeId = Guid.Parse("12590011-0000-4000-8000-000000000011");
-        await SeedStoreAsync(storeId, "Idempotent", "bf-idem-1259");
-        var hookId = await SeedHookAsync(storeId, "pay-idem", status: 2, error: ErrorReceiverCuitMissing);
-
-        await migrator.MigrateAsync(Backfill);
-        Assert.Equal(3, await HookStatusAsync(hookId));
-        Assert.Equal(1, await AuditCountAsync());
-
-        await ExecAsync($"CALL public.{Procedure}(NULL);");
-
-        Assert.Equal(3, await HookStatusAsync(hookId));
-        Assert.Equal(1, await AuditCountAsync());
-        await AssertAuditAsync(hookId, storeId);
-    }
-
-    [Fact]
-    public async Task Procedure_StoreScoped_DoesNotTouchOtherStore()
-    {
-        await using var context = _fixture.CreateContext();
-        var migrator = context.GetService<IMigrator>();
-        await context.Database.EnsureDeletedAsync();
-        await migrator.MigrateAsync(Backfill);
-
-        var storeA = Guid.Parse("12590021-0000-4000-8000-000000000021");
-        var storeB = Guid.Parse("12590022-0000-4000-8000-000000000022");
-        await SeedStoreAsync(storeA, "Scope A", "bf-sa-1259");
-        await SeedStoreAsync(storeB, "Scope B", "bf-sb-1259");
-        var hookA = await SeedHookAsync(storeA, "pay-scope-a", status: 2, error: ErrorReceiverCuitMissing);
-        var hookB = await SeedHookAsync(storeB, "pay-scope-b", status: 2, error: ErrorReceiverCuitMissing);
-
-        await ExecAsync($"CALL public.{Procedure}($1);", storeA);
-
-        Assert.Equal(3, await HookStatusAsync(hookA));
-        Assert.Equal(2, await HookStatusAsync(hookB));
-        Assert.Equal(1, await AuditCountForHookAsync(hookA));
-        Assert.Equal(0, await AuditCountForHookAsync(hookB));
-        await AssertAuditAsync(hookA, storeA);
-
-        await ExecAsync($"CALL public.{Procedure}($1);", storeB);
-
-        Assert.Equal(3, await HookStatusAsync(hookB));
-        Assert.Equal(1, await AuditCountForHookAsync(hookB));
-        await AssertAuditAsync(hookB, storeB);
-    }
-
-    [Fact]
-    public async Task UpDownUp_ReappliesEligibleMove_AndDoesNotDemoteProductNeedsReceptor()
+    public async Task Down_IsNoOp_KeepsStatus3_AndReUpWritesNoDuplicateAudit()
     {
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
@@ -148,20 +99,61 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
         Assert.Equal(3, await HookStatusAsync(eligible));
         Assert.Equal(3, await HookStatusAsync(productNr));
         Assert.Equal(1, await AuditCountAsync());
+        Assert.False(await ProcedureExistsAsync());
 
+        // Down is a documented no-op: it must not demote Status 3 (backfill-moved
+        // or product-path). PlatformAudits is append-only. The procedure is already gone.
         await migrator.MigrateAsync(Parent);
-        Assert.Equal(2, await HookStatusAsync(eligible));
+        Assert.Equal(3, await HookStatusAsync(eligible));
         Assert.Equal(3, await HookStatusAsync(productNr));
-        // PlatformAudits is append-only: Down must not delete the backfill row.
         Assert.Equal(1, await AuditCountAsync());
         Assert.False(await ProcedureExistsAsync());
 
         await migrator.MigrateAsync(Backfill);
         Assert.Equal(3, await HookStatusAsync(eligible));
         Assert.Equal(3, await HookStatusAsync(productNr));
-        Assert.Equal(2, await AuditCountAsync());
-        Assert.Equal(2, await AuditCountForHookAsync(eligible));
-        Assert.True(await ProcedureExistsAsync());
+        Assert.Equal(1, await AuditCountAsync());
+        Assert.Equal(1, await AuditCountForHookAsync(eligible));
+        Assert.False(await ProcedureExistsAsync());
+        await AssertAuditAsync(eligible, storeId);
+    }
+
+    [Fact]
+    public async Task DownPast1266_WhenBackfillMovedStatus3Exists_Raises55000()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await context.Database.EnsureDeletedAsync();
+        await migrator.MigrateAsync(Parent);
+
+        var storeId = Guid.Parse("12590041-0000-4000-8000-000000000041");
+        await SeedStoreAsync(storeId, "Guard55000", "bf-55000-1259");
+        var eligible = await SeedHookAsync(storeId, "pay-55000", status: 2, error: ErrorReceiverCuitMissing);
+
+        await migrator.MigrateAsync(Backfill);
+        Assert.Equal(3, await HookStatusAsync(eligible));
+        Assert.Equal(1, await AuditCountAsync());
+        Assert.False(await ProcedureExistsAsync());
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => migrator.MigrateAsync(Tripwire));
+        var pg = FindPostgresException(ex);
+        Assert.NotNull(pg);
+        Assert.Equal("55000", pg.SqlState);
+        Assert.Contains("NeedsReceptor hooks (Status=3)", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("keep the migration and roll back only the app", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("Gonzalo's explicit OK", pg.Message, StringComparison.Ordinal);
+        Assert.Contains("FECompConsultar", pg.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot",
+            pg.Message,
+            StringComparison.Ordinal);
+
+        Assert.Equal(3, await HookStatusAsync(eligible));
+        Assert.Equal(1, await AuditCountAsync());
+        Assert.True(await ColumnExistsAsync("Stores", "ReceptorDocNro"));
+        Assert.True(await ColumnExistsAsync("PlatformSubscriptionInvoices", "CondicionIvaReceptorId"));
+        Assert.True(await ScalarAsync<bool>(
+            """SELECT EXISTS (SELECT 1 FROM "SubscriptionInvoiceHooks" WHERE "Status" = 3)"""));
     }
 
     private async Task SeedStoreAsync(Guid storeId, string name, string subdomain)
@@ -283,6 +275,50 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
             WHERE "Action" = $1 AND "ResourceId" = $2
             """,
             AuditAction, hookId.ToString()));
+
+        var beforeJson = await ScalarAsync<string>(
+            """
+            SELECT "BeforeJson"::text FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString());
+        var afterJson = await ScalarAsync<string>(
+            """
+            SELECT "AfterJson"::text FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString());
+        // Payload is status / lastErrorCode / storeId / hookId only. The reason
+        // code RECEIVER_CUIT_MISSING is allowed; raw CUIT/DNI/name must not leak
+        // (fixture invoices use 20111111112 / Ana Pérez).
+        AssertNoReceptorPii(beforeJson);
+        AssertNoReceptorPii(afterJson);
+        Assert.Equal(4, await ScalarAsync<int>(
+            """
+            SELECT (SELECT COUNT(*) FROM jsonb_object_keys("BeforeJson"))::int
+            FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+        Assert.Equal(4, await ScalarAsync<int>(
+            """
+            SELECT (SELECT COUNT(*) FROM jsonb_object_keys("AfterJson"))::int
+            FROM "PlatformAudits"
+            WHERE "Action" = $1 AND "ResourceId" = $2
+            """,
+            AuditAction, hookId.ToString()));
+    }
+
+    private static void AssertNoReceptorPii(string? json)
+    {
+        Assert.False(string.IsNullOrWhiteSpace(json));
+        Assert.DoesNotContain("20111111112", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ana Pérez", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Ana Perez", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("docNro", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("docTipo", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("legalName", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("receptorName", json, StringComparison.OrdinalIgnoreCase);
     }
 
     private Task<int> HookStatusAsync(Guid hookId) =>
@@ -311,7 +347,29 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
         return n == 1;
     }
 
+    private async Task<bool> ColumnExistsAsync(string table, string column)
+    {
+        var n = await ScalarAsync<int>(
+            """
+            SELECT COUNT(*)::int
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2
+            """,
+            table, column);
+        return n == 1;
+    }
 
+    private static PostgresException? FindPostgresException(Exception? ex)
+    {
+        while (ex is not null)
+        {
+            if (ex is PostgresException pg)
+                return pg;
+            ex = ex.InnerException;
+        }
+
+        return null;
+    }
 
     private async Task<Guid> EnsureSubscriptionAsync(Guid storeId)
     {

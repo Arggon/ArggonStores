@@ -11,7 +11,9 @@ namespace ArggonStores.Infrastructure.Migrations
     /// with a FiscalDocumentId or a linked PlatformSubscriptionInvoices row (reserved
     /// CbteNro, CAE, or any invoice) are left Failed. Each moved row gets one
     /// PlatformAudits record (reason: legacy RECEIVER_CUIT_MISSING backfill). Idempotent:
-    /// a second call matches nothing. lock_timeout 5s.
+    /// already-moved rows (Status 3) are not matched, so a re-apply writes no second
+    /// audit. The procedure is dropped at the end of Up. Down is a documented no-op
+    /// (must not UPDATE hook Status, so #1266's 55000 guard still holds). lock_timeout 5s.
     /// Parent: 20261110002435_AddStoreReceptorProfile974.
     /// </summary>
     public partial class BackfillLegacyReceiverCuitMissingHooks1259 : Migration
@@ -100,37 +102,21 @@ namespace ArggonStores.Infrastructure.Migrations
 
             migrationBuilder.Sql(
                 "CALL public.backfill_legacy_receiver_cuit_missing_hooks_1259(NULL);");
+
+            migrationBuilder.Sql(
+                """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Documented no-op: must not UPDATE hook Status. Status 3 rows (including
+            // those this backfill moved) stay Status 3 so Down of 20261110002435 still
+            // raises 55000. The procedure is already dropped at the end of Up.
+            // PlatformAudits is append-only: Down leaves the backfill rows in place.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-            // Reverse only rows this backfill moved (PlatformAudits action match). Product-path
-            // NeedsReceptor hooks (never Failed) stay Status 3 — Down must not invent a Failed row.
             migrationBuilder.Sql(
-                """
-                UPDATE public."SubscriptionInvoiceHooks" AS h
-                SET "Status" = 2,
-                    "UpdatedAt" = clock_timestamp()
-                FROM public."PlatformAudits" AS a
-                WHERE a."Action" = 'billing.hook.legacy-needs-receptor-backfill'
-                  AND a."ResourceType" = 'SubscriptionInvoiceHook'
-                  AND a."ResourceId" = h."Id"::text
-                  AND h."StoreId" = (a."BeforeJson"->>'storeId')::uuid
-                  AND h."Status" = 3
-                  AND h."LastErrorCode" = 'RECEIVER_CUIT_MISSING'
-                  AND h."FiscalDocumentId" IS NULL
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM public."PlatformSubscriptionInvoices" AS i
-                      WHERE i."SubscriptionInvoiceHookId" = h."Id");
-
-                -- PlatformAudits is append-only: Down leaves the backfill rows in place.
-
-                DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);
-                """);
+                """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");
         }
     }
 }

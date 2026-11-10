@@ -255,6 +255,8 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
 
 The preferred path is an app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The table stays in place. Set `Billing:MonotributoTripwireEnabled=false` so the sweep does not keep writing.
 
+**Rollback order against #1266's 55000 guard:** a tripwire `Down` first has to roll back later migrations that chain after it. EF Downs `20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` (#1259; a documented no-op that does not demote Status 3) and then `20261110002435_AddStoreReceptorProfile974` (#1266), which raises Postgres `55000` once any Status 3 hook exists (including rows the #1259 backfill moved) or any `CondicionIvaReceptorId` snapshot is non-null. That fails safe. Do not write manual SQL to move Status 3 back to Failed in order to unguard #1266. See the #1266 and #1259 sections below.
+
 If you must run `Down` after rows exist, do it as the migration owner, in this order:
 
 1. Set `Billing:MonotributoTripwireEnabled=false`
@@ -277,10 +279,18 @@ Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists,
 
 If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.
 
+A later data-only migration, `20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` (#1259), can create Status 3 rows. Its Down is a documented no-op (it does not demote Status 3), so this 55000 guard still holds. See the #1259 section below.
+
 ## #974 / #1259 Legacy Failed + RECEIVER_CUIT_MISSING hook backfill
 
-`20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` is a data-only migration (no model change). It creates `public.backfill_legacy_receiver_cuit_missing_hooks_1259(p_store_id uuid DEFAULT NULL)` and calls it once with `NULL` so every store is processed. Each `UPDATE` is scoped by hook `Id` + `StoreId`. Eligible rows are `Status = 2` (Failed) and `LastErrorCode = RECEIVER_CUIT_MISSING`, with no `FiscalDocumentId` and no linked `PlatformSubscriptionInvoices` row (that also covers a reserved `CbteNro` or a CAE). Each moved row gets one `PlatformAudits` record (`Action = billing.hook.legacy-needs-receptor-backfill`, actor `migration-1259-legacy-needs-receptor` / `arggonstores-migration`, reason `legacy RECEIVER_CUIT_MISSING backfill Failed→NeedsReceptor`, store and hook ids in jsonb, no secrets). Re-running the procedure is a no-op.
+`20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` is a data-only migration (no model change). Up creates `public.backfill_legacy_receiver_cuit_missing_hooks_1259(p_store_id uuid DEFAULT NULL)`, calls it once with `NULL` so every store is processed, then **drops the procedure**. Each `UPDATE` is scoped by hook `Id` + `StoreId`. Eligible rows are `Status = 2` (Failed) and `LastErrorCode = RECEIVER_CUIT_MISSING`, with no `FiscalDocumentId` and no linked `PlatformSubscriptionInvoices` row (that also covers a reserved `CbteNro` or a CAE). Each moved row gets one `PlatformAudits` record (`Action = billing.hook.legacy-needs-receptor-backfill`, actor `migration-1259-legacy-needs-receptor` / `arggonstores-migration`, reason `legacy RECEIVER_CUIT_MISSING backfill Failed→NeedsReceptor`, store and hook ids in jsonb, no CUIT/DNI/name). Re-applying Up is a no-op for already-moved rows (Status is already 3, so no second audit).
 
-The deploy itself never runs `Down`. If Down is used on a lab database, it reverses only hooks that still qualify and that have a matching backfill audit row (product-path NeedsReceptor hooks are left at Status 3) and drops the procedure. `PlatformAudits` is append-only, so Down does not delete the backfill audit rows.
+**Down is a documented no-op:** it must not `UPDATE` hook `Status`. It may `DROP PROCEDURE IF EXISTS` (already dropped at the end of Up). Backfill-moved hooks stay Status 3, and so do product-path NeedsReceptor hooks. `PlatformAudits` is append-only; Down does not delete the backfill audit rows. The deploy itself never runs `Down`.
+
+**Rollback order against #1266's 55000 guard:** EF rolls back `20261110013000` first, then `20261110002435_AddStoreReceptorProfile974` (#1266). Because this Down does not demote Status 3, Down of #1266 still sees those rows (and any product-path NeedsReceptor hooks or `CondicionIvaReceptorId` snapshots) and raises Postgres `55000`. This backfill cannot unguard #1266. Do not write manual SQL to move Status 3 back to Failed in order to force Down.
+
+A rollback past this migration is **app-only** (keep the migration and roll back only the app; see [Rollback](#rollback)), or a point-in-time restore only with Gonzalo's explicit OK (same PITR constraints as the #1266 section, including the FECompConsultar re-sync before issuing resumes).
+
+**Interim for Failed hooks that are not this backfill** (`ISSUER_NOT_CONFIGURED`, `CHARGE_NOT_FOUND`, `GATEWAY_NOT_CONFIGURED`): leave them Failed. Run no manual SQL (unaudited, and it bypasses `RunAs`). There is no runtime requeue hatch in this change. Do not sign `Billing:PlatformInvoicingEnabled` on until a follow-up ops-gated hatch exists (a follow-up PM will file), or accept that those rows stay Failed until it does. `RECEIVER_CUIT_MISSING` is not part of this interim: the product path is Pending → NeedsReceptor, and this migration is the one-shot move for legacy Failed rows.
 
 This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the receptor flags stay off until separately signed.

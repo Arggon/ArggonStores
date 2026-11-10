@@ -24,7 +24,7 @@ namespace ArggonStores.Infrastructure.Billing.Invoicing;
 /// cannot expire the tail while gateway calls are in flight. The worker also renews per hook.
 /// </para>
 /// <para>
-/// Claim runs under <c>RunAsPlatform</c> (cross-tenant sweep). Mark*/Renew/Requeue run under the
+/// Claim runs under <c>RunAsPlatform</c> (cross-tenant sweep). Mark*/Renew run under the
 /// caller's <c>RunAs(storeId)</c> scope and are idempotent where noted.
 /// </para>
 /// </summary>
