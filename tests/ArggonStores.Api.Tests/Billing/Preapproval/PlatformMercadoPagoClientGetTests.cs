@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using ArggonStores.Application.Billing;
@@ -337,6 +338,147 @@ public class PlatformMercadoPagoClientGetTests
         Assert.True(handler.Calls >= 2);
     }
 
+    private const string RefundPaymentId = "123456789";
+
+    [Fact]
+    public async Task RefundPaymentAsync_ListRefundsHttp500_ReturnsUnknown_WithoutPost()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.InternalServerError,
+            listRefundsBody: """{"message":"boom","status":500}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-server-error", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.True(handler.ListRefundsGets >= 1);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ListRefundsHttp400_ReturnsUnknown_WithoutPost()
+    {
+        // Any list-refunds status that does not prove "no refunds" fails closed.
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.BadRequest,
+            listRefundsBody: """{"message":"bad request","status":400}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-list-refunds-400", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ListRefundsTransportFault_ReturnsUnknown_WithoutPost()
+    {
+        var handler = new RefundStubHandler(listRefundsError: new HttpRequestException("connection reset"));
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-transport", result.ErrorCode);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.True(handler.ListRefundsGets >= 1);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_EmptyListThenApprovedPost_ReturnsSucceeded()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: "[]",
+            refundPostStatus: HttpStatusCode.OK,
+            refundPostBody: """{"id":99,"payment_id":123456789,"amount":100,"status":"approved"}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Succeeded, result.Outcome);
+        Assert.Equal("99", result.RefundId);
+        Assert.Equal(1, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ExistingFullRefund_ReturnsAlreadyRefunded_WithoutPost()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"approved"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.AlreadyRefunded, result.Outcome);
+        Assert.Equal("11", result.RefundId);
+        Assert.Equal(0, handler.RefundPosts);
+        Assert.Equal(1, handler.ListRefundsGets);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ConflictThenListRefundsHttp500_ReturnsUnknown()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: "[]",
+            refundPostStatus: HttpStatusCode.Conflict,
+            refundPostBody: """{"message":"conflict","status":409}""",
+            listRefundsAfterPostStatus: HttpStatusCode.InternalServerError,
+            listRefundsAfterPostBody: """{"message":"boom","status":500}""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-server-error", result.ErrorCode);
+        Assert.Equal(1, handler.RefundPosts);
+        Assert.Equal(2, handler.ListRefundsGets);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ConflictThenListRefundsTransport_ReturnsUnknown()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: "[]",
+            refundPostStatus: HttpStatusCode.Conflict,
+            refundPostBody: """{"message":"conflict","status":409}""",
+            listRefundsAfterPostError: new HttpRequestException("connection reset"));
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.Unknown, result.Outcome);
+        Assert.Equal("mp-transport", result.ErrorCode);
+        Assert.Equal(1, handler.RefundPosts);
+        Assert.Equal(2, handler.ListRefundsGets);
+    }
+
+    [Fact]
+    public async Task RefundPaymentAsync_ConflictThenExistingFullRefund_ReturnsAlreadyRefunded()
+    {
+        var handler = new RefundStubHandler(
+            listRefundsStatus: HttpStatusCode.OK,
+            listRefundsBody: "[]",
+            refundPostStatus: HttpStatusCode.Conflict,
+            refundPostBody: """{"message":"conflict","status":409}""",
+            listRefundsAfterPostStatus: HttpStatusCode.OK,
+            listRefundsAfterPostBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"approved"}]""");
+        var sut = CreateSut(handler);
+
+        var result = await sut.RefundPaymentAsync(RefundPaymentId, 100m, "refund-key-1");
+
+        Assert.Equal(PlatformRefundOutcome.AlreadyRefunded, result.Outcome);
+        Assert.Equal("11", result.RefundId);
+        Assert.Equal(1, handler.RefundPosts);
+        Assert.Equal(2, handler.ListRefundsGets);
+    }
+
     private static PlatformMercadoPagoClient CreateSut(HttpMessageHandler handler)
     {
         var mpHttp = new NoRetrySdkHttp(handler);
@@ -406,5 +548,84 @@ public class PlatformMercadoPagoClientGetTests
             IRetryStrategy retryStrategy,
             CancellationToken cancellationToken) =>
             _inner.SendAsync(request, new DefaultRetryStrategy(0), cancellationToken);
+    }
+
+    /// <summary>
+    /// Routes authorized-payment GET, list-refunds GET, and refund POST for refund-client tests.
+    /// Authorized-payment GET is 404 so ResolveRefundablePaymentIdAsync falls through to the numeric id.
+    /// </summary>
+    private sealed class RefundStubHandler : HttpMessageHandler
+    {
+        private readonly HttpStatusCode? _listRefundsStatus;
+        private readonly string? _listRefundsBody;
+        private readonly Exception? _listRefundsError;
+        private readonly HttpStatusCode? _refundPostStatus;
+        private readonly string? _refundPostBody;
+        private readonly HttpStatusCode? _listRefundsAfterPostStatus;
+        private readonly string? _listRefundsAfterPostBody;
+        private readonly Exception? _listRefundsAfterPostError;
+
+        public int RefundPosts { get; private set; }
+        public int ListRefundsGets { get; private set; }
+
+        public RefundStubHandler(
+            HttpStatusCode? listRefundsStatus = null,
+            string? listRefundsBody = null,
+            Exception? listRefundsError = null,
+            HttpStatusCode? refundPostStatus = null,
+            string? refundPostBody = null,
+            HttpStatusCode? listRefundsAfterPostStatus = null,
+            string? listRefundsAfterPostBody = null,
+            Exception? listRefundsAfterPostError = null)
+        {
+            _listRefundsStatus = listRefundsStatus;
+            _listRefundsBody = listRefundsBody;
+            _listRefundsError = listRefundsError;
+            _refundPostStatus = refundPostStatus;
+            _refundPostBody = refundPostBody;
+            _listRefundsAfterPostStatus = listRefundsAfterPostStatus;
+            _listRefundsAfterPostBody = listRefundsAfterPostBody;
+            _listRefundsAfterPostError = listRefundsAfterPostError;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            if (path.Contains("/authorized_payments/", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(
+                    HttpStatusCode.NotFound,
+                    """{"message":"not found","status":404}"""));
+            }
+
+            if (path.Contains("/refunds", StringComparison.Ordinal)
+                && request.Method == System.Net.Http.HttpMethod.Get)
+            {
+                ListRefundsGets++;
+                var afterPost = RefundPosts > 0;
+                if (afterPost && _listRefundsAfterPostError is not null)
+                    throw _listRefundsAfterPostError;
+                if (afterPost && _listRefundsAfterPostStatus is { } afterStatus)
+                    return Task.FromResult(JsonResponse(afterStatus, _listRefundsAfterPostBody ?? "{}"));
+                if (_listRefundsError is not null)
+                    throw _listRefundsError;
+                if (_listRefundsStatus is { } status)
+                    return Task.FromResult(JsonResponse(status, _listRefundsBody ?? "{}"));
+                throw new InvalidOperationException("list-refunds response not configured");
+            }
+
+            if (path.Contains("/refunds", StringComparison.Ordinal)
+                && request.Method == System.Net.Http.HttpMethod.Post)
+            {
+                RefundPosts++;
+                if (_refundPostStatus is { } status)
+                    return Task.FromResult(JsonResponse(status, _refundPostBody ?? "{}"));
+                throw new InvalidOperationException("refund POST was not expected");
+            }
+
+            throw new InvalidOperationException($"unexpected request {request.Method} {path}");
+        }
     }
 }

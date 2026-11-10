@@ -214,6 +214,8 @@ public sealed class ArrepentimientoRefundTrackerTests
         await sut.SweepAsync();
         Assert.True(charge.RefundPending);
         Assert.Equal(SubscriptionChargeRefundAttemptStatus.Unknown, attempt!.Status);
+        Assert.Equal(0, attempt.FailureCount);
+        Assert.Null(attempt.MpRefundId);
         var key = attempt.IdempotencyKey;
         Assert.Equal(key, fakeMp.RefundIdempotencyKeys[0]);
     }

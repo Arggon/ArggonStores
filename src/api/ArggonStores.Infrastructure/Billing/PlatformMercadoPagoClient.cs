@@ -553,6 +553,19 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 RequestedAmountArs = amountArs,
             };
         }
+
+        // List-refunds API errors fail closed (do not prove a zero prior-refund total).
+        if (existing.IsUnknown)
+        {
+            return new PlatformRefundResult
+            {
+                Outcome = PlatformRefundOutcome.Unknown,
+                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ErrorCode = existing.UnknownErrorCode,
+                RequestedAmountArs = amountArs,
+            };
+        }
+
         var classified = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(chargeAmount, existing.TotalArs);
         if (classified == PlatformRefundOutcome.AlreadyRefunded)
         {
@@ -645,8 +658,46 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             // Idempotent already-refunded / conflict — only Succeeded when total covers the charge.
             if (code is 400 or 409)
             {
-                var afterConflict = await SumExistingRefundsAsync(paymentIdToRefund.Value, token, cancellationToken)
-                    .ConfigureAwait(false);
+                ExistingRefundSum afterConflict;
+                try
+                {
+                    afterConflict = await SumExistingRefundsAsync(paymentIdToRefund.Value, token, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (PlatformMercadoPagoUpstreamException transport)
+                {
+                    // Transport on the after-conflict re-read used to escape RefundPaymentAsync
+                    // (sibling catch of the POST try cannot catch from this catch block).
+                    var timedOut = transport.InnerException is OperationCanceledException;
+                    _logger.LogWarning(
+                        timedOut
+                            ? "Platform MP refund conflict re-read timed out (paymentIdLen={Len})"
+                            : "Platform MP refund conflict re-read transport fault (paymentIdLen={Len})",
+                        providerPaymentId.Trim().Length);
+                    return new PlatformRefundResult
+                    {
+                        Outcome = PlatformRefundOutcome.Unknown,
+                        PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ErrorCode = timedOut ? "mp-timeout" : "mp-transport",
+                        RequestedAmountArs = remaining,
+                    };
+                }
+
+                if (afterConflict.IsUnknown)
+                {
+                    _logger.LogWarning(
+                        "Platform MP refund conflict re-read failed closed (error {ErrorCode}, paymentIdLen={Len})",
+                        afterConflict.UnknownErrorCode,
+                        providerPaymentId.Trim().Length);
+                    return new PlatformRefundResult
+                    {
+                        Outcome = PlatformRefundOutcome.Unknown,
+                        PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ErrorCode = afterConflict.UnknownErrorCode,
+                        RequestedAmountArs = remaining,
+                    };
+                }
+
                 var afterClass = PlatformRefundAmountGuard.ClassifyExistingRefundTotal(
                     chargeAmount, afterConflict.TotalArs);
                 if (afterClass == PlatformRefundOutcome.AlreadyRefunded)
@@ -684,22 +735,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 Outcome = PlatformRefundOutcome.Failed,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ErrorCode = "mp-reject-" + code,
-                RequestedAmountArs = remaining,
-            };
-        }
-        catch (PlatformMercadoPagoUpstreamException ex)
-        {
-            var timedOut = ex.InnerException is OperationCanceledException;
-            _logger.LogWarning(
-                timedOut
-                    ? "Platform MP refund timed out (paymentIdLen={Len})"
-                    : "Platform MP refund transport fault (paymentIdLen={Len})",
-                providerPaymentId.Trim().Length);
-            return new PlatformRefundResult
-            {
-                Outcome = PlatformRefundOutcome.Unknown,
-                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ErrorCode = timedOut ? "mp-timeout" : "mp-transport",
                 RequestedAmountArs = remaining,
             };
         }
@@ -757,7 +792,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return null;
     }
 
-    private readonly record struct ExistingRefundSum(decimal TotalArs, string? LatestRefundId);
+    private readonly record struct ExistingRefundSum(
+        decimal TotalArs,
+        string? LatestRefundId,
+        string? UnknownErrorCode = null)
+    {
+        public bool IsUnknown => UnknownErrorCode is not null;
+
+        public static ExistingRefundSum Unknown(string errorCode) =>
+            new(TotalArs: 0m, LatestRefundId: null, UnknownErrorCode: errorCode);
+    }
 
     private async Task<ExistingRefundSum> SumExistingRefundsAsync(
         long paymentId,
@@ -786,9 +830,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
             return any ? new ExistingRefundSum(total, latestId) : default;
         }
-        catch (MercadoPagoApiException)
+        catch (MercadoPagoApiException ex)
         {
-            return default;
+            // Fail closed: a list-refunds API error does not prove a zero prior-refund total.
+            // Any status that does not prove "no refunds" must not proceed to a refund POST.
+            var errorCode = ListRefundsUnknownErrorCode(ex);
+            _logger.LogWarning(
+                "Platform MP list-refunds failed closed (status {StatusCode}, paymentIdLen={Len})",
+                StatusOf(ex),
+                paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+            return ExistingRefundSum.Unknown(errorCode);
         }
         catch (Exception ex)
         {
@@ -847,6 +898,16 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         if (!string.IsNullOrWhiteSpace(resource.InitPoint))
             return resource.InitPoint;
         return resource.SandboxInitPoint;
+    }
+
+    private static string ListRefundsUnknownErrorCode(MercadoPagoApiException ex)
+    {
+        if (IsRateLimited(ex))
+            return "mp-rate-limited";
+        if (IsServerError(ex))
+            return "mp-server-error";
+        var status = StatusOf(ex);
+        return status is int code ? "mp-list-refunds-" + code : "mp-list-refunds-error";
     }
 
     private static bool IsRateLimited(MercadoPagoApiException ex) => StatusOf(ex) == 429;
