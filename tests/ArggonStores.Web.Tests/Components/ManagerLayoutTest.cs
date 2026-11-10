@@ -92,6 +92,7 @@ public class ManagerLayoutTest : BunitContext
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
         access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
         access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        access.Setup(a => a.RefreshAfterAccessDeniedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return access;
     }
 
