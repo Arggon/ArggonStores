@@ -212,8 +212,11 @@ RUN_COMMIT=""
 if [ "$API_ROLLOUT" = 1 ]; then
   RUN_COMMIT="${BUILD_SOURCEVERSION:-$(git rev-parse HEAD 2>/dev/null || true)}"
   [[ "$RUN_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "##vso[task.logissue type=error]Could not read this run's commit (BUILD_SOURCEVERSION / git HEAD); a labeled or cutover run needs it. Nothing changed." >&2; exit 1; }
+  # Architect H4 / Security N2: fail closed when the checkout HEAD can't be read (not a git
+  # checkout, git missing or failing): a labeled or cutover run must prove what it builds.
   checkout_head="$(git rev-parse HEAD 2>/dev/null || true)"
-  [ -z "$checkout_head" ] || [ "$checkout_head" = "$RUN_COMMIT" ] || { echo "##vso[task.logissue type=error]The checkout ($checkout_head) is not BUILD_SOURCEVERSION ($RUN_COMMIT). Nothing changed." >&2; exit 1; }
+  [[ "$checkout_head" =~ ^[0-9a-f]{40}$ ]] || { echo "##vso[task.logissue type=error]Could not read the checkout's HEAD commit (git rev-parse HEAD failed or returned nothing); a labeled or cutover run needs it to match BUILD_SOURCEVERSION ($RUN_COMMIT). Nothing changed." >&2; exit 1; }
+  [ "$checkout_head" = "$RUN_COMMIT" ] || { echo "##vso[task.logissue type=error]The checkout ($checkout_head) is not BUILD_SOURCEVERSION ($RUN_COMMIT). Nothing changed." >&2; exit 1; }
 fi
 if [ "$API_ROLLOUT" = 1 ]; then
   echo "Previous revision after a shift: $([ "$API_SECURITY" = 1 ] && echo 'deactivated right after the public-host smokes (security fix)' || echo "deactivated after a ${API_BAKE_MIN}-minute bake window")"
@@ -557,7 +560,7 @@ if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
   echo "== Rollout: label smokes passed; HOLDING at 0% ($API_NEW_REVISION at 0% behind label rel, $API_PREV_REVISION keeps 100%)"
   echo "Label smokes PASSED for $API_NEW_REVISION on https://$SMOKE_HOST (this line is printed only after all of them passed)."
   echo "Held revision $API_NEW_REVISION records release commit $RUN_COMMIT (env ARGGON_RELEASE_COMMIT)."
-  echo "Cutover (separate go/no-go #2, not done by this run): queue a manual master run of THIS commit $RUN_COMMIT with apiRevisionRollout=cutover (apiTrafficShift=false; apiPrevBakeMinutes=$API_BAKE_MIN, apiSecurityFix=$([ "$API_SECURITY" = 1 ] && echo true || echo false)). It refuses unless the held revision was deployed from that commit, re-smokes $API_NEW_REVISION on label rel, shifts by name ($API_PREV_REVISION -> 0%), checks the public hosts, then publishes the SPA built in that run. No workstation cutover."
+  echo "Cutover (separate go/no-go #2, not done by this run): queue a manual master run of THIS commit $RUN_COMMIT with apiRevisionRollout=cutover (apiTrafficShift=false; apiPrevBakeMinutes=$API_BAKE_MIN, apiSecurityFix=$([ "$API_SECURITY" = 1 ] && echo true || echo false)). It refuses unless the held revision was deployed from that commit, re-smokes $API_NEW_REVISION on label rel, shifts by name ($API_PREV_REVISION -> 0%), checks the public hosts, then publishes the SPA built in that run. Pin the commit when queuing (Run pipeline > Commit, or the Runs API resources.repositories.self.version; runbook \"Queuing at the held commit\"); if master moved and the pin is not honoured, the cutover refuses with nothing changed. No workstation cutover."
   echo "Abort the hold instead (no cutover): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh abort $API_NEW_REVISION $API_PREV_REVISION"
 fi
 ROLLOUT_INCOMPLETE=""

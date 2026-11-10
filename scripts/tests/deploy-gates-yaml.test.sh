@@ -62,6 +62,16 @@ sx="$(grep -n 'api-revision-rollout.sh shift' "$DP" | grep -v '^[0-9]*: *#' | he
 [ ! -e "$ROOT/scripts/deploy/api-cutover.sh" ] && ! grep -rq 'api-cutover.sh' "$ROOT/scripts/deploy" && ok "no workstation cutover script (api-cutover.sh removed)" || ko "workstation cutover path still present"
 grep -qE -- '--deployment-token' "$PS" "$DP" && ko "SWA token must not be passed on a command line" || ok "SWA token never on a command line (--deployment-token absent)"
 grep -q 'SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy' "$PS" && ok "SWA token reaches swa through its environment" || ko "SWA token env"
+# Security N3: the SWA token is registered as an ADO secret right after it is fetched, and is never
+# echoed or printed anywhere else (the setsecret logging command is consumed by the agent).
+tf="$(grep -n '^token="\$(az staticwebapp secrets list' "$PS" | cut -d: -f1)"
+ts="$(grep -n "task.setsecret\]%s" "$PS" | cut -d: -f1)"
+sw="$(grep -n 'swa deploy' "$PS" | head -1 | cut -d: -f1)"
+[ -n "$tf" ] && [ -n "$ts" ] && [ "$ts" -gt "$tf" ] && [ "$ts" -le "$((tf+6))" ] && [ "$ts" -lt "$sw" ] && sed -n "${ts}p" "$PS" | grep -q 'if \[ "${TF_BUILD:-}" = True \]; then printf' \
+  && ok "SWA token registered with task.setsecret right after it is fetched (TF_BUILD only)" || ko "SWA token setsecret"
+grep -vE '^[[:space:]]*#' "$PS" | grep -E '\$\{?token' | grep -vE '^token="\$\(az staticwebapp secrets list|^\[ -n "\$token" \] \|\||task\.setsecret\]%s.*"\$token"|^SWA_CLI_DEPLOYMENT_TOKEN="\$token" swa deploy' | grep -q . \
+  && ko "publish-spa.sh uses the SWA token outside fetch / check / setsecret / swa env" || ok "SWA token never echoed, printed or passed anywhere else"
+grep -qE '^[^#]*set -[a-wyz]*x' "$PS" "$DP" && ko "set -x would trace the SWA token" || ok "no set -x in publish-spa.sh / deploy-prod.sh"
 # Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
 for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
   IFS=: read -r pn pt pd <<<"$n"

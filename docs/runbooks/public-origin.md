@@ -412,12 +412,23 @@ or as the first Day C observations, and fix the code before any cutover if eithe
    must show only `<new>`. **Fallback** if Azure refuses: remove the old revision's traffic entry
    first, then deactivate it. `ingress traffic set` only changes weights of listed entries, so
    rewrite the traffic list from the **full current ingress object** (a partial ingress PATCH
-   could drop `customDomains`, #1268): save `az containerapp show ... --query
-   properties.configuration.ingress -o json`, keep every field and set `traffic` to the entries
-   without `<prev>`, PATCH it back (exact commands and checks: dev rehearsal plan, step F), confirm
-   `traffic show` and `hostname list`, then
-   `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`. Run the
-   fallback on dev first; on prod it needs Gonzalo's OK like any manual ingress change.
+   could drop `customDomains`, #1268). Exact commands and checks: the dev rehearsal plan, **step 7**
+   (same commands with `RG=ArggonStoresProd`). The rules (Architect H3):
+   - GET and PATCH the app with `az rest` at the **same, explicitly pinned api-version**
+     (`2024-03-01`), never `az containerapp show` for the GET: a different API shape could drop or
+     reject fields.
+   - Before the PATCH, assert from that GET that the entry being removed names `<prev>`, has
+     weight 0 and **no label**, and that the remaining weights sum to 100. Stop otherwise.
+   - The PATCH body is `properties.configuration.ingress` from the same GET with only that one
+     traffic entry filtered out. Wait for `provisioningState` `Succeeded`.
+   - Prove nothing else changed (before vs after, each with the same GET): all of
+     `properties.configuration` except `ingress.traffic` (secrets by name only, registries,
+     dapr, `customDomains`), `properties.template`, `latestRevisionName`, the active-revision list
+     (no new revision), and `az containerapp hostname list` with its bindings. The traffic list
+     must equal the old one minus `<prev>`. Stop if any diff is non-empty.
+   - Only then `az containerapp revision deactivate -g ArggonStoresProd -n api --revision <prev>`.
+
+   Run the fallback on dev first; on prod it needs Gonzalo's OK like any manual ingress change.
 
 `DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic, labels
 or revisions. Ingress is never disabled (that would drop `customDomains`).
@@ -442,8 +453,8 @@ or revisions. Ingress is never disabled (that would drop `customDomains`).
 4. **Go/no-go #2** (FLAGS-OFF re-read on `api` and the `rel` revision, check-app-role vs the B-0
    baseline) and Gonzalo's OK.
 5. **Cutover run (Security S7):** queue a manual run of the pipeline on `master` **at the held
-   commit** (Run pipeline > branch `master`; if master moved since the hold, pick that commit) with
-   `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
+   commit** `<held sha>` (the `Held revision <new> records release commit <sha>` line of the hold
+   run) with `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
    `apiSecurityFix`. It needs the same checks 13/14/15 and `production` approval as any deploy.
    Nothing pending is expected: if the release's expected pending list is set (`EXPECTED_PENDING`
    in the group or `release/expected-pending.txt`), the read-only pending-list gate fails closed
@@ -460,6 +471,34 @@ or revisions. Ingress is never disabled (that would drop `customDomains`).
      argv); then the bake window and retire `<prev>`.
 
    There is no workstation cutover: the hold prints only these pipeline instructions.
+
+   **Queuing at the held commit (Architect H5).** Checked read-only on 2026-11-10 (no run
+   queued): pipeline definition 1 (`Arggon.ArggonStores`, `azure-pipelines.yml`) is backed by the
+   GitHub repo `Arggon/ArggonStores` through a GitHub service connection, default branch
+   `refs/heads/master`. Every deploy-stage checkout is `fetchDepth: 1`. Azure DevOps documents a
+   commit pin for manual runs: the Runs API `resources.repositories.self.version`, `az pipelines
+   run --commit-id`, and the optional **Commit** field under Branch/tag in the Run pipeline pane.
+   The agent's GitHub provider fetches a pinned commit by SHA (`git fetch origin +<sha>`), so a
+   shallow checkout of a commit that is no longer master's tip works. The YAML (and so the
+   `cutover` value) is read at that commit. This is confirmed from the docs and the agent source,
+   **not by a real pinned run** of this pipeline, so:
+   - **UI:** Pipelines > `Arggon.ArggonStores` > Run pipeline > Branch/tag `master` > **Commit**
+     `<held sha>` (full 40 characters) > set the four parameters > Run. If the pane shows no
+     Commit field, use the API, or run the cutover before master moves.
+   - **API** (Gonzalo's own credentials, never a printed token): `POST
+     https://dev.azure.com/ArggonStores/c860ae91-1952-4d9b-86b0-18e4457b370a/_apis/pipelines/1/runs?api-version=7.1`
+     with body
+     `{"resources":{"repositories":{"self":{"refName":"refs/heads/master","version":"<held sha>"}}},"templateParameters":{"apiRevisionRollout":"cutover","apiTrafficShift":"false","apiPrevBakeMinutes":"10","apiSecurityFix":"false"}}`
+     (use the hold's bake and security-fix values). CLI equivalent: `az pipelines run --id 1
+     --branch master --commit-id <held sha> --parameters apiRevisionRollout=cutover
+     apiTrafficShift=false apiPrevBakeMinutes=10 apiSecurityFix=false`.
+   - **Before approving `production`**, check the run summary: its commit must be `<held sha>`
+     (`Build.SourceVersion`). If it isn't, reject the approval.
+   - **Fail-closed either way:** if the pin is not honoured, or master moved and the run took
+     master's HEAD, then `BUILD_SOURCEVERSION` is not the held commit. The cutover then refuses
+     before any change ("Cutover refused, nothing changed", harness case `cutover run (S7):
+     held revision from another commit`). If pinning turns out not to work, run the cutover
+     **before master moves**: no merges to master between the hold and the cutover.
 6. Check the second required Azure behaviour (only `<new>` active after the retire).
 
 **Rollback after the shift** (while `<prev>` is still active, i.e. during the bake window):

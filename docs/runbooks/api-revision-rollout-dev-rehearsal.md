@@ -122,18 +122,54 @@ and the code must remove the entry before it deactivates (follow-up before Day C
 
 ## 7. Fallback: remove the traffic entry, then deactivate (only if step 6 failed)
 
+Architect H3 rules: GET and PATCH with `az rest` at the **same pinned api-version**, assert the
+entry before touching it, and prove that nothing but that one traffic entry changed.
 ```bash
+PREV=api--r1
+API=2024-03-01                                   # pinned; the GET and the PATCH both use it
 ID=$(az containerapp show -g "$RG" -n api --query id -o tsv)
-az containerapp show -g "$RG" -n api --query properties.configuration.ingress -o json > ingress.json
-jq '{properties:{configuration:{ingress:(.traffic |= map(select(.revisionName != "api--r1")))}}}' ingress.json > patch.json
-az rest --method patch --url "https://management.azure.com${ID}?api-version=2024-03-01" --body @patch.json -o none
-az containerapp show -g "$RG" -n api --query properties.configuration.ingress -o json > ingress.after.json
-diff <(jq 'del(.traffic)' ingress.json) <(jq 'del(.traffic)' ingress.after.json) && echo "ingress unchanged except traffic"
-az containerapp revision deactivate -g "$RG" -n api --revision api--r1 -o none && echo deactivated
+URL="https://management.azure.com${ID}?api-version=${API}"
+snap() { # $1 = prefix: the app at $API, the active revisions, the hostname bindings
+  az rest --method get --url "$URL" -o json > "$1.app.json"
+  az containerapp revision list -g "$RG" -n api --query "sort([?properties.active].name)" -o json > "$1.active.json"
+  az containerapp hostname list -g "$RG" -n api -o json | jq -S 'sort_by(.name)' > "$1.hosts.json"
+}
+rest_of() { jq -S '{configuration: (.properties.configuration | del(.ingress.traffic)), template: .properties.template, latestRevisionName: .properties.latestRevisionName}' "$1"; }
+snap before
+
+# Assert before the PATCH: exactly one entry names $PREV, at weight 0 with no label; the rest sum to 100.
+jq -e --arg p "$PREV" '.properties.configuration.ingress.traffic as $t
+  | ([$t[] | select(.revisionName == $p)] | length == 1)
+  and ([$t[] | select(.revisionName == $p)][0] | .weight == 0 and ((.label // "") == ""))
+  and (([$t[] | select(.revisionName != $p) | .weight] | add) == 100)' before.app.json \
+  && echo "assert ok" || echo "STOP: entry/weights not as expected; do not run the PATCH"
 ```
-Expected: `ingress unchanged except traffic` (on prod this proves `customDomains` would survive),
-the traffic list no longer names `api--r1`, and `deactivated`. **Stop** if the diff shows any other
-change: the prod fallback then needs a different method, decided with the Architect.
+Continue **only if** that printed `assert ok`:
+```bash
+# PATCH: the ingress object from the SAME GET with only that entry filtered out.
+jq --arg p "$PREV" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' before.app.json > patch.json
+az rest --method patch --url "$URL" --body @patch.json -o none
+until [ "$(az rest --method get --url "$URL" --query properties.provisioningState -o tsv)" = Succeeded ]; do sleep 5; done
+snap after
+
+# Prove nothing else changed.
+diff <(rest_of before.app.json) <(rest_of after.app.json) && echo "configuration (minus traffic), template, latestRevisionName unchanged"
+diff before.active.json after.active.json && echo "active revisions unchanged (no new revision)"
+diff before.hosts.json after.hosts.json && echo "hostname bindings unchanged"
+diff <(jq -S --arg p "$PREV" '.properties.configuration.ingress.traffic | map(select(.revisionName != $p))' before.app.json) \
+     <(jq -S '.properties.configuration.ingress.traffic' after.app.json) && echo "traffic = before minus $PREV"
+
+az containerapp revision deactivate -g "$RG" -n api --revision "$PREV" -o none && echo deactivated
+```
+Expected output, in order:
+- `assert ok`;
+- the four "unchanged" / "traffic = before minus api--r1" lines;
+- `deactivated`.
+
+On prod, this proves that `customDomains`, secrets (by name), registries, the template and the
+bindings survive. **Stop** (do not deactivate) if the assert fails or any diff prints a line. The
+prod fallback then needs a different method, decided with the Architect. On prod the same block
+runs with `RG=ArggonStoresProd` and `PREV=<prev>`, and only with Gonzalo's OK.
 
 ## 8. `abort` on a new hold: proves (a) on the latest revision
 
@@ -155,7 +191,7 @@ abort step then needs the fallback order (remove the label and the entry first).
 ```bash
 az group delete -n "$RG" --yes
 az group exists -n "$RG"        # Expected: false (deletion takes a few minutes; re-check)
-rm -f app.yaml app-r3.yaml ingress.json ingress.after.json patch.json
+rm -f app.yaml app-r3.yaml before.*.json after.*.json patch.json
 ```
 
 ## Cost

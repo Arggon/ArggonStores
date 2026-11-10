@@ -154,8 +154,9 @@ case "$cmd" in
     # Security S2: older revisions stay publicly reachable while active. Keep only $new and $prev.
     incomplete=0
     if active="$(active_revisions)"; then
-      # Security S9: one name per line, quoted, never word-split or globbed.
-      while IFS= read -r r; do
+      # Security S9: one name per line, quoted, never word-split or globbed. Security N1: the list is
+      # read on fd 3, so an az call in the loop that reads stdin can't swallow the remaining names.
+      while IFS= read -r r <&3; do
         [ -n "$r" ] || continue
         [ "$r" = "$new" ] || [ "$r" = "$prev" ] && continue
         rev_ok "$r" || { warn "Skipping an active revision with an unexpected name shape; check 'az containerapp revision list -g $RG -n $APP'."; incomplete=1; continue; }
@@ -166,7 +167,7 @@ case "$cmd" in
         else
           warn "Could not deactivate older revision $r; run: az containerapp revision deactivate -g $RG -n $APP --revision $r"; incomplete=1
         fi
-      done <<<"$active"
+      done 3<<<"$active"
     else
       warn "Could not list active revisions after the shift; deactivate every revision other than $new and $prev by hand."; incomplete=1
     fi
