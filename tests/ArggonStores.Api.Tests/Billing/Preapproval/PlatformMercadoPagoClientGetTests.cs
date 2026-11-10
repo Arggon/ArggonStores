@@ -170,7 +170,6 @@ public class PlatformMercadoPagoClientGetTests
             () => sut.GetPreapprovalAsync(PreapprovalId, cts.Token));
 
         Assert.Equal(cts.Token, ex.CancellationToken);
-        Assert.IsType<TaskCanceledException>(ex.InnerException);
     }
 
     [Fact]

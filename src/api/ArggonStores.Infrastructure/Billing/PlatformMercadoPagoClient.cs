@@ -175,7 +175,7 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (Exception ex)
             {
-                if (!TryMapGetTransport(ex, cancellationToken, out var fault))
+                if (!TryMapTransport(ex, cancellationToken, out var fault))
                     throw;
                 _logger.LogWarning(
                     "Platform MP preapproval GET transport or timeout failure (idLen={IdLen})",
@@ -729,51 +729,74 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     private static PlatformMercadoPagoUpstreamException ToServerError(MercadoPagoApiException ex) =>
         new("MercadoPago returned a server error.", StatusOf(ex), rateLimited: false);
 
-    private static PlatformMercadoPagoUpstreamException ToGetTransportFault(Exception ex) =>
+    /// <summary>
+    /// Transport / HttpClient timeout → upstream so callers retry. Caller cancellation
+    /// must not be wrapped.
+    /// </summary>
+    private static PlatformMercadoPagoUpstreamException ToTransportFault(Exception ex) =>
         new("Mercado Pago transport or timeout failure.", statusCode: null, rateLimited: false, inner: ex);
 
     /// <summary>
-    /// Maps SDK-wrapped (and raw) HTTP-layer exceptions on GET to a retryable
-    /// transport/timeout <see cref="PlatformMercadoPagoUpstreamException"/>, or
-    /// propagates a caller cancel. mercadopago-sdk 2.11.0
-    /// <c>MercadoPagoClient.SendAsync</c> wraps every HTTP-layer exception as
-    /// <see cref="MercadoPagoException"/> whose <see cref="Exception.InnerException"/>
+    /// Maps SDK-wrapped (and raw) HTTP-layer exceptions to a retryable transport/timeout
+    /// <see cref="PlatformMercadoPagoUpstreamException"/>, or propagates a caller cancel.
+    /// mercadopago-sdk 2.11.0 <c>MercadoPagoClient.SendAsync</c> wraps every HTTP-layer
+    /// exception as <see cref="MercadoPagoException"/> whose <see cref="Exception.InnerException"/>
     /// is the <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
-    /// Raw exceptions are accepted as belt-and-braces. Any other inner exception
-    /// is not mapped (the caller rethrows the original unchanged).
-    /// Kept as a small private helper so a shared mapper can absorb it later.
+    /// Raw exceptions are accepted as belt-and-braces. Any other inner exception is not mapped
+    /// (the caller rethrows the original unchanged).
     /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when <paramref name="fault"/> should be thrown as a
+    /// retryable upstream transport/timeout fault.
+    /// </returns>
     /// <exception cref="OperationCanceledException">
-    /// The caller cancelled <paramref name="cancellationToken"/>. Never wrap this
-    /// as a transport fault. The thrown exception keeps the inner exception and
-    /// the caller token.
+    /// The caller cancelled <paramref name="cancellationToken"/>. Never wrap this as a transport fault.
     /// </exception>
-    private static bool TryMapGetTransport(
+    internal static bool TryMapTransport(
         Exception ex,
         CancellationToken cancellationToken,
         out PlatformMercadoPagoUpstreamException? fault)
     {
         fault = null;
-        if (ex is MercadoPagoApiException)
-            return false;
-
         var inner = ex is MercadoPagoException { InnerException: { } wrapped } ? wrapped : ex;
 
         if (inner is HttpRequestException http)
         {
-            fault = ToGetTransportFault(http);
+            fault = ToTransportFault(http);
             return true;
         }
 
         if (inner is OperationCanceledException oce)
         {
-            if (cancellationToken.IsCancellationRequested)
-                throw new OperationCanceledException(oce.Message, oce, cancellationToken);
+            if (IsHttpClientTimeout(oce, cancellationToken))
+            {
+                fault = ToTransportFault(oce);
+                return true;
+            }
 
-            fault = ToGetTransportFault(oce);
-            return true;
+            throw new OperationCanceledException(cancellationToken);
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// HttpClient / SDK timeout arrives as <see cref="OperationCanceledException"/>
+    /// (typically <see cref="TaskCanceledException"/>) that is not a cancel of
+    /// <paramref name="cancellationToken"/>. Uses <paramref name="ex"/> so a TCE
+    /// tied to the caller's token is never classified as a timeout.
+    /// </summary>
+    private static bool IsHttpClientTimeout(OperationCanceledException ex, CancellationToken cancellationToken)
+    {
+        // Caller cancel always wins — a shutdown must not be recorded as exhausted.
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+
+        // Use ex: a cooperative cancel of the same caller token is not a timeout,
+        // even if the token has not yet flipped (defensive). Default-token or
+        // HttpClient-timeout-CTS exceptions are timeouts.
+        var tiedToCaller = cancellationToken.CanBeCanceled
+            && ex.CancellationToken == cancellationToken;
+        return !tiedToCaller;
     }
 }
