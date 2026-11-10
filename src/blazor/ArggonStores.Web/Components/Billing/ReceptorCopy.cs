@@ -13,7 +13,7 @@ public static class ReceptorCopy
     public const string Loading = "Cargando tus datos de facturación…";                                           // R-02
     public const string LoadError = "No pudimos cargar tus datos de facturación. Probá de nuevo.";                // R-03
     public const string Retry = "Reintentar";                                                                     // R-03b / R-34b
-    public const string Empty = "Para emitirte la factura de tu suscripción necesitamos tu condición frente al IVA y tu CUIT o DNI. Completalos antes de tu primer cobro."; // R-04
+    public const string Empty = "Para emitirte la factura de tu suscripción necesitamos tu condición frente al IVA y tu CUIT o DNI. Completalos antes de tu próximo cobro."; // R-04
     public const string Prefilled = "Tomamos estos datos de los datos fiscales de tu tienda. Revisalos y tocá Guardar para usarlos en tu factura."; // R-05
     public const string Saving = "Guardando tus datos de facturación…";                                           // R-06
     public const string Saved = "Guardamos tus datos de facturación.";                                            // R-07

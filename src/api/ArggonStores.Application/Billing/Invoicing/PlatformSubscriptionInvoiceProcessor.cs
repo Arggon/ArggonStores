@@ -239,7 +239,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         // C1/C2/C3: ART business date, official window, and AFIP error 10016 (max with last
         // authorized date for this PtoVta/CbteTipo from our invoices). Park with no ARCA call
         // when the resolved date is outside the window.
-        var lastAuthorizedDate = await _store.GetLastAuthorizedCbteFchAsync(ptoVta, cbteTipo, cancellationToken);
+        var lastAuthorizedDate = await _store.GetLastAuthorizedCbteFchAsync(
+            issuer.Id, issuer.Environment.ToString(), ptoVta, cbteTipo, cancellationToken);
         var resolved = PlatformCbteFchWindow.ResolveIssueDate(claim.CreatedAtUtc, lastAuthorizedDate, now);
         if (resolved is not { } cbteFch)
         {

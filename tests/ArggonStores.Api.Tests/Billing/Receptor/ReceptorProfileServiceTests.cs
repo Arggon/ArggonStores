@@ -372,7 +372,7 @@ public class ReceptorProfileServiceTests
         Assert.Null(repo.Hooks[inside].Code);
         Assert.Equal("NeedsReceptor", repo.Hooks[outside].Status);
         Assert.Equal(ReceptorProfileService.ManualReviewErrorCode, repo.Hooks[outside].Code);
-        Assert.True(ok.Profile.HasPendingReceptorFailure); // outside hook is still parked
+        Assert.False(ok.Profile.HasPendingReceptorFailure); // Designer N1: out-of-window is not fail-closed
 
         // The worker finds the profile incomplete again and parks NeedsReceptor: a later save
         // must promote the in-window hook again (not a one-shot).
@@ -384,7 +384,7 @@ public class ReceptorProfileServiceTests
         Assert.IsType<ReceptorSaveResult.Ok>(await service.SaveAsync(StoreId, Dni(version: 1)));
         Assert.Equal("Pending", repo.Hooks[inside].Status);
         Assert.Equal(2, repo.RequeueCalls);
-        Assert.Equal(2, repo.ManualReviewCalls); // outside hook is flagged again (still NeedsReceptor)
+        Assert.Equal(1, repo.ManualReviewCalls); // L2: already flagged out-of-window hook is not re-flagged
     }
 
     [Fact]
@@ -531,7 +531,10 @@ public class ReceptorProfileServiceTests
         }
 
         public Task<bool> HasPendingReceptorFailureAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Hooks.Values.Any(h => h.StoreId == storeId && h.Status == "NeedsReceptor"));
+            Task.FromResult(Hooks.Values.Any(h =>
+                h.StoreId == storeId
+                && h.Status == "NeedsReceptor"
+                && h.Code == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing));
 
         public Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(Guid storeId, CancellationToken cancellationToken = default)
         {
@@ -559,7 +562,8 @@ public class ReceptorProfileServiceTests
         {
             if (!Hooks.TryGetValue(hookId, out var hook)
                 || hook.StoreId != storeId
-                || hook.Status != "NeedsReceptor")
+                || hook.Status != "NeedsReceptor"
+                || hook.Code == manualReviewCode)
                 return Task.FromResult(false);
             ManualReviewCalls++;
             Hooks[hookId] = hook with { Code = manualReviewCode, RequeuedAt = utcNow };

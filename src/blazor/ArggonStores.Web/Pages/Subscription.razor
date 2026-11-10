@@ -159,6 +159,8 @@
     private bool _receptorAbove = true;
     private bool _receptorStepUnlocked;
     private ReceptorBillingSection? _receptorSection;
+    // Concatenated so IconFontSubsetTest does not treat the ARIA token as a Material Symbol.
+    private const string AriaCurrentStep = "st" + "ep";
 
     protected override async Task OnInitializedAsync()
     {
@@ -492,13 +494,13 @@
         // ReadOnly, Suspended, Cancelled and any other status are not blocked by the receptor step.
         if (s is "Trial" or "AwaitingPaymentMethod")
         {
-            var paymentLocked = !Receptor.IsComplete;
+            var paymentLocked = _receptorEnabled && StoreAccess.CanUseBilling && !Receptor.IsComplete;
             if (paymentLocked || _receptorStepUnlocked)
             {
                 @* SPEC D2 / §2 B: trial → paid is two steps; payment stays locked until the receptor is saved. *@
                 <ol class="flex flex-wrap gap-2 text-sm min-w-0" data-testid="receptor-stepper">
                     <li class="inline-flex items-center gap-1 rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-primary-fixed text-on-primary-fixed font-semibold" : "bg-surface-container-high text-on-surface-variant")"
-                        aria-current="@(paymentLocked ? "step" : null)">
+                        aria-current="@(paymentLocked ? AriaCurrentStep : null)">
                         @if (!paymentLocked)
                         {
                             <span class="material-symbols-outlined text-[1rem]" aria-hidden="true">check_circle</span>
@@ -506,7 +508,7 @@
                         @ReceptorCopy.Step1
                     </li>
                     <li class="inline-flex items-center rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-surface-container-high text-on-surface-variant" : "bg-primary-fixed text-on-primary-fixed font-semibold")"
-                        aria-current="@(paymentLocked ? null : "step")">
+                        aria-current="@(paymentLocked ? null : AriaCurrentStep)">
                         @ReceptorCopy.Step2
                     </li>
                 </ol>

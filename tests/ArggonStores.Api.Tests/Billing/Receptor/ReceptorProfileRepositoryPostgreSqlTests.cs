@@ -72,6 +72,55 @@ public class ReceptorProfileRepositoryPostgreSqlTests
     }
 
     [Fact]
+    public async Task TryPromote_ConcurrentCalls_ExactlyOneSucceeds()
+    {
+        var hookId = await SeedNeedsReceptorAsync("pay-cas-race", Now);
+        await using var db1 = _fixture.CreateContext();
+        await using var db2 = _fixture.CreateContext();
+        var repo1 = new ReceptorProfileRepository(db1);
+        var repo2 = new ReceptorProfileRepository(db2);
+
+        var results = await Task.WhenAll(
+            repo1.TryPromoteAsync(StoreId, hookId, Now),
+            repo2.TryPromoteAsync(StoreId, hookId, Now));
+
+        Assert.Equal(1, results.Count(ok => ok));
+        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, await StatusOfAsync(hookId));
+    }
+
+    [Fact]
+    public async Task TryFlagManualReview_RepeatSave_DoesNotReFlagOrBumpTimestamps()
+    {
+        var hookId = await SeedNeedsReceptorAsync("pay-cas-flag-once", Now);
+        await using var db = _fixture.CreateContext();
+        var repo = new ReceptorProfileRepository(db);
+
+        Assert.True(await repo.TryFlagManualReviewAsync(
+            StoreId, hookId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now));
+        var first = await LoadHookAsync(hookId);
+        Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, first.LastErrorCode);
+        Assert.Equal(Now, first.ReceptorRequeuedAt);
+        Assert.Equal(Now, first.UpdatedAt);
+
+        Assert.False(await repo.TryFlagManualReviewAsync(
+            StoreId, hookId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now.AddMinutes(5)));
+        var second = await LoadHookAsync(hookId);
+        Assert.Equal(first.LastErrorCode, second.LastErrorCode);
+        Assert.Equal(first.ReceptorRequeuedAt, second.ReceptorRequeuedAt);
+        Assert.Equal(first.UpdatedAt, second.UpdatedAt);
+        Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, second.Status);
+    }
+
+    [Fact]
+    public async Task HasPending_IgnoresOutOfWindowNeedsReceptorHooks()
+    {
+        await SeedNeedsReceptorAsync("pay-cas-window", Now, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow);
+        await using var db = _fixture.CreateContext();
+        var repo = new ReceptorProfileRepository(db);
+        Assert.False(await repo.HasPendingReceptorFailureAsync(StoreId));
+    }
+
+    [Fact]
     public async Task HasPendingAndList_FilterByStoreId_AndIgnoreFailed()
     {
         var ours = await SeedNeedsReceptorAsync("pay-cas-ours", Now);
@@ -91,15 +140,26 @@ public class ReceptorProfileRepositoryPostgreSqlTests
         }
     }
 
-    private async Task<Guid> SeedNeedsReceptorAsync(string paymentId, DateTime createdAtUtc)
+    private async Task<Guid> SeedNeedsReceptorAsync(
+        string paymentId, DateTime createdAtUtc, string? lastErrorCode = "RECEIVER_CUIT_MISSING")
     {
         await using var db = _fixture.CreateContext();
         var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == StoreId).Select(s => s.Id).SingleAsync();
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscriptionId, paymentId, 19999m, createdAtUtc);
-        hook.MarkNeedsReceptor("RECEIVER_CUIT_MISSING", createdAtUtc);
+        hook.MarkNeedsReceptor(lastErrorCode ?? "RECEIVER_CUIT_MISSING", createdAtUtc);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
         return hook.Id;
+    }
+
+    private async Task<SubscriptionInvoiceHook> LoadHookAsync(Guid hookId)
+    {
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var db = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(StoreId, "test-cas-load"))
+        {
+            return await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
+        }
     }
 
     private async Task<Guid> SeedFailedAsync(string paymentId, DateTime createdAtUtc)

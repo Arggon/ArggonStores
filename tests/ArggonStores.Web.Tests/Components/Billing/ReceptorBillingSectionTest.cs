@@ -130,7 +130,8 @@ public class ReceptorBillingSectionTest : BunitContext
         Assert.Equal("DNI", DocLabel(cut));
         Assert.Equal(ReceptorCopy.DocTypeSwitched("DNI"), cut.Find("[data-testid=receptor-doc-type-announce]").TextContent.Trim());
         Assert.Empty(cut.FindAll("[data-testid=receptor-billing] select"));
-        Assert.Equal("polite", cut.Find("[data-testid=receptor-doc-type]").GetAttribute("aria-live"));
+        Assert.Null(cut.Find("[data-testid=receptor-doc-type]").GetAttribute("aria-live"));
+        Assert.Equal("polite", cut.Find("[data-testid=receptor-doc-type-announce]").GetAttribute("aria-live"));
     }
 
     [Fact]

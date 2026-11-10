@@ -84,6 +84,39 @@ public class ReceptorBillingStateTest
         Assert.Equal("20123456786", state.Profile!.DocNro);
     }
 
+    [Fact]
+    public async Task InFlightStoreALoad_SwitchToB_DoesNotApplyStoreAProfile()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new FakeReceptorBillingClient
+        {
+            ProfileGate = gate,
+            Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(StoreProfile("20123456786", "Tienda A")),
+        };
+        var auth = new FakeAuthState();
+        auth.SetSession("store-a", authenticated: true);
+        var state = new ReceptorBillingState(api, auth);
+
+        var loadA = state.EnsureProfileAsync();
+        for (var i = 0; i < 200 && api.ProfileCalls == 0; i++)
+            await Task.Delay(5);
+        Assert.True(api.ProfileCalls >= 1);
+
+        api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(StoreProfile("20333333339", "Tienda B"));
+        api.ProfileGate = null;
+        auth.SetSession("store-b", authenticated: true);
+        Assert.Null(state.Profile);
+
+        var loadB = state.EnsureProfileAsync();
+        gate.SetResult();
+        await loadA;
+        await loadB;
+
+        Assert.NotEqual("20123456786", state.Profile?.DocNro);
+        Assert.Equal("20333333339", state.Profile!.DocNro);
+        Assert.Equal("Tienda B", state.Profile.Name);
+    }
+
     private static ReceptorProfileDto StoreProfile(string docNro, string name)
     {
         var profile = FakeReceptorBillingClient.CompleteProfile();

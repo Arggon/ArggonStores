@@ -90,16 +90,41 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorProfileVersion_NonNegative";""");
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorName_Length";""");
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorProfile_AllOrNone";""");
+
+            // Data L3: the invoice snapshot is written by SQL paths that skip the entity.
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE "PlatformSubscriptionInvoices"
+                    ADD CONSTRAINT "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive"
+                    CHECK ("CondicionIvaReceptorId" IS NULL OR "CondicionIvaReceptorId" > 0) NOT VALID;
+                """);
+            migrationBuilder.Sql(
+                """ALTER TABLE "PlatformSubscriptionInvoices" VALIDATE CONSTRAINT "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive";""");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             // Down drops receptor profiles (CUIT/DNI, name, condition, version) and cannot restore them.
+            // Reviewer N3 / Data L4: refuse when Status=3 hooks or invoice snapshots exist so a
+            // rollback cannot strand NeedsReceptor rows or drop CondicionIvaReceptorId history.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
+            migrationBuilder.Sql(
+                """
+                DO $$
+                BEGIN
+                  IF EXISTS (SELECT 1 FROM public."SubscriptionInvoiceHooks" WHERE "Status" = 3)
+                     OR EXISTS (SELECT 1 FROM public."PlatformSubscriptionInvoices" WHERE "CondicionIvaReceptorId" IS NOT NULL) THEN
+                    RAISE EXCEPTION
+                      '#974 Down refused: NeedsReceptor hooks (Status=3) or PlatformSubscriptionInvoices.CondicionIvaReceptorId snapshots exist; promote or resolve those hooks and clear invoice receptor-condition snapshots first, or keep the migration. See docs/runbooks/migrate-before-deploy.md#974-receptor-profile-and-invoice-snapshot'
+                      USING ERRCODE = '55000';
+                  END IF;
+                END $$;
+                """);
 
             migrationBuilder.Sql(
                 """
+                ALTER TABLE "PlatformSubscriptionInvoices" DROP CONSTRAINT IF EXISTS "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive";
                 ALTER TABLE "Stores" DROP CONSTRAINT IF EXISTS "CK_Stores_ReceptorProfile_AllOrNone";
                 ALTER TABLE "Stores" DROP CONSTRAINT IF EXISTS "CK_Stores_ReceptorName_Length";
                 ALTER TABLE "Stores" DROP CONSTRAINT IF EXISTS "CK_Stores_ReceptorProfileVersion_NonNegative";

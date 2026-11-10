@@ -66,10 +66,13 @@ public interface IPlatformSubscriptionInvoiceStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Latest Authorized <c>CbteFch</c> for the same PtoVta and CbteTipo from our stored platform
-    /// invoices (AFIP error 10016). Cross-tenant: the platform issuer's numbering is shared.
+    /// Latest Authorized <c>CbteFch</c> for the same issuer, environment, PtoVta and CbteTipo from
+    /// our stored platform invoices (AFIP error 10016 ordering is per issuer CUIT + environment).
+    /// Cross-tenant: the platform issuer's numbering is shared across stores.
     /// </summary>
     Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        Guid issuerId,
+        string environment,
         int ptoVta,
         int cbteTipo,
         CancellationToken cancellationToken = default);

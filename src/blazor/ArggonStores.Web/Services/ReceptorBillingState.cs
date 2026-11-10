@@ -14,6 +14,7 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
     private Task? _profileLoad;
     private string? _boundStoreId;
     private bool _boundAuthenticated;
+    private int _generation;
 
     public ReceptorBillingState(IReceptorBillingClient client, IAuthState auth)
     {
@@ -60,26 +61,36 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
         ResetIfAuthScopeChanged();
         if (OptionsLoading)
             return;
+        var gen = _generation;
         OptionsLoading = true;
         Notify();
         try
         {
             var result = await _client.GetOptionsAsync(ct);
+            if (gen != _generation)
+                return;
             OptionsStatus = result.Status;
             Options = result.Value;
         }
         finally
         {
-            OptionsLoading = false;
-            Notify();
+            // A stale generation must not clear the new session's loading flag.
+            if (gen == _generation)
+            {
+                OptionsLoading = false;
+                Notify();
+            }
         }
     }
 
     public async Task<ReceptorSaveOutcome> SaveAsync(UpdateReceptorProfileRequest request, CancellationToken ct = default)
     {
         ResetIfAuthScopeChanged();
+        var gen = _generation;
         var hadFailure = HasPendingFailure || SavedAfterFailure;
         var outcome = await _client.SaveAsync(request, ct);
+        if (gen != _generation)
+            return outcome;
         if (outcome is { Status: ReceptorSaveStatus.Ok, Profile: { } saved })
         {
             Profile = saved;
@@ -117,6 +128,7 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
 
     private void ClearCachedState()
     {
+        _generation++;
         _profileLoad = null;
         ProfileStatus = null;
         Profile = null;
@@ -131,20 +143,26 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
 
     private async Task LoadProfileCoreAsync(CancellationToken ct)
     {
+        var gen = _generation;
         ProfileLoading = true;
         Notify();
         try
         {
             var result = await _client.GetProfileAsync(ct);
+            if (gen != _generation)
+                return;
             ProfileStatus = result.Status;
             Profile = result.Value;
         }
         finally
         {
-            ProfileLoading = false;
-            if (ProfileStatus == ReceptorLoadStatus.Error)
-                _profileLoad = null;
-            Notify();
+            if (gen == _generation)
+            {
+                ProfileLoading = false;
+                if (ProfileStatus == ReceptorLoadStatus.Error)
+                    _profileLoad = null;
+                Notify();
+            }
         }
     }
 

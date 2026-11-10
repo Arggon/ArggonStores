@@ -248,3 +248,16 @@ EF migrations are applied forward only; the deploy never runs `Down` migrations.
   rollout.
 - A destructive schema rollback is a restore from backup (point-in-time restore), needs
   Gonzalo's explicit OK, and loses writes made after the restore point.
+
+## #974 Receptor profile and invoice snapshot
+
+`Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.
+
+Rolling back while those rows exist would strand NeedsReceptor hooks (the previous revision does not understand Status 3) and drop the invoice receptor-condition snapshot used for manual issuance. Receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped when Down is allowed; that PII cannot be restored from this migration.
+
+Before `Down`, either:
+
+1. Promote or resolve every `SubscriptionInvoiceHooks` row with `Status = 3` (re-queue in-window hooks, or finish a manual review so no Status 3 remains), and `UPDATE` `PlatformSubscriptionInvoices` so `CondicionIvaReceptorId` is NULL only after the snapshot is exported and no longer needed, then run `Down`; or
+2. Keep the migration and roll back only the app (see [Rollback](#rollback)): redeploy the previous revision. The columns and Status 3 rows stay in place.
+
+Do not drop Status 3 hooks or invoice snapshots by hand to force a rollback. Gonzalo's explicit OK is required for any destructive loss of those rows.

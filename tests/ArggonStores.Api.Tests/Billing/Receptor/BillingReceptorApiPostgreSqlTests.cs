@@ -17,6 +17,7 @@ using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 
@@ -65,6 +66,58 @@ public class BillingReceptorApiPostgreSqlTests
         using var client = Client(NewFactory(seed: true), CashierId, "Cashier");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/billing/receptor")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ManagerWithoutCanUseBilling_Put_403()
+    {
+        // AC-17: CanUseBilling is the server gate. Injected evaluator (production
+        // presets never set CanUseBilling false).
+        using var client = Client(NewFactory(seed: true, configureTestServices: services =>
+        {
+            services.RemoveAll<IStoreAccessEvaluator>();
+            services.AddSingleton<IStoreAccessEvaluator>(new DenyBillingEvaluator());
+        }));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
+    }
+
+    [Fact]
+    public async Task ManagerOfOtherStore_DoesNotSeeOrMutateThisStoreProfile()
+    {
+        // The receptor route has no store id; JWT StoreId is the tenant. A manager of
+        // store B must not read or overwrite store A's profile.
+        using var clientA = Client(NewFactory(seed: true));
+        Assert.Equal(HttpStatusCode.OK, (await clientA.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
+
+        var storeB = Guid.Parse("974f00b1-0000-4000-8000-00000000000b");
+        var managerB = Guid.Parse("974f00b2-0000-4000-8000-00000000000b");
+        await new TestDataBuilder()
+            .WithStore(storeB, "Receptor Store B", "2 Receptor St", "receptor-974-b")
+            .WithUser(managerB, "receptorMgrB", "Test123!", "Receptor Manager B", UserRole.Manager, storeB)
+            .SaveAsync(_fixture.ConnectionString);
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly, storeB);
+
+        using var clientB = Client(NewFactory(seed: true), managerB, "Manager", storeB);
+        var profileB = await clientB.GetFromJsonAsync<ReceptorProfileDto>("/api/billing/receptor");
+        Assert.False(profileB!.IsComplete);
+        Assert.True(string.IsNullOrEmpty(profileB.DocNro));
+
+        var putB = await clientB.PutAsJsonAsync("/api/billing/receptor", new UpdateReceptorProfileRequest
+        {
+            Condition = ReceptorDocRules.ConsumidorFinal,
+            DocNro = "23.456.789",
+            Name = "Tienda B",
+            Version = 0,
+        });
+        Assert.Equal(HttpStatusCode.OK, putB.StatusCode);
+
+        await using var db = _fixture.CreateContext();
+        var storeA = await db.Stores.AsNoTracking().SingleAsync(s => s.Id == StoreId);
+        Assert.Equal("Ana Pérez", storeA.ReceptorName);
+        Assert.Equal("12345678", storeA.ReceptorDocNro);
+        var loadedB = await db.Stores.AsNoTracking().SingleAsync(s => s.Id == storeB);
+        Assert.Equal("Tienda B", loadedB.ReceptorName);
+        Assert.Equal("23456789", loadedB.ReceptorDocNro);
     }
 
     [Fact]
@@ -169,8 +222,9 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var saved = await put.Content.ReadFromJsonAsync<ReceptorProfileDto>();
         Assert.True(saved!.ReceptorRequeueEnabled);
-        // The outside-window hook stays NeedsReceptor, so fail-closed remains true.
-        Assert.True(saved.HasPendingReceptorFailure);
+        // Designer N1: an OUTSIDE_CBTEFCH_WINDOW hook stays parked, but HasPending
+        // only counts RECEIVER_CUIT_MISSING, so a complete save clears fail-closed.
+        Assert.False(saved.HasPendingReceptorFailure);
 
         var promoted = await LoadHookAsync(inside);
         Assert.Equal(SubscriptionInvoiceHookStatus.Pending, promoted.Status);
@@ -198,7 +252,10 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Null(again.LastErrorCode);
     }
 
-    private WebApplicationFactory<Program> NewFactory(bool seed, bool subscriptionsEnabled = true)
+    private WebApplicationFactory<Program> NewFactory(
+        bool seed,
+        bool subscriptionsEnabled = true,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         var config = new Dictionary<string, string?>
         {
@@ -215,11 +272,21 @@ public class BillingReceptorApiPostgreSqlTests
                 i++;
             }
         }
-        var factory = new IntegrationTestFactory(_fixture.ConnectionString, extraConfig: config);
+        var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString, extraConfig: config, configureTestServices: configureTestServices);
         _factories.Add(factory);
         using (var scope = factory.Services.CreateScope())
-            scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>().Invalidate(StoreId);
+        {
+            var cache = scope.ServiceProvider.GetRequiredService<IStoreSubscriptionAccessCache>();
+            cache.Invalidate(StoreId);
+        }
         return factory;
+    }
+
+    private sealed class DenyBillingEvaluator : IStoreAccessEvaluator
+    {
+        public StoreAccessCapabilities Evaluate(StoreSubscriptionView sub, DateTime utcNow) =>
+            StoreAccessCapabilities.Full() with { CanUseBilling = false };
     }
 
     private static UpdateReceptorProfileRequest DniBody(int version = 0) => new()
@@ -269,11 +336,12 @@ public class BillingReceptorApiPostgreSqlTests
         await context.SaveChangesAsync();
     }
 
-    private async Task SeedSubscriptionAsync(SubscriptionStatus status)
+    private async Task SeedSubscriptionAsync(SubscriptionStatus status, Guid? storeId = null)
     {
         await using var db = _fixture.CreateContext();
         var now = DateTime.UtcNow;
-        var sub = StoreSubscription.CreateTrial(StoreId, now, SubscriptionPlan.SeedIds.B0);
+        var sid = storeId ?? StoreId;
+        var sub = StoreSubscription.CreateTrial(sid, now, SubscriptionPlan.SeedIds.B0);
         SetProp(sub, nameof(StoreSubscription.Status), status);
         SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
         SetProp(sub, nameof(StoreSubscription.GraceStartedAt), now);
@@ -288,11 +356,15 @@ public class BillingReceptorApiPostgreSqlTests
         prop.SetValue(target, value);
     }
 
-    private static HttpClient Client(WebApplicationFactory<Program> factory, Guid? userId = null, string role = "Manager")
+    private static HttpClient Client(
+        WebApplicationFactory<Program> factory,
+        Guid? userId = null,
+        string role = "Manager",
+        Guid? storeId = null)
     {
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, userId ?? ManagerId, role));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(storeId ?? StoreId, userId ?? ManagerId, role));
         return client;
     }
 

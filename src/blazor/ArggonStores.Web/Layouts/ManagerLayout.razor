@@ -78,9 +78,10 @@
             <a href="@StoreAccess.BillingCtaHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="store-access-banner-cta">@StoreAccess.BillingCtaLabel</a>
         </div>
     }
-    else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure)
+    else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure && !IsInventorySubscriptionPage)
     {
-        @* task-974-receptor-doc-required (SPEC §2 C, D6): fail-closed invoice banner; never stacks with the access banner. *@
+        @* task-974-receptor-doc-required (SPEC §2 C, D6): fail-closed invoice banner; never stacks with the access banner.
+           F8 / R-17: hide on /inventory/subscription so it does not duplicate the page callout. *@
         <div class="bg-error-container text-on-surface px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="status" data-testid="receptor-layout-banner">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
             <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@ReceptorCopy.LayoutBanner</p>
@@ -174,6 +175,18 @@
 
 @code {
     private bool mobileSidebarOpen = false;
+
+    // F8: the layout banner duplicates the in-page fail-closed callout on Mi suscripción.
+    private bool IsInventorySubscriptionPage
+    {
+        get
+        {
+            var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var path = relative.Split('?', '#')[0].Trim('/');
+            return path.Equals(AppRoutes.InventorySubscription, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
     private IAsyncDisposable? _escapeHandle;

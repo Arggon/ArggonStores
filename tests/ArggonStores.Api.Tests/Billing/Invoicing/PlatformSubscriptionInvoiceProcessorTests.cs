@@ -651,6 +651,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         }
 
         public Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+            Guid issuerId,
+            string environment,
             int ptoVta,
             int cbteTipo,
             CancellationToken cancellationToken = default) =>

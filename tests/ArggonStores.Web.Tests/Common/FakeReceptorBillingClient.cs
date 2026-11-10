@@ -17,6 +17,9 @@ public sealed class FakeReceptorBillingClient : IReceptorBillingClient
     public Func<ReceptorLoad<ReceptorConditionOptionsDto>> Options { get; set; } = () => ReceptorLoad<ReceptorConditionOptionsDto>.Ok(FourOptions());
     public Func<UpdateReceptorProfileRequest, ReceptorSaveOutcome>? Save { get; set; }
 
+    /// <summary>When set, GET profile awaits this (N2 in-flight store-switch race).</summary>
+    public TaskCompletionSource? ProfileGate { get; set; }
+
     /// <summary>When set, GET options awaits this (AC-19 loading state).</summary>
     public TaskCompletionSource? OptionsGate { get; set; }
 
@@ -27,10 +30,14 @@ public sealed class FakeReceptorBillingClient : IReceptorBillingClient
     public int OptionsCalls { get; private set; }
     public List<UpdateReceptorProfileRequest> Saves { get; } = [];
 
-    public Task<ReceptorLoad<ReceptorProfileDto>> GetProfileAsync(CancellationToken ct = default)
+    public async Task<ReceptorLoad<ReceptorProfileDto>> GetProfileAsync(CancellationToken ct = default)
     {
         ProfileCalls++;
-        return Task.FromResult(Profile());
+        // Capture before the gate so a switch that mutates Profile() cannot rewrite A's result.
+        var snapshot = Profile();
+        if (ProfileGate is { } gate)
+            await gate.Task.WaitAsync(ct);
+        return snapshot;
     }
 
     public async Task<ReceptorLoad<ReceptorConditionOptionsDto>> GetOptionsAsync(CancellationToken ct = default)

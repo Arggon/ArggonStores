@@ -2,6 +2,7 @@ using ArggonStores.Web.Tests.Common;
 using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Services.Abstractions;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -812,6 +813,43 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(FlagMock(enabled: false).Object);
         Services.AddSingleton(KeyboardMock().Object);
         Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorComplete_OutOfWindowInvoice_NoReceptorBanner()
+    {
+        // Designer N1 / AC-13: a complete save with only an OUTSIDE_CBTEFCH_WINDOW
+        // hook leaves HasPendingReceptorFailure=false, so the layout banner stays hidden.
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorFailure_HiddenOnInventorySubscriptionPage()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/inventory/subscription");
 
         var cut = Render<ManagerLayout>();
 

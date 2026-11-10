@@ -1,3 +1,4 @@
+using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -78,7 +79,10 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
             .AsNoTracking()
             .AnyAsync(
                 h => h.StoreId == storeId
-                     && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor,
+                     && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor
+                     // Designer N1: only "data missing" counts. OUTSIDE_CBTEFCH_WINDOW hooks stay
+                     // parked for ops review; the store cannot fix them by saving the profile again.
+                     && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
                 cancellationToken);
 
     public async Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(
@@ -142,6 +146,7 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
             WHERE "Id" = {hookId}
               AND "StoreId" = {storeId}
               AND "Status" = {needsReceptor}
+              AND "LastErrorCode" IS DISTINCT FROM {manualReviewCode}
             """,
             cancellationToken);
         return rows == 1;

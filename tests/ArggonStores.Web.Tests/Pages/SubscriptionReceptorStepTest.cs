@@ -191,6 +191,18 @@ public class SubscriptionReceptorStepTest : BunitContext
             });
     }
 
+    [Fact]
+    public void AC12_CompleteSave_OutOfWindowInvoice_NoFailClosedCallout()
+    {
+        // Designer N1: after a complete save, only OUTSIDE_CBTEFCH_WINDOW hooks remain
+        // and HasPendingReceptorFailure is false, so the fail-closed callout must not show.
+        SetStatus("Active");
+        _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
+        var cut = RenderPage();
+        Assert.Empty(cut.FindAll("[data-testid=receptor-failed-closed]"));
+    }
+
     [Theory]
     [InlineData("Trial")]
     [InlineData("AwaitingPaymentMethod")]
@@ -212,7 +224,8 @@ public class SubscriptionReceptorStepTest : BunitContext
     [InlineData("PastDue")]
     [InlineData("ReadOnly")]
     [InlineData("Suspended")]
-    public void PaymentLock_Incomplete_DoesNotLockActivePastDueReadOnlyOrSuspended(string status)
+    [InlineData("Cancelled")]
+    public void PaymentLock_Incomplete_DoesNotLockActivePastDueReadOnlySuspendedOrCancelled(string status)
     {
         SetStatus(status);
         _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile());

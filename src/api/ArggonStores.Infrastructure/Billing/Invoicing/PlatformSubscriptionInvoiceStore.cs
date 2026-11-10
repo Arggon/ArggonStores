@@ -188,6 +188,8 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     }
 
     public async Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        Guid issuerId,
+        string environment,
         int ptoVta,
         int cbteTipo,
         CancellationToken cancellationToken = default)
@@ -201,7 +203,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
                 $"""
                 SELECT i."CbteFch" AS "Value"
                 FROM "PlatformSubscriptionInvoices" i
-                WHERE i."Status" = {authorized}
+                WHERE i."IssuerId" = {issuerId}
+                  AND i."Environment" = {environment}
+                  AND i."Status" = {authorized}
                   AND i."PtoVta" = {ptoVta}
                   AND i."CbteTipo" = {cbteTipo}
                   AND i."CbteFch" IS NOT NULL
