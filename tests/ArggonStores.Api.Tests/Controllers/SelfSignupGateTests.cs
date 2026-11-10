@@ -432,6 +432,11 @@ public class SelfSignupGateConfigTests
     [InlineData("    .WithEnvironment(\"merchantagreement__selfsignupenabled\", selfSignupParam)")]
     [InlineData("builder.Configuration[\"MerchantAgreement:SelfSignupEnabled\"] = \"true\";")]
     [InlineData("config['MERCHANTAGREEMENT__SELFSIGNUPENABLED'] = 'true'")]
+    // Security P2 (issuecomment-6782581697): the two planted AppHost forms, exactly.
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\"")]
+    // Security P3: compact single-line nested JSON.
+    [InlineData("{\"MerchantAgreement\":{\"SelfSignupEnabled\":true}}")]
     // Reviewer L1: space-separated CLI, one-line JSON/YAML, PowerShell.
     [InlineData("dotnet run -- --MerchantAgreement:SelfSignupEnabled true")]
     [InlineData("dotnet ArggonStores.Api.dll --merchantagreement__selfsignupenabled \"$OPEN\"")]
@@ -478,11 +483,43 @@ public class SelfSignupGateConfigTests
         Assert.Empty(GateSettingLines(line));
     }
 
+    /// <summary>
+    /// Security P2: plant each AppHost form in a temp copy of a real <c>aspire/ArggonStores.AppHost/</c>
+    /// file and check the same per-file scan <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> uses flags it,
+    /// while the unmodified copy passes. The AppHost file must also be one of the guarded files.
+    /// </summary>
+    [Theory]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\";")]
+    public void DeploySurfaceScan_FlagsGatePlantedInAppHost(string planted)
+    {
+        var appHost = Path.Combine(RepoRoot, "aspire", "ArggonStores.AppHost", "Program.cs");
+        Assert.Contains(appHost, GuardedFiles());
+
+        var original = File.ReadAllText(appHost);
+        var temp = Path.Combine(Path.GetTempPath(), $"apphost-{Guid.NewGuid():N}.cs");
+        try
+        {
+            File.WriteAllText(temp, original);
+            Assert.False(SetsGate(temp), "The unmodified AppHost copy must pass the scan.");
+
+            File.WriteAllText(temp, original + Environment.NewLine + "    " + planted + Environment.NewLine);
+            Assert.True(SetsGate(temp), $"The scan must flag a planted '{planted}'.");
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    /// <summary>The per-file check <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> applies.</summary>
+    private static bool SetsGate(string path) => GateSettingLines(File.ReadAllText(path)).Count > 0;
+
     [Fact]
     public void DeploySurfaces_DoNotSetSelfSignupGate()
     {
         var offenders = GuardedFiles()
-            .Where(f => GateSettingLines(File.ReadAllText(f)).Count > 0)
+            .Where(SetsGate)
             .Select(f => Path.GetRelativePath(RepoRoot, f))
             .ToList();
 
