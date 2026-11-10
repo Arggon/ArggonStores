@@ -153,18 +153,32 @@ case "${API_PUBLIC_HOST:-}" in
     fi ;;
 esac
 
-# Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"). Optional
-# API_REVISION_ROLLOUT (non-secret, variable group arggonstores-prod). Unset, empty, "off" or ADO's
-# unexpanded "$(API_REVISION_ROLLOUT)" = unchanged: Single revision mode, the new revision gets 100%
-# at once. "labeled" = the new revision lands at 0% with label rel beside the current one, the API
-# smokes run on its label URL (https://api---rel.<env domain>), and only then traffic shifts to it.
-# Anything else stops here, before anything changes.
-API_ROLLOUT=0
+# Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"). Set per run
+# by the queue-time parameters apiRevisionRollout / apiTrafficShift (azure-pipelines.yml maps them
+# on deployProd, so a variable-group value can't make it sticky). API_REVISION_ROLLOUT: unset,
+# empty, "off" or ADO's unexpanded "$(API_REVISION_ROLLOUT)" = unchanged: Single revision mode, the
+# new revision gets 100% at once. "labeled" = the new revision lands at 0% with label rel beside
+# the current one, the API smokes run on its label URL (https://api---rel.<env domain>), and the
+# deploy STOPS there with the previous revision still at 100% (Architect M1: the cutover is its
+# own go/no-go). API_TRAFFIC_SHIFT=true (separate explicit opt-in, default false, labeled only)
+# then shifts 100% to the new revision after the label smokes pass. Anything else stops here,
+# before anything changes.
+API_ROLLOUT=0; API_SHIFT=0
+case "${API_TRAFFIC_SHIFT:-}" in
+  ""|False|false|'$(API_TRAFFIC_SHIFT)') ;;
+  True|true) API_SHIFT=1 ;;
+  *) echo "##vso[task.logissue type=error]API_TRAFFIC_SHIFT must be true or false (or unset)." >&2; exit 1 ;;
+esac
 case "${API_REVISION_ROLLOUT:-}" in
   ""|off|'$(API_REVISION_ROLLOUT)') echo "API revision rollout: direct (new revision gets 100% at deploy)" ;;
-  labeled) API_ROLLOUT=1; echo "API revision rollout: labeled (new revision at 0% behind label rel, smoke, then shift)" ;;
+  labeled) API_ROLLOUT=1
+    if [ "$API_SHIFT" = 1 ]; then echo "API revision rollout: labeled + shift (new revision at 0% behind label rel, smoke, then shift 100% to it)"
+    else echo "API revision rollout: labeled, hold at 0% (new revision behind label rel, smoke; traffic stays on the previous revision)"; fi ;;
   *) echo "##vso[task.logissue type=error]API_REVISION_ROLLOUT must be 'labeled' or 'off' (or unset)." >&2; exit 1 ;;
 esac
+if [ "$API_SHIFT" = 1 ] && [ "$API_ROLLOUT" = 0 ]; then
+  echo "##vso[task.logissue type=error]API_TRAFFIC_SHIFT=true needs API_REVISION_ROLLOUT=labeled (apiTrafficShift only applies to a labeled rollout)." >&2; exit 1
+fi
 
 # Binding-loss guard (Reviewer L8, runbook "Binding-loss rule"): aspire deploy REMOVES any custom
 # domain on Container App api that this deploy doesn't declare (portal-made too). Read-only
@@ -260,7 +274,7 @@ fi
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
   # DRY_RUN never changes revision mode, traffic or labels.
-  [ "$API_ROLLOUT" = 0 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged"
+  [ "$API_ROLLOUT" = 0 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged; after the label smokes: $([ "$API_SHIFT" = 1 ] && echo 'shift 100% to it' || echo "hold at 0% ($API_PREV_REVISION keeps 100%)")"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
   az containerapp job show -g "$RG" -n db-scripts --query name -o tsv
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
@@ -467,9 +481,16 @@ scripts/deploy/post-deploy-smoke.sh oauth-callback "$SMOKE_HOST"
 echo "== Unsigned MercadoPago webhook is rejected"
 scripts/deploy/post-deploy-smoke.sh webhook-reject "$SMOKE_HOST"
 
-if [ "$API_ROLLOUT" = 1 ]; then
+if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
   trap - EXIT; unset SMOKE_REVISION_AT_ZERO
-  echo "== Rollout: label smokes passed, shift traffic to $API_NEW_REVISION"
+  # Hold (default for labeled): no traffic change. The cutover is a separate, explicit step after
+  # its own go/no-go (runbook "Zero-percent API rollout", Cutover).
+  echo "== Rollout: label smokes passed; HOLDING at 0% ($API_NEW_REVISION at 0% behind label rel, $API_PREV_REVISION keeps 100%)"
+  echo "Cutover (separate go/no-go, not done by this run): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh shift $API_NEW_REVISION $API_PREV_REVISION; then the public-host checks in the runbook. Undo: az containerapp ingress traffic set -g $RG -n api --revision-weight $API_PREV_REVISION=100 $API_NEW_REVISION=0"
+fi
+if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 1 ]; then
+  trap - EXIT; unset SMOKE_REVISION_AT_ZERO
+  echo "== Rollout: label smokes passed, shift traffic to $API_NEW_REVISION (apiTrafficShift)"
   scripts/deploy/api-revision-rollout.sh shift "$API_NEW_REVISION" "$API_PREV_REVISION"
   # MercadoPago OAuth callbacks and webhooks reach whichever revision has 100%: smoke them on the
   # public hosts now that it is the new one. A failure here leaves the new revision on 100%; the

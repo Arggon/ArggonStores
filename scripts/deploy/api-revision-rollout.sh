@@ -13,7 +13,9 @@
 #                                          label add` if it's missing). Never changes weights.
 #   api-revision-rollout.sh shift <new> <prev>
 #                                          after the label smokes pass: rel (new) = 100, prev = 0,
-#                                          then verifies both weights.
+#                                          then verifies both weights. deploy-prod.sh runs it only
+#                                          with API_TRAFFIC_SHIFT=true; otherwise it is the manual
+#                                          cutover after its own go/no-go.
 #
 # Never disables ingress (that would drop customDomains) and never deactivates a revision, so a
 # rollback is always one `az containerapp ingress traffic set` away (printed on failure).

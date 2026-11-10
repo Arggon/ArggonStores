@@ -157,7 +157,7 @@ rc=$(rr "shift $NEW $NEW"); check "helper shift: same revision twice -> usage er
 rc=$(rr nope); check "helper: unknown command -> usage" 2 "$rc" 'usage'
 
 # --- deploy-prod.sh flow
-rc=$(dp API_REVISION_ROLLOUT=labeled); check "flow: label smokes pass -> traffic shifted, SPA publish reached" 43 "$rc" "Traffic shifted: $NEW=100%, $OLD=0%"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True); check "flow: label smokes pass -> traffic shifted, SPA publish reached" 43 "$rc" "Traffic shifted: $NEW=100%, $OLD=0%"
 check "flow: AppHost gets api-previous-revision = the revision at 100% before the deploy" 43 "$rc" "^ASPIRE_ENV Parameters__api-previous-revision=$OLD\$"
 [ "$(first 'revision list')" -lt "$(first 'ASPIRE_DEPLOY')" ] && ok "flow: current revision read before aspire deploy" || ko "flow: current revision read before aspire deploy"
 check "flow: API smokes hit the label URL" 43 "$rc" "^curl POST https://$LBL/api/auth/login\$"
@@ -169,23 +169,41 @@ done
 [ "$(first "^curl GET https://$FQDN/health/ready")" -gt "$(first "$SET")" ] && ok "flow: public FQDN smoked only after the shift" || ko "flow: FQDN smoked before the shift"
 check "flow: OAuth callback + webhook re-smoked on the FQDN after the shift" 43 "$rc" "^curl POST https://$FQDN/api/webhooks/mercadopago\$"
 check "flow: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
-rc=$(dp API_REVISION_ROLLOUT=labeled LABEL_FAIL=1); check "flow: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH"
-rc=$(dp API_REVISION_ROLLOUT=labeled PRE_NEW_W=100 PRE_OLD_W=0); check "flow: new revision got traffic at deploy -> stops before any smoke or shift" 1 "$rc" 'not split previous=100 / new=0' "$SET|https://$LBL/api"
-rc=$(dp API_REVISION_ROLLOUT=labeled LABEL_ON=0); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
-rc=$(dp API_REVISION_ROLLOUT=labeled POST_SHIFT_FAIL=1); check "flow: public smoke fails after the shift -> exit non-zero with the rollback command" 22 "$rc" "Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
-rc=$(dp API_REVISION_ROLLOUT=labeled "CURRENT=$OLD api--0000040"); check "flow: current revision ambiguous -> stops before migrations and aspire" 1 "$rc" 'has 2 active revisions' 'ASPIRE_DEPLOY|migrations list'
-rc=$(dp API_REVISION_ROLLOUT=labeled DRY_RUN=1); check "flow: DRY_RUN reads the current revision but never changes traffic" 0 "$rc" "DRY RUN: a real run would add the new api revision at 0% \\(label rel\\) beside $OLD" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_FAIL=1); check "flow: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True PRE_NEW_W=100 PRE_OLD_W=0); check "flow: new revision got traffic at deploy -> stops before any smoke or shift" 1 "$rc" 'not split previous=100 / new=0' "$SET|https://$LBL/api"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_ON=0); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True POST_SHIFT_FAIL=1); check "flow: public smoke fails after the shift -> exit non-zero with the rollback command" 22 "$rc" "Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True "CURRENT=$OLD api--0000040"); check "flow: current revision ambiguous -> stops before migrations and aspire" 1 "$rc" 'has 2 active revisions' 'ASPIRE_DEPLOY|migrations list'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DRY_RUN=1); check "flow: DRY_RUN reads the current revision but never changes traffic" 0 "$rc" "DRY RUN: a real run would add the new api revision at 0% \\(label rel\\) beside $OLD" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
 rc=$(dp API_REVISION_ROLLOUT=yes); check "flow: unknown API_REVISION_ROLLOUT -> stops before anything changes" 1 "$rc" "API_REVISION_ROLLOUT must be 'labeled' or 'off'" 'ASPIRE_DEPLOY|revision list'
 for off in "" off '$(API_REVISION_ROLLOUT)'; do
   rc=$(dp "API_REVISION_ROLLOUT=$off"); check "flow: rollout '$off' -> direct: no revision lookup, no traffic change, smokes on the FQDN" 43 "$rc" "^curl POST https://$FQDN/api/auth/login\$" "api-previous-revision|^az containerapp (revision list|ingress traffic|revision label add)|https://$LBL"
 done
 # #1268 guard + binding: hostname list before the deploy, after it and after the shift.
-rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "flow + custom domain: binding kept, checked after deploy and after the shift" 43 "$rc" "Custom domain $D still bound after the traffic shift"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "flow + custom domain: binding kept, checked after deploy and after the shift" 43 "$rc" "Custom domain $D still bound after the traffic shift"
 [ "$(grep -c 'containerapp hostname list' "$T/log")" = 3 ] && ok "flow + custom domain: hostname list before, after deploy, after the shift" || ko "flow + custom domain: hostname list count"
 check "flow + custom domain: AppHost still gets the domain" 43 "$rc" "^ASPIRE_ENV Parameters__api-custom-domain=$D\$"
 [ "$(first "^curl GET https://$D/health/live")" -gt "$(first "$SET")" ] && ok "flow + custom domain: custom domain smoked after the shift" || ko "flow + custom domain: custom domain smoked before the shift"
-rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D BOUND_AFTER= API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "flow + custom domain: binding gone after deploy -> fails before any smoke" 1 "$rc" "$D is no longer bound" "$SET|https://$LBL/api"
-rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D); check "flow: #1268 guard still stops a deploy that would drop the binding" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY|revision list'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True BOUND_HOSTS=$D BOUND_AFTER= API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "flow + custom domain: binding gone after deploy -> fails before any smoke" 1 "$rc" "$D is no longer bound" "$SET|https://$LBL/api"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True BOUND_HOSTS=$D); check "flow: #1268 guard still stops a deploy that would drop the binding" 1 "$rc" "would REMOVE: $D" 'ASPIRE_DEPLOY|revision list'
 
+# Architect M1: labeled alone holds at 0% (no shift); the shift is a separate opt-in.
+rc=$(dp API_REVISION_ROLLOUT=labeled); check "hold: labeled without apiTrafficShift -> label smokes, no traffic change, SPA publish reached" 43 "$rc" "HOLDING at 0% \\($NEW at 0% behind label rel, $OLD keeps 100%\\)" "$SET|Traffic shifted"
+check "hold: prints the separate cutover command and the undo" 43 "$rc" "Cutover \\(separate go/no-go, not done by this run\\): AZURE_RESOURCE_GROUP=rg scripts/deploy/api-revision-rollout.sh shift $NEW $OLD"
+check "hold: API smokes ran on the label URL" 43 "$rc" "^curl POST https://$LBL/api/auth/login\$"
+check "hold: the public FQDN is not re-smoked as the new code (no shift)" 43 "$rc" '' "^curl GET https://$FQDN/health/ready\$"
+check "hold: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
+rc=$(dp API_REVISION_ROLLOUT=labeled LABEL_FAIL=1); check "hold: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH|HOLDING"
+for f in False false '$(API_TRAFFIC_SHIFT)' ''; do
+  rc=$(dp API_REVISION_ROLLOUT=labeled "API_TRAFFIC_SHIFT=$f"); check "hold: API_TRAFFIC_SHIFT '$f' = no shift" 43 "$rc" 'HOLDING at 0%' "$SET"
+done
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=true); check "shift: lowercase true also opts in" 43 "$rc" "Traffic shifted: $NEW=100%, $OLD=0%"
+rc=$(dp API_REVISION_ROLLOUT=labeled BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C); check "hold + custom domain: binding checked after deploy, still serving on the old revision" 43 "$rc" 'HOLDING at 0%' "$SET"
+[ "$(grep -c 'containerapp hostname list' "$T/log")" = 2 ] && ok "hold + custom domain: hostname list before and after deploy (no shift)" || ko "hold + custom domain: hostname list count"
+rc=$(dp API_REVISION_ROLLOUT=labeled DRY_RUN=1); check "hold: DRY_RUN plan says hold" 0 "$rc" "after the label smokes: hold at 0% \\($OLD keeps 100%\\)" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
+for off in "" off; do
+  rc=$(dp "API_REVISION_ROLLOUT=$off" API_TRAFFIC_SHIFT=True); check "shift without labeled ('$off') -> stops before anything changes" 1 "$rc" 'API_TRAFFIC_SHIFT=true needs API_REVISION_ROLLOUT=labeled' 'ASPIRE_DEPLOY|revision list|migrations list'
+done
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=yes); check "invalid API_TRAFFIC_SHIFT -> stops before anything changes" 1 "$rc" 'API_TRAFFIC_SHIFT must be true or false' 'ASPIRE_DEPLOY|revision list'
 echo "api-revision-rollout harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

@@ -308,11 +308,18 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
 
 ## Zero-percent API rollout (API_REVISION_ROLLOUT=labeled)
 
-Optional, off by default. With the non-secret variable `API_REVISION_ROLLOUT=labeled` in group
-`arggonstores-prod` (adding it is a vargroup change: Gonzalo's OK), a prod deploy lands the new
-`api` revision at 0% traffic, smokes it on its label URL, and only then moves traffic to it.
-Unset, empty or `off` = today's behavior (Single revision mode, 100% to the new revision at
-once). Any other value stops the deploy before anything changes.
+Optional, off by default, and set **per run** (never in the variable group): two queue-time
+parameters of the manual master run, mapped on `deployProd` as `API_REVISION_ROLLOUT` and
+`API_TRAFFIC_SHIFT`.
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `apiRevisionRollout` | `off` | `off` = today's behavior (Single revision mode, 100% to the new revision at once). `labeled` = the new `api` revision lands at 0% traffic behind label `rel`, is smoked on its label URL, and the run **stops there**: the previous revision keeps 100%. |
+| `apiTrafficShift` | `false` | Only with `labeled` (otherwise the deploy stops before anything changes). After the label smokes pass, shift 100% to the new revision (steps 5-6 below) in the same run. |
+
+Release Day C uses `labeled` with `apiTrafficShift=false`: the deploy holds at 0%, the cutover
+waits for its own go/no-go, then runs as described in **Cutover** below. Any other
+`API_REVISION_ROLLOUT` / `API_TRAFFIC_SHIFT` value stops the deploy before anything changes.
 
 How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
 
@@ -333,9 +340,12 @@ How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
    `ready-mp`, OAuth callback and unsigned webhook run against
    `https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io` (three dashes). Any
    failure exits non-zero with the previous revision still at 100%: nothing to roll back.
-5. **Shift:** `az containerapp ingress traffic set --label-weight rel=100 --revision-weight <prev>=0`,
+5. **Hold or shift.** Without `apiTrafficShift` the run prints
+   `HOLDING at 0% (<new> at 0% behind label rel, <prev> keeps 100%)` and the exact cutover command,
+   and goes on (custom-domain checks, POS publish) with traffic unchanged. With it:
+   `az containerapp ingress traffic set --label-weight rel=100 --revision-weight <prev>=0`,
    verified on both revisions.
-6. **Public hosts after the shift:** health on the FQDN, the revision check, CORS on the FQDN
+6. **Public hosts after the shift** (`apiTrafficShift` only; after a manual cutover, run them by hand): health on the FQDN, the revision check, CORS on the FQDN
    and the custom domain, OAuth callback and webhook on the FQDN, the hostname list again, then the
    existing custom-domain checks. MercadoPago OAuth callbacks and webhooks always reach the
    revision with 100% (never the label), so they are only proven on the new code here. A failure
@@ -345,6 +355,16 @@ How it works (`deploy-prod.sh` + `scripts/deploy/api-revision-rollout.sh`):
 labels. Ingress is never disabled (that would drop `customDomains`), and no revision is
 deactivated, so the previous revision stays active at 0% after the shift.
 
+**Cutover after a hold** (after go/no-go #2, Gonzalo's OK, from the repo root under an az login
+that can change the `api` ingress):
+```bash
+AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh shift <new> <prev>
+```
+It sets `rel`=100 / `<prev>`=0 and verifies both weights (on failure it prints the restore
+command). Then repeat step 6 on the public hosts: `/health/ready` and `/health/live` on the FQDN
+and api.arggonstores.com, CORS preflight from both origins, OAuth callback (302), unsigned webhook
+rejected, and `az containerapp hostname list` still showing the custom domain.
+
 **Rollback after the shift** (previous revision still active, so no mode change is needed):
 ```bash
 az containerapp ingress traffic set -g ArggonStoresProd -n api --revision-weight <prev>=100 <new>=0
@@ -353,8 +373,8 @@ az containerapp ingress traffic show -g ArggonStoresProd -n api -o table   # con
 The deploy log prints both revision names (`Traffic shifted: <new>=100%, <prev>=0% (rollback: ...)`).
 Then check `/health/ready` and the login smoke on the FQDN and api.arggonstores.com. Same schema
 caveat as any revision rollback (prod-deploy-strategy.md §8): the previous image must work with the
-migrations already applied. Turning the feature off again (`API_REVISION_ROLLOUT` unset) makes the
-next deploy Single mode, and ACA deactivates the older revisions.
+migrations already applied. A later run with `apiRevisionRollout=off` makes that
+deploy Single mode, and ACA deactivates the older revisions.
 
 Checks: tests in `scripts/tests/apply-migrations.test.sh` (script side, apex gate,
 `set-canonical-origin.sh`, and `canonical-host.js` behavior via node when installed),

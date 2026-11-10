@@ -32,6 +32,21 @@ parameters:
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
     default: false
+  # Zero-percent API rollout (docs/runbooks/public-origin.md): per run only, never the variable
+  # group (Architect H1). 'labeled' lands the new api revision at 0% behind label rel, smokes it on
+  # the label URL and stops with the previous revision at 100%. apiTrafficShift (labeled only) is
+  # the separate opt-in to shift 100% to it after the label smokes pass.
+  - name: apiRevisionRollout
+    displayName: 'API rollout: off (new revision gets 100%) or labeled (new revision at 0%, label rel, hold)'
+    type: string
+    default: 'off'
+    values:
+      - 'off'
+      - 'labeled'
+  - name: apiTrafficShift
+    displayName: 'API rollout (labeled only): shift 100% to the new revision after its label smokes pass'
+    type: boolean
+    default: false
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -862,6 +877,10 @@ stages:
                     # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                     # ignores anything but true/false, so prod keeps its current value.
                     TAXES_ENABLED: $(TAXES_ENABLED)
+                    # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
+                    # parameters only; this explicit mapping also shadows any variable-group value.
+                    API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
+                    API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
                     # #734/#820: manual ack for the migrations gate, from the runtime parameter
                     # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
                     # pass the gate through the bundle step (Entra token of this service connection).
