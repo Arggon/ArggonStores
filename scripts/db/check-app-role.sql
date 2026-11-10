@@ -992,10 +992,11 @@ BEGIN
     -- function in public, not only the allowlisted names. Bootstrap superusers are left to the
     -- P3 rule below (fail outside CI). R-D2 (see header): a LOGIN owner is accepted only when it
     -- is exactly the -v migrator role and the function's regprocedure is one of the fixed 10.
-    -- regprocedure text depends on search_path, so pin it to pg_catalog (schema-qualified output)
-    -- for this block only, then restore it.
-    v_search_path := current_setting('search_path');
-    PERFORM set_config('search_path', 'pg_catalog', true);
+    -- regprocedure text depends on search_path, so pin it to pg_catalog, pg_temp (schema-qualified
+    -- output; pg_temp last so a same-session temp pg_roles/pg_proc can't shadow the catalog; Security
+    -- P3 / Reviewer L1 on #1290) for this block only, then restore it.
+    v_search_path := pg_catalog.current_setting('search_path');
+    PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
     FOR r IN
         SELECT p.oid::regprocedure::text AS sig, n.nspname, p.proname,
                oidvectortypes(p.proargtypes) AS args, o.rolname
@@ -1017,7 +1018,7 @@ BEGIN
             problems := problems || format('SECURITY DEFINER helper %s owner %I can LOGIN (must be NOLOGIN)', r.sig, r.rolname);
         END IF;
     END LOOP;
-    PERFORM set_config('search_path', v_search_path, true);
+    PERFORM pg_catalog.set_config('search_path', v_search_path, true);
 
     -- #1196 Security P3: DEFINER must not be owned by a superuser outside CI.
     -- Exemption is explicit arggon.check_ci=1 only (not session is_superuser).
