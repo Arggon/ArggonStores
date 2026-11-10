@@ -52,9 +52,9 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
             var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
             Assert.True(exit == 0, output);
             Assert.Contains("app role check passed", output);
-            Assert.Contains("the only accepted ADMIN member is the named migrator's admin-only membership", output);
-            Assert.Contains(mig, output);
+            Assert.Contains($"the only accepted ADMIN member is the named migrator's admin-only membership ({PgQuoteIdent(mig)})", output);
             Assert.DoesNotContain("not owner/admin members", output);
+            Assert.DoesNotContain(mig + "I)", output);
         });
     }
 
@@ -199,8 +199,8 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
             var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
             Assert.True(exit == 0, output);
             Assert.Contains("app role check passed", output);
-            Assert.Contains("the only accepted ADMIN member is the named migrator's admin-only membership", output);
-            Assert.Contains(mig, output);
+            Assert.Contains($"the only accepted ADMIN member is the named migrator's admin-only membership ({PgQuoteIdent(mig)})", output);
+            Assert.DoesNotContain(mig + "I)", output);
         });
     }
 
@@ -235,6 +235,10 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
 
     private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
+    // Matches Postgres quote_ident for the names these tests create (unquoted if [a-z_][a-z0-9_]*).
+    private static string PgQuoteIdent(string name) =>
+        System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z_][a-z0-9_]*$") ? name : QuoteIdent(name);
+
     private static async Task WithRolesAsync(string db, string[] roles, string setup, Func<Task> body)
     {
         await using var conn = await OpenAsync(db);
@@ -247,15 +251,21 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
         finally
         {
             // REVOKE without GRANTED BY only drops the current user's grants. A second grantor
-            // (the :127 case) leaves a row that would block DROP ROLE, so revoke every pair first.
+            // (the :127 case) leaves a row that would block DROP ROLE, so revoke every pair first,
+            // then drop. Drop must be a second pass: dropping inside the revoke loop makes the
+            // next iteration's GRANTED BY <dropped role> fail with 42704 (role does not exist).
             foreach (var member in roles)
             {
                 foreach (var grantor in roles)
                 {
-                    await ExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} GRANTED BY {QuoteIdent(grantor)};");
+                    await TryExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} GRANTED BY {QuoteIdent(grantor)};");
                 }
+            }
 
-                await ExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} CASCADE; DROP ROLE IF EXISTS {QuoteIdent(member)};");
+            foreach (var member in roles)
+            {
+                await TryExecAsync(conn, $"REVOKE arggon_app FROM {QuoteIdent(member)} CASCADE;");
+                await TryExecAsync(conn, $"DROP ROLE IF EXISTS {QuoteIdent(member)};");
             }
         }
     }
@@ -308,6 +318,18 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
     {
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Cleanup must not throw 42704 (undefined_object / role does not exist) and mask the test result.</summary>
+    private static async Task TryExecAsync(NpgsqlConnection conn, string sql)
+    {
+        try
+        {
+            await ExecAsync(conn, sql);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "42704")
+        {
+        }
     }
 
     private static string ScriptPath()

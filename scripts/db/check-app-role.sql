@@ -952,9 +952,14 @@ BEGIN
     END IF;
 
     IF v_exempt IS NOT NULL THEN
-        RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator''s admin-only membership (%I)', pg_get_userbyid(v_exempt);
-    ELSE
+        RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator''s admin-only membership (%)', quote_ident(pg_get_userbyid(v_exempt));
+    ELSIF current_setting('server_version_num')::int >= 160000
+          AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = v_app_oid AND m.admin_option) THEN
         RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; no ADMIN membership of arggon_app is present';
+    ELSE
+        -- PG < 16, or an ADMIN row existed but was not exempted (voided / not accepted).
+        -- Do not claim that no ADMIN membership is present.
+        RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public';
     END IF;
 END
 $$;
