@@ -456,6 +456,10 @@ $P2
 20260601000000_NotInRelease (Pending)
 $PREV
 $LAST (Pending)"
+MODE=list MUST='The target is already applied \(prod is at or past it\)' MUSTNOT='Resuming|Pending migrations match|not on the release list' case_am "wave: last applied past the target -> refused (exit 1)" 1 MIGRATION_TARGET=$P2 "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2
+$PREV
+$LAST (Pending)"
 MODE=list MUST='not a wave boundary' MUSTNOT='get-access-token' case_am "wave: target that is not a boundary -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='needs its wave boundaries' MUSTNOT='get-access-token' case_am "wave: list without boundaries -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST" EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='boundary is not on the expected pending list' MUSTNOT='get-access-token' case_am "wave: boundary not on the list -> exit 2" 2 MIGRATION_TARGET=$LAST "EXPECTED_PENDING=$LAST wave:$PREV wave:$LAST" EXPECTED_LAST_APPLIED=$OLD

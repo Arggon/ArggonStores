@@ -308,6 +308,13 @@ target, as long as what's pending is exactly the rest of the release list; the l
 `Resuming a partly applied wave`. A target already applied is refused (nothing to do), and a
 last applied before the wave start is still a skipped wave (exit 2).
 
+Once the resumed wave completes, run that wave's checks again from the release plan's `sql/`
+folder, **even if they already ran before the failed attempt** (a failed `CREATE INDEX
+CONCURRENTLY` can leave INVALID indexes or locks, C07/C08): after W2, `sql/grant-assertions.sql
+-v phase=dayA`; after W4, `sql/grant-assertions.sql -v phase=dayB` (both hard stops, any
+MISSING/EXTRA row = stop); and before the next wave (W3, W4), `sql/validate-prechecks.sql`
+(zero violations). Only then take that wave's go/no-go.
+
 ## Rollback
 
 EF migrations are applied forward only; the deploy never runs `Down` migrations.
