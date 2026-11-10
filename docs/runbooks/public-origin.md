@@ -95,7 +95,9 @@ custom-domain DNS.
 7. **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
    (deploy-prod.sh stops passing it as `cors-additional-origins`), and drop
    `https://*.azurecontainerapps.io` from the CSP `connect-src` once the SPA uses
-   `api.arggonstores.com` (step 2). Both are transition-only allowances.
+   `api.arggonstores.com` (step 2). Both are transition-only allowances. Board leaf for the
+   CSP part: `task-csp-drop-azurecontainerapps-wildcard`. The keep-binding rollback (Step 2) needs
+   the FQDN back in `connect-src` first.
 
 Rollback: remove `PUBLIC_ORIGIN` from the variable group and redeploy (or reactivate the
 previous `api` revision and redeploy the SPA); the SWA default host never stops serving, and an
