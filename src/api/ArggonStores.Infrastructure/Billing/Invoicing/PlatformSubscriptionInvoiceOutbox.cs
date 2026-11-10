@@ -127,7 +127,8 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
                     h.StoreSubscriptionId,
                     h.AuthorizedPaymentId,
                     h.AmountArs,
-                    h.CreatedAt))
+                    h.CreatedAt,
+                    h.UpdatedAt))
                 .ToList();
 
             await transaction.CommitAsync(cancellationToken);
@@ -135,19 +136,34 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         });
     }
 
-    public async Task RenewLeaseAsync(Guid hookId, CancellationToken cancellationToken = default)
+    public async Task<bool> RenewLeaseAsync(
+        Guid hookId,
+        DateTime heldLeaseUntilUtc,
+        CancellationToken cancellationToken = default)
     {
-        var hook = await LoadHookAsync(hookId, cancellationToken);
-        if (hook.Status != SubscriptionInvoiceHookStatus.Pending)
-            return;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var held = SubscriptionInvoiceHook.TruncateToMicroseconds(heldLeaseUntilUtc);
 
         // Renewals use the configured per-hook lease (batch sizing applies only at claim time).
         var configured = _options.PlatformInvoicingLeaseSeconds <= 0
             ? 300
             : _options.PlatformInvoicingLeaseSeconds;
         var lease = TimeSpan.FromSeconds(Math.Clamp(configured, 1, 3600));
-        hook.RenewLease(_timeProvider.GetUtcNow().UtcDateTime, lease);
-        await _db.SaveChangesAsync(cancellationToken);
+        var leaseUntil = SubscriptionInvoiceHook.TruncateToMicroseconds(now + lease);
+
+        // M1 lease CAS (Architect): still Pending, lease unexpired (UpdatedAt > now — same
+        // column/expiry claim uses), and still the lease this worker claimed (UpdatedAt =
+        // heldLeaseUntil). No LeaseOwner column. 0 rows => caller must abort the claim.
+        var affected = await _db.SubscriptionInvoiceHooks
+            .Where(h => h.Id == hookId
+                && h.Status == SubscriptionInvoiceHookStatus.Pending
+                && h.UpdatedAt > now
+                && h.UpdatedAt == held)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(h => h.UpdatedAt, leaseUntil),
+                cancellationToken);
+
+        return affected == 1;
     }
 
     public async Task MarkIssuedAsync(

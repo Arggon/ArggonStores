@@ -116,7 +116,16 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                         var outbox = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
                         // Keep the lease alive while the batch runs (defense in depth vs batch sizing).
-                        await outbox.RenewLeaseAsync(claim.HookId, stoppingToken);
+                        // M1: renew is a lease CAS — 0 rows means another worker stole the hook after
+                        // expiry; abort without ProcessAsync / MarkIssued / MarkFailed.
+                        if (!await outbox.RenewLeaseAsync(
+                                claim.HookId, claim.LeaseUntilUtc, stoppingToken))
+                        {
+                            _logger.LogWarning(
+                                "Platform invoice outbox hook {HookId} lost claim lease on renew; aborting",
+                                claim.HookId);
+                            continue;
+                        }
 
                         var processor = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceProcessor>();

@@ -17,9 +17,14 @@ public interface IPlatformSubscriptionInvoiceOutbox
 
     /// <summary>
     /// Extends the claim lease on a still-Pending hook while the worker is mid-batch.
-    /// No-op when the hook is already terminal.
+    /// Single conditional UPDATE: Status=Pending AND UpdatedAt &gt; now (lease still live)
+    /// AND UpdatedAt = heldLeaseUntilUtc (still the lease this worker claimed). Returns
+    /// false when 0 rows change — caller must abort (no process / MarkIssued / MarkFailed).
     /// </summary>
-    Task RenewLeaseAsync(Guid hookId, CancellationToken cancellationToken = default);
+    Task<bool> RenewLeaseAsync(
+        Guid hookId,
+        DateTime heldLeaseUntilUtc,
+        CancellationToken cancellationToken = default);
 
     Task MarkIssuedAsync(
         Guid hookId,

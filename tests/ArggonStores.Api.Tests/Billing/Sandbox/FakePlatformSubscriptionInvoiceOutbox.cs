@@ -64,15 +64,22 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         }
     }
 
-    public Task RenewLeaseAsync(Guid hookId, CancellationToken cancellationToken = default)
+    public Task<bool> RenewLeaseAsync(
+        Guid hookId,
+        DateTime heldLeaseUntilUtc,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-            if (row.Status == "Pending")
-                row.RenewCount++;
-            return Task.CompletedTask;
+            // Mirror PG CAS: still Pending, still locked by this claim, lease token matches.
+            if (row.Status != "Pending"
+                || !row.Locked
+                || row.Claim.LeaseUntilUtc != heldLeaseUntilUtc)
+                return Task.FromResult(false);
+            row.RenewCount++;
+            return Task.FromResult(true);
         }
     }
 

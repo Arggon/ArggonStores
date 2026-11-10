@@ -233,7 +233,7 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     }
 
     [Fact]
-    public async Task RenewLeaseAsync_ExtendsLease_SoSecondWorkerCannotSteal()
+    public async Task RenewLeaseAsync_WhileLeaseHeld_ReturnsTrueAndExtends()
     {
         var hookId = await SeedHookAsync("pay-outbox-renew", 66.00m);
         var clock = new FakeTimeProvider(Now);
@@ -241,22 +241,69 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         // Claim(1) sizes lease to max(60, 1*(2*30+30)+60)=150s; renew uses configured 60s.
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
+        PlatformSubscriptionInvoiceHookClaim claim;
         using (tenant.RunAsPlatform("test-outbox-renew-claim"))
-            Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(1)).HookId);
+            claim = Assert.Single(await outbox.ClaimPendingAsync(1));
+        Assert.Equal(hookId, claim.HookId);
 
-        // Advance just past the claim lease without renewing → reclaimable.
-        clock.Advance(TimeSpan.FromSeconds(151));
-        using (tenant.RunAsPlatform("test-outbox-renew-expired"))
-            Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(1)).HookId);
-
-        // Near end of the new claim lease, renew, then confirm still held past original expiry.
+        // Near end of the claim lease, renew must succeed and extend past the original expiry.
         clock.Advance(TimeSpan.FromSeconds(140));
         using (tenant.RunAs(StoreId, "test-outbox-renew"))
-            await outbox.RenewLeaseAsync(hookId);
+            Assert.True(await outbox.RenewLeaseAsync(hookId, claim.LeaseUntilUtc));
 
         clock.Advance(TimeSpan.FromSeconds(30)); // past pre-renew expiry; renew added 60s from renew instant
         using (tenant.RunAsPlatform("test-outbox-renew-reclaim"))
             Assert.Empty(await outbox.ClaimPendingAsync(10));
+    }
+
+    [Fact]
+    public async Task RenewLeaseAsync_AfterSecondWorkerClaims_ReturnsFalseAndDoesNotExtend()
+    {
+        var hookId = await SeedHookAsync("pay-outbox-renew-steal", 67.00m);
+        var clock = new FakeTimeProvider(Now);
+        await using var contextA = CreateTenantContext(out var tenantA);
+        await using var contextB = CreateTenantContext(out var tenantB);
+        // Claim(1) sizes lease to 150s; renew uses configured 60s.
+        var outboxA = NewOutbox(contextA, clock, tenantA, leaseSeconds: 60);
+        var outboxB = NewOutbox(contextB, clock, tenantB, leaseSeconds: 60);
+
+        PlatformSubscriptionInvoiceHookClaim claimA;
+        using (tenantA.RunAsPlatform("test-outbox-steal-a-claim"))
+            claimA = Assert.Single(await outboxA.ClaimPendingAsync(1));
+        Assert.Equal(hookId, claimA.HookId);
+
+        // Lease expires → worker B steals the Pending hook.
+        clock.Advance(TimeSpan.FromSeconds(151));
+        PlatformSubscriptionInvoiceHookClaim claimB;
+        using (tenantB.RunAsPlatform("test-outbox-steal-b-claim"))
+            claimB = Assert.Single(await outboxB.ClaimPendingAsync(1));
+        Assert.Equal(hookId, claimB.HookId);
+        Assert.NotEqual(claimA.LeaseUntilUtc, claimB.LeaseUntilUtc);
+
+        DateTime leaseAfterB;
+        await using (var peek = CreateTenantContext(out var peekTenant))
+        using (peekTenant.RunAs(StoreId, "test-outbox-steal-peek"))
+        {
+            leaseAfterB = (await peek.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.Id == hookId)).UpdatedAt;
+        }
+        Assert.Equal(claimB.LeaseUntilUtc, leaseAfterB);
+
+        // Worker's A late renew must CAS-fail (0 rows) and must not extend B's lease.
+        using (tenantA.RunAs(StoreId, "test-outbox-steal-a-renew"))
+            Assert.False(await outboxA.RenewLeaseAsync(hookId, claimA.LeaseUntilUtc));
+
+        await using (var verify = CreateTenantContext(out var verifyTenant))
+        using (verifyTenant.RunAs(StoreId, "test-outbox-steal-verify"))
+        {
+            var updatedAt = (await verify.SubscriptionInvoiceHooks.AsNoTracking()
+                .SingleAsync(h => h.Id == hookId)).UpdatedAt;
+            Assert.Equal(leaseAfterB, updatedAt);
+        }
+
+        // B still holds the lease.
+        using (tenantB.RunAsPlatform("test-outbox-steal-b-held"))
+            Assert.Empty(await outboxB.ClaimPendingAsync(10));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var hookId = Guid.NewGuid();
         var claim = new PlatformSubscriptionInvoiceHookClaim(
-            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-1", 1999.00m, DateTime.UtcNow);
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-1", 1999.00m, DateTime.UtcNow, DateTime.UtcNow.AddMinutes(5));
         outbox.Enqueue(claim);
         Assert.Throws<InvalidOperationException>(() => outbox.Enqueue(claim with { HookId = Guid.NewGuid() }));
 
@@ -32,7 +32,7 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var hookId = Guid.NewGuid();
         outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
-            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-2", 10.00m, DateTime.UtcNow));
+            hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-2", 10.00m, DateTime.UtcNow, DateTime.UtcNow.AddMinutes(5)));
         await outbox.ClaimPendingAsync(1);
         await outbox.MarkFailedAsync(hookId, "RECEIVER_CUIT_MISSING");
         Assert.Equal("Failed", outbox.Snapshot().Single().Status);
@@ -46,7 +46,8 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
         var hookId = Guid.NewGuid();
         outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
             hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-fake-issued-failed", 10m,
-            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc)));
+            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 11, 9, 12, 5, 0, DateTimeKind.Utc)));
         await outbox.ClaimPendingAsync(1);
         await outbox.MarkFailedAsync(hookId, "ARCA_UNKNOWN");
         var fiscalId = Guid.NewGuid();
@@ -64,7 +65,8 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
         var hookId = Guid.NewGuid();
         outbox.Enqueue(new PlatformSubscriptionInvoiceHookClaim(
             hookId, Guid.NewGuid(), Guid.NewGuid(), "pay-fake-requeue", 20m,
-            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc)));
+            new DateTime(2026, 11, 9, 12, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 11, 9, 12, 5, 0, DateTimeKind.Utc)));
         await outbox.ClaimPendingAsync(1);
         await outbox.MarkFailedAsync(hookId, "RECEIVER_CUIT_MISSING");
         Assert.True(await outbox.RequeueFailedAsync(hookId));

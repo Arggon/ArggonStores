@@ -20,6 +20,13 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
 {
     public const int LastErrorCodeMaxLength = 64;
 
+    /// <summary>PostgreSQL <c>timestamp</c> precision — keep lease CAS equality stable.</summary>
+    public static DateTime TruncateToMicroseconds(DateTime value)
+    {
+        var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
+
     private SubscriptionInvoiceHook()
     {
     }
@@ -76,7 +83,7 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
             throw new DomainValidationException("Claim lease must be positive.");
 
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        UpdatedAt = now + leaseDuration;
+        UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
     }
 
     /// <summary>
@@ -109,7 +116,7 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
             throw new DomainValidationException("Claim lease must be positive.");
 
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        UpdatedAt = now + leaseDuration;
+        UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
     }
 
     /// <summary>
