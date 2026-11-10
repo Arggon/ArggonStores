@@ -158,7 +158,9 @@ certificate at deploy time, so set the variables only after the portal shows the
 >   - any Azure Pipelines run;
 >   - an RG typo, since there is no dev resource group, so the RG can only force prod.
 >
->   The log line `Deploy strictness: ...: <reason>` shows the resolved mode and why. The prod
+>   The log line `Deploy strictness: ...: <reason>` shows the resolved mode and why. It names
+>   only `dev`, `local`, `unset` or `other`, never the raw `DEPLOY_ENV` value, so a value can't inject
+>   a `##vso[...]` logging command. The prod
 >   pipeline doesn't set `DEPLOY_ENV`; set `DEPLOY_ENV=local` only for a local or harness run
 >   (the harness does).
 > - **Lookup errors fail closed in prod (Architect M2, Security ruling 3).** If
@@ -255,11 +257,14 @@ As of 2026-11-10 it is `api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.i
      - MP documents offline-ticket expiry as configurable from 1 to 30 days and recommends 3 days
        ([Rapipago y Pago Fácil](https://www.mercadopago.com.ar/developers/es/docs/checkout-api-orders/payment-integration/websites/rapipago-pagofacil),
        [Cambiar fecha de vencimiento](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date)).
-     - **30 days = MP's documented maximum; the default is unstated.** MP's docs give no default
-       for Checkout Pro tickets (research note `mp-ticket-expiry.md`, checked 2026-11-10;
-       [expiration date](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date),
-       [payment methods](https://www.mercadopago.com.ar/developers/es/docs/sales-processing/payment-methods)),
-       so the window uses the maximum.
+     - **30 days: documented max; default unstated.** MercadoPago's docs give no default for
+       Checkout Pro tickets (checked 2026-11-10):
+       - [Checkout Pro, expiration date](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-preferences/additional-settings/expiration-date):
+         lets you customize the expiry, but states no default value.
+       - [Payment methods](https://www.mercadopago.com.ar/developers/es/docs/sales-processing/payment-methods):
+         the offline methods available in Argentina.
+
+       So the window uses the maximum.
      - Card / account-money payments resolve synchronously or within the retry window
        (`in_process` reviews), so they don't extend it.
    - **Resulting window: 30 + 15 = 45 days** after the rollback step-1 deploy. It shortens

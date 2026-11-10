@@ -46,12 +46,15 @@ DEPLOY_ENV_VALUE="${DEPLOY_ENV:-}"
 if [ -n "${TF_BUILD:-}" ]; then
   deploy_mode_why="TF_BUILD is set (Azure Pipelines run)"
 elif [ "$(printf '%s' "$RG" | tr '[:upper:]' '[:lower:]')" = "arggonstoresprod" ]; then
-  deploy_mode_why="resource group is the prod RG ($RG)"
+  deploy_mode_why="resource group is the prod RG (ArggonStoresProd)"
 else
   case "$DEPLOY_ENV_VALUE" in
-    dev|local) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=$DEPLOY_ENV_VALUE, no TF_BUILD, non-prod RG" ;;
-    "") deploy_mode_why="DEPLOY_ENV unset (only DEPLOY_ENV=dev|local selects warnings)" ;;
-    *) deploy_mode_why="DEPLOY_ENV='$DEPLOY_ENV_VALUE' is not exactly dev or local" ;;
+    # Only known literals reach the log: the raw value is never echoed, so a value such as
+    # '##vso[...]' can't inject an Azure Pipelines logging command.
+    dev) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=dev, no TF_BUILD, non-prod RG" ;;
+    local) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=local, no TF_BUILD, non-prod RG" ;;
+    "") deploy_mode_why="DEPLOY_ENV=unset (only DEPLOY_ENV=dev|local selects warnings)" ;;
+    *) deploy_mode_why="DEPLOY_ENV=other (not exactly dev or local; value not printed)" ;;
   esac
 fi
 echo "Deploy strictness: $([ "$DEPLOY_IS_PROD" = 1 ] && echo "prod (fail closed)" || echo "dev/local (warnings)"): $deploy_mode_why"
