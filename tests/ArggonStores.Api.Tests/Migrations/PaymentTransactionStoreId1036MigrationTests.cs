@@ -16,6 +16,10 @@ namespace ArggonStores.Tests.Migrations;
 public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
 {
     private const string AddMigrationSuffix = "AddPaymentTransactionStoreId1036";
+
+    // #1036 fill trigger (20261103180000) sits right before M27 and creates the nullable column;
+    // these tests start from the state before both so the column is absent.
+    private const string FillTriggerMigrationSuffix = "AddPaymentTransactionStoreIdFillTrigger1036";
     private const string DatabaseName = "payment_transaction_storeid_1036_migration_tests";
 
     private static readonly Guid StoreId = Guid.Parse("10360000-0000-0000-0000-000000000001");
@@ -66,7 +70,7 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
 
         await using (var context = CreateContext())
         {
-            await context.GetService<IMigrator>().MigrateAsync(GetMigrationBefore(context, AddMigrationSuffix));
+            await context.GetService<IMigrator>().MigrateAsync(GetMigrationBefore(context, FillTriggerMigrationSuffix));
         }
 
         await using (var connection = await OpenAsync())
@@ -104,7 +108,7 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
 
         await using (var context = CreateContext())
         {
-            await context.GetService<IMigrator>().MigrateAsync(GetMigrationBefore(context, AddMigrationSuffix));
+            await context.GetService<IMigrator>().MigrateAsync(GetMigrationBefore(context, FillTriggerMigrationSuffix));
         }
 
         await using (var connection = await OpenAsync())
