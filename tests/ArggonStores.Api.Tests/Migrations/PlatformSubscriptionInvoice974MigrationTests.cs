@@ -58,7 +58,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
                      "IX_PlatformSubscriptionCreditNotes_LegalHold",
                      "UQ_PlatformSubInv_OneUnknownPerPos",
                      "UQ_PlatformSubCN_OneUnknownPerPos",
-                     "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId",
+                     "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId_StoreId",
                      "IX_PlatformSubscriptionInvoiceAttempts_StoreId",
                      "UQ_PlatformSubInvAtt_Invoice_AttemptKey",
                      "IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil",

@@ -241,6 +241,9 @@
 
         _accessChecked = true;
         Navigation.LocationChanged += OnLocationChanged;
+        // #973: caps refresh on 403 store_access_denied notifies here so /pos redirect
+        // kicks in when CanCreatePosSale flips mid-session without a full reload.
+        StoreAccess.OnChange += OnStoreAccessChanged;
 
         // #973 S2a: when POS create is denied on /pos only, leave the dead shell (API remains the gate).
         // PosLayout is App.razor DefaultLayout — do not yank / or /not-found to Facturación.
@@ -338,6 +341,7 @@
         // half-torn-down layout still subscribed (and so we drop the handler even if
         // later cleanup yields).
         Navigation.LocationChanged -= OnLocationChanged;
+        StoreAccess.OnChange -= OnStoreAccessChanged;
         if (_drawerActivated && _drawerInterop is not null)
         {
             try
@@ -425,6 +429,22 @@
         _denyingPosRedirect = true;
         Navigation.NavigateTo(AppRoutes.InventorySubscription, forceLoad: false, replace: true);
         return true;
+    }
+
+    private void OnStoreAccessChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (TryRedirectAwayFromDeniedPos())
+        {
+            _ = InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)

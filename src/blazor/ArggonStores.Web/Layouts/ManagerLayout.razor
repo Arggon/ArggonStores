@@ -242,6 +242,15 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
+        // Dispose may have run while access was loading — do not subscribe after teardown.
+        if (_disposed)
+        {
+            return;
+        }
+
+        // #973: caps refresh on 403 store_access_denied (and billing Invalidate) notifies here
+        // so the banner / inert nav update without a full page reload.
+        StoreAccess.OnChange += OnStoreAccessChanged;
 
         // Same Escape binding as PosLayout: the mobile sidebar closes no matter
         // where focus rests (spec keyboard-navigation-060).
@@ -375,6 +384,7 @@
         }
         if (_escapeHandle != null)
             await _escapeHandle.DisposeAsync();
+        StoreAccess.OnChange -= OnStoreAccessChanged;
         AuthState.OnChange -= OnAuthStateChanged;
         await BarcodeScanService.StopListeningAsync();
         await KeyboardShortcutService.StopListeningAsync(KeyboardScope.EscapeOnly);
@@ -395,6 +405,11 @@
     // logout, instead of re-rendering the authed shell with a dead session. The
     // authenticated check comes first so a cleared session routes to login, never
     // to the manager Home fallback.
+    private void OnStoreAccessChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void OnAuthStateChanged()
     {
         StateHasChanged();

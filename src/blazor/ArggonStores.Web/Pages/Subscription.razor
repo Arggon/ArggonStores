@@ -146,6 +146,9 @@
         ParseView();
         try
         {
+            // #973 §9.2: refresh caps on navigation to billing (recovery may have
+            // changed status server-side without a 403 on this page yet).
+            StoreAccess.Invalidate();
             await StoreAccess.EnsureLoadedAsync();
             if (!StoreAccess.SubscriptionsEnabled)
             {
