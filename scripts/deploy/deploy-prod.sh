@@ -156,8 +156,9 @@ esac
 # Binding-loss guard (Reviewer L8, runbook "Binding-loss rule"): aspire deploy REMOVES any custom
 # domain on Container App api that this deploy doesn't declare (portal-made too). Read-only
 # lookup before migrations: stop on a confirmed mismatch unless API_CUSTOM_DOMAIN_REMOVE=yes
-# acknowledges the removal. If the lookup itself fails, warn and continue (the guard can only
-# fail closed on what it can confirm; the runbook rule still applies).
+# acknowledges the removal. If the lookup itself fails, prod fails closed (deploy stops) unless
+# API_CUSTOM_DOMAIN_REMOVE=yes or the break-glass API_CUSTOM_DOMAIN_GUARD_OVERRIDE=yes is set;
+# only dev/local runs warn and continue (see the else branch below).
 echo "== Guard: custom domains bound on Container App api"
 hostlist_err="$(mktemp)"
 if bound_hosts="$(az containerapp hostname list -g "$RG" -n api --query "[].name" -o tsv 2>"$hostlist_err")"; then

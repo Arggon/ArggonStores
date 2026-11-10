@@ -22,5 +22,31 @@ grep -B0 -A1 "if eq(parameters.migrationDryRun, true)" "$Y" | grep -q "DRY_RUN: 
 cond="$(sed -n "${stage:-1},$((${stage:-1}+12))p" "$Y" | grep -m1 '^    condition:')"
 echo "$cond" | grep -q "eq(variables\['Build.Reason'\], 'Manual')" && echo "$cond" | grep -q "eq(variables\['Build.SourceBranch'\], 'refs/heads/master')" && ok "deploy stage runs only on a manual master run" || ko "deploy condition must require Build.Reason Manual on refs/heads/master"
 echo "$cond" | grep -Eq "IndividualCI|BatchedCI|ne\(variables\['Build.Reason'\]|or\(" && ko "deploy condition must not accept IndividualCI/BatchedCI (no deploy on merge)" || ok "deploy condition does not accept IndividualCI/BatchedCI"
+# Release prep: migrateOnly / migrationTarget / migrationCommandTimeout.
+CR=$'\r'
+for n in migrateOnly:boolean:false migrationTarget:string:latest migrationCommandTimeout:string:default; do
+  IFS=: read -r pn pt pd <<<"$n"
+  # The CI checkout is CRLF (.gitattributes eol=crlf): allow an optional CR before end of line.
+  grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -q "type: $pt" && grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -Eq "default: $pd$CR?\$" && ok "$pn is a $pt runtime parameter, default $pd" || ko "$pn parameter/default"
+done
+mo="$(line 'name: migrateOnlyApply')"; rp="$(line 'name: runParameters')"
+[ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
+sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
+sed -n "$((mo-2)),$((mo-1))p" "$Y" | grep -q 'if eq(parameters.migrateOnly, true)' && ok "migrateOnly apply step is inserted only when migrateOnly=true" || ko "migrateOnly apply insertion"
+blk="$(sed -n "${mo:-1},$((${dp:-1}-1))p" "$Y")"
+grep -q 'apply-migrations.sh apply' <<<"$blk" && grep -q 'apply-migrations.sh verify' <<<"$blk" && ok "migrateOnly apply step applies then verifies" || ko "migrateOnly apply/verify"
+grep -qE 'aspire|deploy-prod\.sh' <<<"$blk" && ko "migrateOnly step must not run aspire deploy / deploy-prod.sh" || ok "migrateOnly step never runs aspire deploy"
+grep -q "MIGRATION_TARGET: '\${{ parameters.migrationTarget }}'" <<<"$blk" && ok "migrationTarget reaches the step only through env" || ko "migrationTarget env"
+sed -n "${pm:-1},${to:-1}p" "$Y" | grep -q "MIGRATION_TARGET: '\${{ parameters.migrationTarget }}'" && ok "pending-list gate gets the target (wave gate, #1278 H2)" || ko "pending-list gate target env"
+# #1278 H1: string parameters inserted into env are quoted scalars.
+grep -nE ': *\$\{\{ *parameters\.(migrationTarget|migrationCommandTimeout) *\}\}' "$Y" | grep -q . && ko "unquoted migrationTarget/migrationCommandTimeout insertion in env" || ok "migrationTarget/migrationCommandTimeout env insertions are quoted"
+# No parameter value may be interpolated into a script body (inlineScript / bash) anywhere.
+awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" | grep -qE '\$\{\{ *parameters\.(migrationTarget|migrationCommandTimeout)' && ko "parameter interpolated into a script" || ok "no release-prep parameter is interpolated into a script body"
+grep -qE -- '- bash: .*\$\{\{ *parameters\.' "$Y" && ko "parameter in a one-line bash step" || ok "no parameter in a one-line bash step"
+sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly, true)' | grep -q 'condition: false' && ok "deployProd (aspire deploy) is skipped when migrateOnly=true" || ko "deployProd skip"
+[ "$(grep -c 'deploy-prod.sh' <(grep -v '^ *#' "$Y"))" = 1 ] && ok "deploy-prod.sh runs only in deployProd" || ko "deploy-prod.sh referenced outside deployProd"
+for s in "$mo" "$dp"; do
+  sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
+done
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]
