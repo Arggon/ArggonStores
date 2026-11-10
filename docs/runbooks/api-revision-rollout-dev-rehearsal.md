@@ -68,8 +68,11 @@ Expected: `{"secrets": ["rehearsal-dummy"], "ref": "rehearsal-dummy"}`.
 Apply the exact traffic block the AppHost publishes, then create the new revision with the
 recorded commit:
 ```bash
-az containerapp show -g "$RG" -n api -o yaml > app.yaml
-# Edit app.yaml: properties.configuration.ingress.traffic must be exactly
+# Security P3-E: the exported yaml (secret names, env values) goes in a private temp dir, never
+# the current directory or a checkout. The trap removes it when this shell exits; step 9 also does.
+APPDIR="$(mktemp -d)" && chmod 700 "$APPDIR" && trap 'rm -rf "$APPDIR"' EXIT
+az containerapp show -g "$RG" -n api -o yaml > "$APPDIR/app.yaml"
+# Edit $APPDIR/app.yaml: properties.configuration.ingress.traffic must be exactly
 #   - revisionName: api--r1
 #     weight: 100
 #   - latestRevision: true
@@ -81,11 +84,14 @@ az containerapp show -g "$RG" -n api -o yaml > app.yaml
 # Keep properties.configuration.secrets and the DUMMY_SECRET env entry (secretRef) as they are. If
 # ACA rejects the yaml because the exported secret has no value, set only that dummy value
 # (not-a-real-secret-1280), never a real one.
-az containerapp update -g "$RG" -n api --yaml app.yaml -o none
+az containerapp update -g "$RG" -n api --yaml "$APPDIR/app.yaml" -o none
 az containerapp ingress traffic show -g "$RG" -n api -o json
+az containerapp hostname list -g "$RG" -n api -o json     # the hold's hostname baseline: keep it in the session log
 ```
 Expected: `[{revisionName: api--r1, weight: 100}, {latestRevision: true, weight: 0, label: rel}]`,
-and `latestRevisionName` is `api--r2`. **Stop** if ACA rejects the yaml.
+and `latestRevisionName` is `api--r2`. The hostname list is `[]` on the dev app (on prod it is the
+hold / Day C baseline, `api.arggonstores.com`); keep this output, step 7d compares against it.
+**Stop** if ACA rejects the yaml.
 
 ## 3. `current`, `label`: proves (b)
 
@@ -176,12 +182,26 @@ az containerapp revision list -g "$RG" -n api --query "[?properties.active].name
 ```
 Expected, in order:
 - `WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App api may run while drop-entry runs ...`;
+- `Before-state kept (no literal values, every value hashed; content not printed):
+  DROP_ENTRY_BEFORE=<path under ~/drop-entry-keep> DROP_ENTRY_BEFORE_SHA=<64 hex>. Share only this
+  path and sha256 ...` (Architect P-1, Security P3-C/P2-1). Keep this whole run-1 output. The file
+  is mode 600, created exclusively, and holds a header (prev, new, api-version, subscription,
+  resource group, app id, salt) plus every configuration/template/traffic/binding value as a salted
+  `sha256:<hex>`, never the value. The salt is stored in the file, so low-entropy values (ports,
+  booleans, replica counts, image tags, revision names) stay guessable from it: that is why the file
+  is mode 600, never shared and deleted when done. Never attach it and never `cat` it into the
+  session log: share only its path and sha256. The keep dir (`DROP_ENTRY_KEEP_DIR`, default
+  `~/drop-entry-keep`, mode 700) is refused inside a git repository (work tree, `.git` or bare repo,
+  found by git or by a `.git` in any parent; a git error also refuses) or under `/workspace`;
 - `Removing the traffic entry of api--r1 (weight 0) with az rest PATCH at api-version 2025-10-02-preview`;
 - `customDomains before:  | after: ` (none on the dev app; on prod the same names on both sides);
 - `PATCH verified: only the traffic entry of api--r1 was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)`;
 - `Dropped the traffic entry of api--r1 and deactivated it (api--r2 keeps 100%)` if `api--r1` was
   still active, or `api--r1 has no traffic entry and is already inactive; nothing to do` if step 6
   retired it;
+- `Before-state deleted (api--r1 inactive, PATCH verified): <path>. Record DROP_ENTRY_BEFORE_SHA=<sha>
+  in the decision.` (Architect H3): the PATCH is verified and `api--r1` is inactive, so the file is
+  gone (`test ! -e <path>`); write its sha256 in the Record;
 - `rc=0`, a traffic list with no `api--r1` entry, and only `api--r2` active;
 - the two `$SECQ` outputs are identical, `{"secrets": ["rehearsal-dummy"], "ref": "rehearsal-dummy"}`:
   the ingress-only PATCH kept the secret and its env `secretRef` (Security P3-A).
@@ -197,24 +217,95 @@ hostname bindings = customDomains, configuration/template projection = az contai
 latestRevisionName = api--r2 ...`, then `api--r1 has no traffic entry and is already inactive;
 nothing to do`, and `rc=0`. The log shows no `az rest --method patch`.
 
-**7d. Re-run against an active revision (Architect M1, Reviewer 5847502466).** This is the case
-of a PATCH that errored or timed out after ARM applied it. Make `api--r1` active again (its entry
-is already gone), then:
+**7d. Re-run against an active revision (Architect M1/P-1, Reviewer 5847502466, Security
+P3-C/P3-D).** This is the case of a PATCH that errored or timed out after ARM applied it. It
+exercises the final code: the refusal, the fail-closed BEFORE checks, and the acked re-run that
+diffs against a run 1's kept file. 7b deleted its file (PATCH verified, `api--r1` inactive), so
+first make a run 1 that keeps one: give `api--r1` back its weight-0 entry, then run `drop-entry`
+with the deactivate withheld once. `AZ` is the helper's az seam, rehearsal-only (Architect M1): the
+helper refuses a non-default `AZ` under any CI marker and unless `AZURE_RESOURCE_GROUP` starts with
+`rg-arggon-rehearsal-`. The wrapper lives in step 2's private `$APPDIR`, refuses any call that does
+not target `rg-arggon-rehearsal-1280` (one `-g rg-arggon-rehearsal-1280`, or an `az rest` URL under
+`/resourceGroups/rg-arggon-rehearsal-1280/`), and passes every other call to the real az, so the
+PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
+an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
 ```bash
-az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
+if [ "$RG" = rg-arggon-rehearsal-1280 ] && [ "${AZURE_RESOURCE_GROUP:-}" = "$RG" ]; then
+  az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
+  az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r2=100 api--r1=0 -o none
+else
+  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored"
+fi
+az containerapp ingress traffic show -g "$RG" -n api -o json      # Expected: api--r2 at 100 and an api--r1 entry at 0
+cat > "$APPDIR/az-nodeact" <<'WRAP'
+#!/usr/bin/env bash
+# Rehearsal 7d only: every call must target rg-arggon-rehearsal-1280; the deactivate is withheld.
+R=rg-arggon-rehearsal-1280
+no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
+case " $* " in *" --resource-group "*|*" -g "*" -g "*) no "$@" ;; esac
+case "$1" in
+  rest) case "$*" in *"/resourceGroups/$R/"*) ;; *) no "$@" ;; esac ;;
+  *) case " $* " in *" -g $R "*) ;; *) no "$@" ;; esac ;;
+esac
+case "$*" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
+exec az "$@"
+WRAP
+chmod 700 "$APPDIR/az-nodeact"
+AZ="$APPDIR/az-nodeact" scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+```
+Expected: `Before-state kept ... DROP_ENTRY_BEFORE=<path> DROP_ENTRY_BEFORE_SHA=<sha>`, `PATCH
+verified: ...`, `Could not deactivate api--r1 after removing its traffic entry`, `rc=1`, and no
+`Before-state deleted` line (`api--r1` is still active, so the file stays). Set `KB` / `KS` to the
+`DROP_ENTRY_BEFORE` / `DROP_ENTRY_BEFORE_SHA` values it printed (`test -f "$KB"`), then, without
+the wrapper:
+```bash
 scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
 ```
 Expected: the same `Re-checked now: ...` line, then `Refusing to deactivate api--r1 on a re-run:
-this run did not send or verify the PATCH ...`, and `rc=1` (nothing deactivated). Only after
-checking by hand (secret names as in the `$SECQ` query, registries, template, bindings) and
-deciding with the Architect:
+this run did not send or verify the PATCH ...`, the hand-check baselines (run 1's kept before-state
+file; the hold / Day C `az containerapp hostname list` output, prod `api.arggonstores.com`), and
+`rc=1` (nothing deactivated). Then the fail-closed checks, each `rc=1` or `rc=2` with `api--r1` still
+active:
 ```bash
-DROP_ENTRY_REVERIFIED=yes scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+DROP_ENTRY_REVERIFIED=yes scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"     # rc=2: must be exactly api--r1
+DROP_ENTRY_REVERIFIED=api--r1 scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?" # rc=1: BEFORE vars required
+DROP_ENTRY_REVERIFIED=api--r1 DROP_ENTRY_BEFORE="$KB" DROP_ENTRY_BEFORE_SHA="$(printf '0%.0s' {1..64})" \
+  scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"                             # rc=1: sha mismatch
+DROP_ENTRY_REVERIFIED=api--r1 DROP_ENTRY_BEFORE="$KB" DROP_ENTRY_BEFORE_SHA="$KS" \
+  scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2 </dev/null; echo "rc=$?"                  # rc=2: not a tty
+CI=1 DROP_ENTRY_REVERIFIED=api--r1 DROP_ENTRY_BEFORE="$KB" DROP_ENTRY_BEFORE_SHA="$KS" \
+  scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"                             # rc=2: refused because CI is set
 ```
-Expected: `Dropped the traffic entry of api--r1 and deactivated it (api--r2 keeps 100%)` and
-`rc=0`. `DROP_ENTRY_REVERIFIED` is a per-run operator ack on the command line only. It is never
-set in a variable group, pipeline variable, profile or file, and the helper refuses it in a
-pipeline run (`TF_BUILD` set).
+Only after checking by hand against the baselines from before the PATCH (7b's kept file and its
+sha256, step 2's hostname list, secret names as in the `$SECQ` query) and recording the
+Architect's decision (share that run 1's whole output and only the kept file's path and sha256,
+never the file):
+```bash
+DROP_ENTRY_REVERIFIED=api--r1 DROP_ENTRY_BEFORE="$KB" DROP_ENTRY_BEFORE_SHA="$KS" \
+  scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
+```
+Expected: `Re-run: run 1's before-state verified (sha256 ok, same subscription / resource group /
+app id); ...`, then `Dropped the traffic entry of api--r1 and deactivated it (api--r2 keeps 100%)`,
+`Before-state deleted (api--r1 inactive, PATCH verified): <KB>. Record DROP_ENTRY_BEFORE_SHA=<KS> in
+the decision.`, `rc=0`, and `test ! -e "$KB"`. A `STOP: the app differs from run 1's before-state
+in (field names only, values not printed): ...` (`rc=1`) instead means something besides the
+entry changed since that run 1: record the field names (never values) and stop. If more than 40
+fields differ, the line lists 40 and ends `+N more`.
+
+`DROP_ENTRY_REVERIFIED=<prev>` (the exact previous revision name; `yes` is refused) and
+`DROP_ENTRY_BEFORE` / `DROP_ENTRY_BEFORE_SHA` are per-run operator inputs on the command line only,
+from an interactive terminal. They are never set in a variable group, pipeline variable, profile or
+file. The helper refuses them when `TF_BUILD`, `CI`, `GITHUB_ACTIONS`, `AGENT_ID`, `BUILD_BUILDID` or
+`SYSTEM_TEAMFOUNDATIONCOLLECTIONURI` is set, or when stdin is not a tty; there is no override.
+
+**Prod order (Architect P-1/H3, Security P2-1).** Keep run 1's output. When asking for the
+Architect's decision, share only the kept file's path and sha256 (plus any `STOP` field names),
+never the file, and record that decision before the acked run. The helper deletes the file once the
+PATCH is verified and `<prev>` is inactive and prints its sha256; record that sha256 in the
+decision. A re-run refuses a file whose header names another subscription, resource group or app
+id. After the bake window closes, delete whatever is left in the keep dir (`rm -f --
+~/drop-entry-keep/drop-entry-*.json`, then `rmdir ~/drop-entry-keep`) and record the sha256s, not
+the files. Rehearse on dev first; the prod run needs Gonzalo's OK.
 
 **Stop** (do not deactivate by hand, and do NOT re-run drop-entry blindly) on any exit 1 other than
 the expected 7d refusal. That includes `Assert failed`, `lacks ingress fields that az containerapp
@@ -230,7 +321,8 @@ as `AZURE_RESOURCE_GROUP=ArggonStoresProd scripts/deploy/api-revision-rollout.sh
 
 ```bash
 # As in step 2: traffic [{api--r2: 100}, {latestRevision: true, weight: 0, label: rel}], suffix r3.
-az containerapp update -g "$RG" -n api --yaml app-r3.yaml -o none
+# Write it as $APPDIR/app-r3.yaml (the step 2 private dir), never in the current directory.
+az containerapp update -g "$RG" -n api --yaml "$APPDIR/app-r3.yaml" -o none
 scripts/deploy/api-revision-rollout.sh label api--r2       # Expected: api--r3
 scripts/deploy/api-revision-rollout.sh abort api--r3 api--r2; echo "rc=$?"
 az containerapp ingress traffic show -g "$RG" -n api -o json
@@ -248,7 +340,8 @@ az group delete -n "$RG" --yes
 # Capped re-check (at most 10 min), never an open-ended loop:
 for i in $(seq 1 60); do [ "$(az group exists -n "$RG")" = false ] && break; sleep 10; done
 az group exists -n "$RG"        # Expected: false. If still true after the cap, record it and re-check by hand.
-rm -f app.yaml app-r3.yaml
+rm -rf "$APPDIR"; trap - EXIT   # step 2's private dir: both yaml files and 7d's az-nodeact wrapper
+rm -f -- ~/drop-entry-keep/drop-entry-api--r1-*.json   # any kept before-state left by step 7 (its sha256 is in the Record)
 ```
 
 ## Cost
@@ -264,7 +357,9 @@ Paste into the leaf task (`task-api-zero-percent-revision-rollout.md`):
 - the date and who ran it;
 - (a) and (b) as **holds** or **differs**, with the az output;
 - whether step 6 needed the fallback, and the step 7 output (7a api-version, 7b result and the
-  P3-A secret check, 7c re-run, 7d refusal and the acked re-run);
+  P3-A secret check, 7c re-run, 7d refusal, the fail-closed BEFORE / tty / CI checks and the acked re-run, never the kept
+  file or its content: only its path and the `DROP_ENTRY_BEFORE_SHA` of each kept file, from the
+  `Before-state deleted ... Record DROP_ENTRY_BEFORE_SHA=...` lines);
 - the outcome of step 8.
 
 Either "differs" result blocks the first prod labeled run until the code is fixed.
