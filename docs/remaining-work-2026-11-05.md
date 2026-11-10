@@ -1,6 +1,6 @@
 # ArggonStores D2: remaining work (Nov 9, 2026 — parallel mode)
 
-> File path kept as `docs/remaining-work-2026-11-05.md` so existing links do not break. Latest board refresh: **refresh-24**.
+> File path kept as `docs/remaining-work-2026-11-05.md` so existing links do not break. Latest board refresh: **refresh-25**.
 
 **Work now runs in PARALLEL** (Gonzalo's direction, relayed by Agent Lead on 2026-11-09): independent leaves run at the same time, and this doc is refreshed on a board-only PR after **each** completed task (two merges that land close together may share one refresh). All four R3 code blockers are merged (#1210 core via #1218, flags off), the #973 Slice 2 read-only UX series is on `dev`, and the money-path / #1184 / #1103 / #1104 / #1189 items and the #974 invoice outbox worker (#1248) are merged. **Merges still need Gonzalo's OK.** All flags stay **off**. Flag-on items stay **deferred** (Legal C1–C4, the #1219 follow-on residuals, ARCA NC, sandbox E2E) and the R3 Legal re-check and QA 976c re-run stay held on them. Current assignments are below; nothing else starts until Agent Lead assigns it.
 
@@ -13,20 +13,19 @@
 - **Flag-on gates (not coding tasks):** `task-1103-followup-trial-start-gates`, money-path residuals, ARCA/MP sandbox, ACS step-1, Legal.
 - Merges need Gonzalo's OK; flags stay off.
 
-## In review (refresh-24, 2026-11-10)
+## In review (refresh-25, 2026-11-10)
 
 Leaf status stays `in_progress` while its PR gates (`in_review` is not a valid board status); "in review (#N)" below is display text only. Heads as read with `gh` this refresh.
 
 | Leaf | PR | Head | Notes |
 |---|---|---|---|
-| `task-1168-followup-lows` | in review (#1254) | `552f781f` | Architect H5 (ART window roll re-fires clamp/enterprise) and H6 (enterprise always fires with clamp after a B4 match) are folded into #1254 (leaf L-a/H5, L-d/H6) — no separate leaf |
 | `task-974-pdf-qr-persistence` | in review (#1256) | `78a5e305` | Reviewer PASS at `78a5e305`; Legal: QR **PASS**, PDF archive **CHANGES** before production invoicing, contador items 12/13/17 open (see Decisions) |
 | `task-974-followup-outbox-hardening` | in review (#1259) | `79f56809` | Architect M1 fixed inside #1259 |
 | `task-974-worker-issue-sla` | in review (#1260) | `7a6be2ae` | |
-| `task-974-receptor-doc-required` | in review (#1266) | `cb936325` | Gates at `cb936325` the Reviewer listed as open: **Data** re-gate of the re-chained migration and the #1255 query — Data PASS posted 03:56 ART; **Legal** re-check of the restore (PITR) wording — Legal PASS with conditions posted 03:53 ART; **Architect** light pass — Architect + Data re-gate PASS posted 03:50 ART (Security PASS 04:01 ART). Reviewer + QA still open at this head. Flag-on blockers on the board (below) |
+| `task-974-receptor-doc-required` | in review (#1266) | `cb936325` | Approved; Engineer is merging `dev` in (conflicts) — head will move. Gates at `cb936325` the Reviewer listed as open in refresh-24: **Data** re-gate of the re-chained migration and the #1255 query — Data PASS posted 03:56 ART; **Legal** re-check of the restore (PITR) wording — Legal PASS with conditions posted 03:53 ART; **Architect** light pass — Architect + Data re-gate PASS posted 03:50 ART (Security PASS 04:01 ART). Reviewer + QA still open at this head. Flag-on blockers on the board (below) |
 | `task-arggonstores-com-api-domain` | in review (#1268) | `e7e92428` | Stacked on #1267 (merged); leaf + `task-csp-drop-azurecontainerapps-wildcard` arrive with #1268 |
 
-Merged this refresh (no longer in review): #1253, #1257, #1258, #1267 (and #1255).
+Merged in refresh-24: #1253, #1257, #1258, #1267, #1255. Merged in refresh-25: #1254, #1274. Other open PRs (not leaf-gating): #1199 (held for prod), #945 (rollout/identity-gated).
 
 **Merge-order notes after #1266** (Reviewer / Architect on #1266 at `cb936325`): **#1260** must switch to `PlatformCbteFchWindow` and NeedsReceptor parking (recorded on `task-1260-cbtefch-art-date`); **#1259** (or whichever of #1259 / #1266 lands second) must drop `RECEIVER_CUIT_MISSING` from the allowlist and add the one-shot data move to Status 3 (only Failed + `RECEIVER_CUIT_MISSING` rows that never touched ARCA; store- and hook-scoped, idempotent, audited; allowlist drop in the same change). The #1259/#1260 leaves are owned by those PRs, so the notes live here and on `task-1260-cbtefch-art-date`.
 
@@ -36,7 +35,7 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 
 | Item | Codeable now? | Missing input | Owner | Overlap with in-flight |
 |---|---|---|---|---|
-| `task-1168-followup-lows` (#1168 PR lows) | in review (#1254) | none | Engineer (Reviewer + Security + Architect gates) | **None**: band job files (`BandEvaluationProcessor`, `BandGmvMath`, `SaleStoreVolumeSnapshotSource`, their tests) |
+| `task-1168-followup-lows` (#1168 PR lows) | **Done** (#1254 `552f781f` / `30472e59`) | none | Engineer (Reviewer + Security + Architect gates) | **None**: band job files (`BandEvaluationProcessor`, `BandGmvMath`, `SaleStoreVolumeSnapshotSource`, their tests) |
 | `task-974-monotributo-tripwire` | **Done** (#1255 `daf8a291` / `d00d14b6`) | none for code; **resolved:** services ceiling = **K**, Gonzalo starts at **A** (default recategorization cap); goods-only unit-price reading stays `[NO VERIFICADO]` | Engineer (+ Finance FYI) | Low: new metric/alert code; reads issued invoices/NCs; shares DI/options registration only |
 | [`task-1165-followup-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1165-followup-lows.md) (#1165 residual lows, p2) | **Done** (#1257 `39c17394` / `4e09d5cc`) | none | Engineer | **None**: `RequestSelfServiceCancel.cs`, `design-745-boton-de-baja.md` |
 | [`task-1204-deferred-lows`](../ArggonManager/seller-billing/epic-seller-subscription-billing/story-seller-subscription/task-1204-deferred-lows.md) (#1204 code/test lows, p3) | **Done** (#1258 `9dd733d2` / `135b0755`) | none for the leaf; enabling delivery stays on #1204 (ACS + Legal/counsel + Gonzalo OK) | Engineer | **None**: email send-record / acuse files |
@@ -136,6 +135,8 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 - #1267 (arggonstores.com step 1, PUBLIC_ORIGIN): **merged** into `dev` at `4791e04b` (head `0fd924e7`). Merge is code only; deploying with `PUBLIC_ORIGIN` still needs Gonzalo's OK.
 - #1257 (#1165 follow-up lows): **merged** into `dev` at `4e09d5cc` (head `39c17394`). SelfServiceCancel stays off.
 - #1255 (#974 monotributo tripwire A+K): **merged** into `dev` at `d00d14b6` (head `daf8a291`). #974 stays **OPEN**.
+- #1254 (#1168 follow-up lows, band eval): **merged** into `dev` at `30472e59` (head `552f781f`). Leaf `task-1168-followup-lows` done; ADO 1370 green. Flags untouched.
+- #1274 (board refresh-24): **merged** into `dev` at `01e7619c` (head `5f80c0ba`).
 - #1199: held for prod.
 
 ## Decisions recorded (2026-11-09)
@@ -368,4 +369,14 @@ Checked against leaf/issue text and file areas on `dev` @ `22915e81` (post-#1250
 - **Deduped:** #1258 lows (already on `task-1258-acuse-email-followups`); CSP `*.azurecontainerapps.io` drop (`task-csp-drop-azurecontainerapps-wildcard`, on #1268); #1268 api-domain leaf (on #1268); Architect H5/H6 (folded into #1254); Finance #1255 items 1–2 (fixed inside #1255).
 - **Not edited on `dev`** (owned by open PRs, to avoid conflicts on approved heads): `task-974-pdf-qr-persistence` (#1256 — its leaf says the PDF archive is "fine to merge with the flag off"; Legal's accurate verdict is recorded above and on `task-1270-pdf-blob-adapter`), `task-1168-followup-lows` (#1254), `task-974-receptor-doc-required` (#1266).
 - Issue states verified with `gh issue view`: #974, #973, #745, #1184, #1203, #1204, #1263, #1269, #1270 **OPEN**.
+- All flags stay **OFF**; merges need Gonzalo's OK.
+
+## Status update (2026-11-10 ~05:15 ART) — refresh-25
+
+- Dev @ `01e7619c` (includes #1254 head `552f781f` / merge `30472e59` and #1274 refresh-24 head `5f80c0ba` / merge `01e7619c`). This refresh is board-only.
+- **`task-1168-followup-lows` done** (#1254). Gates: Security PASS, Architect PASS and QA PASS (ADO 1370) posted at `552f781f`; Reviewer PASS reported to Lead at `552f781f` (not posted on GitHub). Carried forward: Architect H1 + Reviewer re-read catch → `task-1257-sum-refunds-fail-closed`; Security P3s → `task-1254-security-p3s`.
+- **`task-1165-followup-lows`:** refund pre-steps through `TryMapTransport` and the caller-cancel OCE rethrow (inner kept) marked fixed by #1254, after checking the merge diff.
+- **`task-1255-tripwire-flag-on-conditions`:** source line clarified (Legal review posted at `c4e32870`; re-gates at `9b780657` and `daf8a291` reported to Lead only).
+- In-review heads re-verified with `gh pr view`: #1256 `78a5e305`, #1259 `79f56809`, #1260 `7a6be2ae`, #1266 `cb936325` (approved; dev merge-in in progress), #1268 `e7e92428`.
+- **Held for later (not done here):** #1256 items (`task-974-pdf-qr-persistence` correction, #1270 H4 tick) and #1266 items (`task-974-receptor-doc-required`, the `55000` Down hint, the rev-4 date nit). No file owned by #1266 was edited.
 - All flags stay **OFF**; merges need Gonzalo's OK.
