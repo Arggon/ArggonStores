@@ -270,6 +270,8 @@ compares the list exactly when one is set, and only warns when none is.
 (W1–W4) as boundaries: `wave: <id>` lines in the file, or `wave:<id>` tokens in
 `EXPECTED_PENDING` (they are markers, not extra pending IDs; runs without a target ignore them).
 The boundaries must be unique, ascending, on the list, and the last pending ID must be one.
+Prod may be at the wave start or partway into the wave (a resume, see
+[If the migration step fails](#if-the-migration-step-fails)), but not before the wave start.
 Before sign-in, the gate exits 2 when there are no boundaries or `migrationTarget` isn't one. After
 the read-only history read, and before anything is applied, it exits 2 when prod hasn't reached
 the boundary before the target: e.g. targeting W4 while W2 or W3 is still pending. So no run can
@@ -297,6 +299,14 @@ afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
 The deploy stops; the running app is untouched. Read the step log (the connection string is
 masked), drop any INVALID index left behind, fix the cause, and re-run the pipeline (a new
 process). Do not tick `migrationsApplied` to skip a failing migration.
+
+**A partly applied wave (migrate-only target run)** is a reviewed manual step: fix the cause, get
+the fix reviewed (and Gonzalo's OK for the re-run), then re-run with the **same**
+`migrationTarget`. Never retarget forward to get past it. The pending-list gate accepts the
+resume: prod's last applied may sit anywhere from the wave start up to (not including) the
+target, as long as what's pending is exactly the rest of the release list; the log says
+`Resuming a partly applied wave`. A target already applied is refused (nothing to do), and a
+last applied before the wave start is still a skipped wave (exit 2).
 
 ## Rollback
 

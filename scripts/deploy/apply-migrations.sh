@@ -285,7 +285,9 @@ if [ "$mode" = "list" ]; then
       echo "##vso[task.logissue type=error]MIGRATION_TARGET skips a wave: prod has not reached $wave_start yet. Queue the next wave boundary only; nothing applied." >&2
       exit 2
     fi
-    [ -z "$start" ] || [ "$start" = "$spos" ] || start=""
+    # Resume (Reviewer, #1278): a wave that failed partway leaves prod between the wave start and
+    # the target; the same target may finish it (spos <= start < tpos), pending still exactly the rest.
+    resumed=""; [ -z "$start" ] || [ "$start" -le "$spos" ] || [ "$start" -ge "$tpos" ] || resumed=1
     if [ -z "$start" ] || [ "$start" -ge "$tpos" ]; then
       bad=1; exp_pending="$(tail -n +2 <<<"$exp_full")"
     else
@@ -295,11 +297,14 @@ if [ "$mode" = "list" ]; then
     if [ "$bad" = 1 ]; then
       { echo "Release list ($exp_src): head $(head -n 1 <<<"$exp_full"), $(($(wc -l <<<"$exp_full") - 1)) migrations; target $MIGRATION_TARGET"
         echo "Actual pending (in order):"; printf '  %s\n' $got_pending; echo "Actual last applied: ${got_applied:-(none)}"
-        [ -n "$start" ] && [ "$start" -lt "$tpos" ] && { echo "Expected pending from that wave start (in order):"; printf '  %s\n' $exp_pending; } || echo "Actual last applied is not on the release list before the target (or the target is already applied)."
+        if [ -z "$start" ]; then echo "Actual last applied is not on the release list."
+        elif [ "$start" -ge "$tpos" ]; then echo "The target is already applied (prod is at or past it): nothing to do for this wave; queue the next boundary."
+        else echo "Expected pending after the actual last applied (in order):"; printf '  %s\n' $exp_pending; fi
       } | neutralize
       echo "##vso[task.logissue type=error]Pending prod migrations do not match the release's expected list for this wave; deploy stopped." >&2
       exit 1
     fi
+    [ -z "$resumed" ] || echo "Resuming a partly applied wave: prod is at $got_applied, after the wave start $wave_start and before the target $MIGRATION_TARGET (same target; finish this wave only)." | neutralize
     echo "Pending migrations match the release list for this wave: start $got_applied, $(wc -w <<<"$exp_pending" | tr -d ' ') pending, $(awk -v t="$MIGRATION_TARGET" '$0 <= t' <<<"$exp_pending" | grep -c .) up to the target $MIGRATION_TARGET" | neutralize
     exit 0
   fi

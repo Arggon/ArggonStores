@@ -413,14 +413,14 @@ printf '# release list\napplied: %s\n%s\nwave: %s  # W1\n%s\nwave: %s\n' "$OLD" 
 MODE=list MUST='match the release list for this wave' case_am "wave: release list file (applied: head) serves a later wave" 0 MIGRATION_TARGET=$LAST EXPECTED_PENDING_FILE="$T/exp-rel.txt" "LIST_STDOUT=$OLD
 $PREV
 $LAST (Pending)"
-MODE=list MUST='Expected pending from that wave start' case_am "wave: an unexpected pending migration fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+MODE=list MUST='Expected pending after the actual last applied' case_am "wave: an unexpected pending migration fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 20260601000000_NotInRelease (Pending)
 $PREV (Pending)
 $LAST (Pending)"
-MODE=list MUST='not on the release list before the target' case_am "wave: prod head not on the release list fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=20250101000000_Other
+MODE=list MUST='Actual last applied is not on the release list\.' case_am "wave: prod head not on the release list fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=20250101000000_Other
 $PREV (Pending)
 $LAST (Pending)"
-MODE=list MUST='not on the release list before the target' case_am "wave: target already applied fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+MODE=list MUST='The target is already applied' MUSTNOT='not on the release list' case_am "wave: target already applied fails" 1 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV
 $LAST (Pending)"
 MODE=list MUST='expected list for this wave; deploy stopped' case_am "wave: applied out of order (later one applied, earlier pending) fails" 1 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
@@ -430,6 +430,31 @@ $LAST"
 # one, and prod must be at the boundary before it (or the head). Skipping a wave exits 2, nothing applied.
 MODE=list MUST='skips a wave: prod has not reached' MUSTNOT='^bundle |migrations bundle|Pending migrations match' case_am "wave: target W2 while W1 still pending -> exit 2 (skip refused, nothing applied)" 2 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
+$LAST (Pending)"
+# Resume a partly applied wave (Reviewer, #1278): spos <= last applied < target passes when pending
+# is exactly the rest; before the wave start is still a skipped wave (exit 2).
+P2="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 3 | head -n 1)"
+REL3="EXPECTED_PENDING=$P2 $PREV $LAST wave:$P2 wave:$LAST"
+MODE=list MUST="Resuming a partly applied wave: prod is at $PREV, after the wave start $P2 and before the target $LAST" case_am "resume: last applied mid-wave, same target -> passes (rest pending)" 0 MIGRATION_TARGET=$LAST "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2
+$PREV
+$LAST (Pending)"
+MODE=list MUST="Resuming a partly applied wave: prod is at $P2" case_am "resume: first wave failed partway (head .. target) -> passes" 0 MIGRATION_TARGET=$LAST "EXPECTED_PENDING=$P2 $PREV $LAST wave:$LAST" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='match the release list for this wave' MUSTNOT='Resuming' case_am "resume: prod exactly at the wave start is not a resume" 0 MIGRATION_TARGET=$LAST "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='skips a wave: prod has not reached' MUSTNOT='Resuming|Pending migrations match' case_am "resume: last applied before the wave start -> exit 2" 2 MIGRATION_TARGET=$LAST "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2 (Pending)
+$PREV (Pending)
+$LAST (Pending)"
+MODE=list MUST='Expected pending after the actual last applied' case_am "resume: mid-wave but pending not exactly the rest -> exit 1" 1 MIGRATION_TARGET=$LAST "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
+$P2
+20260601000000_NotInRelease (Pending)
+$PREV
 $LAST (Pending)"
 MODE=list MUST='not a wave boundary' MUSTNOT='get-access-token' case_am "wave: target that is not a boundary -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST wave:$LAST" EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='needs its wave boundaries' MUSTNOT='get-access-token' case_am "wave: list without boundaries -> exit 2 before sign-in" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$PREV $LAST" EXPECTED_LAST_APPLIED=$OLD
