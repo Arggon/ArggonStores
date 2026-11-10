@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using ArggonStores.Tests.Fiscal;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
@@ -227,7 +228,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization.PdfBlobUri));
         Assert.StartsWith("fake://platform-invoices/", store.Authorization.PdfBlobUri, StringComparison.Ordinal);
         Assert.Contains("FECAESolicitar", store.Authorization.ArcaRequestXml!, StringComparison.Ordinal);
-        Assert.Contains("FECAEResponse", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Contains("FECAESolicitarResponse", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
         Assert.Contains("CAE", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
         // Buyer DocTipo/DocNro snapshot on the invoice (archive AC).
         Assert.Equal("80", invoice.ReceiverDocTipo);
@@ -470,13 +471,23 @@ public class PlatformSubscriptionInvoiceProcessorTests
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.RequestXmlOverride =
             "<FECAESolicitar><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><ImpTotal>500.00</ImpTotal>"
-            + "<DocNro>20111111112</DocNro></FECAESolicitar>";
-        gateway.ResponseXmlOverride =
-            "<FECAEResponse><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
-            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
-            + "<ImpTotal>500.00</ImpTotal></FECAEResponse>";
+            + "<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>2</PtoVta><CbteTipo>11</CbteTipo></FeCabReq>"
+            + "<FeDetReq><FECAEDetRequest><Concepto>2</Concepto><DocTipo>80</DocTipo>"
+            + "<DocNro>20111111112</DocNro><CbteDesde>1</CbteDesde><CbteHasta>1</CbteHasta>"
+            + "<CbteFch>20261109</CbteFch><ImpTotal>500.00</ImpTotal></FECAEDetRequest></FeDetReq>"
+            + "</FeCAEReq></FECAESolicitar>";
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16),
+            detExtraInnerXml: "<Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>");
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var outcome = await processor.ProcessAsync(claimed);
@@ -501,10 +512,18 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var logger = new CollectingLogger<PlatformSubscriptionInvoiceProcessor>();
         var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece, logger: logger);
-        gateway.ResponseXmlOverride =
-            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
-            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
-            + "<ImpTotal>500.00</ImpTotal><Note>&lt;Token&gt;SECRET&lt;/Token&gt;</Note></FECAEResponse>";
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16),
+            detExtraInnerXml: "<Obs><Observaciones><Code>10000</Code><Msg>&lt;Token&gt;SECRET&lt;/Token&gt;</Msg></Observaciones></Obs>");
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var outcome = await processor.ProcessAsync(claimed);
@@ -513,11 +532,14 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var auth = store.Authorization!;
         Assert.Equal("12345678901234", auth.Cae);
         Assert.Null(auth.ArcaResponseXml);
-        Assert.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, auth.Observations!, StringComparison.Ordinal);
-        Assert.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, auth.Observations!, StringComparison.Ordinal);
-        Assert.Contains("sha256=", auth.Observations!, StringComparison.Ordinal);
-        Assert.DoesNotContain("SECRET", auth.Observations!, StringComparison.Ordinal);
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("Token/Sign scrub failed", StringComparison.Ordinal));
+        // Audit marker is logged, not written into ARCA Observations.
+        Assert.True(string.IsNullOrEmpty(auth.Observations)
+            || (!auth.Observations.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, StringComparison.Ordinal)
+                && !auth.Observations.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal)));
+        Assert.DoesNotContain("SECRET", auth.Observations ?? "", StringComparison.Ordinal);
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal));
         Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("SECRET", StringComparison.Ordinal));
     }
 
@@ -527,10 +549,17 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var claim = NewClaim(amountArs: 500.00m);
         var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
-        gateway.ResponseXmlOverride =
-            "<FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
-            + "<CbteTipo>11</CbteTipo><PtoVta>2</PtoVta><CbteNro>1</CbteNro><DocNro>20111111112</DocNro>"
-            + "<ImpTotal>999.99</ImpTotal></FECAEResponse>"; // mismatch vs claim 500.00
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 99, // mismatch vs reserved number 1
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16));
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var outcome = await processor.ProcessAsync(claimed);
@@ -567,7 +596,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.ResponseXmlOverride =
-            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAEResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto></FECAEResponse>""";
+            "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
+            + ArcaFecaeSolicitarResponseXml.OfficialEjemplo1;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var outcome = await processor.ProcessAsync(claimed);
@@ -709,6 +739,93 @@ public class PlatformSubscriptionInvoiceProcessorTests
     }
 
 
+    [Fact]
+    public async Task AutomatedMode_NonFourteenDigitCae_MarksUnknown_WithoutCae()
+    {
+        // Architect H4 / #1270: CAE must be 14 numeric digits; otherwise MissingRequired → Unknown, no CAE.
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "1234567890123", // 13 digits
+            caeFchVto: new DateOnly(2026, 11, 16));
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_GatewayCaeDisagreesWithParsed_MarksUnknown_WithoutCae()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.CaeOverride = "99999999999999";
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16));
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_DoctypeRequestXml_PersistsCae_LogsDtdReason_LeavesObservationsClean()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var logger = new CollectingLogger<PlatformSubscriptionInvoiceProcessor>();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece, logger: logger);
+        gateway.RequestXmlOverride =
+            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAESolicitar><CbteTipo>11</CbteTipo></FECAESolicitar>""";
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
+        Assert.Null(auth.ArcaRequestXml);
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.True(string.IsNullOrEmpty(auth.Observations)
+            || !auth.Observations.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonDtdProhibited, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e =>
+            e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal));
+    }
+
     private sealed class CollectingLogger<T> : ILogger<T>
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];
@@ -737,6 +854,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         public string? ResultCode { get; set; }
         public string? RequestXmlOverride { get; set; }
         public string? ResponseXmlOverride { get; set; }
+        public string? CaeOverride { get; set; }
         public bool ThrowOnRequest { get; set; }
         public bool BlockRequests { get; set; }
         public int GetLastAuthorizedCalls { get; private set; }
@@ -770,7 +888,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
             {
                 PlatformCaeOutcome.Authorized => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Authorized,
-                    "12345678901234",
+                    CaeOverride ?? "12345678901234",
                     new DateOnly(2026, 11, 16),
                     ResultCode ?? "A",
                     null,
@@ -804,15 +922,10 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
 
         private static string BuildMatchingRequestXml(PlatformCaeRequest request) =>
-            $"<FECAESolicitar><CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
-            + $"<CbteNro>{request.CbteNro}</CbteNro><ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal>"
-            + $"<DocNro>{request.ReceiverDocNro}</DocNro></FECAESolicitar>";
+            ArcaFecaeSolicitarResponseXml.BuildRequest(request);
 
         private static string BuildMatchingResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
-            $"<FECAEResponse><Resultado>A</Resultado><CAE>{cae}</CAE><CAEFchVto>{vto:yyyy-MM-dd}</CAEFchVto>"
-            + $"<CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
-            + $"<CbteNro>{request.CbteNro}</CbteNro><DocNro>{request.ReceiverDocNro}</DocNro>"
-            + $"<ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal></FECAEResponse>";
+            ArcaFecaeSolicitarResponseXml.BuildAuthorized(request, cae, vto);
 
         public void ReleaseBlockedRequests() => _release.TrySetResult();
     }

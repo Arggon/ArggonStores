@@ -403,8 +403,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             expectedPtoVta: request.PtoVta,
             expectedCbteTipo: request.CbteTipo,
             expectedCbteNro: request.CbteNro,
-            expectedDocNro: expectedDocNro,
-            expectedImpTotal: request.ImpTotal);
+            expectedDocNro: expectedDocNro);
         if (match != ArcaFecaeAuthorizedParser.FailureKind.None)
         {
             _logger.LogWarning(
@@ -416,25 +415,30 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 unparseable: true, cancellationToken);
         }
 
+        // Cross-check the gateway's typed CAE against the parsed value; disagreement → Unknown.
+        if (!string.IsNullOrWhiteSpace(result.Cae)
+            && !string.Equals(result.Cae.Trim(), parse.Value.Cae, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Invoice outbox: gateway CAE disagrees with parsed FECAE CAE for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_CAE_MISMATCH",
+                unparseable: true, cancellationToken);
+        }
+
         // Validated typed fields only — never take CAE from unsanitized XML text for QR/PDF.
         var cae = parse.Value.Cae;
         var caeFchVto = parse.Value.CaeFchVto;
 
-        // 2) Archive sanitize: Token/Sign scrub failure → null XML + audit marker (CAE still saved).
+        // 2) Archive sanitize: failure → null XML + Error log with the real reason (CAE still saved).
+        // The audit marker stays out of ARCA Observations (that column archives ARCA's own Observaciones).
         var reqArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
             result.RequestXml, _logger, "ArcaRequestXml", invoice.Id);
         var respArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
             result.ResponseXml, _logger, "ArcaResponseXml", invoice.Id);
         var observations = result.Observations;
-        if (reqArchive.ScrubFailed || respArchive.ScrubFailed)
-        {
-            var markers = new[] { reqArchive.AuditMarker, respArchive.AuditMarker }
-                .Where(m => !string.IsNullOrWhiteSpace(m));
-            var markerText = string.Join("|", markers);
-            observations = string.IsNullOrWhiteSpace(observations)
-                ? markerText
-                : $"{observations}; {markerText}";
-        }
 
         // 3) QR/PDF from validated stored fields (typed CAE + request/receiver), never from XML.
         var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, cae);

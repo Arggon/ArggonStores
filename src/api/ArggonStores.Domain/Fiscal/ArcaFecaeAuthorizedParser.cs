@@ -4,7 +4,9 @@ using System.Xml;
 namespace ArggonStores.Domain.Fiscal;
 
 /// <summary>
-/// #1256 Security: hardened typed parse of an FECAE authorize response.
+/// #1256 Security: hardened typed parse of an FECAESolicitar response.
+/// Shape follows ARCA WSFEv1 "Manual para el desarrollador" RG 4291 – Proyecto FE v4.8
+/// (revisión 1 de diciembre de 2026), sección FECAESolicitar — Mensaje de respuesta / Ejemplos.
 /// DTD prohibited (<see cref="ArcaXmlSanitizer.CreateReaderSettings"/>); no regex / lenient fallback.
 /// </summary>
 public static class ArcaFecaeAuthorizedParser
@@ -15,9 +17,9 @@ public static class ArcaFecaeAuthorizedParser
         DateOnly CaeFchVto,
         int? PtoVta,
         int? CbteTipo,
-        long? CbteNro,
-        long? DocNro,
-        decimal? ImpTotal);
+        long? CbteDesde,
+        long? CbteHasta,
+        long? DocNro);
 
     public enum FailureKind
     {
@@ -30,7 +32,7 @@ public static class ArcaFecaeAuthorizedParser
     public readonly record struct Outcome(Parsed? Value, FailureKind Failure);
 
     /// <summary>
-    /// Parse FECAE authorize XML. On DOCTYPE/DTD/malformed input returns
+    /// Parse FECAESolicitar response XML. On DOCTYPE/DTD/malformed input returns
     /// <see cref="FailureKind.UntrustedParse"/> (never throws for those).
     /// </summary>
     public static Outcome TryParse(string? responseXml)
@@ -54,13 +56,29 @@ public static class ArcaFecaeAuthorizedParser
             return new Outcome(null, FailureKind.UntrustedParse);
         }
 
-        var resultado = FirstLocalText(doc, "Resultado");
-        var cae = FirstLocalText(doc, "CAE") ?? FirstLocalText(doc, "Cae");
-        var caeVtoRaw = FirstLocalText(doc, "CAEFchVto") ?? FirstLocalText(doc, "CaeFchVto");
+        var cab = FindSingleElement(doc, "FeCabResp");
+        var det = FindSingleElement(doc, "FECAEDetResponse");
+        if (cab is null || det is null)
+            return new Outcome(null, FailureKind.MissingRequired);
+
+        // Resultado, CAE and CAEFchVto come from the detail item — not the first match in the document
+        // (FeCabResp also has Resultado; a header "A" must not authorize a rejected detail).
+        var resultado = ChildLocalText(det, "Resultado");
+        var cae = ChildLocalText(det, "CAE");
+        var caeVtoRaw = ChildLocalText(det, "CAEFchVto");
+        var cbteDesde = TryParseLong(ChildLocalText(det, "CbteDesde"));
+        var cbteHasta = TryParseLong(ChildLocalText(det, "CbteHasta"));
+        var docNro = TryParseLong(ChildLocalText(det, "DocNro"));
+        var ptoVta = TryParseInt(ChildLocalText(cab, "PtoVta"));
+        var cbteTipo = TryParseInt(ChildLocalText(cab, "CbteTipo"));
+
         if (string.IsNullOrWhiteSpace(resultado)
             || string.IsNullOrWhiteSpace(cae)
+            || !IsFourteenDigitCae(cae)
             || string.IsNullOrWhiteSpace(caeVtoRaw)
-            || !TryParseArcaDate(caeVtoRaw, out var caeVto))
+            || !TryParseArcaDate(caeVtoRaw, out var caeVto)
+            || cbteDesde is null
+            || cbteHasta is null)
         {
             return new Outcome(null, FailureKind.MissingRequired);
         }
@@ -70,24 +88,24 @@ public static class ArcaFecaeAuthorizedParser
                 Resultado: resultado.Trim(),
                 Cae: cae.Trim(),
                 CaeFchVto: caeVto,
-                PtoVta: TryParseInt(FirstLocalText(doc, "PtoVta")),
-                CbteTipo: TryParseInt(FirstLocalText(doc, "CbteTipo")),
-                CbteNro: TryParseLong(FirstLocalText(doc, "CbteNro")),
-                DocNro: TryParseLong(FirstLocalText(doc, "DocNro")),
-                ImpTotal: TryParseDecimal(FirstLocalText(doc, "ImpTotal"))),
+                PtoVta: ptoVta,
+                CbteTipo: cbteTipo,
+                CbteDesde: cbteDesde,
+                CbteHasta: cbteHasta,
+                DocNro: docNro),
             FailureKind.None);
     }
 
     /// <summary>
-    /// Resultado must be A; CAE/vto present (already); PtoVta/CbteTipo/CbteNro/DocNro/ImpTotal must match.
+    /// Detail Resultado must be A; PtoVta/CbteTipo come from FeCabResp; CbteDesde == CbteHasta == expected number.
+    /// ImpTotal is not in the FECAESolicitar response and is not checked here.
     /// </summary>
     public static FailureKind ValidateAgainstInvoice(
         Parsed parsed,
         int expectedPtoVta,
         int expectedCbteTipo,
         long expectedCbteNro,
-        long? expectedDocNro,
-        decimal expectedImpTotal)
+        long? expectedDocNro)
     {
         if (!string.Equals(parsed.Resultado, "A", StringComparison.OrdinalIgnoreCase))
             return FailureKind.MissingRequired;
@@ -95,31 +113,65 @@ public static class ArcaFecaeAuthorizedParser
             return FailureKind.FieldMismatch;
         if (parsed.CbteTipo is null || parsed.CbteTipo.Value != expectedCbteTipo)
             return FailureKind.FieldMismatch;
-        if (parsed.CbteNro is null || parsed.CbteNro.Value != expectedCbteNro)
+        if (parsed.CbteDesde is null
+            || parsed.CbteHasta is null
+            || parsed.CbteDesde.Value != parsed.CbteHasta.Value
+            || parsed.CbteDesde.Value != expectedCbteNro)
+        {
             return FailureKind.FieldMismatch;
+        }
         if (expectedDocNro is not null
             && (parsed.DocNro is null || parsed.DocNro.Value != expectedDocNro.Value))
-            return FailureKind.FieldMismatch;
-        if (parsed.ImpTotal is null || parsed.ImpTotal.Value != expectedImpTotal)
             return FailureKind.FieldMismatch;
         return FailureKind.None;
     }
 
-    private static string? FirstLocalText(XmlNode node, string localName)
+    internal static bool IsFourteenDigitCae(string? cae)
     {
-        if (node.NodeType == XmlNodeType.Element
-            && string.Equals(node.LocalName, localName, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(cae))
+            return false;
+        var trimmed = cae.Trim();
+        return trimmed.Length == 14 && trimmed.All(char.IsAsciiDigit);
+    }
+
+    private static XmlElement? FindSingleElement(XmlNode node, string localName)
+    {
+        XmlElement? found = null;
+        if (!TryWalkSingle(node, localName, ref found))
+            return null;
+        return found;
+    }
+
+    private static bool TryWalkSingle(XmlNode node, string localName, ref XmlElement? found)
+    {
+        if (node is XmlElement el
+            && string.Equals(el.LocalName, localName, StringComparison.OrdinalIgnoreCase))
         {
-            var text = node.InnerText?.Trim();
-            if (!string.IsNullOrEmpty(text))
-                return text;
+            if (found is not null)
+                return false;
+            found = el;
         }
 
         foreach (XmlNode child in node.ChildNodes)
         {
-            var found = FirstLocalText(child, localName);
-            if (found is not null)
-                return found;
+            if (!TryWalkSingle(child, localName, ref found))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string? ChildLocalText(XmlElement parent, string localName)
+    {
+        foreach (XmlNode child in parent.ChildNodes)
+        {
+            if (child is XmlElement el
+                && string.Equals(el.LocalName, localName, StringComparison.OrdinalIgnoreCase))
+            {
+                var text = el.InnerText?.Trim();
+                if (!string.IsNullOrEmpty(text))
+                    return text;
+            }
         }
 
         return null;
@@ -127,10 +179,10 @@ public static class ArcaFecaeAuthorizedParser
 
     private static bool TryParseArcaDate(string raw, out DateOnly date)
     {
-        // ARCA uses yyyy-MM-dd or yyyyMMdd.
-        if (DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-            return true;
+        // Official WSFEv1 dates are yyyyMMdd (CAEFchVto / CbteFch). Also accept yyyy-MM-dd.
         if (DateOnly.TryParseExact(raw.Trim(), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+            return true;
+        if (DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
             return true;
         date = default;
         return false;
@@ -141,7 +193,4 @@ public static class ArcaFecaeAuthorizedParser
 
     private static long? TryParseLong(string? raw) =>
         long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
-
-    private static decimal? TryParseDecimal(string? raw) =>
-        decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : null;
 }

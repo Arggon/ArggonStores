@@ -1,5 +1,6 @@
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.ValueObjects;
+using ArggonStores.Tests.Fiscal;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
@@ -180,17 +181,10 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
 
 
     private static string BuildStubRequestXml(PlatformCaeRequest request) =>
-        $"<FECAESolicitar><CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
-        + $"<CbteNro>{request.CbteNro}</CbteNro>"
-        + $"<ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal>"
-        + $"<DocNro>{request.ReceiverDocNro}</DocNro></FECAESolicitar>";
+        ArcaFecaeSolicitarResponseXml.BuildRequest(request);
 
     private static string BuildStubResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
-        $"<FECAEResponse><Resultado>A</Resultado><CAE>{cae}</CAE><CAEFchVto>{vto:yyyy-MM-dd}</CAEFchVto>"
-        + $"<CbteTipo>{request.CbteTipo}</CbteTipo><PtoVta>{request.PtoVta}</PtoVta>"
-        + $"<CbteNro>{request.CbteNro}</CbteNro><DocNro>{request.ReceiverDocNro}</DocNro>"
-        + $"<ImpTotal>{request.ImpTotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}</ImpTotal>"
-        + "</FECAEResponse>";
+        ArcaFecaeSolicitarResponseXml.BuildAuthorized(request, cae, vto);
 
     private static string NormalizeCuit(string cuit)
     {

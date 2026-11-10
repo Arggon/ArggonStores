@@ -7,6 +7,7 @@ using ArggonStores.Infrastructure.Billing.Invoicing;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
@@ -99,11 +100,18 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
 
         var dirtyRequest =
             "<FECAESolicitar><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<CbteNro>42</CbteNro><ImpTotal>500.00</ImpTotal></FECAESolicitar>";
+            + "<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>2</PtoVta><CbteTipo>11</CbteTipo></FeCabReq>"
+            + "<FeDetReq><FECAEDetRequest><DocNro>20111111112</DocNro>"
+            + "<CbteDesde>42</CbteDesde><CbteHasta>42</CbteHasta><ImpTotal>500.00</ImpTotal>"
+            + "</FECAEDetRequest></FeDetReq></FeCAEReq></FECAESolicitar>";
         var dirtyResponse =
-            "<FECAEResponse><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
-            + "<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>2026-11-16</CAEFchVto>"
-            + "<CbteNro>42</CbteNro></FECAEResponse>";
+            "<FECAESolicitarResponse><FECAESolicitarResult>"
+            + "<FeCabResp><PtoVta>2</PtoVta><CbteTipo>11</CbteTipo><Resultado>A</Resultado></FeCabResp>"
+            + "<FeDetResp><FECAEDetResponse><DocNro>20111111112</DocNro>"
+            + "<CbteDesde>42</CbteDesde><CbteHasta>42</CbteHasta><Resultado>A</Resultado>"
+            + "<CAE>12345678901234</CAE><CAEFchVto>20261116</CAEFchVto>"
+            + "<Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
+            + "</FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse>";
         var pdfUri = $"memory://platform-invoices/{invoiceId:D}.pdf";
 
         await using (var db = _fixture.CreateContext(tenant))
@@ -174,5 +182,93 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
                     $"Expected DEFINER refuse, got: {ex.GetType().Name}: {ex.Message}");
             }
         }
+    }
+
+    [Fact]
+    public async Task MarkAuthorizedAsync_UnsanitizableXml_SoftFailsToNull_KeepsCae()
+    {
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        Guid invoiceId;
+        await using (var db = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(StoreId, "seed-auth-null"))
+            {
+                var sub = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+                var charge = SubscriptionCharge.CreateApproved(
+                    StoreId, sub.Id, SubscriptionPlan.SeedIds.B0, 500.00m, "pay-auth-null-1", Now);
+                db.SubscriptionCharges.Add(charge);
+                var hook = SubscriptionInvoiceHook.CreatePending(StoreId, sub.Id, "pay-auth-null-1", 500.00m, Now);
+                db.SubscriptionInvoiceHooks.Add(hook);
+                await db.SaveChangesAsync();
+
+                var fyEnd = new DateOnly(2026, 12, 31);
+                var inv = PlatformSubscriptionInvoice.CreatePending(
+                    StoreId, sub.Id, charge.Id, hook.Id, "pay-auth-null-1", IssuerId, "Homologacion",
+                    "80", "20111111112", "Buyer SA", "Monotributo", 500.00m,
+                    "AutomatedRece", fyEnd, FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10), Now,
+                    PlatformSubscriptionInvoiceStatus.PendingManual);
+                inv.AssignNumber(11, 2, 43, Now);
+                db.PlatformSubscriptionInvoices.Add(inv);
+                await db.SaveChangesAsync();
+                invoiceId = inv.Id;
+            }
+        }
+
+        // Residual Token markup in a text node cannot be stripped — store must write null, not throw.
+        var unsanitizable = "<root><Note>&lt;Token&gt;SECRET&lt;/Token&gt;</Note></root>";
+        var logger = new StoreListLogger();
+        await using (var db = _fixture.CreateContext(tenant))
+        {
+            var store = new PlatformSubscriptionInvoiceStore(db, new FakeTimeProvider(Now), logger);
+            using (tenant.RunAs(StoreId, "mark-auth-null"))
+            {
+                await store.MarkAuthorizedAsync(
+                    invoiceId,
+                    new PlatformInvoiceAuthorization(
+                        Cae: "12345678901234",
+                        CaeFchVto: new DateOnly(2026, 11, 16),
+                        CbteFch: new DateOnly(2026, 11, 9),
+                        QrJson: """{"ver":1}""",
+                        QrUrl: "https://www.arca.gob.ar/fe/qr/?p=abc",
+                        ArcaResultCode: "A",
+                        Observations: "ARCA-OBS",
+                        PdfBlobUri: $"memory://platform-invoices/{invoiceId:D}.pdf",
+                        ArcaRequestXml: unsanitizable,
+                        ArcaResponseXml: unsanitizable));
+            }
+        }
+
+        await using (var db = _fixture.CreateContext(tenant))
+        {
+            using (tenant.RunAs(StoreId, "read-auth-null"))
+            {
+                var row = await db.PlatformSubscriptionInvoices.AsNoTracking()
+                    .SingleAsync(i => i.Id == invoiceId);
+                Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, row.Status);
+                Assert.Equal("12345678901234", row.Cae);
+                Assert.Null(row.ArcaRequestXml);
+                Assert.Null(row.ArcaResponseXml);
+                Assert.Equal("ARCA-OBS", row.Observations);
+            }
+        }
+
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Warning
+            && e.Message.Contains("store-side sanitize failed", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    private sealed class StoreListLogger : ILogger<PlatformSubscriptionInvoiceStore>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 }
