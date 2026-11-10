@@ -71,7 +71,9 @@ var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:
 // presence pattern as taxes-enabled (DASHED key, only configured values are injected, local
 // dev never prompts). Origins are non-secret and validated now so a typo fails the deploy
 // before anything is published, instead of silently breaking CORS.
-var corsAdditionalOrigins = ParseCorsAdditionalOrigins(builder.Configuration["Parameters:cors-additional-origins"]);
+var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
+    builder.Configuration["Parameters:cors-additional-origins"],
+    allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
 // API custom domain (domain step 2, docs/runbooks/public-origin.md): optional
 // api-custom-domain (e.g. api.arggonstores.com) + api-custom-domain-certificate (name of the
 // managed certificate bound in the portal). OFF unless configured (same presence pattern as
@@ -337,8 +339,9 @@ builder.AddAzureContainerAppEnvironment("aca-env");
 builder.Build().Run();
 
 // Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
-// lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1.
-static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw)
+// lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
+// in local runs; a published (prod) manifest never allows an http loopback origin.
+static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw, bool allowHttpLoopback)
 {
     var origins = new List<string>();
     if (string.IsNullOrWhiteSpace(raw))
@@ -354,11 +357,11 @@ static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw)
             || !string.IsNullOrEmpty(uri.Fragment)
             || !string.IsNullOrEmpty(uri.UserInfo)
             || !(uri.Scheme == Uri.UriSchemeHttps
-                 || (uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || uri.Host == "localhost"))))
+                 || (allowHttpLoopback && uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || uri.Host == "localhost"))))
         {
             throw new InvalidOperationException(
                 $"Parameters:cors-additional-origins entry '{entry}' is not a valid origin. " +
-                "Use https://host[:port] with no path, query or fragment (http only for localhost).");
+                "Use https://host[:port] with no path, query or fragment (http only for localhost, and never when publishing).");
         }
 
         var origin = uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();

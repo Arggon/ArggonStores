@@ -94,6 +94,25 @@ else
   echo "API custom domain not set: the API keeps only its Container App FQDN"
 fi
 
+# Pre-deploy gate (Architect, #1267 B1): with PUBLIC_ORIGIN set, this deploy also makes the SPA
+# send visitors on the SWA default host to the public origin (set-canonical-origin.sh below), and
+# MP returns / OAuth returns land there. So the public origin must already serve the SPA over
+# HTTPS with a valid certificate (SWA custom domain Ready + apex DNS), or the SWA host becomes a
+# dead end. Read-only; fails closed before migrations or anything else changes. curl verifies
+# the certificate (no -k).
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  echo "== Gate: public origin $POS_ORIGIN serves the SPA over valid HTTPS"
+  gate_body="$(mktemp)"
+  gate_code="$(curl -sS --max-time 20 -o "$gate_body" -w '%{http_code}' "$POS_ORIGIN/" 2>/dev/null || true)"
+  if [ "$gate_code" != "200" ] || ! grep -q '<div id="app">' "$gate_body"; then
+    rm -f "$gate_body"
+    echo "##vso[task.logissue type=error]PUBLIC_ORIGIN $POS_ORIGIN is not serving the SPA over valid HTTPS (HTTP ${gate_code:-none}). Finish the SWA custom domain (Ready) and apex DNS first, or unset PUBLIC_ORIGIN." >&2
+    exit 1
+  fi
+  rm -f "$gate_body"
+  echo "Public origin gate passed"
+fi
+
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
@@ -282,6 +301,10 @@ jq -n --arg url "$SPA_API_BASE" '{ApiBaseUrl: $url, Features: {Marketplace: {Ena
 # dotnet publish pre-compresses wwwroot from the committed placeholder; SWA would
 # serve those stale .br/.gz variants.
 rm -f bin/publish/pos/wwwroot/appsettings.Production.json.br bin/publish/pos/wwwroot/appsettings.Production.json.gz
+# Canonical host redirect (#1267 B1): only with PUBLIC_ORIGIN set (gate above passed).
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  scripts/deploy/set-canonical-origin.sh bin/publish/pos/wwwroot "$POS_ORIGIN" "${SWA_ORIGIN#https://}"
+fi
 
 echo "== Deploy WASM to Static Web Apps"
 npm install -g @azure/static-web-apps-cli@2.0.10
@@ -302,4 +325,11 @@ actual="$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsetting
 curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
 curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
 curl -sf -o /dev/null "$swa_host/login"
+if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+  # The SWA host now carries the canonical-host meta (the browser redirect itself is client-side),
+  # and the public origin serves the same SPA.
+  curl -sf "$swa_host/" | grep -qF "content=\"$POS_ORIGIN\" data-redirect-from=\"${SWA_ORIGIN#https://}\"" \
+    || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
+  curl -sf "$POS_ORIGIN/" | grep -q '<div id="app">' || { echo "Public origin root check failed" >&2; exit 1; }
+fi
 echo "Storefront smoke test passed"
