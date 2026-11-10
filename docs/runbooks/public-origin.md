@@ -50,7 +50,7 @@ tokens. With `PUBLIC_ORIGIN` set, the same deploy turns on a client-side redirec
 - Deploy smoke: the SWA host serves the switch `on` and the apex serves the SPA.
 
 **Pre-deploy gate (fails closed).** With `PUBLIC_ORIGIN` set, deploy-prod.sh first requires
-`https://$PUBLIC_ORIGIN/` to answer **200 over a certificate curl verifies** with the SPA root
+`$PUBLIC_ORIGIN/` (already a full `https://` origin) to answer **200 over a certificate curl verifies** with the SPA root
 (`<div id="app">`), before migrations or anything else (also in `DRY_RUN`). Otherwise the deploy
 stops: redirecting the SWA host, MP returns and OAuth returns to a host without a valid cert
 would strand users.

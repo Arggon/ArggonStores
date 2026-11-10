@@ -70,7 +70,10 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
 as a **non-superuser**. `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
-membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). A pass **only
+membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). The same `-v migrator`
+also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
+named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
+NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**
 Any session can set it — it is a user-settable GUC, not a security boundary — so treat the
 exemption as CI / Testcontainers-only by convention. A superuser session without that GUC
@@ -120,6 +123,8 @@ because `coalesce` skips both). A `MIGRATION_COMMAND_TIMEOUT` value in variable 
 `arggonstores-prod` overrides it. A queue-time override only works if the variable is also defined
 in the pipeline's UI with "Let users override this value when running this pipeline"; it isn't
 today, so use the variable group. `MIGRATION_LOCK_TIMEOUT` is not mapped, so prod keeps `5s`.
+For one run, the `migrationCommandTimeout` runtime parameter overrides both (see
+[Release-prep parameters](#release-prep-parameters)); no variable-group change is needed.
 
 `0` (no command timeout) is for the **D2 release only** (`AddCatalogOwnership`, see
 [catalog-ownership-migration.md](catalog-ownership-migration.md)). It is never the standing
@@ -232,11 +237,89 @@ Manual steps:
    `select indexrelid::regclass from pg_index where not indisvalid;`), then run the
    pipeline with `migrationsApplied` ticked.
 
+## Release-prep parameters
+
+Three runtime parameters of the manual prod deploy (Run pipeline > master) support a staged
+release (schema first, app later). Their defaults change nothing: with all three at their
+default the compiled pipeline is identical to before (the validation and migrate-only steps are
+inserted only when a value differs). The deploy stage still runs only on a manual master run,
+and still needs the `production` environment approval.
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `migrateOnly` | `false` | Runs the read-only gates (pending-migrations list, table owners), then applies the migrations bundle (up to `migrationTarget`) and verifies it, then stops. `deployProd`, the only step that runs `aspire deploy` (and the POS publish and smokes), is skipped. Can't be combined with `migrationDryRun` or `migrationsApplied`. |
+| `migrationTarget` | `latest` | Only with `migrateOnly`. A migration ID of the release commit (`20261024123007_Name`, regex `^[0-9]{14}_[A-Za-z0-9_]+$`, and the file must exist under `src/api/ArggonStores.Infrastructure/Migrations`). The bundle stops at it; verify then requires last applied = target and nothing pending up to it (later ones may stay pending). `latest` = this commit's newest migration. |
+| `migrationCommandTimeout` | `default` | Per-run `MIGRATION_COMMAND_TIMEOUT` in whole seconds (`0` = no command timeout, allowed only with `migrateOnly`). `default` keeps the variable-group value or `900`. Applies to both the migrate-only step and `deployProd`. |
+
+Validation (`scripts/deploy/check-run-parameters.sh`, then `apply-migrations.sh`) runs before
+any DB action, and a bad value is never echoed. Values reach scripts only through env.
+
+**Forward only.** A bundle given an already-applied migration would run `Down` for everything
+after it. A target run refuses that: the target must be pending or already the last applied
+(a no-op re-run). Rolling back to a target is a manual, reviewed step (see the release plan's
+rollback table), never a pipeline run.
+
+**Pending-list gate per wave.** In a target run the gate (`apply-migrations.sh list`) reads
+the expected list (`EXPECTED_PENDING` + `EXPECTED_LAST_APPLIED` at queue time, or a committed
+`release/expected-pending.txt`) as the **release's** ordered list: its `applied:` head plus
+every release migration. It derives the wave from prod: prod's last applied ID must be on that
+list before `migrationTarget`, and what is pending must be exactly the rest of the list, in
+order. So the same release list (the Day A list) serves W1, W2, W3 and W4. It fails (exit 1)
+on any extra, missing or out-of-order migration, or when the target is already applied, and
+exits 2 before any sign-in when the target isn't on the list, the head is missing, or the list
+isn't strictly ascending. A target run with **no** expected list (neither `EXPECTED_PENDING`
+nor `release/expected-pending.txt`) also exits 2 before sign-in: a staged wave is never applied
+uncompared. A run without a target (a normal deploy, or `migrateOnly` with `latest`) still
+compares the list exactly when one is set, and only warns when none is.
+
+**Next wave only.** A target run's list must also declare the release plan's wave heads
+(W1–W4) as boundaries: `wave: <id>` lines in the file, or `wave:<id>` tokens in
+`EXPECTED_PENDING` (they are markers, not extra pending IDs; runs without a target ignore them).
+The boundaries must be unique, ascending, on the list, and the last pending ID must be one.
+Prod may be at the wave start or partway into the wave (a resume, see
+[If the migration step fails](#if-the-migration-step-fails)), but not before the wave start.
+Before sign-in, the gate exits 2 when there are no boundaries or `migrationTarget` isn't one. After
+the read-only history read, and before anything is applied, it exits 2 when prod hasn't reached
+the boundary before the target: e.g. targeting W4 while W2 or W3 is still pending. So no run can
+skip the post-W2 grant assertions or a go/no-go between waves. List format: a file is normalized
+(CRLF, surrounding spaces, `#` comments); a CR or any other non-ID character inside
+`EXPECTED_PENDING` exits 2; duplicate IDs, an unordered list or an empty pending list (target not
+on it) exit 2.
+
+**Recommended values (release plan Day A / Day B):**
+
+| Run | `migrateOnly` | `migrationTarget` | `migrationCommandTimeout` |
+|---|---|---|---|
+| Day A, W1 (D2 batch, maintenance window) | `true` | the W1 head migration ID | `0` |
+| Day A, W2 (D3) | `true` | the W2 head migration ID | `900` |
+| Day B, migrate-only wave(s) | `true` | the wave's head migration ID | `900` |
+| Day B, normal deploy (nothing left pending) | `false` | `latest` | `900` (or `default`) |
+
+Read the IDs from the release plan of the release commit; the pipeline rejects an ID that isn't
+in that commit. Each run logs `command timeout <n>s` at sign-in; record it in the release
+manifest. Because `0` is set per run, there is nothing to delete from the variable group
+afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
+
 ## If the migration step fails
 
 The deploy stops; the running app is untouched. Read the step log (the connection string is
 masked), drop any INVALID index left behind, fix the cause, and re-run the pipeline (a new
 process). Do not tick `migrationsApplied` to skip a failing migration.
+
+**A partly applied wave (migrate-only target run)** is a reviewed manual step: fix the cause, get
+the fix reviewed (and Gonzalo's OK for the re-run), then re-run with the **same**
+`migrationTarget`. Never retarget forward to get past it. The pending-list gate accepts the
+resume: prod's last applied may sit anywhere from the wave start up to (not including) the
+target, as long as what's pending is exactly the rest of the release list; the log says
+`Resuming a partly applied wave`. A target already applied is refused (nothing to do), and a
+last applied before the wave start is still a skipped wave (exit 2).
+
+Once the resumed wave completes, run that wave's checks again from the release plan's `sql/`
+folder, **even if they already ran before the failed attempt** (a failed `CREATE INDEX
+CONCURRENTLY` can leave INVALID indexes or locks, C07/C08): after W2, `sql/grant-assertions.sql
+-v phase=dayA`; after W4, `sql/grant-assertions.sql -v phase=dayB` (both hard stops, any
+MISSING/EXTRA row = stop); and before the next wave (W3, W4), `sql/validate-prechecks.sql`
+(zero violations). Only then take that wave's go/no-go.
 
 ## Rollback
 
