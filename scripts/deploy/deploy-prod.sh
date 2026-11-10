@@ -201,7 +201,9 @@ for cors_origin in "$POS_ORIGIN" $CORS_ADDITIONAL_ORIGINS; do
   echo "Preflight from $cors_origin"
   headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
   printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-  printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+  # Exact echo of the tested origin (Security P3): not "*", not another allowed origin.
+  acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
+  [ "$acao" = "$cors_origin" ] || { echo "CORS preflight: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
 done
 
 echo "== Provision admin account"
