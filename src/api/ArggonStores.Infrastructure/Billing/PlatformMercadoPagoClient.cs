@@ -136,19 +136,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 "Mercado Pago rejected the preapproval create.",
                 StatusOf(ex));
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP preapproval create transport fault (hasExternalReference={HasRef})",
+                timedOut
+                    ? "Platform MP preapproval create timed out (hasExternalReference={HasRef})"
+                    : "Platform MP preapproval create transport fault (hasExternalReference={HasRef})",
                 !string.IsNullOrEmpty(request.ExternalReference));
-            throw ToTransportFault(ex);
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP preapproval create timed out (hasExternalReference={HasRef})",
-                !string.IsNullOrEmpty(request.ExternalReference));
-            throw ToTransportFault(ex);
+            throw fault;
         }
     }
 
@@ -194,19 +192,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         {
             return null;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP preapproval GET transport fault (idLen={IdLen})",
+                timedOut
+                    ? "Platform MP preapproval GET timed out (idLen={IdLen})"
+                    : "Platform MP preapproval GET transport fault (idLen={IdLen})",
                 preapprovalId.Trim().Length);
-            throw ToTransportFault(ex);
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP preapproval GET timed out (idLen={IdLen})",
-                preapprovalId.Trim().Length);
-            throw ToTransportFault(ex);
+            throw fault;
         }
     }
 
@@ -277,19 +273,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 "Mercado Pago rejected the preapproval amount update.",
                 StatusOf(ex));
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP preapproval amount update transport fault (idLen={IdLen})",
+                timedOut
+                    ? "Platform MP preapproval amount update timed out (idLen={IdLen})"
+                    : "Platform MP preapproval amount update transport fault (idLen={IdLen})",
                 id.Length);
-            throw ToTransportFault(ex);
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP preapproval amount update timed out (idLen={IdLen})",
-                id.Length);
-            throw ToTransportFault(ex);
+            throw fault;
         }
     }
 
@@ -363,19 +357,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 "Mercado Pago rejected the preapproval cancel.",
                 StatusOf(ex));
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP preapproval cancel transport fault (idLen={IdLen})",
+                timedOut
+                    ? "Platform MP preapproval cancel timed out (idLen={IdLen})"
+                    : "Platform MP preapproval cancel transport fault (idLen={IdLen})",
                 id.Length);
-            throw ToTransportFault(ex);
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP preapproval cancel timed out (idLen={IdLen})",
-                id.Length);
-            throw ToTransportFault(ex);
+            throw fault;
         }
     }
 
@@ -420,19 +412,17 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         {
             return null;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP authorized_payment GET transport fault (idLen={IdLen})",
+                timedOut
+                    ? "Platform MP authorized_payment GET timed out (idLen={IdLen})"
+                    : "Platform MP authorized_payment GET transport fault (idLen={IdLen})",
                 paymentId.Trim().Length);
-            throw ToTransportFault(ex);
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP authorized_payment GET timed out (idLen={IdLen})",
-                paymentId.Trim().Length);
-            throw ToTransportFault(ex);
+            throw fault;
         }
     }
 
@@ -611,29 +601,21 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 RequestedAmountArs = remaining,
             };
         }
-        catch (HttpRequestException)
+        catch (Exception ex)
         {
+            if (!TryMapTransport(ex, cancellationToken, out var fault))
+                throw;
+            var timedOut = fault!.InnerException is OperationCanceledException;
             _logger.LogWarning(
-                "Platform MP refund transport fault (paymentIdLen={Len})",
+                timedOut
+                    ? "Platform MP refund timed out (paymentIdLen={Len})"
+                    : "Platform MP refund transport fault (paymentIdLen={Len})",
                 providerPaymentId.Trim().Length);
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundOutcome.Unknown,
                 PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ErrorCode = "mp-transport",
-                RequestedAmountArs = remaining,
-            };
-        }
-        catch (TaskCanceledException ex) when (IsHttpClientTimeout(ex, cancellationToken))
-        {
-            _logger.LogWarning(
-                "Platform MP refund timed out (paymentIdLen={Len})",
-                providerPaymentId.Trim().Length);
-            return new PlatformRefundResult
-            {
-                Outcome = PlatformRefundOutcome.Unknown,
-                PaymentId = paymentIdToRefund.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ErrorCode = "mp-timeout",
+                ErrorCode = timedOut ? "mp-timeout" : "mp-transport",
                 RequestedAmountArs = remaining,
             };
         }
@@ -772,12 +754,72 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
     /// <summary>
     /// Transport / HttpClient timeout → upstream so callers retry. Caller cancellation
-    /// (<see cref="TaskCanceledException"/> with <c>cancellationToken.IsCancellationRequested</c>)
     /// must not be wrapped.
     /// </summary>
     private static PlatformMercadoPagoUpstreamException ToTransportFault(Exception ex) =>
         new("Mercado Pago transport or timeout failure.", statusCode: null, rateLimited: false, inner: ex);
 
-    private static bool IsHttpClientTimeout(TaskCanceledException ex, CancellationToken cancellationToken) =>
-        !cancellationToken.IsCancellationRequested;
+    /// <summary>
+    /// Maps SDK-wrapped (and raw) HTTP-layer exceptions to a retryable transport/timeout
+    /// <see cref="PlatformMercadoPagoUpstreamException"/>, or propagates a caller cancel.
+    /// mercadopago-sdk 2.11.0 <c>MercadoPagoClient.SendAsync</c> wraps every HTTP-layer
+    /// exception as <see cref="MercadoPagoException"/> whose <see cref="Exception.InnerException"/>
+    /// is the <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
+    /// Raw exceptions are accepted as belt-and-braces. Any other inner exception is not mapped
+    /// (the caller rethrows the original unchanged).
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when <paramref name="fault"/> should be thrown as a
+    /// retryable upstream transport/timeout fault.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// The caller cancelled <paramref name="cancellationToken"/>. Never wrap this as a transport fault.
+    /// </exception>
+    internal static bool TryMapTransport(
+        Exception ex,
+        CancellationToken cancellationToken,
+        out PlatformMercadoPagoUpstreamException? fault)
+    {
+        fault = null;
+        var inner = ex is MercadoPagoException { InnerException: { } wrapped } ? wrapped : ex;
+
+        if (inner is HttpRequestException http)
+        {
+            fault = ToTransportFault(http);
+            return true;
+        }
+
+        if (inner is OperationCanceledException oce)
+        {
+            if (IsHttpClientTimeout(oce, cancellationToken))
+            {
+                fault = ToTransportFault(oce);
+                return true;
+            }
+
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// HttpClient / SDK timeout arrives as <see cref="OperationCanceledException"/>
+    /// (typically <see cref="TaskCanceledException"/>) that is not a cancel of
+    /// <paramref name="cancellationToken"/>. Uses <paramref name="ex"/> so a TCE
+    /// tied to the caller's token is never classified as a timeout.
+    /// </summary>
+    private static bool IsHttpClientTimeout(OperationCanceledException ex, CancellationToken cancellationToken)
+    {
+        // Caller cancel always wins — a shutdown must not be recorded as exhausted.
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+
+        // Use ex: a cooperative cancel of the same caller token is not a timeout,
+        // even if the token has not yet flipped (defensive). Default-token or
+        // HttpClient-timeout-CTS exceptions are timeouts.
+        var tiedToCaller = cancellationToken.CanBeCanceled
+            && ex.CancellationToken == cancellationToken;
+        return !tiedToCaller;
+    }
 }

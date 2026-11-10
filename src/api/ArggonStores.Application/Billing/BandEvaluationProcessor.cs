@@ -457,10 +457,13 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     : 200 * attempt;
                 await Task.Delay(TimeSpan.FromMilliseconds(delayMs), _time, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException
+                && !cancellationToken.IsCancellationRequested)
             {
                 // Architect H1: do not retry unclassified / DB faults (may follow a successful PUT).
                 // Transport/timeout retries stay on PlatformMercadoPagoUpstreamException only.
+                // A cancelled token must never persist a false exhausted event, even if a
+                // wrapped cancel slips through as a non-OCE.
                 _logger.LogWarning(
                     ex,
                     "MP amount reconcile unclassified fault for store {StoreId}; aborting without retry",

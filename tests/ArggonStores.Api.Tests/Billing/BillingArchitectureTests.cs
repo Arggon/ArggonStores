@@ -172,8 +172,7 @@ public class BillingArchitectureTests
         Assert.Contains("permanent_4xx", text, StringComparison.Ordinal);
         Assert.Contains("upstream_exhausted", text, StringComparison.Ordinal);
         Assert.Contains("cause={cause}", text, StringComparison.Ordinal);
-        Assert.Contains("volumeEvt is not null", text, StringComparison.Ordinal);
-        Assert.Contains("enterpriseFloor", text, StringComparison.Ordinal);
+        Assert.Contains("priorSuggestedPlanId", text, StringComparison.Ordinal);
         Assert.DoesNotContain("40_000_000m", text, StringComparison.Ordinal);
 
         var iface = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "IBandEvaluationProcessor.cs");

@@ -286,6 +286,64 @@ public class BandEvaluationProcessorTests
         Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold);
     }
 
+    [Fact]
+    public async Task B4Clamp_EmitsAgain_WhenLeavingB4AndReEntering()
+    {
+        var fx = CreateFixture(daysCovered: 90);
+        fx.Processor.SetTestVolumeOverrideArs(50_000_000m);
+
+        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
+        Assert.Equal(SubscriptionPlan.SeedIds.B4, fx.Sub.SuggestedPlanId);
+        Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandB4Clamped));
+        Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold));
+
+        fx.Events.Clear();
+        // B3 range (15_000_001 .. 40_000_001): leaving B4 must clear SuggestedPlanId.
+        fx.Processor.SetTestVolumeOverrideArs(20_000_000m);
+        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddDays(1));
+        Assert.Equal(SubscriptionPlan.SeedIds.B3, fx.Sub.SuggestedPlanId);
+        Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.BandB4Clamped);
+        Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold);
+
+        fx.Events.Clear();
+        fx.Processor.SetTestVolumeOverrideArs(50_000_000m);
+        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddDays(2));
+        Assert.Equal(SubscriptionPlan.SeedIds.B4, fx.Sub.SuggestedPlanId);
+        Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandB4Clamped));
+        Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold));
+    }
+
+    [Fact]
+    public async Task Reconcile_TransportFault_RetriesThenExhausts()
+    {
+        var fx = CreateFixture(maxAttempts: 2);
+        fx.Mp.SetAmount(fx.PreId, 1m);
+        fx.Mp.FailNextTransport = 2;
+
+        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
+
+        Assert.Equal(2, fx.Mp.UpdateCalls);
+        var exhausted = Assert.Single(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
+        Assert.Contains("cause=upstream_exhausted", exhausted.PayloadDigest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reconcile_CallerCancel_DoesNotRecordExhausted()
+    {
+        var fx = CreateFixture(maxAttempts: 3);
+        fx.Mp.SetAmount(fx.PreId, 1m);
+        using var cts = new CancellationTokenSource();
+        // Cancel after the bind GET so the PUT path sees the cancelled token
+        // (this is the catch-all that used to persist a false exhausted event).
+        fx.Mp.OnGet = () => cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fx.Processor.ProcessStoreAsync(StoreId, fx.Now, cts.Token));
+
+        Assert.Equal(0, fx.Mp.UpdateCalls);
+        Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
+    }
+
     private static void NoticeDuePending(StoreSubscription sub, Guid pendingPlanId, DateTime effectiveAtUtc)
     {
         var notice = effectiveAtUtc.AddDays(-20);
@@ -408,6 +466,7 @@ public class BandEvaluationProcessorTests
         public List<string> IdempotencyKeys { get; } = new();
         public int FailNext { get; set; }
         public int FailNextRateLimited { get; set; }
+        public int FailNextTransport { get; set; }
         public Exception? NextFault { get; set; }
         public Action? OnGet { get; set; }
         public FakeMp(string defaultRef) => _defaultRef = defaultRef;
@@ -426,12 +485,14 @@ public class BandEvaluationProcessorTests
         public Task<PlatformPreapprovalCreateResult> CreatePreapprovalAsync(PlatformPreapprovalCreateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<PlatformPreapprovalSnapshot?> GetPreapprovalAsync(string preapprovalId, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             OnGet?.Invoke();
             return Task.FromResult(_pre.TryGetValue(preapprovalId, out var s) ? s : null);
         }
         public Task<PlatformPaymentSnapshot?> GetAuthorizedPaymentAsync(string paymentId, CancellationToken cancellationToken = default) => Task.FromResult<PlatformPaymentSnapshot?>(null);
         public Task<PlatformPreapprovalSnapshot> UpdatePreapprovalAmountAsync(string preapprovalId, decimal amountArs, string idempotencyKey, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             UpdateCalls++;
             IdempotencyKeys.Add(idempotencyKey);
             if (NextFault is { } f) { NextFault = null; throw f; }
@@ -439,6 +500,15 @@ public class BandEvaluationProcessorTests
             {
                 FailNextRateLimited--;
                 throw new PlatformMercadoPagoUpstreamException("rate", 429, rateLimited: true);
+            }
+            if (FailNextTransport > 0)
+            {
+                FailNextTransport--;
+                throw new PlatformMercadoPagoUpstreamException(
+                    "Mercado Pago transport or timeout failure.",
+                    statusCode: null,
+                    rateLimited: false,
+                    inner: new HttpRequestException("connection reset"));
             }
             if (FailNext > 0) { FailNext--; throw new PlatformMercadoPagoUpstreamException("boom", 503); }
             SetAmount(preapprovalId, amountArs);
