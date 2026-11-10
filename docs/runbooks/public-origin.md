@@ -468,12 +468,17 @@ or as the first Day C observations, and fix the code before any cutover if eithe
      `<prev>` with labels; hostname bindings; active revisions) to a file. **No literal value is
      stored:** every scalar leaf (env values, probe headers, scale-rule metadata, ports, names,
      ...) is replaced by `sha256:<hex>` of a per-file random salt plus the value, so the structure
-     and field names stay and a leaf-by-leaf diff still names the field. The plain header holds
+     and field names stay and a leaf-by-leaf diff still names the field. The salt is stored in
+     the file, so low-entropy values (ports, booleans, replica counts, image tags, revision names)
+     stay guessable from it: that is why the file is mode 600, never shared and deleted when done
+     (Security P3-2). The plain header holds
      `schema` 2, `prev`, `new`, `apiVersion`, `subscription`, `resourceGroup`, `appId` and the
      salt. The file is created exclusively (noclobber, so a planted file or symlink fails the
      run), mode 600 from creation, in `DROP_ENTRY_KEEP_DIR` (default `~/drop-entry-keep`, mode
      700, yours, never the trap-cleaned temp dir). The keep dir is refused when its resolved path
-     is under `/workspace` or inside a git work tree. The helper prints only `DROP_ENTRY_BEFORE=<path>
+     is under `/workspace` or inside a git repository (work tree, `.git` or bare repo: a `.git`
+     in any parent, or `git rev-parse --git-dir` with discovery-limiting env unset; any git error
+     also refuses). The helper prints only `DROP_ENTRY_BEFORE=<path>
      DROP_ENTRY_BEFORE_SHA=<sha256>`, never the content. On the acked re-run it fails closed if
      either is missing, the file is not a regular readable file, is not mode 600 or not yours;
      it then copies the file into its private temp dir and hashes and reads only that copy,

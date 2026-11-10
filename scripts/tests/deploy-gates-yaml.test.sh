@@ -155,6 +155,11 @@ for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-r
   ! grep -iE 'attach' "$ROOT/$f" | grep -qviE 'never attach' && grep -q 'share only' "$ROOT/$f" && grep -q 'Before-state deleted' "$ROOT/$f" && grep -q 'rm -f --' "$ROOT/$f" && grep -q 'drop-entry-keep/drop-entry-\*.json\|drop-entry-keep/drop-entry-api--r1-\*.json' "$ROOT/$f" \
     && ok "$f: kept before-state shared by path + sha256 only (never attached), deleted once done, ~/drop-entry-keep cleaned after the bake" || ko "$f: P2-1/H3 docs"
 done
+# Architect M3 / Security P3-2: both runbooks say the salt is in the file, so low-entropy values stay guessable.
+for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
+  tr -d '\r' < "$ROOT/$f" | tr '\n' ' ' | tr -s ' ' | grep -q 'The salt is stored in the file, so low-entropy values (ports, booleans, replica counts, image tags, revision names) stay guessable from it: that is why the file is mode 600, never shared and deleted when done' \
+    && ok "$f: says the salt is in the file (low-entropy values guessable), hence 600 / never shared / deleted" || ko "$f: M3 salt sentence"
+done
 # Security P3-E: the step 2 app.yaml (and app-r3.yaml) live in a mktemp -d dir (chmod 700, trap), not the cwd.
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"

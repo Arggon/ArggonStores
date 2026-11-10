@@ -187,9 +187,12 @@ Expected, in order:
   path and sha256 ...` (Architect P-1, Security P3-C/P2-1). Keep this whole run-1 output. The file
   is mode 600, created exclusively, and holds a header (prev, new, api-version, subscription,
   resource group, app id, salt) plus every configuration/template/traffic/binding value as a salted
-  `sha256:<hex>`, never the value. Never `cat` it into the session log and never attach it: share
-  only its path and sha256. The keep dir (`DROP_ENTRY_KEEP_DIR`, default `~/drop-entry-keep`, mode
-  700) is refused inside a git work tree or under `/workspace`;
+  `sha256:<hex>`, never the value. The salt is stored in the file, so low-entropy values (ports,
+  booleans, replica counts, image tags, revision names) stay guessable from it: that is why the file
+  is mode 600, never shared and deleted when done. Never attach it and never `cat` it into the
+  session log: share only its path and sha256. The keep dir (`DROP_ENTRY_KEEP_DIR`, default
+  `~/drop-entry-keep`, mode 700) is refused inside a git repository (work tree, `.git` or bare repo,
+  found by git or by a `.git` in any parent; a git error also refuses) or under `/workspace`;
 - `Removing the traffic entry of api--r1 (weight 0) with az rest PATCH at api-version 2025-10-02-preview`;
 - `customDomains before:  | after: ` (none on the dev app; on prod the same names on both sides);
 - `PATCH verified: only the traffic entry of api--r1 was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)`;
@@ -219,14 +222,34 @@ P3-C/P3-D).** This is the case of a PATCH that errored or timed out after ARM ap
 exercises the final code: the refusal, the fail-closed BEFORE checks, and the acked re-run that
 diffs against a run 1's kept file. 7b deleted its file (PATCH verified, `api--r1` inactive), so
 first make a run 1 that keeps one: give `api--r1` back its weight-0 entry, then run `drop-entry`
-with the deactivate withheld once. `AZ` is the helper's az seam; the wrapper lives in step 2's
-private `$APPDIR` and passes every other call to the real az, so the PATCH is real and verified
-and only the deactivate fails, which is the state a failed deactivate or an errored PATCH leaves:
+with the deactivate withheld once. `AZ` is the helper's az seam, rehearsal-only (Architect M1): the
+helper refuses a non-default `AZ` under any CI marker and unless `AZURE_RESOURCE_GROUP` starts with
+`rg-arggon-rehearsal-`. The wrapper lives in step 2's private `$APPDIR`, refuses any call that does
+not target `rg-arggon-rehearsal-1280` (one `-g rg-arggon-rehearsal-1280`, or an `az rest` URL under
+`/resourceGroups/rg-arggon-rehearsal-1280/`), and passes every other call to the real az, so the
+PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
+an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
 ```bash
-az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
-az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r2=100 api--r1=0 -o none
+if [ "$RG" = rg-arggon-rehearsal-1280 ] && [ "${AZURE_RESOURCE_GROUP:-}" = "$RG" ]; then
+  az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
+  az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r2=100 api--r1=0 -o none
+else
+  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored"
+fi
 az containerapp ingress traffic show -g "$RG" -n api -o json      # Expected: api--r2 at 100 and an api--r1 entry at 0
-printf '#!/usr/bin/env bash\ncase "$*" in "containerapp revision deactivate"*) echo "rehearsal: deactivate withheld" >&2; exit 1 ;; esac\nexec az "$@"\n' > "$APPDIR/az-nodeact"
+cat > "$APPDIR/az-nodeact" <<'WRAP'
+#!/usr/bin/env bash
+# Rehearsal 7d only: every call must target rg-arggon-rehearsal-1280; the deactivate is withheld.
+R=rg-arggon-rehearsal-1280
+no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
+case " $* " in *" --resource-group "*|*" -g "*" -g "*) no "$@" ;; esac
+case "$1" in
+  rest) case "$*" in *"/resourceGroups/$R/"*) ;; *) no "$@" ;; esac ;;
+  *) case " $* " in *" -g $R "*) ;; *) no "$@" ;; esac ;;
+esac
+case "$*" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
+exec az "$@"
+WRAP
 chmod 700 "$APPDIR/az-nodeact"
 AZ="$APPDIR/az-nodeact" scripts/deploy/api-revision-rollout.sh drop-entry api--r1 api--r2; echo "rc=$?"
 ```

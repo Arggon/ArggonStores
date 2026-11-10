@@ -264,6 +264,33 @@ rc=$(rr "abort $NEW $OLD" LABEL_AT=name); check "helper abort (S4): hold ended -
 rc=$(rr "abort $NEW $OLD" PRE_NEW_W=100 PRE_OLD_W=0); check "helper abort: new revision has traffic -> refuses" 1 "$rc" 'Not aborting' 'revision deactivate'
 rc=$(rr "shift $NEW $NEW"); check "helper shift: same revision twice -> usage error" 2 "$rc" 'same' 'traffic set'
 rc=$(rr nope); check "helper: unknown command -> usage" 2 "$rc" 'usage'
+# Architect M1: a non-default AZ is a rehearsal-only seam: refused under every CI marker and outside
+# rg-arggon-rehearsal-*, before any az call.
+for v in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do
+  rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280 "$v=True"); check "helper (M1): AZ=<wrapper> with $v set -> exit 2, no az call" 2 "$rc" "AZ is set to something other than az; refused because $v is set" '^az '
+done
+rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=ArggonStoresProd); check "helper (M1): AZ=<wrapper> with AZURE_RESOURCE_GROUP=ArggonStoresProd -> exit 2, no az call" 2 "$rc" 'not a rehearsal resource group \(rg-arggon-rehearsal-\*\)' '^az '
+rc=$(rr "drop-entry $OLD $NEW" "AZ=$T/bin/az"); check "helper (M1): AZ=<wrapper> on drop-entry with RG rg -> exit 2, no az call" 2 "$rc" 'not a rehearsal resource group' '^az '
+rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280); check "helper (M1): AZ=<wrapper> in rg-arggon-rehearsal-* with no CI marker -> allowed" 0 "$rc" "^$OLD\$"
+rc=$(rr current AZ=az TF_BUILD=True); check "helper (M1): AZ=az (the default) is never refused" 0 "$rc" "^$OLD\$"
+# Architect M1: rehearsal 7d's az-nodeact wrapper, extracted from the runbook, refuses any call outside
+# rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is checked before the restore.
+RHB="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
+tr -d '\r' < "$RHB" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p" | sed '1d;$d' > "$T/az-nodeact"; chmod +x "$T/az-nodeact"
+mkdir -p "$T/bin-real"; printf '#!/usr/bin/env bash\necho "REAL $*" >> "%s/wraplog"\n' "$T" > "$T/bin-real/az"; chmod +x "$T/bin-real/az"
+wr() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact" "$@" 2>"$T/wraperr"; echo $?; }
+RR=rg-arggon-rehearsal-1280; RU="https://management.azure.com/subscriptions/0/resourceGroups"
+[ -s "$T/az-nodeact" ] && [ "$(wr containerapp show -g ArggonStoresProd -n api)" = 97 ] && [ ! -s "$T/wraplog" ] \
+  && [ "$(wr rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api")" = 97 ] && [ ! -s "$T/wraplog" ] \
+  && [ "$(wr containerapp ingress traffic set -g $RR -g ArggonStoresProd -n api)" = 97 ] && [ "$(wr containerapp show --resource-group $RR -n api)" = 97 ] \
+  && [ "$(wr containerapp show -g ${RR}x -n api)" = 97 ] && [ "$(wr account show)" = 97 ] && [ ! -s "$T/wraplog" ] \
+  && ok "rehearsal 7d (M1): az-nodeact refuses every call outside $RR (other -g, two -g, --resource-group, a near-miss name, az rest URL, account) without calling az" || ko "rehearsal 7d (M1): az-nodeact RG fence"
+[ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
+  && [ "$(wr rest --method patch --url "$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
+  && [ "$(wr containerapp revision deactivate -g $RR -n api --revision api--r1 -o none)" = 1 ] && ! grep -q deactivate "$T/wraplog" && grep -q 'deactivate withheld' "$T/wraperr" \
+  && ok "rehearsal 7d (M1): az-nodeact passes rehearsal-RG calls to az and withholds only the deactivate" || ko "rehearsal 7d (M1): az-nodeact pass-through"
+c="$(tr -d '\r' < "$RHB" | grep -n 'if \[ "\$RG" = rg-arggon-rehearsal-1280 \] && \[ "\${AZURE_RESOURCE_GROUP:-}" = "\$RG" \]; then' | head -1 | cut -d: -f1)"; a="$(tr -d '\r' < "$RHB" | grep -n 'revision activate -g "\$RG" -n api --revision api--r1' | head -1 | cut -d: -f1)"
+[ -n "$c" ] && [ -n "$a" ] && [ "$c" -lt "$a" ] && [ "$((a - c))" = 1 ] && ok "rehearsal 7d (M1): the rehearsal RG is checked right before (and gates) the restore" || ko "rehearsal 7d (M1): RG check before the restore"
 
 # --- drop-entry: the ingress fallback (Architect H3/H6/N4, Security P3-2, Reviewer nits).
 DE="drop-entry $OLD $NEW"; DW=(PRE_NEW_W=100 PRE_OLD_W=0 "HOSTS_JSON=$HOSTS0" DEACT_TRACK=1)
@@ -319,9 +346,23 @@ rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$A" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_LIT_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$LB" "DROP_ENTRY_BEFORE_SHA=$LS"); check "drop-entry (P2-1): unchanged literals hash the same with the kept salt -> verified, deactivates" 0 "$rc" 'before-state verified' "FAKESECRET"
 grep -q 'salt="$(head -c 32 /dev/urandom' "$ROOT/scripts/deploy/api-revision-rollout.sh" && ok "drop-entry (P2-1): per-file random salt for the leaf hashes" || ko "drop-entry (P2-1): salt"
 # Architect H2 / Security P3-2: no keep dir inside a git work tree or under /workspace (realpath resolved).
-git init -q "$T/repo" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/keep"); check "drop-entry (H2): keep dir inside a git work tree -> refused before the PATCH" 1 "$rc" 'is inside a git work tree.*PATCH not sent' "$PATCH|revision deactivate"
-mkdir -p "$T/repo/sub"; ln -sfn "$T/repo/sub" "$T/via-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/via-link/keep"); check "drop-entry (H2): keep dir reached through a symlinked parent into a work tree -> refused (realpath)" 1 "$rc" "-> $T/repo/sub/keep\\) is inside a git work tree" "$PATCH|revision deactivate"
+git init -q "$T/repo" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/keep"); check "drop-entry (H2): keep dir inside a git work tree -> refused before the PATCH" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
+mkdir -p "$T/repo/sub"; ln -sfn "$T/repo/sub" "$T/via-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/via-link/keep"); check "drop-entry (H2): keep dir reached through a symlinked parent into a work tree -> refused (realpath)" 1 "$rc" "-> $T/repo/sub/keep\\) is inside a git repository" "$PATCH|revision deactivate"
 if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
+# Architect M2 / Security P3-1: inside .git, with GIT_CEILING_DIRECTORIES, a bare repo, a .git in a
+# parent that git doesn't report, and any git error: all refused before the PATCH (fail closed).
+rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/.git/kk"); check "drop-entry (M2): keep dir inside <repo>/.git/ -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
+rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/ceil" "GIT_CEILING_DIRECTORIES=$T/repo" GIT_DISCOVERY_ACROSS_FILESYSTEM=0); check "drop-entry (M2): repo dir with GIT_CEILING_DIRECTORIES=<repo> set -> still refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
+git init -q --bare "$T/bare.git" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/bare.git/kk"); check "drop-entry (M2): keep dir inside a bare repo (no .git entry; git rev-parse --git-dir finds it) -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
+mkdir -p "$T/bin-git-no" "$T/bin-git-err"
+printf '#!/usr/bin/env bash\necho "fatal: not a git repository (or any of the parent directories): .git" >&2; exit 128\n' > "$T/bin-git-no/git"
+printf '#!/usr/bin/env bash\necho "fatal: detected dubious ownership in repository" >&2; exit 128\n' > "$T/bin-git-err/git"; chmod +x "$T/bin-git-no/git" "$T/bin-git-err/git"
+rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/walk" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git says 'not a git repository' but a parent holds .git -> refused by the parent walk" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
+rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gerr" "PATH=$T/bin-git-err:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git error (dubious ownership) -> refused, fail closed" 1 "$rc" 'git could not tell whether the keep dir .* is inside a git repository \(git exit 128\); refused \(fail closed\). PATCH not sent' "$PATCH|revision deactivate"
+rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gno" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): control: outside any repo and git says 'not a git repository' -> accepted" 0 "$rc" 'Before-state deleted'
+# Security P3-4: a relative DROP_ENTRY_KEEP_DIR still prints an absolute DROP_ENTRY_BEFORE.
+REL="$(realpath -m --relative-to="$ROOT" "$T/keep-rel")"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$REL" DEACT_EXIT=1)
+check "drop-entry (P3-4): relative DROP_ENTRY_KEEP_DIR ($REL) -> DROP_ENTRY_BEFORE printed as an absolute path" 1 "$rc" "DROP_ENTRY_BEFORE=$T/keep-rel/drop-entry-$OLD-"
   ln -sfn "$WS" "$T/ws-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/ws-link/keep"); rm -rf -- "$WS"
   check "drop-entry (H2): keep dir that resolves under /workspace -> refused before the PATCH" 1 "$rc" "-> /workspace/.* is under /workspace.*PATCH not sent" "$PATCH|revision deactivate"
 else ok "drop-entry (H2): /workspace not writable here; the under-/workspace refusal is covered by the static check below"; fi
@@ -412,6 +453,9 @@ for f in 'subscription = "11111111-1111-1111-1111-111111111111"' 'resourceGroup 
   rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/hdr.json" "DROP_ENTRY_BEFORE_SHA=$HS"); check "drop-entry (H4): header $f (sha matching) -> refused: kept for another target" 1 "$rc" 'was kept for another target \(its subscription / resource group / app id are not 00000000-0000-0000-0000-000000000000 / rg / ' "revision deactivate"
 done
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "${ACK[@]}" "APP_ID=/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg/providers/Microsoft.App/containerApps/api"); check "drop-entry (H4): run 1's file used against an app in another subscription -> refused" 1 "$rc" 'was kept for another target' "revision deactivate"
+# Security P3-4: a schema-1 file (sha matching) is refused before its salt is read.
+jq -S '.schema = 1' "$KB" > "$T/keep/s1.json"; chmod 600 "$T/keep/s1.json"; S1="$(sha256sum "$T/keep/s1.json" | cut -d' ' -f1)"
+rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/s1.json" "DROP_ENTRY_BEFORE_SHA=$S1"); check "drop-entry (P3-4): schema-1 file with its sha -> refused (schema 2 needed), no deactivate" 1 "$rc" 'not a drop-entry before-state for api--0000041 / api--0000042 at api-version 2025-10-02-preview \(schema 2\)' "revision deactivate"
 # Security P3-3: many differing fields -> all counted, the first 40 printed, then '+N more'; no silent pipefail stop.
 jq -S '.rest_of.template.extra = [range(55) | "sha256:x"]' "$KB" > "$T/keep/many.json"; chmod 600 "$T/keep/many.json"; MS="$(sha256sum "$T/keep/many.json" | cut -d' ' -f1)"
 rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/many.json" "DROP_ENTRY_BEFORE_SHA=$MS"); check "drop-entry (P3-3): 55 differing fields -> STOP lists 40 then '+15 more', exit 1, no deactivate" 1 "$rc" 'STOP: .*rest_of.template.extra.39 \+15 more\. api--0000041 was NOT deactivated' "revision deactivate|extra\.40"
@@ -424,11 +468,17 @@ grep -qF 'cp -- "$before_file" "$tmp/kept.copy"' "$ROOT/scripts/deploy/api-revis
 cp -p "$KB" "$T/keep/del-rerun.json"; rc=$(PTY=1 rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$T/keep/del-rerun.json" "DROP_ENTRY_BEFORE_SHA=$KS")
 check "drop-entry (H3): acked re-run OK -> the given before-state is deleted, its sha printed" 0 "$rc" "Before-state deleted \\($OLD inactive, PATCH verified\\): $T/keep/del-rerun.json\\. Record DROP_ENTRY_BEFORE_SHA=$KS in the decision"
 [ ! -e "$T/keep/del-rerun.json" ] && ok "drop-entry (H3): ... file gone" || ko "drop-entry (H3): re-run file left"
+# Security P3-3: plain literals never pass through jq's argv (visible in ps): a jq wrapper logs every argv.
+mkdir -p "$T/bin-jq"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$STATE/jqargv"\nexec /usr/bin/jq "$@"\n' > "$T/bin-jq/jq"; chmod +x "$T/bin-jq/jq"
+rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$LIT" DEACT_EXIT=1 "PATH=$T/bin-jq:$T/bin:/usr/bin:/bin")
+[ "$rc" = 1 ] && [ -s "$T/state/jqargv" ] && grep -q 'slurpfile rest' "$T/state/jqargv" && ! grep -qE 'FAKESECRET|img:1|8080|x.azurecr.io|/certs/c' "$T/state/jqargv" && ! grep -qE '[0-9a-f]{64}' "$T/state/jqargv" \
+  && ok "drop-entry (P3-3): no literal value and no salt in any jq argv (state built from files in the private temp dir)" || { ko "drop-entry (P3-3): a literal reached jq's argv"; grep -E 'FAKESECRET|8080|[0-9a-f]{64}' "$T/state/jqargv" | cut -c1-160; }
 # M1: "PATCH errored but ARM applied it, then re-run".
 rc=$(rr "$DE" "${DW[@]}" PATCH_APPLIED_EXIT=1); kept_of; check "drop-entry (M1): PATCH errors (but was applied) -> exit 1, no deactivate, says do NOT re-run blindly" 1 "$rc" "ARM may still have applied it.*$NORERUN" 'revision deactivate|re-run(ning)? (drop-entry )?(is )?safe'
 rc=$(rk "$DE" "${DW[@]}"); check "drop-entry (M1): ... re-run without the ack -> no PATCH, refuses to deactivate" 1 "$rc" 'Refusing to deactivate api--0000041 on a re-run' "$PATCH|revision deactivate"
 rc=$(PTY=1 rk "$DE" "${DW[@]}" "${ACK[@]}"); check "drop-entry (M1/P-1): ... re-run with DROP_ENTRY_REVERIFIED=<prev> + run 1's file and sha, checks and diff pass -> deactivates, no second PATCH" 0 "$rc" "Dropped the traffic entry of $OLD and deactivated it" "$PATCH"
 rc=$(rr "$DE" "${DW[@]}" "APP_JSON=$APP_DONE" "ACTIVE=$NEW"); check "drop-entry (N4): entry gone and already inactive -> nothing to do, exit 0" 0 "$rc" 'already inactive; nothing to do' "$PATCH|revision deactivate"
+check "drop-entry (P3-4): ... says run 1's kept file is left for the after-bake cleanup" 0 "$rc" "Any before-state run 1 kept is left as it is: delete it with the after-bake cleanup \(rm -f -- $T/keep/drop-entry-$OLD-\*.json\) and record its sha256" "Before-state deleted"
 # Assert (P3-2): exits non-zero and stops the run, no PATCH, no deactivate.
 for bad in 'weight = 5' 'label = "rel"'; do
   A="$(jq -c --arg o "$OLD" "(.properties.configuration.ingress.traffic[] | select(.revisionName == \$o)).$bad" <<<"$APP_JSON0")"

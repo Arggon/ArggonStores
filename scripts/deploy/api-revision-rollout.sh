@@ -63,8 +63,9 @@
 #                                          no-parallel-changes warning first (no If-Match).
 #
 # Never disables ingress (that would drop customDomains). Every failure prints the restore command.
-# Inputs: AZURE_RESOURCE_GROUP (required). Test seam (scripts/tests/api-revision-rollout.test.sh):
-# AZ (default az). Values from Azure are validated before they reach the log or argv.
+# Inputs: AZURE_RESOURCE_GROUP (required). AZ (default az) is a rehearsal-only seam (Architect M1):
+# any other value is refused under a CI marker and unless AZURE_RESOURCE_GROUP is a rehearsal RG
+# (rg-arggon-rehearsal-*); the harness stubs az on PATH instead. Values from Azure are validated before they reach the log or argv.
 # Exit codes: 0 ok, 1 check failed (no traffic change unless the message says so), 2 usage/invalid
 # input, 3 shift done and verified but the clean-up of older revisions is incomplete (warnings).
 set -euo pipefail
@@ -86,6 +87,13 @@ WAIT_TRIES="${ROLLOUT_WAIT_TRIES:-60}"; WAIT_SECONDS="${ROLLOUT_WAIT_SECONDS:-5}
   || { echo "##vso[task.logissue type=error]ROLLOUT_WAIT_TRIES must be 1-9999 and ROLLOUT_WAIT_SECONDS 0-999." >&2; exit 2; }
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 RG="$AZURE_RESOURCE_GROUP"
+# Architect M1: a non-default AZ (rehearsal 7d's wrapper) never in CI and never outside a rehearsal RG.
+if [ "$AZ" != az ]; then
+  for m in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do
+    [ -z "${!m:-}" ] || { echo "##vso[task.logissue type=error]AZ is set to something other than az; refused because $m is set (the AZ seam is for the dev rehearsal only, never CI or a pipeline)." >&2; exit 2; }
+  done
+  [[ "$RG" =~ ^rg-arggon-rehearsal- ]] || { echo "##vso[task.logissue type=error]AZ is set to something other than az; refused because AZURE_RESOURCE_GROUP ($RG) is not a rehearsal resource group (rg-arggon-rehearsal-*)." >&2; exit 2; }
+fi
 
 err() { echo "##vso[task.logissue type=error]$*" >&2; exit 1; }
 warn() { echo "##vso[task.logissue type=warning]$*" >&2; }
@@ -327,15 +335,15 @@ case "$cmd" in
       jq -S -n -R --slurpfile d "$1" 'reduce (inputs | split("\t")) as [$p, $h] ($d[0]; setpath($p | fromjson; "sha256:" + $h))' < "$1.hashed" > "$2"
     }
     state_of() { # <prefix> <traffic: minus|all> <out file>
-      local tr
-      if [ "$2" = minus ]; then tr="$(traffic_minus "$1.app.json")"; else tr="$(jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json")"; fi
-      jq -n -S --argjson rest "$(rest_of "$1.app.json")" --argjson traffic "$tr" \
-        --argjson hosts "$(cat "$tmp/$1.hosts")" --argjson active "$(jq -R . "$tmp/$1.active" | jq -s .)" \
-        '{rest_of: $rest, traffic: $traffic, hosts: $hosts, active: $active}' > "$tmp/state.plain" \
+      # Security P3-3: the plain parts go through files in the private $tmp, never jq's argv (ps).
+      if [ "$2" = minus ]; then traffic_minus "$1.app.json" > "$tmp/st.traffic"; else jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json" > "$tmp/st.traffic"; fi \
+        && rest_of "$1.app.json" > "$tmp/st.rest" && jq -R . "$tmp/$1.active" | jq -s . > "$tmp/st.active" && printf '%s' "$salt" > "$tmp/st.salt" \
+        && jq -n -S --slurpfile rest "$tmp/st.rest" --slurpfile traffic "$tmp/st.traffic" --slurpfile hosts "$tmp/$1.hosts" --slurpfile active "$tmp/st.active" \
+          '{rest_of: $rest[0], traffic: $traffic[0], hosts: $hosts[0], active: $active[0]}' > "$tmp/state.plain" \
         && hash_leaves "$tmp/state.plain" "$tmp/state.hashed" \
-        && jq -S --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" --arg s "$sub" --arg g "$RG" --arg i "$id" --arg salt "$salt" \
+        && jq -S --arg p "$prev" --arg n "$new" --arg v "$ACA_API_VERSION" --arg s "$sub" --arg g "$RG" --arg i "$id" --rawfile salt "$tmp/st.salt" \
           '{schema: 2, prev: $p, new: $n, apiVersion: $v, subscription: $s, resourceGroup: $g, appId: $i, salt: $salt} + .' "$tmp/state.hashed" > "$3" \
-        && rm -f "$tmp/state.plain" "$tmp/state.plain.leaves" "$tmp/state.plain.hashed" "$tmp/state.hashed"
+        && rm -f "$tmp/state.plain" "$tmp/state.plain.leaves" "$tmp/state.plain.hashed" "$tmp/state.hashed" "$tmp"/st.*
     }
     diff_paths() { # <a.json> <b.json>: ALL differing leaf paths (names and indexes only, never values)
       jq -n -r --slurpfile a "$1" --slurpfile b "$2" '$a[0] as $x | $b[0] as $y
@@ -395,10 +403,21 @@ case "$cmd" in
       keep_real="$(realpath -e -- "$keep_dir" 2>/dev/null || true)"
       [ -n "$keep_real" ] || err "Could not resolve the keep dir $keep_dir. PATCH not sent. $nodeact"
       case "$keep_real/" in /workspace/*) err "The keep dir for the before-state ($keep_dir -> $keep_real) is under /workspace; use one outside any checkout or workspace (default ~/drop-entry-keep). PATCH not sent. $nodeact" ;; esac
-      command -v git >/dev/null || err "git is needed to check that the keep dir $keep_dir is not inside a git work tree. PATCH not sent. $nodeact"
-      [ "$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$keep_real" rev-parse --is-inside-work-tree 2>/dev/null || true)" != true ] \
-        || err "The keep dir for the before-state ($keep_dir -> $keep_real) is inside a git work tree; use one outside any checkout (default ~/drop-entry-keep). PATCH not sent. $nodeact"
-      kept="$keep_dir/drop-entry-$prev-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
+      # Architect M2 / Security P3-1 (fail closed): (a) no ancestor (keep dir included) is named .git or
+      # holds a .git entry, without asking git; (b) git, with no env that limits discovery, finds no
+      # repository (work tree, inside .git, bare); any git error other than "not a git repository" refuses.
+      ingit="The keep dir for the before-state ($keep_dir -> $keep_real) is inside a git repository (work tree, .git or bare repo); use one outside any checkout (default ~/drop-entry-keep). PATCH not sent. $nodeact"
+      d=""; IFS=/ read -r -a parts <<<"${keep_real#/}"
+      [ ! -e /.git ] || err "$ingit"
+      for part in "${parts[@]}"; do d="$d/$part"; [ "$part" != .git ] && [ ! -e "$d/.git" ] || err "$ingit"; done
+      command -v git >/dev/null || err "git is needed to check that the keep dir $keep_dir is not inside a git repository. PATCH not sent. $nodeact"
+      git_rc=0; env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM \
+        git -C "$keep_real" rev-parse --git-dir >/dev/null 2>"$tmp/git.err" || git_rc=$?
+      [ "$git_rc" != 0 ] || err "$ingit"
+      grep -q 'not a git repository' "$tmp/git.err" \
+        || err "git could not tell whether the keep dir $keep_dir ($keep_real) is inside a git repository (git exit $git_rc); refused (fail closed). PATCH not sent. $nodeact"
+      # Security P3-4: the printed DROP_ENTRY_BEFORE is absolute even for a relative DROP_ENTRY_KEEP_DIR.
+      kept="$keep_real/drop-entry-$prev-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
       [ ! -e "$kept" ] && [ ! -L "$kept" ] || err "$kept already exists. PATCH not sent. $nodeact"
       salt="$(head -c 32 /dev/urandom | sha256sum | cut -c1-64)"
       [[ "$salt" =~ ^[0-9a-f]{64}$ ]] || err "Could not make a salt for the before-state. PATCH not sent. $nodeact"
@@ -471,8 +490,13 @@ case "$cmd" in
       echo "Dropped the traffic entry of $prev and deactivated it ($new keeps 100%)"
       drop_kept
     else
-      echo "$prev has no traffic entry and is already inactive; nothing to do ($new keeps 100%)"
-      [ "$n" = 0 ] || drop_kept
+      if [ "$n" = 0 ]; then
+        # Security P3-4: nothing is deactivated here, so no kept file is touched; say where it goes.
+        echo "$prev has no traffic entry and is already inactive; nothing to do ($new keeps 100%). Any before-state run 1 kept is left as it is: delete it with the after-bake cleanup (rm -f -- ${DROP_ENTRY_KEEP_DIR:-~/drop-entry-keep}/drop-entry-$prev-*.json) and record its sha256."
+      else
+        echo "$prev has no traffic entry and is already inactive; nothing to do ($new keeps 100%)"
+        drop_kept
+      fi
     fi ;;
   *)
     echo "usage: api-revision-rollout.sh current | label <prev> | held | commit-of <rev> | shift <new> <prev> | retire <prev> <new> | abort <new> <prev> | drop-entry <prev> <new>" >&2; exit 2 ;;
