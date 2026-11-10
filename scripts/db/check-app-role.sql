@@ -1,6 +1,6 @@
 -- #853 (#815 T0a, ADR-0008): read-only check that the API's DB role is not an owner.
 -- Run it against each environment's database as any role that can read the catalogs, for
--- example: psql "$CONN" -v ON_ERROR_STOP=1 -f scripts/db/check-app-role.sql
+-- example: psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=<migrator role> -f scripts/db/check-app-role.sql
 -- CI only: SELECT set_config('arggon.check_ci', '1', false); before the script (or
 --   psql ... -c "SELECT set_config('arggon.check_ci','1',false)" -f ...).
 -- Prod: run as a non-superuser (migrator / NOLOGIN owner member). Superuser sessions
@@ -48,11 +48,37 @@
 -- migrator's default privileges for arggon_app on tables and sequences in public are
 -- missing, or give tables more than SELECT and INSERT.
 -- It changes nothing. It prints only role and object names, never data or credentials.
+--
+-- PG16+ implicit ADMIN membership (release plan R-D1 / G-1, Security's narrow rule):
+-- when a non-superuser migrator runs CREATE ROLE arggon_app (AddAppDbRole), PostgreSQL 16+
+-- grants the creator an ADMIN-only membership (admin_option=t, inherit_option=f,
+-- set_option=f). Through it the migrator gains no privileges of arggon_app (no inherit,
+-- no SET ROLE); it may only GRANT/REVOKE arggon_app. This script accepts EXACTLY ONE such
+-- membership and ONLY when its member is the role named with -v migrator=<role>:
+--   psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql
+-- That member is then not walked as an app role. Everything else still FAILs: any other
+-- direct member with admin_option=t, an admin member with inherit_option or set_option
+-- true, a second admin member, or an admin member while -v migrator is missing/empty.
+-- Members without admin_option (the API login) are always walked and checked as app roles.
+-- PG < 16 (no inherit_option/set_option columns): nothing is exempt; every member is walked.
+-- Non-psql callers (Npgsql tests) set the GUC directly instead:
+--   SELECT set_config('arggon.check_migrator', '<role>', false);
+-- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
+\set ON_ERROR_STOP on
+\if :{?migrator}
+SELECT set_config('arggon.check_migrator', :'migrator', false) AS check_app_role_migrator \gset
+\else
+SELECT set_config('arggon.check_migrator', '', false) AS check_app_role_migrator \gset
+\endif
+-- psql-preamble:end
 DO $$
 DECLARE
     problems text[] := ARRAY[]::text[];
     r record;
     v_ci text := coalesce(current_setting('arggon.check_ci', true), '');
+    v_migrator text := coalesce(current_setting('arggon.check_migrator', true), '');
+    v_app_oid oid;
+    v_exempt oid;  -- the migrator's accepted ADMIN-only membership (PG16+), else NULL
 BEGIN
     -- #1196 QA LOW / Security: do not silently skip DEFINER-superuser checks as a
     -- bootstrap superuser. Prod must run as non-superuser; CI sets arggon.check_ci=1.
@@ -65,11 +91,52 @@ BEGIN
         RAISE EXCEPTION 'app role check failed: role arggon_app does not exist';
     END IF;
 
+    SELECT oid INTO v_app_oid FROM pg_roles WHERE rolname = 'arggon_app';
+
+    -- R-D1 / G-1: classify direct ADMIN memberships of arggon_app (see header).
+    IF current_setting('server_version_num')::int >= 160000 THEN
+        problems := problems || ARRAY(
+            SELECT CASE
+                       WHEN m.inherit_option OR m.set_option THEN
+                           format('%I is an ADMIN member of arggon_app with inherit_option=%s, set_option=%s (only admin-only is accepted)',
+                                  pg_get_userbyid(m.member), m.inherit_option, m.set_option)
+                       WHEN v_migrator = '' THEN
+                           format('%I is an ADMIN-only member of arggon_app but -v migrator is missing or empty', pg_get_userbyid(m.member))
+                       WHEN pg_get_userbyid(m.member) <> v_migrator THEN
+                           format('%I is an ADMIN-only member of arggon_app but is not the migrator (%I)', pg_get_userbyid(m.member), v_migrator)
+                       ELSE NULL
+                   END
+            FROM pg_auth_members m
+            WHERE m.roleid = v_app_oid AND m.admin_option
+        );
+        problems := array_remove(problems, NULL);
+
+        IF (SELECT count(*) FROM pg_auth_members m WHERE m.roleid = v_app_oid AND m.admin_option) > 1 THEN
+            problems := problems || format('arggon_app has %s ADMIN members (exactly one, the migrator, is accepted): %s',
+                (SELECT count(*) FROM pg_auth_members m WHERE m.roleid = v_app_oid AND m.admin_option),
+                (SELECT string_agg(quote_ident(pg_get_userbyid(m.member)), ', ' ORDER BY pg_get_userbyid(m.member))
+                   FROM pg_auth_members m WHERE m.roleid = v_app_oid AND m.admin_option));
+        ELSIF v_migrator <> '' THEN
+            SELECT m.member INTO v_exempt
+            FROM pg_auth_members m
+            WHERE m.roleid = v_app_oid AND m.admin_option
+              AND NOT m.inherit_option AND NOT m.set_option
+              AND pg_get_userbyid(m.member) = v_migrator
+              -- PG16 allows one row per grantor: any other inherit/set row of the migrator
+              -- voids the exemption, so the migrator is then walked (and fails) as an app role.
+              AND NOT EXISTS (SELECT 1 FROM pg_auth_members x
+                              WHERE x.roleid = v_app_oid AND x.member = m.member
+                                AND (x.inherit_option OR x.set_option));
+        END IF;
+    END IF;
+
     FOR r IN
         WITH RECURSIVE app_roles(oid) AS (
             SELECT oid FROM pg_roles WHERE rolname = 'arggon_app'
             UNION
             SELECT m.member FROM pg_auth_members m JOIN app_roles a ON m.roleid = a.oid
+            -- the single accepted ADMIN-only migrator membership is not an app role (R-D1)
+            WHERE NOT (m.roleid = v_app_oid AND m.member IS NOT DISTINCT FROM v_exempt)
         )
         SELECT ro.oid, ro.rolname, ro.rolsuper, ro.rolcreaterole, ro.rolcreatedb, ro.rolreplication, ro.rolbypassrls
         FROM pg_roles ro JOIN app_roles a ON a.oid = ro.oid
