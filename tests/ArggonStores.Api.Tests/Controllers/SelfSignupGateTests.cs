@@ -314,17 +314,28 @@ public class SelfSignupGateConfigTests
     }
 
     /// <summary>
-    /// Matches a line that <em>sets</em> the gate, not one that merely mentions it (Reviewer M-A):
-    /// the key in its <c>:</c> or <c>__</c> form directly followed by <c>=</c> or <c>:</c>
-    /// (env/CLI <c>KEY=</c>, <c>--set KEY=</c>, YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>);
-    /// a YAML/JSON/Bicep env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>); or a nested
-    /// <c>SelfSignupEnabled:</c> key at the start of a line. Config keys ignore case, so the match
-    /// does too. Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
+    /// Matches a line that <em>sets</em> the gate, not one that merely mentions it (Reviewer M-A, M-B, L1).
+    /// Key = <c>MerchantAgreement:SelfSignupEnabled</c> in its <c>:</c> or <c>__</c> form, any case:
+    /// <list type="bullet">
+    /// <item>the key followed by <c>=</c> or <c>:</c> (env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>);</item>
+    /// <item>a quoted key followed by <c>,</c> or <c>]</c>: Aspire <c>.WithEnvironment("KEY", v)</c>,
+    /// PowerShell <c>[Environment]::SetEnvironmentVariable("KEY", v)</c>, C# <c>Configuration["KEY"] = v</c>
+    /// (not <c>)</c>, so a jq <c>select(.name=="KEY")</c> read-back passes);</item>
+    /// <item>a space-separated CLI switch <c>--KEY true|false|$var</c>;</item>
+    /// <item>an env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>);</item>
+    /// <item>a nested <c>SelfSignupEnabled:</c> key at the start of a line, after <c>{</c> or <c>,</c>
+    /// (one-line YAML/JSON), or quoted (<c>"SelfSignupEnabled": v</c>).</item>
+    /// </list>
+    /// Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
         @"merchantagreement(?::|__)selfsignupenabled[""']?\s*[:=]"
+        + @"|[""']merchantagreement(?::|__)selfsignupenabled[""']\s*[,\]]"
+        + @"|--merchantagreement(?::|__)selfsignupenabled\s+[""']?(?:true\b|false\b|\$)"
         + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)selfsignupenabled\b"
-        + @"|^\s*[""']?selfsignupenabled[""']?\s*:",
+        + @"|(?:^|[{,])\s*[""']?selfsignupenabled[""']?\s*:"
+        + @"|[""']selfsignupenabled[""']\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -416,6 +427,19 @@ public class SelfSignupGateConfigTests
     [InlineData("$env:MerchantAgreement__SelfSignupEnabled = 'true'")]
     [InlineData("    \"SelfSignupEnabled\": true")]
     [InlineData("  selfSignupEnabled: true")]
+    // Reviewer M-B: Aspire AppHost and C# indexer forms.
+    [InlineData("    .WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
+    [InlineData("    .WithEnvironment(\"merchantagreement__selfsignupenabled\", selfSignupParam)")]
+    [InlineData("builder.Configuration[\"MerchantAgreement:SelfSignupEnabled\"] = \"true\";")]
+    [InlineData("config['MERCHANTAGREEMENT__SELFSIGNUPENABLED'] = 'true'")]
+    // Reviewer L1: space-separated CLI, one-line JSON/YAML, PowerShell.
+    [InlineData("dotnet run -- --MerchantAgreement:SelfSignupEnabled true")]
+    [InlineData("dotnet ArggonStores.Api.dll --merchantagreement__selfsignupenabled \"$OPEN\"")]
+    [InlineData("{\"MerchantAgreement:SelfSignupEnabled\":true}")]
+    [InlineData("{ \"MerchantAgreement\": { \"SelfSignupEnabled\": true } }")]
+    [InlineData("MerchantAgreement: { SelfSignupEnabled: true }")]
+    [InlineData("env: { MerchantAgreement__SelfSignupEnabled: 'true' }")]
+    [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__SelfSignupEnabled\", \"true\", \"Process\")")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
@@ -445,6 +469,10 @@ public class SelfSignupGateConfigTests
     [InlineData("gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*=|merchantagreement:(selfsignupenabled|published)[[:space:]]*='")]
     [InlineData("    echo \"FAIL ${_f#\"$ROOT\"/} assigns MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any case)\"")]
     [InlineData("[ \"$gate_assign\" = 0 ] && ok \"no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305)\"   || ko \"deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)\"")]
+    // Read-backs: a jq select on the env entry name, and a getenv call.
+    [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env | jq -r '.[] | select(.name==\"MerchantAgreement__SelfSignupEnabled\") | .value'")]
+    [InlineData("val=$(printenv \"MerchantAgreement__SelfSignupEnabled\")")]
+    [InlineData("echo \"STOP: --MerchantAgreement:SelfSignupEnabled must never be passed\"")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
