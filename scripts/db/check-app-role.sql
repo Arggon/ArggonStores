@@ -76,10 +76,15 @@
 -- accepted. It FAILs if that role equals app_member_execute, is a superuser, owns a DEFINER
 -- (other than as -v migrator), or can EXECUTE one without SET ROLE. Clone re-baseline:
 -- rehearsaladmin. Prod: the ops admin identity from #1291 step 3, never the API login.
+-- -v api_login=<role> (GUC arggon.check_api_login; DevOps sets it on prod to the API login's exact
+-- name before #1291 step 3 O5) FAILs if admin_set_role equals it, if it is on any otherwise
+-- accepted admin path, or if app_member_execute is set and differs from it. NOTICE names it.
+-- Empty: no extra check (the has-EXECUTE-without-SET heuristic still applies).
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
 --   SELECT set_config('arggon.check_app_member_execute', '<role>', false);  -- optional, see above
 --   SELECT set_config('arggon.check_admin_set_role', '<role>', false);      -- optional, see above
+--   SELECT set_config('arggon.check_api_login', '<role>', false);           -- optional, see above
 -- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
 \set ON_ERROR_STOP on
 \if :{?migrator}
@@ -91,6 +96,11 @@ SELECT set_config('arggon.check_migrator', '', false) AS check_app_role_migrator
 SELECT set_config('arggon.check_app_member_execute', :'app_member_execute', false) AS check_app_role_app_member_execute \gset
 \else
 SELECT set_config('arggon.check_app_member_execute', '', false) AS check_app_role_app_member_execute \gset
+\endif
+\if :{?api_login}
+SELECT set_config('arggon.check_api_login', :'api_login', false) AS check_app_role_api_login \gset
+\else
+SELECT set_config('arggon.check_api_login', '', false) AS check_app_role_api_login \gset
 \endif
 \if :{?admin_set_role}
 SELECT set_config('arggon.check_admin_set_role', :'admin_set_role', false) AS check_app_role_admin_set_role \gset
@@ -111,6 +121,8 @@ DECLARE
     v_app_member text := coalesce(pg_catalog.current_setting('arggon.check_app_member_execute', true), '');
     v_admin text := coalesce(pg_catalog.current_setting('arggon.check_admin_set_role', true), '');
     v_admin_matched text[];
+    v_api text := coalesce(pg_catalog.current_setting('arggon.check_api_login', true), '');
+    v_api_blocked text[];
     v_edge text;
     v_set_edge text;
     v_exec_search_path text;
@@ -645,7 +657,8 @@ BEGIN
                     AND %3$L <> '' AND r.rolname = %3$L
                     AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = t.oid))
                    OR adm.ok AS accepted,
-                   adm.ok AS admin_ok
+                   adm.ok AS admin_ok,
+                   adm.api_blocked
             FROM defs d
             JOIN set_chain sc ON cardinality(sc.path) > 1
             JOIN pg_roles r ON r.oid = sc.start_role
@@ -661,6 +674,8 @@ BEGIN
             --      api-login variable, so "the api login" means any path role other than the owner
             --      and the admin that can EXECUTE some DEFINER it doesn't own WITHOUT SET ROLE
             --      (has_function_privilege): that is exactly the clone's api_exec=t shape.
+            --  (5) -v api_login=<role> (%7$L): a path with that role on it is never accepted, and is
+            --      reported on its own (api_blocked). The heuristic in (4) still applies.
             CROSS JOIN LATERAL (SELECT (
                    %4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L
                    AND t.oid = d.proowner AND NOT t.rolsuper
@@ -669,8 +684,12 @@ BEGIN
                    AND NOT EXISTS (
                        SELECT 1 FROM generate_subscripts(sc.path, 1) AS gi(i)
                        WHERE gi.i < cardinality(sc.path)
-                         AND NOT EXISTS (SELECT 1 FROM pg_auth_members m
-                                         WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %6$s))
+                         -- PG16 keeps one row per grantor: the hop is SET-only only if SOME row on
+                         -- the pair has set_option=t and NO row has inherit_option=t.
+                         AND NOT (EXISTS (SELECT 1 FROM pg_auth_members m
+                                          WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %6$s)
+                                  AND NOT EXISTS (SELECT 1 FROM pg_auth_members m
+                                                  WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %8$s)))
                    AND NOT EXISTS (
                        SELECT 1 FROM unnest(sc.path) AS hp(roid) JOIN pg_roles hr ON hr.oid = hp.roid
                        WHERE hr.rolsuper
@@ -680,7 +699,11 @@ BEGIN
                               AND EXISTS (SELECT 1 FROM defs d2
                                           WHERE d2.proowner <> hr.oid
                                             AND has_function_privilege(hr.oid, d2.oid, 'EXECUTE'))))
-                   ) AS ok) adm
+                   ) AS base_ok,
+                   (%7$L <> '' AND EXISTS (SELECT 1 FROM unnest(sc.path) AS ap2(roid)
+                                           WHERE pg_get_userbyid(ap2.roid) = %7$L)) AS api_on) adm0
+            CROSS JOIN LATERAL (SELECT adm0.base_ok AND NOT adm0.api_on AS ok,
+                                       adm0.base_ok AND adm0.api_on AS api_blocked) adm
             JOIN hops h ON h.path = sc.path
             WHERE r.oid <> d.proowner
               AND r.rolname <> 'arggon_app'
@@ -690,7 +713,7 @@ BEGIN
             -- The migrator's own migrator -> owner hop is accepted ONLY as the tail of an accepted
             -- admin -> migrator -> owner path for the same function (the R-D2 / #1196 mint-owner
             -- edge, already checked SET-only there). On its own it still FAILs.
-            SELECT s.oid, s.fn, s.role_oid, s.rolname, s.how, s.accepted OR s.mig_ok AS accepted, s.admin_ok, s.mig_ok
+            SELECT s.oid, s.fn, s.role_oid, s.rolname, s.how, s.accepted OR s.mig_ok AS accepted, s.admin_ok, s.mig_ok, s.api_blocked
             FROM (SELECT s0.*,
                          EXISTS (SELECT 1 FROM set_paths0 a
                                  WHERE a.admin_ok AND a.oid = s0.oid AND cardinality(a.path) = 3
@@ -730,11 +753,25 @@ BEGIN
         ) s),
                (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
                 FROM (SELECT DISTINCT format('%%s via %%s%%s', sp.fn, sp.how, CASE WHEN sp.mig_ok THEN ' [R-D2 migrator hop of the admin path]' ELSE '' END) AS m
-                      FROM set_paths sp WHERE sp.admin_ok OR sp.mig_ok) am)
+                      FROM set_paths sp WHERE sp.admin_ok OR sp.mig_ok) am),
+               (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
+                FROM (SELECT DISTINCT format('SECURITY DEFINER %%s: -v api_login=%%I is on the admin SET ROLE path %%s; never accepted', sp.fn, %7$L, sp.how) AS m
+                      FROM set_paths sp WHERE sp.api_blocked) ab)
     $exec$, v_edge, v_set_edge, v_app_member, v_admin, v_migrator,
-       CASE WHEN current_setting('server_version_num')::int >= 160000
-            THEN 'm.set_option AND NOT m.inherit_option' ELSE 'false' END)
-        INTO v_exec_problems, v_admin_matched;
+       CASE WHEN current_setting('server_version_num')::int >= 160000 THEN 'm.set_option' ELSE 'false' END,
+       v_api,
+       CASE WHEN current_setting('server_version_num')::int >= 160000 THEN 'm.inherit_option' ELSE 'true' END)
+        INTO v_exec_problems, v_admin_matched, v_api_blocked;
+    IF v_api <> '' THEN
+        IF v_admin <> '' AND v_admin = v_api THEN
+            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals -v api_login: the admin SET ROLE exception must never be the API login', v_admin);
+        END IF;
+        IF v_app_member <> '' AND v_app_member <> v_api THEN
+            v_exec_problems := v_exec_problems || format('-v app_member_execute=%I differs from -v api_login=%I: PR-B names the API login as the only accepted app member', v_app_member, v_api);
+        END IF;
+        v_exec_problems := v_exec_problems || v_api_blocked;
+        RAISE NOTICE 'strict DEFINER EXECUTE: api login % (-v api_login): never accepted as or on an admin SET ROLE path', quote_ident(v_api);
+    END IF;
     IF v_admin <> '' THEN
         IF v_admin = v_app_member THEN
             v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals -v app_member_execute: the admin SET ROLE exception must never be the app/API login', v_admin);

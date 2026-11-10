@@ -621,6 +621,145 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             });
     }
 
+    // Follow-up to #1290 (b): -v api_login=<role> (GUC arggon.check_api_login).
+    private static string Api(string role) => $"-v api_login={role}";
+
+    private static string MintOwnerSetup(string adm, string mig, string mo) =>
+        $"ALTER FUNCTION {Fn} OWNER TO {mo}; GRANT {mo} TO {mig} WITH INHERIT FALSE, SET TRUE; GRANT {mig} TO {adm} WITH INHERIT FALSE, SET TRUE;";
+
+    [Fact]
+    public async Task AdminSetRole_EqualsApiLogin_Fails()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var o = NewRole("o");
+        await WithRolesAsync(db, [adm], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"{Admin(adm)} {Api(adm)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains($"-v admin_set_role={adm} equals -v api_login: the admin SET ROLE exception must never be the API login", output);
+                Assert.Contains($"SECURITY DEFINER {FnText}: -v api_login={adm} is on the admin SET ROLE path SET ROLE membership {adm} -> {o} (function owner); never accepted", output);
+                Assert.Contains($"strict DEFINER EXECUTE: api login {adm} (-v api_login): never accepted as or on an admin SET ROLE path", output);
+            });
+    }
+
+    [Fact]
+    public async Task ApiLogin_OnAcceptedPath_Fails()
+    {
+        // The api login sits in the migrator slot of an otherwise accepted admin -> migrator -> owner path.
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var mo = NewRole("mo");
+        await WithRolesAsync(db, [adm, mig], [mo], MintOwnerSetup(adm, mig, mo), $"ALTER FUNCTION {Fn} OWNER TO postgres;", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api(mig)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"SECURITY DEFINER {FnText}: -v api_login={mig} is on the admin SET ROLE path SET ROLE membership {adm} -> {mig} -> {mo} (function owner); never accepted", output);
+            Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {mig} -> {mo} (function owner) {Rule}", output);
+            Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+        });
+    }
+
+    [Fact]
+    public async Task ApiLogin_Unset_NoChange()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var mo = NewRole("mo");
+        await WithRolesAsync(db, [adm, mig], [mo], MintOwnerSetup(adm, mig, mo), $"ALTER FUNCTION {Fn} OWNER TO postgres;", async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)}");
+            Assert.True(exit == 0, output);
+            Assert.DoesNotContain("api_login", output);
+            Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s)", output);
+
+            // Set to an unrelated role: same verdict, plus the NOTICE naming it.
+            var (setExit, set) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api("dex_api_unrelated")}");
+            Assert.True(setExit == 0, set);
+            Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s)", set);
+            Assert.Contains("strict DEFINER EXECUTE: api login dex_api_unrelated (-v api_login): never accepted as or on an admin SET ROLE path", set);
+        });
+    }
+
+    [Fact]
+    public async Task AppMember_DiffersFromApiLogin_Fails()
+    {
+        var db = await DatabaseAsync();
+        var x = NewRole("am");
+        await WithRolesAsync(db, [x], [], $"GRANT arggon_app TO {x};", $"REVOKE arggon_app FROM {x};", async () =>
+        {
+            var (sameExit, same) = await RunCheckAsync(db, $"{Named(x)} {Api(x)}");
+            Assert.True(sameExit == 0, same);
+
+            var (exit, output) = await RunCheckAsync(db, $"{Named(x)} {Api("dex_api_other")}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"-v app_member_execute={x} differs from -v api_login=dex_api_other: PR-B names the API login as the only accepted app member", output);
+        });
+    }
+
+    // Follow-up to #1290 (a): PG16 keeps one pg_auth_members row per grantor.
+    [Fact]
+    public async Task NamedAdmin_MultiGrantorHop_WithAnInheritingRow_Fails_AndAllSetOnly_Passes()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var o = NewRole("o");
+        var g1 = NewRole("g1");
+        var g2 = NewRole("g2");
+        await WithRolesAsync(db, [adm], [o, g1, g2],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {g1} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; GRANT {o} TO {g2} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; "
+            + $"GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE GRANTED BY {g1}; GRANT {o} TO {adm} WITH INHERIT TRUE, SET FALSE GRANTED BY {g2};",
+            $"REVOKE {o} FROM {adm} GRANTED BY {g1} CASCADE; REVOKE {o} FROM {adm} GRANTED BY {g2} CASCADE; ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                await using var conn = await OpenAsync(db);
+                var (exit, output) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(exit == 3, output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+                Assert.Contains($"SET ROLE membership {adm} -> {o} (function owner)", output);
+
+                // Make the second grantor's row SET-only too: now every row on the pair is SET-only.
+                await ExecAsync(conn, $"REVOKE {o} FROM {adm} GRANTED BY {g2} CASCADE; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE GRANTED BY {g2};");
+                Assert.Equal(2L, (long)(await new NpgsqlCommand(
+                    $"SELECT count(*) FROM pg_auth_members WHERE member = '{adm}'::regrole AND roleid = '{o}'::regrole", conn).ExecuteScalarAsync())!);
+                var (passExit, pass) = await RunCheckAsync(db, Admin(adm));
+                Assert.True(passExit == 0, pass);
+                Assert.Contains($"admin SET ROLE exception {adm} accepted 1 SET ROLE path(s) (owner-only, SET-only; -v admin_set_role): {FnText} via SET ROLE membership {adm} -> {o} (function owner)", pass);
+            });
+    }
+
+    // Reviewer L1 on #1290: the migrator -> owner hop on its own still fails, with an admin named
+    // that has no path, and with admin_set_role unset.
+    [Fact]
+    public async Task MigratorIntoOwnerHop_Alone_Fails_WithNoAdminPath_AndWithAdminUnset()
+    {
+        var db = await DatabaseAsync();
+        var adm = NewRole("adm");
+        var mig = NewRole("mig");
+        var mo = NewRole("mo");
+        await WithRolesAsync(db, [adm, mig], [mo],
+            $"ALTER FUNCTION {Fn} OWNER TO {mo}; GRANT {mo} TO {mig} WITH INHERIT FALSE, SET TRUE;",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres;",
+            async () =>
+            {
+                var hop = $"is executable by {mig} via SET ROLE membership {mig} -> {mo} (function owner) {Rule}";
+                var (unsetExit, unset) = await RunCheckAsync(db, $"-v migrator={mig}");
+                Assert.True(unsetExit == 3, unset);
+                Assert.Contains(hop, unset);
+                Assert.DoesNotContain("admin SET ROLE exception", unset);
+
+                var (noPathExit, noPath) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)}");
+                Assert.True(noPathExit == 3, noPath);
+                Assert.Contains(hop, noPath);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", noPath);
+            });
+    }
+
     [Fact]
     public async Task NamedAdmin_WithInherit_Fails()
     {
