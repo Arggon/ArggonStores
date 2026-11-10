@@ -224,7 +224,9 @@ public sealed class BillingOptions
     /// <summary>
     /// Allowed ± calendar days around ART today for service Factura C <c>CbteFch</c>
     /// (Billing:PlatformInvoicingCbteFchServiceWindowDays). Outside the window the worker
-    /// refuses auto-issue (never backdates). Default 10 (Legal research 2026-11-09; contador may tighten).
+    /// refuses auto-issue (never backdates). Range 1..10 enforced at startup
+    /// (<c>BillingOptionsValidator</c> / ValidateOnStart). Default 10 (Legal research 2026-11-09;
+    /// contador may tighten, never widen above 10).
     /// </summary>
     public int PlatformInvoicingCbteFchServiceWindowDays { get; set; } = 10;
 }
