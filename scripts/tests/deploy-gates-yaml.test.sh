@@ -145,5 +145,11 @@ for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-r
     && ok "$f: documents DROP_ENTRY_REVERIFIED and the no-If-Match warning, no 're-run safe'" || ko "$f: M1/P3-B docs"
 done
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
+# Day C admin step / Legal #1299 condition 3: never call public self-signup,
+# never flip the gate on, and never record draft agreement acceptances.
+grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'https://.*/api/stores/register'   && ko "deploy-prod.sh must not POST /api/stores/register"   || ok "deploy-prod.sh does not POST /api/stores/register"
+grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'MerchantAgreement__SelfSignupEnabled='   && ko "deploy-prod.sh must not set MerchantAgreement__SelfSignupEnabled"   || ok "deploy-prod.sh does not set MerchantAgreement__SelfSignupEnabled"
+grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'acceptTerms|acceptDpa|RecordSignupAcceptance'   && ko "deploy-prod.sh must not send acceptTerms/acceptDpa or record agreement acceptances"   || ok "deploy-prod.sh does not record Merchant Agreement / Terms / DPA acceptances (Legal #1299 condition 3)"
+
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]

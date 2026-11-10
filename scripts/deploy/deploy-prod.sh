@@ -518,18 +518,36 @@ echo "== Verify CORS preflight"
 # label URL now; the public hosts after the shift.
 if [ "$API_ROLLOUT" = 1 ]; then cors_preflight "$SMOKE_HOST"; else cors_preflight "$API_FQDN" $API_CUSTOM_DOMAIN_VALUE; fi
 
-echo "== Provision admin account"
-body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{name:"Tienda Principal",address:"Av. Principal 1",subdomain:"principal",ownerUsername:$u,ownerPassword:$p}')"
-code="$(curl -sS -o /tmp/register.json -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/stores/register")"
-if [ "$code" = "201" ]; then echo "Admin account created"
-elif [ "$code" = "400" ] && grep -qi "already exists" /tmp/register.json; then echo "Admin account already exists (idempotent)"
-else echo "Register failed (HTTP $code):" >&2; cat /tmp/register.json >&2; exit 1; fi
+echo "== Verify admin account (no self-signup)"
+# Do not POST /api/stores/register. Public self-signup is not a provisioning path:
+# since #1004 the body this script used is rejected (acceptTerms/acceptDpa
+# required), and #1299 closes the endpoint (MerchantAgreement.SelfSignupClosed).
+# Legal #1299 condition 3: do not record draft Merchant Agreement / Terms / DPA
+# acceptances (no acceptTerms/acceptDpa, no acceptance rows) and do not open
+# MerchantAgreement__SelfSignupEnabled. Prod seed stays off
+# (Parameters__db_seeddata=false). The admin must already exist; the login
+# smoke test below is the existence and credential check and is what the
+# post-deploy smokes use. If login fails, this deploy stops. Do not create
+# the account via register.
 
 echo "== Login smoke test"
 body="$(jq -n --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,password:$p}')"
-response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/auth/login")"
-echo "$response" | grep -q '"accessToken"' || { echo "Login failed" >&2; exit 1; }
-echo "Login smoke test passed"
+_login_dir="${TMPDIR:-/tmp}"
+mkdir -p "$_login_dir"
+_login_file="$(mktemp "$_login_dir/deploy-admin-login.XXXXXX")"
+code="$(curl -sS -o "$_login_file" -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${SMOKE_HOST}/api/auth/login")"
+if [ "$code" = "200" ] && grep -q '"accessToken"' "$_login_file"; then
+  echo "Admin account already present; login smoke test passed"
+  response="$(cat "$_login_file")"
+  rm -f "$_login_file"
+else
+  echo "Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled), then re-run." >&2
+  if [ "$code" != "200" ]; then
+    cat "$_login_file" >&2
+  fi
+  rm -f "$_login_file"
+  exit 1
+fi
 
 echo "== Logged-in read smoke test"
 # The token goes to the helper on stdin only (never argv).
