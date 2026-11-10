@@ -142,6 +142,9 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                         ?? rawMatched;
                 }
 
+                // Capture before RecordVolumeSnapshot mutates SuggestedPlanId (Reviewer L-a / Architect H5).
+                var priorSuggestedPlanId = sub.SuggestedPlanId;
+
                 var volumeEvt = sub.RecordVolumeSnapshot(
                     snap.Gmv30DayEquivalentArs,
                     snap.Gmv90Ars,
@@ -154,11 +157,18 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 if (volumeEvt is not null)
                     await _subscriptions.AddEventAsync(volumeEvt, ct);
 
-                // Reviewer L-a: emit clamp/enterprise only on entry (volume snapshot change), not every daily run.
-                // Security P3 nit: gmv30 in digests/logs is internal ops only — never a tenant-facing channel.
-                if (rawMatched is { IsSelfServe: false } && volumeEvt is not null)
+                // Reviewer L-a / Architect H5: emit clamp/enterprise only on ENTRY into B4
+                // (SuggestedPlanId transition into a non-self-serve match). A daily ART window
+                // roll still yields volumeEvt, but must not re-fire these ops signals.
+                // Security P3 nit: gmv30 in digests/logs is internal ops only — never tenant-facing.
+                if (rawMatched is { IsSelfServe: false } matchedEnterprise
+                    && priorSuggestedPlanId != matchedEnterprise.Id)
                 {
                     B4Clamped.Add(1);
+                    // chargeMatched is non-null here: the IsSelfServe:false branch above always
+                    // assigns it to the highest published self-serve plan (or falls back to
+                    // rawMatched). Coalesce to matchedEnterprise so the digest never null-refs.
+                    var chargePlanId = (chargeMatched ?? matchedEnterprise).Id;
                     await _subscriptions.AddEventAsync(
                         StoreSubscriptionEvent.Create(
                             sub.StoreId,
@@ -168,30 +178,29 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                             StoreSubscriptionEvent.Reasons.BandB4Clamped,
                             nowUtc,
                             payloadDigest:
-                            $"matched={rawMatched.Id};charge={chargeMatched!.Id};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
+                            $"matched={matchedEnterprise.Id};charge={chargePlanId};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
                         ct);
 
-                    // Reviewer L-d: enterprise floor from B4 plan VolumeMinArs (not a hard-coded 40M).
-                    var enterpriseFloor = rawMatched.VolumeMinArs;
-                    if (snap.Gmv30DayEquivalentArs >= enterpriseFloor)
-                    {
-                        EnterpriseThresholdCrossed.Add(1);
-                        await _subscriptions.AddEventAsync(
-                            StoreSubscriptionEvent.Create(
-                                sub.StoreId,
-                                sub.Id,
-                                sub.Status,
-                                sub.Status,
-                                StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold,
-                                nowUtc,
-                                payloadDigest:
-                                $"gmv30={snap.Gmv30DayEquivalentArs:F2};threshold={enterpriseFloor:F0}"),
-                            ct);
-                        _logger.LogInformation(
-                            "Band enterprise threshold crossed (internal) store={StoreId} gmv30={Gmv}",
-                            storeId,
-                            snap.Gmv30DayEquivalentArs);
-                    }
+                    // Reviewer L-d / Architect H6: MatchVolume already implies
+                    // gmv >= matchedEnterprise.VolumeMinArs, so a separate floor check is tautological.
+                    // Emit enterprise once on the same entry transition; digest still records the plan floor.
+                    var enterpriseFloor = matchedEnterprise.VolumeMinArs;
+                    EnterpriseThresholdCrossed.Add(1);
+                    await _subscriptions.AddEventAsync(
+                        StoreSubscriptionEvent.Create(
+                            sub.StoreId,
+                            sub.Id,
+                            sub.Status,
+                            sub.Status,
+                            StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold,
+                            nowUtc,
+                            payloadDigest:
+                            $"gmv30={snap.Gmv30DayEquivalentArs:F2};threshold={enterpriseFloor:F0}"),
+                        ct);
+                    _logger.LogInformation(
+                        "Band enterprise threshold crossed (internal) store={StoreId} gmv30={Gmv}",
+                        storeId,
+                        snap.Gmv30DayEquivalentArs);
                 }
 
                 var currentPlan = await _plans.GetByIdAsync(sub.PlanId, ct);

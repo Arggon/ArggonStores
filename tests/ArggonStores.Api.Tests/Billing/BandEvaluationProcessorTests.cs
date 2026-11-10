@@ -266,22 +266,22 @@ public class BandEvaluationProcessorTests
     }
 
     [Fact]
-    public async Task B4Clamp_EmitsOnlyOnVolumeChange_NotEveryDailyRun()
+    public async Task B4Clamp_EmitsOnlyOnEntry_NotWhenArtWindowRollsWhileStillB4()
     {
         var fx = CreateFixture(daysCovered: 90);
-        fx.Volume.Snapshot = fx.Volume.Snapshot! with
-        {
-            Gmv30DayEquivalentArs = 50_000_000m,
-            Gmv90Ars = 150_000_000m,
-            DaysCovered = 90
-        };
+        // Override path resolves ART windows from asOfUtc, so +1 day rolls Period/Window
+        // and RecordVolumeSnapshot returns a volumeEvt even though SuggestedPlanId stays B4.
+        fx.Processor.SetTestVolumeOverrideArs(50_000_000m);
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
+        Assert.Equal(SubscriptionPlan.SeedIds.B4, fx.Sub.SuggestedPlanId);
         Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandB4Clamped));
         Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold));
 
         fx.Events.Clear();
-        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddHours(1));
+        await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddDays(1));
+        Assert.Equal(SubscriptionPlan.SeedIds.B4, fx.Sub.SuggestedPlanId);
+        Assert.Contains(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.VolumeSnapshotChanged);
         Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.BandB4Clamped);
         Assert.DoesNotContain(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold);
     }
