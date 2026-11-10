@@ -624,28 +624,38 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             });
     }
 
-    // Follow-up to #1290 (b): -v api_login=<role> (GUC arggon.check_api_login).
+    // Follow-up to #1290 (b): -v api_login=<role> (GUC arggon.check_api_login). After H1 the api login
+    // is also hard-coded (c_optb_api_login); the tests create roles with exactly the hard-coded names.
+    private const string ApiName = "api_identity-zte5gyclyjcfe";
+    private const string DbsName = "db_scripts_identity-zte5gyclyjcfe";
+
     private static string Api(string role) => $"-v api_login={role}";
 
+    // How the script prints a role name (quote_ident / %I).
+    private static string D(string role) =>
+        System.Text.RegularExpressions.Regex.IsMatch(role, "^[a-z_][a-z0-9_]*$") ? role : Q(role);
+
     private static string MintOwnerSetup(string adm, string mig, string mo) =>
-        $"ALTER FUNCTION {Fn} OWNER TO {mo}; GRANT {mo} TO {mig} WITH INHERIT FALSE, SET TRUE; GRANT {mig} TO {adm} WITH INHERIT FALSE, SET TRUE;";
+        $"ALTER FUNCTION {Fn} OWNER TO {Q(mo)}; GRANT {Q(mo)} TO {Q(mig)} WITH INHERIT FALSE, SET TRUE; GRANT {Q(mig)} TO {Q(adm)} WITH INHERIT FALSE, SET TRUE;";
 
     [Fact]
     public async Task AdminSetRole_EqualsApiLogin_Fails()
     {
+        // With -v api_login set, and with it unset (the hard-coded name still applies).
         var db = await DatabaseAsync();
-        var adm = NewRole("adm");
         var o = NewRole("o");
-        await WithRolesAsync(db, [adm], [o],
-            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE;",
+        await WithRolesAsync(db, [ApiName], [o],
+            $"ALTER FUNCTION {Fn} OWNER TO {o}; GRANT {o} TO {Q(ApiName)} WITH INHERIT FALSE, SET TRUE;",
             $"ALTER FUNCTION {Fn} OWNER TO postgres;",
             async () =>
             {
-                var (exit, output) = await RunCheckAsync(db, $"{Admin(adm)} {Api(adm)}");
-                Assert.True(exit == 3, output);
-                Assert.Contains($"-v admin_set_role={adm} equals -v api_login: the admin SET ROLE exception must never be the API login", output);
-                Assert.Contains($"SECURITY DEFINER {FnText}: -v api_login={adm} is on the admin SET ROLE path SET ROLE membership {adm} -> {o} (function owner); never accepted", output);
-                Assert.Contains($"strict DEFINER EXECUTE: api login {adm} (-v api_login): never accepted as or on an admin SET ROLE path", output);
+                foreach (var vars in new[] { $"{Admin(ApiName)} {Api(ApiName)}", Admin(ApiName) })
+                {
+                    var (exit, output) = await RunCheckAsync(db, vars);
+                    Assert.True(exit == 3, output);
+                    Assert.Contains($"-v admin_set_role={D(ApiName)} equals the api login (-v api_login, else c_optb_api_login): the admin SET ROLE exception must never be the API login", output);
+                    Assert.Contains($"SECURITY DEFINER {FnText}: api login {D(ApiName)} (-v api_login, else c_optb_api_login) is on the admin SET ROLE path SET ROLE membership {D(ApiName)} -> {o} (function owner); never accepted", output);
+                }
             });
     }
 
@@ -655,15 +665,16 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         // The api login sits in the migrator slot of an otherwise accepted admin -> migrator -> owner path.
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
-        var mig = NewRole("mig");
         var mo = NewRole("mo");
-        await WithRolesAsync(db, [adm, mig], [mo], MintOwnerSetup(adm, mig, mo), $"ALTER FUNCTION {Fn} OWNER TO postgres;", async () =>
+        await WithRolesAsync(db, [adm, ApiName], [mo], MintOwnerSetup(adm, ApiName, mo), $"ALTER FUNCTION {Fn} OWNER TO postgres;", async () =>
         {
-            var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api(mig)}");
-            Assert.True(exit == 3, output);
-            Assert.Contains($"SECURITY DEFINER {FnText}: -v api_login={mig} is on the admin SET ROLE path SET ROLE membership {adm} -> {mig} -> {mo} (function owner); never accepted", output);
-            Assert.Contains($"is executable by {adm} via SET ROLE membership {adm} -> {mig} -> {mo} (function owner) {Rule}", output);
-            Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            foreach (var vars in new[] { $"-v migrator={ApiName} {Admin(adm)} {Api(ApiName)}", $"-v migrator={ApiName} {Admin(adm)}" })
+            {
+                var (exit, output) = await RunCheckAsync(db, vars);
+                Assert.True(exit == 3, output);
+                Assert.Contains($"SECURITY DEFINER {FnText}: api login {D(ApiName)} (-v api_login, else c_optb_api_login) is on the admin SET ROLE path SET ROLE membership {adm} -> {D(ApiName)} -> {mo} (function owner); never accepted", output);
+                Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
+            }
         });
     }
 
@@ -681,27 +692,36 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             Assert.DoesNotContain("api_login", output);
             Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s)", output);
 
-            // Set to an unrelated role: same verdict, plus the NOTICE naming it.
-            var (setExit, set) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api("dex_api_unrelated")}");
+            // Set to the hard-coded name: same verdict, plus the NOTICE naming it.
+            var (setExit, set) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api(ApiName)}");
             Assert.True(setExit == 0, set);
             Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s)", set);
-            Assert.Contains("strict DEFINER EXECUTE: api login dex_api_unrelated (-v api_login): never accepted as or on an admin SET ROLE path", set);
+            Assert.Contains($"strict DEFINER EXECUTE: api login {D(ApiName)} (-v api_login): never accepted as or on an admin SET ROLE path", set);
         });
+    }
+
+    [Fact]
+    public async Task ApiLogin_Or_DbScriptsLogin_Mismatch_Fails()
+    {
+        var db = await DatabaseAsync();
+        var (exit, output) = await RunCheckAsync(db, $"{Api("dex_wrong_api")} -v db_scripts_login=dex_wrong_dbs");
+        Assert.True(exit == 3, output);
+        Assert.Contains($"-v api_login=dex_wrong_api differs from c_optb_api_login={D(ApiName)} (option B L1 is hard-coded; change both in a Security-gated commit)", output);
+        Assert.Contains($"-v db_scripts_login=dex_wrong_dbs differs from c_optb_db_scripts_login={D(DbsName)} (option B L2 is hard-coded; change both in a Security-gated commit)", output);
     }
 
     [Fact]
     public async Task AppMember_DiffersFromApiLogin_Fails()
     {
         var db = await DatabaseAsync();
-        var x = NewRole("am");
-        await WithRolesAsync(db, [x], [], $"GRANT arggon_app TO {x};", $"REVOKE arggon_app FROM {x};", async () =>
+        await WithRolesAsync(db, [ApiName], [], $"GRANT arggon_app TO {Q(ApiName)};", $"REVOKE arggon_app FROM {Q(ApiName)};", async () =>
         {
-            var (sameExit, same) = await RunCheckAsync(db, $"{Named(x)} {Api(x)}");
+            var (sameExit, same) = await RunCheckAsync(db, $"{Named(ApiName)} {Api(ApiName)}");
             Assert.True(sameExit == 0, same);
 
-            var (exit, output) = await RunCheckAsync(db, $"{Named(x)} {Api("dex_api_other")}");
+            var (exit, output) = await RunCheckAsync(db, $"{Named("dex_other_member")} {Api(ApiName)}");
             Assert.True(exit == 3, output);
-            Assert.Contains($"-v app_member_execute={x} differs from -v api_login=dex_api_other: PR-B names the API login as the only accepted app member", output);
+            Assert.Contains($"-v app_member_execute=dex_other_member differs from -v api_login={D(ApiName)}: PR-B names the API login as the only accepted app member", output);
         });
     }
 
@@ -869,17 +889,17 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     private static string DbScripts(string role) => $"-v db_scripts_login={role}";
 
     private static string Accepted(string line, string role, string fn, string how) =>
-        $"strict DEFINER EXECUTE: option B {line} accepted: {role} on {fn} via {how} (expires c_dayc_expiry {Expiry})";
+        $"strict DEFINER EXECUTE: option B {line} accepted: {D(role)} on {fn} via {how} (expires c_dayc_expiry {Expiry})";
 
     private const string L3How = "platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app)";
 
-    private static string ViaAz(string role) => $"is executable by {role} via SET ROLE membership {role} -> azure_pg_admin (azure_pg_admin can EXECUTE) {Rule}";
+    private static string ViaAz(string role) => $"is executable by {D(role)} via SET ROLE membership {D(role)} -> azure_pg_admin (azure_pg_admin can EXECUTE) {Rule}";
 
     private const string AzUnresolved = "is executable by azure_pg_admin via an unresolved path " + Rule;
 
     private static Task WithOptionBAsync(string db, string[] logins, string extraSetup, string extraCleanup, bool m57, Func<Task> body) =>
         WithRolesAsync(db, logins, ["azure_pg_admin"],
-            string.Concat(logins.Select(l => $"GRANT azure_pg_admin TO {l}; "))
+            string.Concat(logins.Select(l => $"GRANT azure_pg_admin TO {Q(l)}; "))
             + (m57 ? $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{M57}', '10.0.0'); " : "")
             + extraSetup,
             extraCleanup + (m57 ? $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';" : ""),
@@ -889,16 +909,16 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_EachOfTheThreeLines_IsAccepted_OnTheHelpers()
     {
         var db = await DatabaseAsync();
-        var api = NewRole("api");
-        var dbs = NewRole("dbs");
+        var api = ApiName;
+        var dbs = DbsName;
         await WithOptionBAsync(db, [api, dbs], "", "", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)} {DbScripts(dbs)}");
             Assert.True(exit == 0, output);
             Assert.DoesNotContain("is executable by", output);
             Assert.Contains("strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry 2026-11-30)", output);
-            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
-            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {dbs} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {D(api)} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {D(dbs)} -> azure_pg_admin"), output);
             Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
             Assert.Equal(30, output.Split('\n').Count(l => l.Contains("strict DEFINER EXECUTE: option B L", StringComparison.Ordinal)));
         });
@@ -908,8 +928,8 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_SamePath_OnANonHelperFunction_Fails()
     {
         var db = await DatabaseAsync();
-        var api = NewRole("api");
-        var dbs = NewRole("dbs");
+        var api = ApiName;
+        var dbs = DbsName;
         const string nonHelper = "public.dex_optb_nonhelper()";
         await WithOptionBAsync(db, [api, dbs],
             $"CREATE FUNCTION {nonHelper} RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS 'SELECT 1'; REVOKE EXECUTE ON FUNCTION {nonHelper} FROM PUBLIC;",
@@ -920,7 +940,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.Contains($"SECURITY DEFINER {nonHelper} {AzUnresolved}", output);
                 Assert.Contains($"SECURITY DEFINER {nonHelper} {ViaAz(api)}", output);
                 Assert.Contains($"SECURITY DEFINER {nonHelper} {ViaAz(dbs)}", output);
-                Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
+                Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {D(api)} -> azure_pg_admin"), output);
             });
     }
 
@@ -928,7 +948,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_Expired_Fails()
     {
         var db = await DatabaseAsync();
-        var api = NewRole("api");
+        var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB(today: "2026-12-01")} {Api(api)}");
@@ -945,7 +965,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     {
         // No expiry override: the hard-coded c_dayc_expiry (NULL) applies.
         var db = await DatabaseAsync();
-        var api = NewRole("api");
+        var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB(expiry: null)} {Api(api)}");
@@ -961,13 +981,13 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_RehearsalAdminViaAzurePgAdmin_Fails()
     {
         var db = await DatabaseAsync();
-        var api = NewRole("api");
+        var api = ApiName;
         await WithOptionBAsync(db, [api, "rehearsaladmin"], "", "", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
             Assert.True(exit == 3, output);
             Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz("rehearsaladmin")}", output);
-            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {api} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {D(api)} -> azure_pg_admin"), output);
             Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
             Assert.DoesNotContain("accepted: rehearsaladmin", output);
         });
@@ -977,7 +997,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task OptionB_M57Absent_Fails()
     {
         var db = await DatabaseAsync();
-        var api = NewRole("api");
+        var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: false, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
@@ -989,20 +1009,105 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     }
 
     [Fact]
-    public async Task OptionB_L1_WithApiLoginUnset_Fails()
+    public async Task OptionB_ApiLoginUnset_TheHardCodedNamesStillApply()
     {
+        // H1: an unset -v neither widens nor removes anything; L1/L2 match the constants.
         var db = await DatabaseAsync();
-        var api = NewRole("api");
-        var dbs = NewRole("dbs");
+        var api = ApiName;
+        var dbs = DbsName;
         await WithOptionBAsync(db, [api, dbs], "", "", m57: true, async () =>
         {
-            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {DbScripts(dbs)}");
-            Assert.True(exit == 3, output);
-            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(api)}", output);
-            Assert.DoesNotContain("option B L1", output);
-            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {dbs} -> azure_pg_admin"), output);
+            var (exit, output) = await RunCheckAsync(db, OptB());
+            Assert.True(exit == 0, output);
+            Assert.Contains(Accepted("L1", api, FnText, $"INHERIT membership {D(api)} -> azure_pg_admin"), output);
+            Assert.Contains(Accepted("L2", dbs, FnText, $"INHERIT membership {D(dbs)} -> azure_pg_admin"), output);
             Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
         });
+    }
+
+    [Fact]
+    public async Task OptionB_WrongName_AnotherAzurePgAdminMember_Fails_EvenWhenNamed()
+    {
+        // H1: another direct INHERIT member of azure_pg_admin is never L1/L2, even when a -v names it.
+        var db = await DatabaseAsync();
+        var other = NewRole("oth");
+        await WithOptionBAsync(db, [ApiName, other], "", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(ApiName)} {DbScripts(other)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"-v db_scripts_login={other} differs from c_optb_db_scripts_login={D(DbsName)}", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} {ViaAz(other)}", output);
+            Assert.DoesNotContain($"accepted: {other} ", output);
+            Assert.Contains(Accepted("L1", ApiName, FnText, $"INHERIT membership {D(ApiName)} -> azure_pg_admin"), output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_TestOverrides_AreInert_OutsideTestMode()
+    {
+        // M1: a NON-superuser session with arggon.check_ci=1 and all three test overrides set behaves
+        // as if they were unset: the hard-coded NULL expiry (inert), no simulation, nothing accepted.
+        // dex_x's direct grant makes both runs FAIL, so the difference is only option B.
+        var db = await DatabaseAsync();
+        var runner = NewRole("run");
+        var x = NewRole("x");
+        await WithOptionBAsync(db, [ApiName, DbsName, runner, x], $"GRANT EXECUTE ON FUNCTION {Fn} TO {x}; GRANT pg_read_all_data TO {runner};",
+            $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {x};", m57: true, async () =>
+            {
+                var (suExit, su) = await RunCheckAsync(db, OptB());
+                Assert.True(suExit == 3, su);
+                Assert.Contains("option B accepted by Gonzalo", su);
+                Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), su);
+
+                var (exit, output) = await RunCheckAsync(db, OptB(), user: runner);
+                Assert.True(exit == 3, output);
+                Assert.Contains("strict DEFINER EXECUTE: option B exception inert (c_dayc_expiry is NULL); azure_pg_admin lines FAIL", output);
+                Assert.DoesNotContain("option B accepted by Gonzalo", output);
+                Assert.DoesNotContain("option B L", output);
+                Assert.Contains($"SECURITY DEFINER {FnText} is executable by {x} via direct proacl entry {Rule}", output);
+                Assert.DoesNotContain("azure_pg_admin via an unresolved path", output);
+            });
+    }
+
+    [Fact]
+    public async Task OptionB_RealAzureShape_FromTheClone_IsAccepted_AndRehearsalAdminFails()
+    {
+        // As close to the B-0b clone as vanilla PG allows (rh-b0b r4/r6, DevOps q7):
+        //  - api / db_scripts: direct members of azure_pg_admin with admin/inherit/set t/t/t, grantor
+        //    azuresu (here the bootstrap superuser postgres, which is what azuresu is on Azure), and CREATEROLE;
+        //  - azure_pg_admin: member of pg_* roles (t/t/t, grantor azuresu), no edge to the owner or
+        //    arggon_app, no ACL entry; its implicit EXECUTE and USAGE are the emulated part;
+        //  - the owner: the LOGIN migrator, with its admin-only membership in arggon_app and its own
+        //    t/t/t membership in azure_pg_admin (rh-q7 12h); pg_has_role(azure_pg_admin, owner /
+        //    arggon_app, USAGE/SET) = t with no member edge (rh-q7 12f) is the emulated part;
+        //  - rehearsaladmin: azure_pg_admin t/t/t and the migrator f/t/t (must FAIL).
+        var db = await DatabaseAsync();
+        const string mig = "github-actions-arggonstores";
+        await WithRolesAsync(db, [mig, ApiName, DbsName, "rehearsaladmin"], ["azure_pg_admin"],
+            $"GRANT pg_monitor, pg_read_all_data, pg_write_all_data, pg_signal_backend, pg_read_all_settings TO azure_pg_admin WITH ADMIN TRUE, INHERIT TRUE, SET TRUE; "
+            + $"ALTER ROLE {Q(ApiName)} CREATEROLE; ALTER ROLE {Q(DbsName)} CREATEROLE; "
+            + $"GRANT azure_pg_admin TO {Q(ApiName)}, {Q(DbsName)}, rehearsaladmin WITH ADMIN TRUE, INHERIT TRUE, SET TRUE; "
+            + $"GRANT arggon_app TO {Q(mig)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; "
+            + $"GRANT azure_pg_admin TO {Q(mig)} WITH ADMIN TRUE, INHERIT TRUE, SET TRUE; "
+            + $"ALTER FUNCTION {Fn} OWNER TO {Q(mig)}; "
+            + $"GRANT {Q(mig)} TO rehearsaladmin WITH INHERIT TRUE, SET TRUE; "
+            + $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{M57}', '10.0.0');",
+            $"ALTER FUNCTION {Fn} OWNER TO postgres; REVOKE arggon_app FROM {Q(mig)} CASCADE; "
+            + $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';",
+            async () =>
+            {
+                var (exit, output) = await RunCheckAsync(db, $"{OptB()} -v migrator={mig} {Api(ApiName)} {DbScripts(DbsName)}");
+                Assert.True(exit == 3, output);
+                Assert.Contains(Accepted("L1", ApiName, FnText, $"INHERIT membership {D(ApiName)} -> azure_pg_admin"), output);
+                Assert.Contains(Accepted("L2", DbsName, FnText, $"INHERIT membership {D(DbsName)} -> azure_pg_admin"), output);
+                Assert.Contains(Accepted("L3", "azure_pg_admin", FnText, L3How), output);
+                Assert.Equal(30, output.Split('\n').Count(l => l.Contains("strict DEFINER EXECUTE: option B L", StringComparison.Ordinal)));
+                Assert.DoesNotContain($"is executable by {D(ApiName)} ", output);
+                Assert.DoesNotContain($"is executable by {D(DbsName)} ", output);
+                Assert.DoesNotContain("is executable by azure_pg_admin ", output);
+                Assert.Contains($"SECURITY DEFINER {FnText} is executable by rehearsaladmin via ", output);
+                Assert.DoesNotContain("accepted: rehearsaladmin", output);
+            });
     }
 
     [Fact]
@@ -1010,13 +1115,13 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     {
         // L1 is role + path: the api login's own direct ACL entry is not via azure_pg_admin.
         var db = await DatabaseAsync();
-        var api = NewRole("api");
-        await WithOptionBAsync(db, [api], $"GRANT EXECUTE ON FUNCTION {Fn} TO {api};", $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {api};", m57: true, async () =>
+        var api = ApiName;
+        await WithOptionBAsync(db, [api], $"GRANT EXECUTE ON FUNCTION {Fn} TO {D(api)};", $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {D(api)};", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
             Assert.True(exit == 3, output);
-            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {api} via SET ROLE membership {api} -> azure_pg_admin (azure_pg_admin can EXECUTE) | direct proacl entry {Rule}", output);
-            Assert.DoesNotContain($"option B L1 accepted: {api} on {FnText} ", output);
+            Assert.Contains($"SECURITY DEFINER {FnText} is executable by {D(api)} via SET ROLE membership {D(api)} -> azure_pg_admin (azure_pg_admin can EXECUTE) | direct proacl entry {Rule}", output);
+            Assert.DoesNotContain($"option B L1 accepted: {D(api)} on {FnText} ", output);
         });
     }
 
@@ -1025,7 +1130,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     {
         // L3 requires no pg_auth_members edge from azure_pg_admin to the owner or arggon_app.
         var db = await DatabaseAsync();
-        var api = NewRole("api");
+        var api = ApiName;
         await WithOptionBAsync(db, [api], "GRANT arggon_app TO azure_pg_admin WITH INHERIT FALSE, SET FALSE;", "REVOKE arggon_app FROM azure_pg_admin;", m57: true, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api(api)}");
@@ -1102,12 +1207,12 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         }
     }
 
-    private static async Task<(long Exit, string Output)> RunCheckAsync(string db, string vars)
+    private static async Task<(long Exit, string Output)> RunCheckAsync(string db, string vars, string user = "postgres")
     {
         var container = CheckAppRoleCluster.Container;
         var path = $"/tmp/{Guid.NewGuid():N}-check-app-role.sql";
         await container.CopyAsync(await File.ReadAllBytesAsync(ScriptPath()), path);
-        var cmd = $"psql -U postgres -d {db} -X {Ci} {vars} -f {path}";
+        var cmd = $"psql -U \"{user}\" -d {db} -X {Ci} {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
     }

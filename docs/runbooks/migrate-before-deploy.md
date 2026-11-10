@@ -78,10 +78,13 @@ same runbook). An admin's SET ROLE membership into the owner is accepted only wi
 `-v admin_set_role=<exact role>`, and only **owner-only**: `admin -> owner` or `admin -> <-v migrator> -> owner`, every hop SET-only
 (set=t, inherit=f), a non-superuser owner, and no superuser / `arggon_app` / `azure_pg_admin` /
 app-member / api-like role on the path (see app-db-role.md). Every other SET path fails. Before #1291 step 3 O5,
-DevOps also passes `-v api_login=<API login's exact name>`, which fails if the admin is the API login,
-the API login is on an admin path, or `app_member_execute` names a different role. Option B (#1291): DevOps also passes
-`-v db_scripts_login=db_scripts_identity`; the exception is inert until `c_dayc_expiry` is set, needs M57,
-and covers only the three named lines on the 10 helpers (app-db-role.md). The step 3 PR deletes L1 and L2
+the API login (`-v api_login`, else the hard-coded `api_identity-zte5gyclyjcfe`) fails the check if it is
+the admin or on an admin path, and an explicit `-v api_login` fails if `app_member_execute` names a different role.
+Option B (#1291): L1/L2 are hard-coded to `api_identity-zte5gyclyjcfe` and `db_scripts_identity-zte5gyclyjcfe`;
+`-v api_login=api_identity-zte5gyclyjcfe` / `-v db_scripts_login=db_scripts_identity-zte5gyclyjcfe` are optional
+cross-checks that FAIL if they differ. The exception is inert until `c_dayc_expiry` is set, needs M57,
+and covers only the three named lines on the 10 helpers (app-db-role.md, incl. the Day C checklist:
+`Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR deletes L1 and L2
 and sets the earlier expiry. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
 and on prod the ops admin identity from #1291 step 3, never the API login. A pass **only
 counts** from a non-superuser session. **`arggon.check_ci` must NEVER be set in prod.**

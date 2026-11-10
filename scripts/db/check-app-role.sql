@@ -81,8 +81,10 @@
 -- accepted admin path, or if app_member_execute is set and differs from it. NOTICE names it.
 -- Empty: no extra check (the has-EXECUTE-without-SET heuristic still applies).
 -- Option B (#1291; Gonzalo accepted 2026-11-10 09:45 ART): a named, EXPIRING exception for exactly
--- three lines on the 10 R-D2 helpers: L1 -v api_login via INHERIT in azure_pg_admin, L2
--- -v db_scripts_login (no default) via the same path, L3 azure_pg_admin's platform-implicit path.
+-- three lines on the 10 R-D2 helpers: L1 c_optb_api_login via INHERIT in azure_pg_admin, L2
+-- c_optb_db_scripts_login via the same path, L3 azure_pg_admin's platform-implicit path. Both
+-- names are hard-coded (DECLARE); -v api_login / -v db_scripts_login are optional cross-checks
+-- that FAIL if they differ. The release kit copies these constants from this file (gen.sh).
 -- Live only while c_dayc_expiry (DECLARE, starts NULL) is set and not passed, and M57 is recorded.
 -- The step 3 PR deletes L1 and L2 and sets the earlier expiry. See the strict block.
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
@@ -137,6 +139,12 @@ DECLARE
     -- 14 days by a ONE-LINE commit once Day C is scheduled; Security gates that commit. The step 3
     -- PR deletes L1/L2 and sets the earlier expiry. Never extend without a new acceptance.
     c_dayc_expiry CONSTANT date := NULL;
+    -- Option B L1/L2 role names (H1, Reviewer at 2163030a): hard-coded, changed only with the expiry
+    -- in a Security-gated commit. Role names, not secrets. The step 3 cleanup PR REMOVES these and
+    -- c_dayc_expiry. L2's name is the role observed on the B-0 clone (rh-b0b r4/r6).
+    c_optb_api_login CONSTANT name := 'api_identity-zte5gyclyjcfe';
+    c_optb_db_scripts_login CONSTANT name := 'db_scripts_identity-zte5gyclyjcfe';
+    v_api_eff text;
     v_db_scripts text := coalesce(pg_catalog.current_setting('arggon.check_db_scripts_login', true), '');
     v_test_mode boolean;
     v_expiry date;
@@ -617,6 +625,9 @@ BEGIN
             RAISE NOTICE 'strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry %)', v_expiry;
         END IF;
     END IF;
+    -- The api login for the guards: the -v value, else the hard-coded L1 name (an unset -v never
+    -- widens anything). The app-member equality guard below still uses only the -v value.
+    v_api_eff := CASE WHEN v_api <> '' THEN v_api ELSE c_optb_api_login END;
     v_exec_search_path := pg_catalog.current_setting('search_path');
     PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
     v_edge := CASE WHEN current_setting('server_version_num')::int >= 160000
@@ -800,10 +811,13 @@ BEGIN
         --   L3 azure_pg_admin: no ACL entry (nor PUBLIC) on the helper, no pg_auth_members edge to
         --      the owner or arggon_app, no path the check can resolve, and pg_has_role USAGE into
         --      BOTH the owner and arggon_app (platform-implicit; tests-only simulation: %%11$s);
-        --   L1 the -v api_login role / L2 the -v db_scripts_login role: a direct INHERIT
+        --   L1 c_optb_api_login / L2 c_optb_db_scripts_login (hard-coded): a direct INHERIT
         --      membership in azure_pg_admin, no ACL entry, L3 holding on that helper, and no path
         --      other than the SET ROLE twin of that same membership (role -> azure_pg_admin).
         -- Any other role (e.g. rehearsaladmin via azure_pg_admin), helper or path still FAILs.
+        -- L4: the ONLY signature-exact copy of the 10 R-D2 helpers in this script (this branch is
+        -- stacked on #1290, which lacks #1286). When dev is merged in after #1286 and #1290 merge,
+        -- unify this list with #1286's v_rd2_helpers so the exception and R-D2 cannot drift.
         h10 AS (
             SELECT pg_catalog.to_regprocedure(x) AS oid
             FROM unnest(ARRAY['public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
@@ -838,9 +852,11 @@ BEGIN
                    'platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app)'::text AS how
             FROM l3
             UNION ALL
-            SELECT l3.oid, l3.fn, r.oid, CASE WHEN r.rolname = %7$L THEN 'L1' ELSE 'L2' END, r.rolname,
+            SELECT l3.oid, l3.fn, r.oid, CASE WHEN r.rolname = %12$L THEN 'L1' ELSE 'L2' END, r.rolname,
                    format('INHERIT membership %%I -> azure_pg_admin', r.rolname)
-            FROM l3 JOIN pg_roles r ON (%7$L <> '' AND r.rolname = %7$L) OR (%10$L <> '' AND r.rolname = %10$L)
+            -- H1: L1/L2 match ONLY the hard-coded c_optb_api_login / c_optb_db_scripts_login (%%12$L,
+            -- %%13$L); a -v value never names the exemption (a mismatching -v FAILs, below).
+            FROM l3 JOIN pg_roles r ON r.rolname IN (%12$L, %13$L)
             WHERE NOT r.rolsuper AND r.oid <> l3.az_oid
               AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = l3.az_oid)
               AND NOT EXISTS (SELECT 1 FROM acl x WHERE x.oid = l3.oid AND x.grantee = r.oid)
@@ -874,28 +890,37 @@ BEGIN
                 FROM (SELECT DISTINCT format('%%s via %%s%%s', sp.fn, sp.how, CASE WHEN sp.mig_ok THEN ' [R-D2 migrator hop of the admin path]' ELSE '' END) AS m
                       FROM set_paths sp WHERE sp.admin_ok OR sp.mig_ok) am),
                (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
-                FROM (SELECT DISTINCT format('SECURITY DEFINER %%s: -v api_login=%%I is on the admin SET ROLE path %%s; never accepted', sp.fn, %7$L, sp.how) AS m
+                FROM (SELECT DISTINCT format('SECURITY DEFINER %%s: api login %%I (-v api_login, else c_optb_api_login) is on the admin SET ROLE path %%s; never accepted', sp.fn, %7$L, sp.how) AS m
                       FROM set_paths sp WHERE sp.api_blocked) ab),
                (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
                 FROM (SELECT format('option B %%s accepted: %%I on %%s via %%s', o.line, o.rolname, o.fn, o.how) AS m FROM optb o) ob)
     $exec$, v_edge, v_set_edge, v_app_member, v_admin, v_migrator,
        CASE WHEN current_setting('server_version_num')::int >= 160000 THEN 'm.set_option' ELSE 'false' END,
-       v_api,
+       v_api_eff,
        CASE WHEN current_setting('server_version_num')::int >= 160000 THEN 'm.inherit_option' ELSE 'true' END,
-       v_optb, v_db_scripts, CASE WHEN v_test_mode AND pg_catalog.current_setting('arggon.check_test_platform_implicit', true) = 'on' THEN 'true' ELSE 'false' END)
+       v_optb, v_db_scripts, CASE WHEN v_test_mode AND pg_catalog.current_setting('arggon.check_test_platform_implicit', true) = 'on' THEN 'true' ELSE 'false' END,
+       c_optb_api_login, c_optb_db_scripts_login)
         INTO v_exec_problems, v_admin_matched, v_api_blocked, v_optb_lines;
     v_exec_problems := v_exec_problems || v_optb_problems;
     FOREACH v_optb_line IN ARRAY v_optb_lines LOOP
         RAISE NOTICE 'strict DEFINER EXECUTE: % (expires c_dayc_expiry %)', v_optb_line, v_expiry;
     END LOOP;
+    -- H1: a -v api_login / -v db_scripts_login that differs from the hard-coded names FAILs.
+    IF v_api <> '' AND v_api <> c_optb_api_login THEN
+        v_exec_problems := v_exec_problems || format('-v api_login=%I differs from c_optb_api_login=%I (option B L1 is hard-coded; change both in a Security-gated commit)', v_api, c_optb_api_login);
+    END IF;
+    IF v_db_scripts <> '' AND v_db_scripts <> c_optb_db_scripts_login THEN
+        v_exec_problems := v_exec_problems || format('-v db_scripts_login=%I differs from c_optb_db_scripts_login=%I (option B L2 is hard-coded; change both in a Security-gated commit)', v_db_scripts, c_optb_db_scripts_login);
+    END IF;
+    IF v_admin <> '' AND v_admin = v_api_eff THEN
+        v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals the api login (-v api_login, else c_optb_api_login): the admin SET ROLE exception must never be the API login', v_admin);
+    END IF;
+    -- Only with an explicit -v api_login: before PR-B, CI and tests name other app members.
+    IF v_api <> '' AND v_app_member <> '' AND v_app_member <> v_api THEN
+        v_exec_problems := v_exec_problems || format('-v app_member_execute=%I differs from -v api_login=%I: PR-B names the API login as the only accepted app member', v_app_member, v_api);
+    END IF;
+    v_exec_problems := v_exec_problems || v_api_blocked;
     IF v_api <> '' THEN
-        IF v_admin <> '' AND v_admin = v_api THEN
-            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals -v api_login: the admin SET ROLE exception must never be the API login', v_admin);
-        END IF;
-        IF v_app_member <> '' AND v_app_member <> v_api THEN
-            v_exec_problems := v_exec_problems || format('-v app_member_execute=%I differs from -v api_login=%I: PR-B names the API login as the only accepted app member', v_app_member, v_api);
-        END IF;
-        v_exec_problems := v_exec_problems || v_api_blocked;
         RAISE NOTICE 'strict DEFINER EXECUTE: api login % (-v api_login): never accepted as or on an admin SET ROLE path', quote_ident(v_api);
     END IF;
     IF v_admin <> '' THEN
