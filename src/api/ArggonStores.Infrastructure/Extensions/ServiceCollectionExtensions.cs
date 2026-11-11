@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
         }
 
         // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
-        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddTenantContext();
 
         services.AddDistributedMemoryCache();
         services.AddRepositories();
@@ -81,6 +81,17 @@ public static class ServiceCollectionExtensions
         // IConfiguration lookup is thread-safe and the policy is stateless.
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// ADR-0008 / #1006: scoped <see cref="TenantContext"/> used by the API host and the
+    /// DbScripts host, so the implementation and lifetime cannot drift. It starts unset
+    /// (no store, not platform).
+    /// </summary>
+    public static IServiceCollection AddTenantContext(this IServiceCollection services)
+    {
+        services.AddScoped<ITenantContext, TenantContext>();
         return services;
     }
 

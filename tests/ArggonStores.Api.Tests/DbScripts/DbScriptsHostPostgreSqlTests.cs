@@ -94,6 +94,65 @@ public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
     [Fact]
+    public async Task BackfillPaymentIds_DryRun_Duplicates_Returns3_AndWritesNothing()
+    {
+        var (storeA, storeB) = await SeedStoresAsync();
+        var first = await SeedPaymentRowAsync(storeA, "13001");
+        var second = await SeedPaymentRowAsync(storeB, "13001");
+        await SeedPaymentRowAsync(storeA, "13002");
+
+        var (exitCode, output, error) = await RunAsync(_db.ConnectionString, "backfill-payment-ids", "--dry-run");
+
+        Assert.Equal(3, exitCode);
+        Assert.Contains("DRY RUN: 3 row(s) would be backfilled; 1 duplicate group(s). Nothing was written.", output);
+        Assert.Contains("DUPLICATE MercadoPago/13001:", output);
+        Assert.Contains(first.ToString(), output);
+        Assert.Contains(second.ToString(), output);
+        Assert.DoesNotContain("FAILED", output);
+        Assert.Empty(error);
+        Assert.Equal(0L, await ScalarAsync("""SELECT count(*) FROM "PaymentTransactions" WHERE "ProviderPaymentId" IS NOT NULL"""));
+    }
+
+    [Fact]
+    public async Task BackfillPaymentIds_RealRun_Duplicates_Returns3_WritesNothing_AndUsesErrorWriter()
+    {
+        var (storeA, storeB) = await SeedStoresAsync();
+        var first = await SeedPaymentRowAsync(storeA, "14001");
+        var second = await SeedPaymentRowAsync(storeB, "14001");
+        await SeedPaymentRowAsync(storeA, "14002");
+
+        var (exitCode, output, error) = await RunAsync(_db.ConnectionString, "backfill-payment-ids");
+
+        Assert.Equal(3, exitCode);
+        Assert.StartsWith("FAILED: Duplicate MercadoPago payment ids found", error);
+        Assert.Contains(first.ToString(), error);
+        Assert.Contains(second.ToString(), error);
+        Assert.DoesNotContain("FAILED", output);
+        Assert.Equal(0L, await ScalarAsync("""SELECT count(*) FROM "PaymentTransactions" WHERE "ProviderPaymentId" IS NOT NULL"""));
+        Assert.Equal(3L, await ScalarAsync("""SELECT count(*) FROM "PaymentTransactions" WHERE "ProviderPaymentId" IS NULL"""));
+    }
+
+    [Fact]
+    public async Task CheckMissingStorePrices_WithoutPlatformScope_Returns1()
+    {
+        var command = DbScriptsHost.Commands["check-missing-store-prices"] with { PlatformReason = null };
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunCommandAsync(
+            "check-missing-store-prices",
+            command,
+            [],
+            output,
+            error,
+            DbScriptsHostTests.UseConnection(_db.ConnectionString));
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Command 'check-missing-store-prices' failed: No store tenant is set", error.ToString());
+        Assert.Empty(output.ToString());
+    }
+
+    [Fact]
     public async Task BackfillScope_EfQueryOnTenantScopedSet_FailsClosed()
     {
         using var host = DbScriptsHost.Build([], DbScriptsHostTests.UseConnection(_db.ConnectionString));
