@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using CheckAppRoleCluster = ArggonStores.Tests.Common.IsolatedPostgreSqlCluster<ArggonStores.Tests.Common.CheckAppRoleClusterKey>;
 
 namespace ArggonStores.Tests.Migrations;
 
@@ -25,7 +26,7 @@ public class CheckAppRoleAdminMembershipCollection;
 /// block does not run and every member is walked (fail closed).
 /// </summary>
 [Collection(nameof(CheckAppRoleAdminMembershipTests))]
-public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlContainerLease>
+public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSqlClusterLease<CheckAppRoleClusterKey>>
 {
     private const string Ci = "-c \"SELECT set_config('arggon.check_ci', '1', false)\"";
     private static readonly SemaphoreSlim DbGate = new(1, 1);
@@ -587,7 +588,7 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
 
             var name = $"carole_{Guid.NewGuid():N}"[..30];
             var options = new DbContextOptionsBuilder<PosDbContext>()
-                .UseNpgsql(SharedPostgreSqlContainer.GetConnectionString(name)).Options;
+                .UseNpgsql(CheckAppRoleCluster.GetConnectionString(name)).Options;
             await using var context = new PosDbContext(options);
             await context.Database.EnsureDeletedAsync();
             await context.GetService<IMigrator>().MigrateAsync();
@@ -605,10 +606,12 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
 
     private static async Task<(long Exit, string Output)> RunCheckAsync(string db, string vars, string user, bool ci)
     {
-        var container = SharedPostgreSqlContainer.Container;
+        var container = CheckAppRoleCluster.Container;
         var path = $"/tmp/{Guid.NewGuid():N}-check-app-role.sql";
         await container.CopyAsync(await File.ReadAllBytesAsync(ScriptPath()), path);
         // No -v ON_ERROR_STOP here: the script must set it itself.
+        // Isolated cluster (#1290): no arggon_app member logins from other test classes, so the strict
+        // DEFINER EXECUTE rule runs with nothing accepted, as on prod before PR-B.
         var cmd = $"psql -U '{user}' -d {db} -X {(ci ? Ci : "")} {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
@@ -616,7 +619,7 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<SharedPostgreSqlCo
 
     private static async Task<NpgsqlConnection> OpenAsync(string db)
     {
-        var cs = new NpgsqlConnectionStringBuilder(SharedPostgreSqlContainer.GetConnectionString(db)) { Pooling = false }.ConnectionString;
+        var cs = new NpgsqlConnectionStringBuilder(CheckAppRoleCluster.GetConnectionString(db)) { Pooling = false }.ConnectionString;
         var conn = new NpgsqlConnection(cs);
         await conn.OpenAsync();
         return conn;

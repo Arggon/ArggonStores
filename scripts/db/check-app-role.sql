@@ -63,6 +63,19 @@
 -- The exemption is gated on server_version_num >= 160000 (PG16+), not 15: inherit_option and
 -- set_option exist only on PG16+. On PG < 16 those columns are absent, the block never runs, and
 -- every member is walked (fail closed; prod is PG16).
+-- Strict DEFINER EXECUTE (follow-up to #1286): only arggon_app and the function owner may
+-- EXECUTE a SECURITY DEFINER function in public (superusers aside). Any other role FAILs with
+-- the function, the role and the path (direct proacl entry, PUBLIC, the inheriting membership
+-- chain, or a SET ROLE membership chain). -v app_member_execute=<role> accepts only that role's
+-- DIRECT inheriting membership in arggon_app (and prints a NOTICE naming it). Prod does not set
+-- it before PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
+-- -v admin_set_role=<role> accepts ONLY owner-only SET ROLE paths: admin -> owner, or
+-- admin -> <-v migrator> -> owner (the R-D2 / #1196 mint-owner edge), every hop SET-only, the
+-- owner not a superuser, and no superuser / arggon_app / azure_pg_admin / app-member / api-like
+-- role on the path (see set_paths0). The NOTICE lists only accepted paths, or says nothing was
+-- accepted. It FAILs if that role equals app_member_execute, is a superuser, owns a DEFINER
+-- (other than as -v migrator), or can EXECUTE one without SET ROLE. Clone re-baseline:
+-- rehearsaladmin. Prod: the ops admin identity from #1291 step 3, never the API login.
 --
 -- R-D2 / G-2 temporary SECURITY DEFINER owner exception (Security, release plan §9 b-prime, §15):
 -- every SECURITY DEFINER function in public whose owner can LOGIN fails (M3 below), except
@@ -86,6 +99,8 @@
 -- does ALTER FUNCTION ... OWNER; that release deletes this exception.
 -- Non-psql callers (Npgsql tests) set the GUC directly instead:
 --   SELECT set_config('arggon.check_migrator', '<role>', false);
+--   SELECT set_config('arggon.check_app_member_execute', '<role>', false);  -- optional, see above
+--   SELECT set_config('arggon.check_admin_set_role', '<role>', false);      -- optional, see above
 -- psql-preamble:begin (psql only; Npgsql callers strip this block and set the GUC themselves)
 \set ON_ERROR_STOP on
 \if :{?migrator}
@@ -93,15 +108,36 @@ SELECT set_config('arggon.check_migrator', :'migrator', false) AS check_app_role
 \else
 SELECT set_config('arggon.check_migrator', '', false) AS check_app_role_migrator \gset
 \endif
+\if :{?app_member_execute}
+SELECT set_config('arggon.check_app_member_execute', :'app_member_execute', false) AS check_app_role_app_member_execute \gset
+\else
+SELECT set_config('arggon.check_app_member_execute', '', false) AS check_app_role_app_member_execute \gset
+\endif
+\if :{?admin_set_role}
+SELECT set_config('arggon.check_admin_set_role', :'admin_set_role', false) AS check_app_role_admin_set_role \gset
+\else
+SELECT set_config('arggon.check_admin_set_role', '', false) AS check_app_role_admin_set_role \gset
+\endif
 -- psql-preamble:end
 DO $$
+-- Initializers and the superuser guard run before the search_path pin (Reviewer L1 at d825113c):
+-- builtins are pg_catalog-qualified; coalesce is SQL grammar, not a function, so it can't be shadowed.
 DECLARE
-    problems text[] := ARRAY[]::text[];
+    problems text[] := ARRAY[]::pg_catalog.text[];
     r record;
-    v_ci text := coalesce(current_setting('arggon.check_ci', true), '');
-    v_migrator text := coalesce(current_setting('arggon.check_migrator', true), '');
+    v_ci text := coalesce(pg_catalog.current_setting('arggon.check_ci', true), '');
+    v_migrator text := coalesce(pg_catalog.current_setting('arggon.check_migrator', true), '');
     v_app_oid oid;
     v_exempt oid;  -- the migrator's accepted ADMIN-only membership (PG16+), else NULL
+    v_app_member text := coalesce(pg_catalog.current_setting('arggon.check_app_member_execute', true), '');
+    v_admin text := coalesce(pg_catalog.current_setting('arggon.check_admin_set_role', true), '');
+    v_admin_matched text[];
+    v_edge text;
+    v_set_edge text;
+    v_exec_search_path text;
+    v_exec_problems text[];
+    v_app_member_direct boolean;
+    v_script_search_path text;
     -- R-D2 (see header): the only DEFINERs a LOGIN migrator may own, until the NOLOGIN owner D3.
     v_rd2_helpers constant text[] := ARRAY[
         'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)',
@@ -118,9 +154,15 @@ DECLARE
     v_rd2_exempt int := 0;
     v_search_path text;
 BEGIN
+    -- Pin search_path for the whole check (Reviewer L2 on d887fc4d): every catalog name below must
+    -- resolve to pg_catalog, never to a shadowing object in public. The script names public objects
+    -- schema-qualified. Transaction-local; restored before the pass NOTICEs. The strict block's
+    -- (and #1286's M3) own save/pin/restore run sequentially inside it, each restoring this value.
+    v_script_search_path := pg_catalog.current_setting('search_path');
+    PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
     -- #1196 QA LOW / Security: do not silently skip DEFINER-superuser checks as a
     -- bootstrap superuser. Prod must run as non-superuser; CI sets arggon.check_ci=1.
-    IF current_setting('is_superuser') = 'on' AND v_ci <> '1' THEN
+    IF pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AND v_ci OPERATOR(pg_catalog.<>) '1' THEN
         RAISE EXCEPTION
             'app role check failed: refuse to run as superuser outside CI (set arggon.check_ci=1 for Testcontainers, or use a non-superuser migrator session)';
     END IF;
@@ -506,6 +548,266 @@ BEGIN
           AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
           AND has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
+
+    -- Strict DEFINER EXECUTE (release plan §3 item 7; follow-up to #1286; Security 2026-11-10).
+    -- The B-0 prod-like clone showed the API login with EXECUTE on all 10 DEFINER helpers while
+    -- the lab showed none. Only arggon_app and the function owner may EXECUTE a SECURITY DEFINER
+    -- function in public. Every other role that can run one FAILs, and the message names the
+    -- function (regprocedure), the role and every PATH that lets it:
+    --   * "direct proacl entry"                       the role itself is a grantee in proacl
+    --   * "PUBLIC proacl entry"                       reported once per function as role PUBLIC
+    --   * "membership a -> b -> c (function owner)"   an inheriting pg_auth_members chain to the owner
+    --   * "membership a -> b (proacl entry for b)"    an inheriting chain to a grantee (incl. arggon_app)
+    --   * "SET ROLE membership a -> b (...)"          a chain of set_option=t memberships into a role
+    --     that can EXECUTE it (owner, arggon_app, a grantee, or one inheriting from those): SET ROLE
+    --     b, then EXECUTE works even when has_function_privilege(a, ...) is false (inherit=f).
+    -- Excluded: superusers (they bypass ACLs, so nothing can be revoked from them; in CI the
+    -- bootstrap superuser owns the helpers under arggon.check_ci=1), the owner and arggon_app.
+    -- Built-in pg_* roles are NOT excluded: GRANT EXECUTE ... TO pg_monitor (etc.) is possible.
+    -- Inherit chains follow only edges that pass privileges (PG16+: inherit_option; PG < 16: the
+    -- member's rolinherit), plus the implicit database-owner -> pg_database_owner edge. SET chains
+    -- follow set_option=t edges (PG < 16: every edge). The a' ADMIN-only migrator membership in
+    -- arggon_app (admin=t, inherit=f, set=f) is neither, so it is never flagged here.
+    -- -v app_member_execute=<role> (GUC arggon.check_app_member_execute) accepts exactly ONE
+    -- path shape for exactly that role: the DIRECT edge <role> -> arggon_app (inherit_option=t;
+    -- its SET ROLE twin on the same direct edge too). Nested chains, any other role and any other
+    -- path of that role still FAIL. Empty or unset accepts nothing. Prod does NOT set it before
+    -- PR-B; PR-B's release sets it to the API login's exact name under Security's gate.
+    -- -v admin_set_role=<role> (GUC arggon.check_admin_set_role) accepts ONLY owner-only SET ROLE
+    -- paths: admin -> owner, or admin -> <-v migrator> -> owner, every hop SET-only (set=t,
+    -- inherit=f), the owner not a superuser, and no superuser / arggon_app / azure_pg_admin /
+    -- app member / api-like role on the path (see set_paths0). SET into a superuser, arggon_app,
+    -- a grantee or anything else still FAILs with the normal message. Empty or unset accepts none; there is
+    -- no blanket exemption (azure_pg_admin members included). It FAILs when it equals
+    -- app_member_execute, is a superuser, owns a DEFINER (other than as the -v migrator, R-D2),
+    -- or can EXECUTE any DEFINER without SET ROLE (inherit chain, direct/PUBLIC grant, or a
+    -- platform-implicit privilege: has_function_privilege is true). A NOTICE names it and lists
+    -- the matched paths, or says nothing matched. Clone re-baseline: rehearsaladmin. Prod: the
+    -- dedicated ops admin identity from #1291 step 3, never the API login.
+    -- The long-purge rule above (arggon_app must not EXECUTE while the flags are off) is unchanged.
+    -- Pin search_path for this block (Reviewer L2): catalog names and regprocedure text must not
+    -- depend on the caller's search_path or on shadowing objects in public (output is
+    -- schema-qualified: public.fn(args)). Restored right after; schema-qualified set_config.
+    v_exec_search_path := pg_catalog.current_setting('search_path');
+    PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
+    v_edge := CASE WHEN current_setting('server_version_num')::int >= 160000
+                   THEN 'm.inherit_option' ELSE 'mr.rolinherit' END;
+    v_set_edge := CASE WHEN current_setting('server_version_num')::int >= 160000
+                       THEN 'm.set_option' ELSE 'true' END;
+    EXECUTE format($exec$
+        WITH RECURSIVE
+        defs AS (
+            SELECT p.oid, p.oid::regprocedure::text AS fn, p.proowner,
+                   coalesce(p.proacl, acldefault('f', p.proowner)) AS acl
+            FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+        ),
+        acl AS (
+            SELECT d.oid, a.grantee
+            FROM defs d CROSS JOIN LATERAL aclexplode(d.acl) a
+            WHERE a.privilege_type = 'EXECUTE'
+        ),
+        edges AS (
+            SELECT m.member, m.roleid
+            FROM pg_auth_members m JOIN pg_roles mr ON mr.oid = m.member
+            WHERE %1$s
+            UNION
+            SELECT db.datdba, dbo.oid
+            FROM pg_database db JOIN pg_roles dbo ON dbo.rolname = 'pg_database_owner'
+            WHERE db.datname = current_database()
+        ),
+        set_edges AS (
+            SELECT DISTINCT m.member, m.roleid
+            FROM pg_auth_members m
+            WHERE %2$s
+        ),
+        chain AS (
+            SELECT r.oid AS start_role, r.oid AS cur, ARRAY[r.oid] AS path
+            FROM pg_roles r WHERE NOT r.rolsuper
+            UNION ALL
+            SELECT c.start_role, e.roleid, c.path || e.roleid
+            FROM chain c JOIN edges e ON e.member = c.cur
+            WHERE e.roleid <> ALL (c.path)
+        ),
+        set_chain AS (
+            SELECT r.oid AS start_role, r.oid AS cur, ARRAY[r.oid] AS path
+            FROM pg_roles r WHERE NOT r.rolsuper
+            UNION ALL
+            SELECT c.start_role, e.roleid, c.path || e.roleid
+            FROM set_chain c JOIN set_edges e ON e.member = c.cur
+            WHERE e.roleid <> ALL (c.path)
+        ),
+        cand AS (
+            SELECT d.oid, d.fn, d.proowner, r.oid AS role_oid, r.rolname
+            FROM defs d CROSS JOIN pg_roles r
+            WHERE NOT r.rolsuper
+              AND r.oid <> d.proowner
+              AND r.rolname <> 'arggon_app'
+              AND has_function_privilege(r.oid, d.oid, 'EXECUTE')
+        ),
+        hops AS (
+            SELECT x.path, string_agg(quote_ident(pr.rolname), ' -> ' ORDER BY u.ord) AS txt
+            FROM (SELECT DISTINCT path FROM chain UNION SELECT DISTINCT path FROM set_chain) x
+            CROSS JOIN LATERAL unnest(x.path) WITH ORDINALITY AS u(roid, ord)
+            JOIN pg_roles pr ON pr.oid = u.roid
+            GROUP BY x.path
+        ),
+        paths AS (
+            SELECT c.oid, c.role_oid,
+                   CASE
+                       WHEN cardinality(ch.path) = 1 THEN 'direct proacl entry'
+                       ELSE 'membership ' || h.txt
+                            || CASE WHEN ch.cur = c.proowner THEN ' (function owner)'
+                                    ELSE format(' (proacl entry for %%I)', pg_get_userbyid(ch.cur)) END
+                   END AS how,
+                   (cardinality(ch.path) = 2 AND ch.cur <> c.proowner
+                    AND pg_get_userbyid(ch.cur) = 'arggon_app'
+                    AND %3$L <> '' AND c.rolname = %3$L) AS accepted
+            FROM cand c
+            JOIN chain ch ON ch.start_role = c.role_oid
+            JOIN hops h ON h.path = ch.path
+            WHERE ch.cur = c.proowner
+               OR EXISTS (SELECT 1 FROM acl x WHERE x.oid = c.oid AND x.grantee = ch.cur)
+        ),
+        set_paths0 AS (
+            -- SET ROLE <target>, then EXECUTE: the target can run it (or is a superuser).
+            SELECT d.oid, d.fn, r.oid AS role_oid, r.rolname, sc.path,
+                   'SET ROLE membership ' || h.txt
+                   || CASE WHEN t.oid = d.proowner THEN ' (function owner)'
+                           WHEN t.rolname = 'arggon_app' THEN ' (arggon_app can EXECUTE)'
+                           WHEN t.rolsuper THEN ' (superuser)'
+                           ELSE format(' (%%I can EXECUTE)', t.rolname) END AS how,
+                   (cardinality(sc.path) = 2 AND t.rolname = 'arggon_app'
+                    AND %3$L <> '' AND r.rolname = %3$L
+                    AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = t.oid))
+                   OR adm.ok AS accepted,
+                   adm.ok AS admin_ok
+            FROM defs d
+            JOIN set_chain sc ON cardinality(sc.path) > 1
+            JOIN pg_roles r ON r.oid = sc.start_role
+            JOIN pg_roles t ON t.oid = sc.cur
+            -- Owner-only admin exception (Security spec at d825113c), -v admin_set_role:
+            --  (1) the FINAL target is the function owner, and the owner is not a superuser;
+            --  (2) shape: admin -> owner, or admin -> <-v migrator> -> owner (the migrator's existing
+            --      R-D2 / #1196 mint-owner edge). At most 3 roles; no other intermediate;
+            --  (3) EVERY hop is SET-only (set_option=t, inherit_option=f; PG < 16 cannot express it,
+            --      so nothing is accepted there), including the migrator -> owner hop;
+            --  (4) no role on the path is a superuser, arggon_app, azure_pg_admin, the
+            --      app_member_execute role, or "the api login". Before PR-B the script has no
+            --      api-login variable, so "the api login" means any path role other than the owner
+            --      and the admin that can EXECUTE some DEFINER it doesn't own WITHOUT SET ROLE
+            --      (has_function_privilege): that is exactly the clone's api_exec=t shape.
+            CROSS JOIN LATERAL (SELECT (
+                   %4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L
+                   AND t.oid = d.proowner AND NOT t.rolsuper
+                   AND (cardinality(sc.path) = 2
+                        OR (cardinality(sc.path) = 3 AND %5$L <> '' AND pg_get_userbyid(sc.path[2]) = %5$L))
+                   AND NOT EXISTS (
+                       SELECT 1 FROM generate_subscripts(sc.path, 1) AS gi(i)
+                       WHERE gi.i < cardinality(sc.path)
+                         AND NOT EXISTS (SELECT 1 FROM pg_auth_members m
+                                         WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %6$s))
+                   AND NOT EXISTS (
+                       SELECT 1 FROM unnest(sc.path) AS hp(roid) JOIN pg_roles hr ON hr.oid = hp.roid
+                       WHERE hr.rolsuper
+                          OR hr.rolname IN ('arggon_app', 'azure_pg_admin')
+                          OR (%3$L <> '' AND hr.rolname = %3$L)
+                          OR (hr.oid <> d.proowner AND hr.rolname <> %4$L
+                              AND EXISTS (SELECT 1 FROM defs d2
+                                          WHERE d2.proowner <> hr.oid
+                                            AND has_function_privilege(hr.oid, d2.oid, 'EXECUTE'))))
+                   ) AS ok) adm
+            JOIN hops h ON h.path = sc.path
+            WHERE r.oid <> d.proowner
+              AND r.rolname <> 'arggon_app'
+              AND (t.rolsuper OR has_function_privilege(t.oid, d.oid, 'EXECUTE'))
+        ),
+        set_paths AS (
+            -- The migrator's own migrator -> owner hop is accepted ONLY as the tail of an accepted
+            -- admin -> migrator -> owner path for the same function (the R-D2 / #1196 mint-owner
+            -- edge, already checked SET-only there). On its own it still FAILs.
+            SELECT s.oid, s.fn, s.role_oid, s.rolname, s.how, s.accepted OR s.mig_ok AS accepted, s.admin_ok, s.mig_ok
+            FROM (SELECT s0.*,
+                         EXISTS (SELECT 1 FROM set_paths0 a
+                                 WHERE a.admin_ok AND a.oid = s0.oid AND cardinality(a.path) = 3
+                                   AND a.path[2:3] = s0.path) AS mig_ok
+                  FROM set_paths0 s0) s
+        ),
+        roles_fn AS (
+            SELECT oid, fn, role_oid, rolname FROM cand
+            UNION
+            SELECT oid, fn, role_oid, rolname FROM set_paths
+        ),
+        all_paths AS (
+            SELECT oid, role_oid, how, accepted FROM paths
+            UNION ALL
+            SELECT oid, role_oid, how, accepted FROM set_paths
+        ),
+        verdict AS (
+            SELECT f.fn, f.rolname,
+                   string_agg(p.how, ' | ' ORDER BY p.how COLLATE "C") FILTER (WHERE NOT p.accepted) AS bad,
+                   bool_or(p.accepted) AS any_accepted,
+                   EXISTS (SELECT 1 FROM acl x WHERE x.oid = f.oid AND x.grantee = 0) AS via_public,
+                   EXISTS (SELECT 1 FROM cand c WHERE c.oid = f.oid AND c.role_oid = f.role_oid) AS has_priv
+            FROM roles_fn f LEFT JOIN all_paths p ON p.oid = f.oid AND p.role_oid = f.role_oid
+            GROUP BY f.oid, f.fn, f.role_oid, f.rolname
+        )
+        SELECT (SELECT coalesce(array_agg(msg ORDER BY msg COLLATE "C"), ARRAY[]::text[]) FROM (
+            SELECT format('SECURITY DEFINER %%s is executable by %%I via %%s (only arggon_app and the owner may EXECUTE)',
+                          v.fn, v.rolname, v.bad) AS msg
+            FROM verdict v WHERE v.bad IS NOT NULL
+            UNION ALL
+            SELECT format('SECURITY DEFINER %%s is executable by %%I via an unresolved path (only arggon_app and the owner may EXECUTE)',
+                          v.fn, v.rolname)
+            FROM verdict v WHERE v.bad IS NULL AND v.has_priv AND NOT coalesce(v.any_accepted, false) AND NOT v.via_public
+            UNION ALL
+            SELECT format('SECURITY DEFINER %%s is executable by PUBLIC via PUBLIC proacl entry (only arggon_app and the owner may EXECUTE)', d.fn)
+            FROM defs d WHERE EXISTS (SELECT 1 FROM acl x WHERE x.oid = d.oid AND x.grantee = 0)
+        ) s),
+               (SELECT coalesce(array_agg(m ORDER BY m COLLATE "C"), ARRAY[]::text[])
+                FROM (SELECT DISTINCT format('%%s via %%s%%s', sp.fn, sp.how, CASE WHEN sp.mig_ok THEN ' [R-D2 migrator hop of the admin path]' ELSE '' END) AS m
+                      FROM set_paths sp WHERE sp.admin_ok OR sp.mig_ok) am)
+    $exec$, v_edge, v_set_edge, v_app_member, v_admin, v_migrator,
+       CASE WHEN current_setting('server_version_num')::int >= 160000
+            THEN 'm.set_option AND NOT m.inherit_option' ELSE 'false' END)
+        INTO v_exec_problems, v_admin_matched;
+    IF v_admin <> '' THEN
+        IF v_admin = v_app_member THEN
+            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals -v app_member_execute: the admin SET ROLE exception must never be the app/API login', v_admin);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_admin AND rolsuper) THEN
+            v_exec_problems := v_exec_problems || format('-v admin_set_role=%I is a superuser (a non-SET path: superusers bypass EXECUTE ACLs)', v_admin);
+        END IF;
+        v_exec_problems := v_exec_problems || ARRAY(
+            SELECT q.msg FROM (SELECT CASE WHEN ap.proowner = ar.oid
+                        THEN format('SECURITY DEFINER %s is owned by -v admin_set_role=%I (only the -v migrator''s R-D2 ownership is accepted)', ap.oid::regprocedure, v_admin)
+                        ELSE format('SECURITY DEFINER %s is executable by -v admin_set_role=%I without SET ROLE (non-SET path: inherit membership, direct or PUBLIC grant, or a platform-implicit privilege); only SET ROLE paths are accepted for it', ap.oid::regprocedure, v_admin) END AS msg
+            FROM pg_proc ap JOIN pg_roles ar ON ar.rolname = v_admin
+            WHERE ap.pronamespace = 'public'::regnamespace AND ap.prosecdef AND NOT ar.rolsuper
+              AND ((ap.proowner = ar.oid AND v_admin IS DISTINCT FROM v_migrator)
+                   OR (ap.proowner <> ar.oid AND has_function_privilege(ar.oid, ap.oid, 'EXECUTE')))) q
+            ORDER BY q.msg COLLATE "C");
+        IF cardinality(v_admin_matched) > 0 THEN
+            RAISE NOTICE 'strict DEFINER EXECUTE: admin SET ROLE exception % accepted % SET ROLE path(s) (owner-only, SET-only; -v admin_set_role): %', quote_ident(v_admin), cardinality(v_admin_matched), array_to_string(v_admin_matched, '; ');
+        ELSE
+            RAISE NOTICE 'strict DEFINER EXECUTE: -v admin_set_role=% matched no owner-only SET ROLE path; nothing accepted', quote_ident(v_admin);
+        END IF;
+    END IF;
+    IF v_app_member <> '' THEN
+        -- Version-aware (Reviewer L1): v_edge is m.inherit_option on PG16+, mr.rolinherit on PG < 16;
+        -- static SQL naming inherit_option would fail to parse on PG15.
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles mr ON mr.oid = m.member
+                        WHERE mr.rolname = $1 AND m.roleid = (SELECT oid FROM pg_roles WHERE rolname = %L) AND %s)',
+                       'arggon_app', v_edge)
+            USING v_app_member INTO v_app_member_direct;
+        IF v_app_member_direct THEN
+            RAISE NOTICE 'strict DEFINER EXECUTE: accepted app member % (direct inheriting membership in arggon_app only; -v app_member_execute, set by PR-B under Security''s gate)', quote_ident(v_app_member);
+        ELSE
+            RAISE NOTICE 'strict DEFINER EXECUTE: -v app_member_execute=% is not a direct inheriting member of arggon_app; nothing accepted', quote_ident(v_app_member);
+        END IF;
+    END IF;
+    PERFORM pg_catalog.set_config('search_path', v_exec_search_path, true);
+    problems := problems || v_exec_problems;
 
     -- M3: DEFINER owner must be NOLOGIN (prod object-owner). Applies to EVERY SECURITY DEFINER
     -- function in public, not only the allowlisted names. Bootstrap superusers are left to the
@@ -993,6 +1295,7 @@ BEGIN
     IF cardinality(problems) > 0 THEN
         RAISE EXCEPTION 'app role check failed: %', array_to_string(problems, '; ');
     END IF;
+    PERFORM pg_catalog.set_config('search_path', v_script_search_path, true);
 
     IF v_rd2_exempt > 0 THEN
         RAISE NOTICE 'R-D2 SECURITY DEFINER owner exception active: % of % named helpers owned by the LOGIN migrator %, temporary until the NOLOGIN owner D3',

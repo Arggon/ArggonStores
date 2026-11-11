@@ -70,7 +70,16 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
 as a **non-superuser**. On Day C after M57, do not use that repo copy: run the kit's pinned files as in the #1291 hard stop below (RELEASE-PLAN.md W4 07:50 hard stop). `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
-membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). The same `-v migrator`
+membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). It also fails
+when any role besides `arggon_app` or the owner can EXECUTE a SECURITY DEFINER helper, and prints
+the path (including `SET ROLE` memberships). Don't pass `-v app_member_execute=<role>` in prod
+before PR-B; PR-B's release sets it to the API login's exact name under Security's gate (see the
+same runbook). An admin's SET ROLE membership into the owner is accepted only with
+`-v admin_set_role=<exact role>`, and only **owner-only**: `admin -> owner` or `admin -> <-v migrator> -> owner`, every hop SET-only
+(set=t, inherit=f), a non-superuser owner, and no superuser / `arggon_app` / `azure_pg_admin` /
+app-member / api-like role on the path (see app-db-role.md). Every other SET path fails. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
+and on prod the ops admin identity from #1291 step 3, never the API login.
+The same `-v migrator`
 also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
 named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
 NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
