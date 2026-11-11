@@ -3,6 +3,23 @@
 # the read-only gates run before the deploy step (which applies the migrations bundle), and the
 # migrationDryRun runtime parameter maps to DRY_RUN=1. Bash + grep only.
 set -uo pipefail
+# ADO runs any "##vso[" or "##[" it sees on a step's stdout/stderr as a logging command (build
+# 1533 executed a raw ##vso[task.complete] from a test name). So this suite runs itself as a
+# child with all output captured, prints that output neutralized (##vso -> #\#vso, ##[ -> #\#[,
+# any case), and fails (meta-test) if the raw output had any ##vso[ or ##[ at all. Tests still
+# feed the real "##vso[" strings to the code under test; only what the harness prints changes.
+if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
+  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
+  _ado_cap="$(mktemp)"
+  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
+  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
+  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
+    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
+  else
+    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
+  fi
+  rm -f "$_ado_cap"; exit "$_ado_rc"
+fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 Y="$ROOT/azure-pipelines.yml"; fail=0; pass=0
 ok() { pass=$((pass+1)); echo "ok   $1"; }; ko() { fail=$((fail+1)); echo "FAIL $1"; }

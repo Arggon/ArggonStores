@@ -3,6 +3,23 @@
 # Fake az and psql through the AZ/PSQL seams; no network, no database. Needs bash, base64, jq.
 #   scripts/tests/run-release-prechecks.test.sh [repo-root]
 set -uo pipefail
+# ADO runs any "##vso[" or "##[" it sees on a step's stdout/stderr as a logging command (build
+# 1533 executed a raw ##vso[task.complete] from a test name). So this suite runs itself as a
+# child with all output captured, prints that output neutralized (##vso -> #\#vso, ##[ -> #\#[,
+# any case), and fails (meta-test) if the raw output had any ##vso[ or ##[ at all. Tests still
+# feed the real "##vso[" strings to the code under test; only what the harness prints changes.
+if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
+  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
+  _ado_cap="$(mktemp)"
+  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
+  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
+  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
+    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
+  else
+    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
+  fi
+  rm -f "$_ado_cap"; exit "$_ado_rc"
+fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 # G-1 guard row builder: gl <super_off> <check_ci_empty> <read_only> <search_path>
@@ -340,16 +357,16 @@ MUST='d3-owner-checks psql exited 3' check "dayA-post: d3 non-zero exit is NO-GO
 INJ='##vso[task.setvariable variable=GO]true'
 rc="$(run "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n'"${PP}NOTICE:  INFO P10 $INJ")"
 if [ "$rc" = 0 ] && grep -qF '#~#vso[task.setvariable variable=GO]true' "$T/stdout" && ! grep -qF "$INJ" "$T/stdout"; then
-  ok "dayA-post (S4): a ##vso line in postchecks output is neutralized in the log"
+  ok "dayA-post (S4): a <hash><hash>vso line in postchecks output is neutralized in the log"
 else ko "dayA-post S4 postchecks neutralize (exit $rc)"; fi
 rc="$(run "${DAP[@]}" "GA_OUT=$GA_PASS"$'\n'"$INJ")"
 if [ "$rc" = 0 ] && grep -qF '#~#vso[task.setvariable variable=GO]true' "$T/stdout" && ! grep -qF "$INJ" "$T/stdout"; then
-  ok "dayA-post (S4): a ##vso line in grant-assertions output is neutralized in the log"
+  ok "dayA-post (S4): a <hash><hash>vso line in grant-assertions output is neutralized in the log"
 else ko "dayA-post S4 grant-assertions neutralize (exit $rc)"; fi
 rc="$(run "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}${WARN_LINE}"$'\n'"${PP}WARNING:  INJECTEDxTEXT $INJ")")"
 if [ "$rc" = 1 ] && ! grep -qF "$INJ" "$T/stdout" && ! grep 'task.logissue' "$T/stdout" | grep -qF 'INJECTEDxTEXT' \
    && grep -qF '##vso[task.logissue type=error]unexpected WARNING in release-postchecks dayA; NO-GO before W3.' "$T/stdout"; then
-  ok "dayA-post (S4): NO-GO message is fixed text (no psql output interpolated), injected ##vso neutralized"
+  ok "dayA-post (S4): NO-GO message is fixed text (no psql output interpolated), injected <hash><hash>vso neutralized"
 else ko "dayA-post S4 fixed message (exit $rc)"; fi
 
 # Pins: .sha256 mismatch, empty pin, tampered copy -> exit 2 before any token.
@@ -438,8 +455,8 @@ MUST='search_path exactly once' check "dayA-post (T-SP): grant-assertions search
 MUST='\(0 rows\) is missing or repeated' check "dayA-post (T-GA-0ROWS-2): (0 rows) twice is NO-GO" 1 "${DAP[@]}" "GA_OUT=$GA_PASS"$'\n(0 rows)'
 MUST='diff header is missing or repeated' check "dayA-post (T-GA-HDR): diff header missing is NO-GO" 1 "${DAP[@]}" "GA_OUT=${GA_PASS/ what | kind | obj | col | priv / what | kind | obj | col}"
 MUST='diff block is not the empty block' check "dayA-post (T-GA-HDR): header/separator/(0 rows) not consecutive is NO-GO" 1 "${DAP[@]}" "GA_OUT=${GA_PASS/------+------+-----+-----+------/------+------+-----+-----+------$'\n'x}"
-MUST='NO-GO before W3' check "dayA-post (T-VSO): ##vso[task.complete] on a FAIL line is NO-GO" 1 "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n'"${PP}NOTICE:  FAIL P02 ##vso[task.complete result=Succeeded]"
-grep -qF '##vso[task.complete' "$T/stdout" && ko "T-VSO: raw ##vso[task.complete reached the log" || ok "dayA-post (T-VSO): ##vso[task.complete is neutralized in the log"
+MUST='NO-GO before W3' check "dayA-post (T-VSO): <hash><hash>vso[task.complete] on a FAIL line is NO-GO" 1 "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n'"${PP}NOTICE:  FAIL P02 ##vso[task.complete result=Succeeded]"
+grep -qF '##vso[task.complete' "$T/stdout" && ko "T-VSO: raw <hash><hash>vso[task.complete reached the log" || ok "dayA-post (T-VSO): <hash><hash>vso[task.complete is neutralized in the log"
 # T-FIXEDTEXT (S4): every nogo call takes a literal with no '$'.
 nogo_calls="$(grep -oE 'nogo "[^"]*"' "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 [ "$(grep -c . <<<"$nogo_calls")" -ge 15 ] && ! grep -q '\$' <<<"$nogo_calls" && ! grep -qE 'nogo [^"]' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
@@ -456,7 +473,7 @@ mv "$R/scripts/db/grant-assertions.sql" "$R/ga-real.sql"; ln -s ../../ga-real.sq
   && ok "dayA-post (T-SYMLINK): a symlinked grant-assertions.sql exits 2 before any token" || ko "T-SYMLINK (exit $rc)"
 # T-PHASE.
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayA-post ' (trailing space) exits 2" 2 "RELEASE_PRECHECKS_PHASE=dayA-post "
-MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='##vso\[task.setvariable' check "T-PHASE: dayA-post + injected ##vso is not echoed" 2 $'RELEASE_PRECHECKS_PHASE=dayA-post\n##vso[task.setvariable variable=X]1'
+MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='##vso\[task.setvariable' check "T-PHASE: dayA-post + injected <hash><hash>vso is not echoed" 2 $'RELEASE_PRECHECKS_PHASE=dayA-post\n##vso[task.setvariable variable=X]1'
 # T-A-ARGS / T-A-ORDER: no admin_set_role; SHOW search_path is logged right before d3.
 rc="$(run "${DAP[@]}")"
 seq_="$(grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([a-z0-9-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/' | tr '\n' ' ')"
