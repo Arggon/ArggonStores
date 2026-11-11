@@ -34,7 +34,9 @@ through any endpoint. Never commit `true` in any `appsettings*.json`, `infra/`, 
 `azure-pipelines*.yml`, `scripts/`, `.github/` or `launchSettings.json` file.
 `SelfSignupGateConfigTests` fails the build if one of those files **sets** the key or the legacy
 `SelfSignupEnabled` name (any case, `:` or `__` form: an assignment, an env-list `name:` entry,
-`WithEnvironment("KEY", v)`, `X["KEY"] = v`, `--KEY v`, or a nested JSON/YAML key), or if a shipped
+`WithEnvironment("KEY", v)`, `X["KEY"] = v`, `--KEY v`, a nested JSON/YAML key — including a
+`Published` key on its own line under a `MerchantAgreement` block — or a bash `${KEY:=…}` /
+`${KEY=…}` assign-default), or if a shipped
 `appsettings*.json` sets it to anything but `false`. Mentions (comments, STOP/echo text, jq,
 JMESPath or `${KEY:-false}` read-backs) don't fail it.
 
@@ -73,14 +75,12 @@ Flip:
 - [ ] The revision starts healthy (an empty or non-bool value would fail startup).
 
 After, both paths:
-- [ ] **Signup:** Do this only after Gonzalo's OK (step 3); `MerchantAgreement:Published`
-      stays false until he approves. Then `GET /api/stores/agreement-versions` returns
-      `"selfSignupOpen": true`, and Create Store shows the form. One controlled test signup
-      (an internal store) returns 201 and writes two acceptance rows (Terms + DPA) at the
-      final versions.
-- [ ] **Acceptance:** a Manager `POST /api/stores/{id}/agreement-acceptance` with
-      `{"acceptTerms":true,"acceptDpa":true}` returns 200 with `allCurrent: true`; it no longer
-      returns `MerchantAgreement.AcceptanceClosed`.
+- [ ] **Signup:** `GET /api/stores/agreement-versions` returns `"selfSignupOpen": true`,
+      and Create Store shows the form. One controlled test signup (an internal store)
+      returns 201 and writes two acceptance rows (Terms + DPA) at the final versions.
+- [ ] **Acceptance:** on the test store, a Manager `POST /api/stores/{id}/agreement-acceptance`
+      with `{"acceptTerms":true,"acceptDpa":true}` returns 200 with `allCurrent: true`; it no
+      longer returns `MerchantAgreement.AcceptanceClosed`.
 - [ ] **DB:** after that controlled test signup, the step 5 count must be exactly 2; any
       other new row is a STOP to report.
 - [ ] Report the revision, the read-back output and the test store to Agent Lead.
