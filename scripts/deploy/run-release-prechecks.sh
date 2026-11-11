@@ -11,7 +11,7 @@
 # this order, grant-assertions.sql -v phase=dayB, the pinned
 # scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only) and
 # release-postchecks.sql -v phase=dayB (-v migrator only), scan both Option B streams with
-# the runbook fence's dayc_scan (scripts/deploy/lib/dayc-scan.sh, pinned by sha), then the
+# the runbook fence's dayc_scan (scripts/deploy/lib/dayc-scan.sh, pinned by sha), then
 # the pinned d3-owner-checks.sql compared with the committed baseline
 # (scripts/db/dayc/d3-owner-checks.dayB-post.{exact,shapes}). No WARNING is allowed on any
 # dayB-post stream. The L330 re-run after cutover is the same phase, unchanged.
@@ -90,13 +90,16 @@ PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
 # ADDENDUM-2 rev1 (Data, 014dd04b): w3t-verify W01-W10, d3 baselines with S02/S05 narrowed and the
-# 13 fixed non-NOTICE lines pinned. SECURITY RE-GATE PENDING on all three.
+# 13 fixed non-NOTICE lines pinned. Rev2 pins, gated by Security on #1313 at 5db727de (comment
+# 6795309634); any change is a new file + sha and a re-gate.
 PINNED_W3T_SHA='76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c'
 PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
 PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
 PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
 PINNED_D3_SHAPES_SHA='61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419'
-# --- SECURITY ACK PENDING (ADDENDUM-2 section 9); isolated here so each is a one-line change ---
+# --- Security-ACKed (ADDENDUM-2 section 9; #1313 gate at 5db727de, comment 6795309634): the 120s
+# RO timeout and the d3 api_login constant. Isolated here so each is a one-line change; any change
+# is a re-gate. ---
 # Session statement_timeout for run_psql_ro (w3t-verify, validate-prechecks, d3 in dayB-post);
 # 120s = validate-prechecks' own SET LOCAL value. Files that SET LOCAL 60s keep 60s inside their txn.
 RO_STATEMENT_TIMEOUT='120s'
@@ -104,7 +107,8 @@ RO_SESSION_PGOPTIONS="-c statement_timeout=$RO_STATEMENT_TIMEOUT -c lock_timeout
 # d3-owner-checks.sql requires -v api_login as well as -v migrator (kit L20-24): the only exception
 # to "-v migrator only" in dayB-post. It is D3_DAYB_POST_API_LOGIN (below the identity pins): a
 # wrapper constant with no env seam, so no run (CI or local) can override it.
-# W3T head row count (67 at the W3 head + W3T); amend with Data and Security before W3T, never live.
+# W3T head row count: rows=68 (the W3 target's 67 rows plus W3T; matches Data's proof 119). Amend
+# with Data and Security before W3T, never live.
 W3T_P01_LINE='NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68'
 # W03 body pin (rev1 P3-2; Security decides LF-normalized + both raw forms vs CRLF only). The md5 is
 # also inside w3t-verify-1036.sql, so a change here goes with a new file sha.
@@ -114,7 +118,12 @@ W3T_W03B_ERE='NOTICE:  INFO W03b body raw md5=(0ddf983da9e77b987039e03ca5111c80 
 # (PINNED_D3_SHAPES_SHA above); narrowing or widening one is a new file + sha, nothing else.
 # d3 in dayB-post prints exactly this many non-blank lines (rev1 P3-1: 8 shapes + 26 exact).
 D3_DAYB_POST_LINES=34
-# --- end SECURITY ACK PENDING ---
+# Data N1 (#1313 review at 5db727de): the baseline files' own shape, asserted on the verified copies
+# before the token: .shapes is exactly 8 lines, all non-blank and unique (a duplicated pattern would
+# otherwise pass the compare); .exact is exactly 26 non-blank lines (a multiset: one legit duplicate).
+D3_SHAPES_LINES=8
+D3_EXACT_LINES=26
+# --- end Security-ACKed block ---
 # The one WARNING a healthy release-postchecks dayA prints (kit sql/release-postchecks.sql:192;
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
 # spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
@@ -369,6 +378,10 @@ if [ "$phase" = dayB-post ]; then
   }
   prepare_baseline "$PINNED_D3_EXACT_FILE" "$PINNED_D3_EXACT_SHA" D3_EXACT_COPY
   prepare_baseline "$PINNED_D3_SHAPES_FILE" "$PINNED_D3_SHAPES_SHA" D3_SHAPES_COPY
+  [ "$(grep -c '' "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] && [ "$(grep -c . "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] \
+    && [ "$(sort -u -- "$D3_SHAPES_COPY" | grep -c .)" = "$D3_SHAPES_LINES" ] \
+    && [ "$(grep -c '' "$D3_EXACT_COPY")" = "$D3_EXACT_LINES" ] && [ "$(grep -c . "$D3_EXACT_COPY")" = "$D3_EXACT_LINES" ] \
+    || { echo "##vso[task.logissue type=error]a d3 baseline file does not have the pinned line count (.shapes 8 unique, .exact 26); stopped." >&2; exit 2; }
 fi
 
 if ! token="$("$AZ" account get-access-token --resource-type oss-rdbms --query accessToken -o tsv 2>/dev/null)" || [ -z "$token" ]; then

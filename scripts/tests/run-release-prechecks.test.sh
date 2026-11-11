@@ -587,13 +587,21 @@ par_n=0; par_bad=0
 for case_out in "$D3_H" "$D3_H2" "$D3_REORD" "$(cat "$FX/d3_m57_timed.txt")" "${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}" "${D3_H/$'\nSET\n'/$'\n'}" "$D3_H"$'\nSET' "${D3_H/| 0          |/| 1          |}" \
     "$(sed -E 's/(S05 .*\(incl\. via membership\)) \| PASS \| none/\1 | INFO | owns via: azure_pg_admin, other_role/' <<<"$D3_H")" "$(sed -E 's/(SUPERUSER) \| PASS \| none/\1 | PASS | CREATEDB/' <<<"$D3_H")" "$D3_H"$'\nNOTICE:  D99 extra | PASS | x'; do
   sed -E 's/^psql:[^[:space:]]+:[0-9]+: //' <<<"$case_out" > "$T/d3case"
-  ref="$(EX="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.exact" SH="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.shapes" bash "$REF" "$T/d3case" | tail -1)"
+  ref="$({ EX="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.exact" SH="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.shapes" bash "$REF" "$T/d3case" || true; } | tail -1)"  # the reference exits non-zero on MISMATCH (set -e/pipefail safe)
   rc="$(run "${DBP[@]}" "D3_OUT=$case_out")"
   par_n=$((par_n+1))
   { [ "$ref" = MATCH ] && [ "$rc" = 0 ]; } || { [ "$ref" != MATCH ] && [ "$rc" = 1 ]; } || par_bad=$((par_bad+1))
 done
 [ "$par_bad" = 0 ] && ok "d3 compare parity: wrapper verdict == reference verdict on $par_n outputs" || ko "d3 compare parity ($par_bad of $par_n differ)"
 grep -q "^ENV_LC LC_ALL= LC_MESSAGES=C" "$T/log" && [ "$(grep -c '^ENV_LC LC_ALL= LC_MESSAGES=C' "$T/log")" = 1 ] && ok "d3 call (only) runs with LC_ALL='' LC_MESSAGES=C" || ko "d3 LC env"
+# Data N2: a caller LC_ALL/LC_MESSAGES (inherited by every other psql call) is still cleared for d3.
+# C.UTF-8 rather than de_DE.UTF-8: that locale is not installed on the box (and may not be on an agent), and the
+# fake psql (bash) would then print a setlocale warning into its own output. Any non-C value proves it.
+rc="$(run "${DBP[@]}" LC_ALL=C.UTF-8 LC_MESSAGES=C.UTF-8 LANG=C.UTF-8)"
+[ "$rc" = 0 ] && [ "$(grep -c '^ENV_LC LC_ALL= LC_MESSAGES=C$' "$T/log")" = 1 ] \
+  && [ "$(grep -c '^ENV_LC LC_ALL=C.UTF-8 LC_MESSAGES=C.UTF-8$' "$T/log")" = "$(( $(grep -c '^ENV_LC ' "$T/log") - 1 ))" ] \
+  && [ "$(grep -c '^ENV_LC ' "$T/log")" -gt 1 ] \
+  && ok "(N2) caller LC_ALL=C.UTF-8: d3 still runs with LC_ALL='' LC_MESSAGES=C; the other calls keep the caller's value" || ko "(N2) caller LC_ALL (exit $rc)"
 
 # --- session guard (D2(c) and P2-1) ---
 # #1312 session_guard before each Day C check call (GUARD_BAD_FROM: the n-th guard call and later report is_superuser=on).
@@ -681,7 +689,7 @@ pin_edit() { # $1 repo-relative file, $2 phase, $3 expected stop text
   mk_pinrepo
   printf '\n-- edited\n' >> "$R2/$1"
   [ ! -f "$R2/${1%.*}.sha256" ] || (cd "$R2" && sha256sum "$1" > "${1%.*}.sha256")
-  RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2" >/dev/null
+  RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2" >/dev/null || true
   rc="$(RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2")"
   [ "$rc" = 2 ] && grep -qF -- "$3" "$T/out" && ! grep -q 'get-access-token' "$T/out" && ! grep -q '^psql ' "$T/out" \
     && ok "(T-PIN) edited $1 with a matching pin exits 2 before any token ($2)" || ko "T-PIN $1 (exit $rc)"
@@ -696,6 +704,31 @@ mk_pinrepo; rm "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
 MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a missing d3 baseline exits 2 before any token" 2 "${DBP[@]}"
 ln -s ../../../../x "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
 MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a symlinked d3 baseline exits 2 before any token" 2 "${DBP[@]}"
+# Data N1: .shapes must be 8 unique non-blank lines and .exact 26 non-blank lines, asserted before the
+# token even when the file AND the wrapper's PINNED_*_SHA constant are re-pinned together (scratch copy).
+base_repin() { # $1 baseline file (repo-relative), $2 PINNED_* constant name, $3 awk program for the edit
+  mk_pinrepo
+  awk "$3" "$ROOT/$1" > "$R2/$1"
+  local s; s="$(sha256sum "$R2/$1" | cut -d' ' -f1)"
+  sed -i "s/^$2='[0-9a-f]*'\$/$2='$s'/" "$R2/scripts/deploy/run-release-prechecks.sh"
+  grep -qx "$2='$s'" "$R2/scripts/deploy/run-release-prechecks.sh" || ko "base_repin could not re-pin $2"
+}
+BL_NOGO='a d3 baseline file does not have the pinned line count'
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA '{print} NR==1{print}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a duplicated .shapes pattern line (re-pinned, 9 lines) exits 2 before any token" 2 "${DBP[@]}"
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA 'NR==1{f=$0} NR<8{print} NR==8{print f}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a duplicated .shapes pattern replacing a line (re-pinned, still 8 lines) exits 2 before any token" 2 "${DBP[@]}"
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA 'NR<8{print}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a .shapes with 7 lines (re-pinned) exits 2 before any token" 2 "${DBP[@]}"
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA 'NR==4{print ""} {print}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a .shapes with a blank line (re-pinned) exits 2 before any token" 2 "${DBP[@]}"
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.exact PINNED_D3_EXACT_SHA '{print} NR==1{print}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a .exact with a duplicated line (re-pinned, 27 lines) exits 2 before any token" 2 "${DBP[@]}"
+base_repin scripts/db/dayc/d3-owner-checks.dayB-post.exact PINNED_D3_EXACT_SHA 'NR>1{print}'
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a .exact with 25 lines (re-pinned) exits 2 before any token" 2 "${DBP[@]}"
+grep -qx 'D3_SHAPES_LINES=8' "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -qx 'D3_EXACT_LINES=26' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && [ "$(grep -c '' "$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.shapes")" = 8 ] && [ "$(grep -c '' "$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.exact")" = 26 ] \
+  && ok "(N1) D3_SHAPES_LINES=8 / D3_EXACT_LINES=26 are constants and match the committed baselines (8 + 26 = 34)" || ko "(N1) baseline line-count constants"
 
 # --- TF_BUILD overrides and exact paths for the new seams (T-CI-OVR-NEW) ---
 for v in W3T_SQL_FILE=scripts/db/dayc/validate-prechecks.sql "W3T_PIN_FILE=$T/x.sha256" VALIDATE_SQL_FILE=scripts/db/dayc/w3t-verify-1036.sql "VALIDATE_PIN_FILE=$T/x.sha256" \
@@ -765,7 +798,7 @@ MUST='did not return exactly one guard row' MUSTNOT='-f .*\.sql' check "dayA-pos
 MUST='did not return exactly one guard row' MUSTNOT='-f .*\.sql' check "dayB-post (G-1): a second, valid-looking guard row after an embedded newline is refused" 1 "${DBP[@]}" "GUARD_OUT=$(gl true false true x)"$'\n'"$GL_OK"
 rc="$(run "${DAP[@]}" "GUARD_OUT=$(gl true true true $'a\nb|on|##vso[x]')")"
 [ "$rc" = 0 ] && grep -qF 'session search_path=a?b|on|#~#vso[x]' "$T/out" && ! grep -qF '##vso[x]' "$T/stdout" \
-  && ok "G-1: search_path is hex-carried; decoded only for the log (newline -> ?, ##vso neutralized)" || ko "G-1 search_path decode (exit $rc)"
+  && ok "G-1: search_path is hex-carried; decoded only for the log (newline -> ?, <hash><hash>vso neutralized)" || ko "G-1 search_path decode (exit $rc)"
 
 # search_path enforcement: while EXPECTED_SESSION_SEARCH_PATH is empty (TODO, Data) the guard logs only;
 # once set, a different search_path is NO-GO. Proven on a scratch copy with the constant set.
