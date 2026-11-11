@@ -203,10 +203,27 @@ echo "$blk" | grep -qE 'deploy-prod\.sh|apply-migrations\.sh|UseDotNet@2|Aspire.
 grep -nE ': *\$\{\{ *parameters\.releasePrechecksPhase *\}\}' "$Y" | grep -q . && ko "unquoted releasePrechecksPhase insertion" || ok "releasePrechecksPhase env insertions are quoted"
 awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" \
   | grep -qE '\$\{\{ *parameters\.releasePrechecks' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
-# Queue-time EXPECTED_PENDING / EXPECTED_LAST_APPLIED are migrate/deploy only (G7 / Security P3-1).
+# Queue-time EXPECTED_PENDING / EXPECTED_LAST_APPLIED are migrate/deploy only (G7 / Security P3-1 / P3-6).
 # The releasePrechecks job must not map them. EXPECTED_MIGRATOR* pins on the prechecks
-# step are hardcoded literals, not those queue-time variables.
-! grep -qE 'EXPECTED_(PENDING|LAST_APPLIED):' <<<"$blk"   && ok "releasePrechecks job maps no EXPECTED_PENDING / EXPECTED_LAST_APPLIED"   || ko "releasePrechecks job must not map EXPECTED_PENDING or EXPECTED_LAST_APPLIED"
+# step are hardcoded literals, not those queue-time variables. The regex also catches
+# quoted keys and a space before the colon (valid YAML; the old unanchored "KEY:" form missed them).
+pending_re='^[[:space:]]*['\''"]?EXPECTED_(PENDING|LAST_APPLIED)['\''"]?[[:space:]]*:'
+! grep -qE "$pending_re" <<<"$blk"   && ok "releasePrechecks job maps no EXPECTED_PENDING / EXPECTED_LAST_APPLIED"   || ko "releasePrechecks job must not map EXPECTED_PENDING or EXPECTED_LAST_APPLIED"
+# Security P3-6: negative fixtures planted inside the releasePrechecks job (step env).
+_p36_insert="$(grep -n "EXPECTED_API_LOGIN:" <<<"$blk" | head -1 | cut -d: -f1)"
+[ -n "$_p36_insert" ] && ok "P3-6 plant anchor is the releasePrechecks EXPECTED_API_LOGIN pin" || ko "P3-6 plant anchor missing EXPECTED_API_LOGIN in releasePrechecks"
+_p36_check() {
+  local label="$1" line="$2" planted
+  planted="$(awk -v n="$_p36_insert" -v pl="$line" 'NR==n{print; print pl; next}1' <<<"$blk")"
+  grep -qE "$pending_re" <<<"$planted" \
+    && ok "P3-6 regex catches $label in releasePrechecks" \
+    || ko "P3-6 regex missed $label in releasePrechecks"
+}
+_p36_check "quoted-single 'EXPECTED_PENDING':" "                      'EXPECTED_PENDING': \$(EXPECTED_PENDING)"
+_p36_check "quoted-double-with-space \"EXPECTED_LAST_APPLIED\" :" "                      \"EXPECTED_LAST_APPLIED\" : \$(EXPECTED_LAST_APPLIED)"
+_p36_check "plain EXPECTED_PENDING:" "                      EXPECTED_PENDING: \$(EXPECTED_PENDING)"
+unset -f _p36_check
+unset _p36_insert
 grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
