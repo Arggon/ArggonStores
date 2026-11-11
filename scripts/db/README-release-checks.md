@@ -39,7 +39,7 @@ and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy 
 | `dayc/w3t-verify-1036.sql` | `76e2075b…` | dayC-w3t-verify |
 | `dayc/validate-prechecks.sql` | `d63c482a…` | dayC-w3t-verify, dayB-validate |
 | `dayc/d3-owner-checks.dayB-post.shapes` / `.exact` | `61b8a3bc…` / `fefa7021…` | dayB-post |
-| `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT) | `0ca0b87f…` | dayB-validate |
+| `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `ef935ff1…` | dayB-validate |
 
 Four of these plus `deploy/lib/dayc-scan.sh` (`25b01237…`) are **not** in the
 FINAL-KIT-SET-20261110-2135 kit; the release-commit kit manifest refresh must list them too. The
