@@ -564,9 +564,11 @@ else is **STOP** (non-200, missing/null/true field, or a failed request).
 ```bash
 # After cutover (public host). On the 0% revision, use the label URL
 # https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io instead.
-code="$(curl -sS -o /tmp/agreement-versions.json -w '%{http_code}' --max-time 15 \
+_av="$(mktemp)"
+trap 'rm -f "$_av"' EXIT
+code="$(curl -sS -o "$_av" -w '%{http_code}' --max-time 15 \
   "https://api.arggonstores.com/api/stores/agreement-versions?locale=es-AR")"
-[ "$code" = "200" ] && jq -e '.selfSignupOpen == false' /tmp/agreement-versions.json \
+[ "$code" = "200" ] && jq -e '.selfSignupOpen == false' "$_av" \
   || { echo "STOP: agreement-versions HTTP $code, selfSignupOpen is not false" >&2; exit 1; }
 ```
 

@@ -170,18 +170,28 @@ grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok 
 # MerchantAgreement__Published; the old SelfSignupEnabled key must not be set either.
 # Mentions in comments or the login-failure message are allowed; an assignment
 # (Name= / Name = / colon form) in any executable line is not.
-# Scan every scripts/deploy/*.sh: a helper must not flip either key either.
+# Reviewer I4: scan scripts/deploy/*.sh, azure-pipelines.yml, AppHost and infra
+# (a helper, pipeline, or bicep/env assignment must not flip either key either).
+# [:=] also catches YAML/JSON "Key: value" forms in those extra trees.
 grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'https://.*/api/stores/register'   && ko "deploy-prod.sh must not POST /api/stores/register"   || ok "deploy-prod.sh does not POST /api/stores/register"
 gate_assign=0
-gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*=|merchantagreement:(selfsignupenabled|published)[[:space:]]*='
-for _f in "$ROOT/scripts/deploy/"*.sh; do
-  if grep -vE '^[[:space:]]*#' "$_f" | grep -qiE "$gate_pat"; then
+gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*[:=]|merchantagreement:(selfsignupenabled|published)[[:space:]]*[:=]'
+gate_files=("$ROOT/scripts/deploy/"*.sh "$ROOT/azure-pipelines.yml")
+while IFS= read -r -d '' _f; do
+  gate_files+=("$_f")
+done < <(find "$ROOT/aspire" "$ROOT/infra" -type f ! -path '*/bin/*' ! -path '*/obj/*' -print0 2>/dev/null)
+for _f in "${gate_files[@]}"; do
+  [ -f "$_f" ] || continue
+  if grep -vE '^[[:space:]]*(#|//)' "$_f" | grep -qiE "$gate_pat"; then
     echo "FAIL ${_f#"$ROOT"/} assigns MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any case)"
     gate_assign=1
   fi
 done
-[ "$gate_assign" = 0 ] && ok "no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305)"   || ko "deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)"
+[ "$gate_assign" = 0 ] && ok "no scripts/deploy/*.sh, azure-pipelines.yml, AppHost or infra sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305; Reviewer I4)"   || ko "deploy scripts, azure-pipelines.yml, AppHost and infra must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)"
 grep -vE '^[[:space:]]*#' "$DPS" | grep -qE 'acceptTerms|acceptDpa|RecordSignupAcceptance'   && ko "deploy-prod.sh must not send acceptTerms/acceptDpa or record agreement acceptances"   || ok "deploy-prod.sh does not record Merchant Agreement / Terms / DPA acceptances (Legal #1299 condition 3)"
+# Reviewer L2 / Security P3-1, P3-3: password off the command line; temp file unlinked on any exit.
+grep -q -- '--data-binary @-' "$DPS" && ! grep -vE '^[[:space:]]*#' "$DPS" | grep -qE -- '--arg p "\$ADMIN_PASSWORD"|curl .*-d "\$body"|curl .*--data "\$body"'   && grep -q 'password:env.ADMIN_PASSWORD' "$DPS"   && ok "login sends the admin password via jq env + --data-binary @- (never on the command line)"   || ko "login must use jq env.ADMIN_PASSWORD and --data-binary @-, not --arg p or curl -d \"$body\""
+grep -q 'mktemp "$_login_dir/deploy-admin-login.XXXXXX"' "$DPS" && grep -q "trap '_login_cleanup' EXIT" "$DPS"   && grep -q 'rm -f "${_login_file:-}"' "$DPS" && grep -q 'Admin login request failed (curl rc' "$DPS"   && grep -q -- '--connect-timeout 5 --max-time 15' "$DPS"   && ok "login temp file is unlinked by an EXIT trap and on curl failure; login curl has --connect-timeout and --max-time"   || ko "login temp file must have an EXIT trap and be removed when curl fails; login curl must have --connect-timeout and --max-time"
 
 echo "deploy-gates-yaml check: $pass passed, $fail failed"
 [ "$fail" = 0 ]

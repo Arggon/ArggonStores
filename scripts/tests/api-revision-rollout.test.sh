@@ -160,9 +160,13 @@ body=""; code=200
 case "$method $path" in
   "OPTIONS /") printf 'HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: %s\r\n\r\n' "$origin"; exit 0 ;;
   "POST /api/auth/login")
+    if [ "${LOGIN_CURL_FAIL:-}" = 1 ]; then
+      [ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' '{"partial":"should-be-deleted"}' > "$out"
+      exit 7
+    fi
     if [ "${LOGIN_FAIL:-}" = 1 ]; then code=401; body=""
+    elif [ "${LOGIN_NO_TOKEN:-}" = 1 ]; then code=200; body='{"ok":true,"decoy":"NO_TOKEN_DECOY"}'
     else code=200; body='{"accessToken":"tok"}'; fi ;;
-  "POST /api/stores/register") code=201 ;;
   "POST /api/webhooks/mercadopago"*) code=403 ;;
   "GET /api/products"*) if [ "$hdr" = 1 ]; then body='{"items":[]}'; else code=401; fi ;;
   "GET /appsettings.json") body='{}' ;;
@@ -540,6 +544,11 @@ check "flow: OAuth callback + webhook re-smoked on the FQDN after the shift" 43 
 check "flow: ingress never disabled, no revision deactivated" 43 "$rc" '' 'ingress disable|revision deactivate|revision-mode|UNEXPECTED az'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_FAIL=1); check "flow: label smoke fails -> exit non-zero, traffic NOT shifted" 22 "$rc" 'traffic NOT shifted, api--0000041 keeps 100%' "$SET|SPA_PUBLISH"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LOGIN_FAIL=1); check "flow: admin login fails -> exit 1, no self-signup, traffic NOT shifted" 1 "$rc" 'does not create the admin via public self-signup' "$SET|SPA_PUBLISH|^curl POST https://.*/api/stores/register"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LOGIN_NO_TOKEN=1); check "flow: HTTP 200 but no accessToken -> exit 1, no self-signup, traffic NOT shifted" 1 "$rc" 'does not create the admin via public self-signup' "$SET|SPA_PUBLISH|^curl POST https://.*/api/stores/register|NO_TOKEN_DECOY"
+! find "$T/tmp" -name 'deploy-admin-login.*' 2>/dev/null | grep -q . && ok "flow: 200 without token removes the login temp file" || ko "flow: 200 without token left a login temp file"
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LOGIN_CURL_FAIL=1); check "flow: login curl connection failure -> exit 1 with a clear transport error, no self-signup, traffic NOT shifted" 1 "$rc" 'Admin login request failed \(curl rc 7: connection/TLS/timeout\).*does not create the admin via public self-signup' "$SET|SPA_PUBLISH|^curl POST https://.*/api/stores/register|Admin login failed \(HTTP"
+! find "$T/tmp" -name 'deploy-admin-login.*' 2>/dev/null | grep -q . && ok "flow: connection failure removes the login temp file" || ko "flow: connection failure left a login temp file"
+grep -q 'traffic NOT shifted' "$T/out" && ok "flow: connection failure still reports traffic NOT shifted (EXIT trap preserved)" || ko "flow: connection failure dropped the traffic-NOT-shifted EXIT trap"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True PRE_NEW_W=100 PRE_OLD_W=0); check "flow: new revision got traffic at deploy -> stops before any smoke or shift" 1 "$rc" 'not split previous=100 / new=0' "$SET|https://$LBL/api"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True LABEL_AT=none); check "flow: label missing after deploy -> added, then smoke + shift" 43 "$rc" "revision label add .*--revision $NEW"
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True POST_SHIFT_FAIL=1); check "flow: public smoke fails after the shift -> exit non-zero with the rollback command" 22 "$rc" "Roll back now: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0" 'SPA_PUBLISH'
