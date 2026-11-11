@@ -23,6 +23,16 @@
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
 # releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
+# Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
+# "Master deploy approvals"). ADO's default lockBehavior is runLatest, which lets a later run
+# cancel a release run still waiting on that lock; sequential makes waiting runs take the lock
+# in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to the whole
+# pipeline (normal master deploys and migrateOnly runs too). Approval (check 2) comes BEFORE the
+# lock: an approved waiting run starts by itself when the lock frees, whatever the previous
+# result, and every approved waiting run executes (stale ones too). Never approve the next run
+# until the previous one has finished and is GO; cancel unwanted queued runs first.
+# docs/runbooks/migrate-before-deploy.md#lockbehavior-sequential-check-15
+lockBehavior: sequential
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
@@ -101,12 +111,31 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release prechecks phase (releasePrechecksOnly only): dayA or dayB'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 + validate-prechecks), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
     type: string
     default: 'dayB'
     values:
       - 'dayA'
       - 'dayB'
+      - 'dayA-post'
+      - 'dayB-post'
+      - 'dayC-w3t-verify'
+      - 'dayB-validate'
+  # dayB-validate only, and REQUIRED there: which slot this run is (Data/Security, PR-2). The stage must
+  # match the live migration history head exactly (the wrapper refuses otherwise); it never changes
+  # what runs. There is deliberately no usable default: ADO cannot start a CI/PR run of a pipeline
+  # whose parameter has no default ("A value for the parameter must be provided"), so the default is
+  # the placeholder notSet, which dayB-validate refuses (exit 2 before any token) and every other
+  # phase and run requires. Passed to the wrapper as a literal argv value.
+  - name: validateStage
+    displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before W3T)'
+    type: string
+    default: 'notSet'
+    values:
+      - 'notSet'
+      - 'dayB-preW3'
+      - 'dayB-postW3'
+      - 'dayC-run0'
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -220,6 +249,10 @@ stages:
           displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
         - bash: ./scripts/tests/run-release-prechecks.test.sh
           displayName: Run the release-prechecks wrapper harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/dayc-scan-parity.test.sh
+          displayName: Run the dayc_scan lib vs runbook parity check (hermetic; bash + awk)
+        - bash: ./scripts/tests/release-check-pins.test.sh
+          displayName: Run the release-check content-sha pin parity check (hermetic; bash only)
         - bash: ./scripts/tests/deploy-gates-yaml.test.sh
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
@@ -868,6 +901,7 @@ stages:
                     env:
                       RELEASE_PRECHECKS_ONLY: '${{ parameters.releasePrechecksOnly }}'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+                      VALIDATE_STAGE: '${{ parameters.validateStage }}'
                       MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
                       MIGRATION_DRY_RUN: '${{ parameters.migrationDryRun }}'
                       MIGRATIONS_APPLIED_ACK: '${{ parameters.migrationsApplied }}'
@@ -880,14 +914,14 @@ stages:
                       BUILD_SOURCEBRANCH: $(Build.SourceBranch)
                   - task: AzureCLI@2
                     name: releasePrechecks
-                    displayName: 'Gate: release-prechecks.sql as the migrator (read-only)'
+                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
                       scriptLocation: inlineScript
                       inlineScript: |
                         command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-                        scripts/deploy/run-release-prechecks.sh
+                        scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
                     env:
                       # Security P3-1: every overridable setting the wrapper reads is
                       # pinned here so a Library or queue-time edit cannot steer the run.
@@ -914,6 +948,16 @@ stages:
                       PIN_FILE: 'scripts/db/release-prechecks.sha256'
                       D3_SQL_FILE: 'scripts/db/d3-owner-checks.sql'
                       D3_PIN_FILE: 'scripts/db/d3-owner-checks.sha256'
+                      POST_SQL_FILE: 'scripts/db/release-postchecks.sql'
+                      POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
+                      GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
+                      GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
+                      CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
+                      CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
+                      W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'
+                      W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'
+                      VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
+                      VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
@@ -958,7 +1002,7 @@ stages:
                     displayName: Install Aspire CLI
                   # Release-prep parameters: fail before any DB or Azure action on a bad value. Only
                   # inserted when one differs from its default, so a default run is unchanged.
-                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default')) }}:
+                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                     - bash: scripts/deploy/check-run-parameters.sh
                       name: runParameters
                       displayName: 'Validate release-prep run parameters'
@@ -968,6 +1012,7 @@ stages:
                         MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
+                        VALIDATE_STAGE: '${{ parameters.validateStage }}'
                   # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
                   # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
                   - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
