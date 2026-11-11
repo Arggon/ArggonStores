@@ -526,6 +526,22 @@ MUST='d3-owner-checks psql exited non-zero' check "dayB-post: d3 psql rc 3 is NO
 MUST='printed WARNING' check "dayB-post: a WARNING in d3 is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\n'"$WARN_LINE"
 MUST='SHOW search_path before a Day C check failed' MUSTNOT='^psql .*-f ' check "dayB-post: a failing logged SHOW search_path stops the run before any check" 1 "${DBP[@]}" SHOW_EXIT=2
 
+# Compare parity (Security): the wrapper's d3 verdict equals Data's reference compare
+# (fixtures/dayb-post/d3-baseline-compare.ref.sh, sha ac495d75) on healthy and NO-GO outputs.
+REF="$FX/d3-baseline-compare.ref.sh"
+[ "$(sha256sum "$REF" | cut -d' ' -f1)" = ac495d75c539734801aa348106defe26e77447aec0e0e6d4384939dbc3af1d68 ] && ok "d3 reference compare is Data's ac495d75" || ko "d3 reference compare sha"
+par_n=0; par_bad=0
+for case_out in "$D3_H" "$D3_H2" "$D3_REORD" "$(cat "$FX/d3_m57_timed.txt")" "${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}" "${D3_H/$'\nSET\n'/$'\n'}" "$D3_H"$'\nSET' "${D3_H/| 0          |/| 1          |}" \
+    "$(sed -E 's/(S05 .*\(incl\. via membership\)) \| PASS \| none/\1 | INFO | owns via: azure_pg_admin, other_role/' <<<"$D3_H")" "$(sed -E 's/(SUPERUSER) \| PASS \| none/\1 | PASS | CREATEDB/' <<<"$D3_H")" "$D3_H"$'\nNOTICE:  D99 extra | PASS | x'; do
+  sed -E 's/^psql:[^[:space:]]+:[0-9]+: //' <<<"$case_out" > "$T/d3case"
+  ref="$(EX="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.exact" SH="$ROOT/scripts/db/dayc/d3-owner-checks.dayB-post.shapes" bash "$REF" "$T/d3case" | tail -1)"
+  rc="$(run "${DBP[@]}" "D3_OUT=$case_out")"
+  par_n=$((par_n+1))
+  { [ "$ref" = MATCH ] && [ "$rc" = 0 ]; } || { [ "$ref" != MATCH ] && [ "$rc" = 1 ]; } || par_bad=$((par_bad+1))
+done
+[ "$par_bad" = 0 ] && ok "d3 compare parity: wrapper verdict == reference verdict on $par_n outputs" || ko "d3 compare parity ($par_bad of $par_n differ)"
+grep -q "^ENV_LC LC_ALL= LC_MESSAGES=C" "$T/log" && [ "$(grep -c '^ENV_LC LC_ALL= LC_MESSAGES=C' "$T/log")" = 1 ] && ok "d3 call (only) runs with LC_ALL='' LC_MESSAGES=C" || ko "d3 LC env"
+
 # --- session guard (D2(c) and P2-1) ---
 # #1312 session_guard before each Day C check call (GUARD_BAD_FROM: the n-th guard call and later report is_superuser=on).
 G_NOGO='Session guard: superuser, kit test mode or a non-read-only session; stopped before any check. NO-GO.'
